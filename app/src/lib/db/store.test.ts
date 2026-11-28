@@ -270,7 +270,15 @@ describe('Store', () => {
     a.saveTracker({ ...input, id: t.id, display: 'whatever' });
     expect(a.getTracker(t.id)!.display).toBeNull();
 
-    a.saveTracker({ ...input, id: t.id, display: 'avg' });
+    // From the tile: the older columns follow, for older apps.
+    a.setDisplay(t.id, 'count');
+    expect(a.getTracker(t.id)).toMatchObject({ display: 'count', display_mode: 'frequency', show_next: null });
+    a.setDisplay(t.id, 'next');
+    expect(a.getTracker(t.id)).toMatchObject({ display: 'next', display_mode: 'frequency', show_next: 1 });
+    a.setDisplay(t.id, null);
+    expect(a.getTracker(t.id)).toMatchObject({ display: null, show_next: null });
+
+    a.setDisplay(t.id, 'avg');
     const b = await newStore();
     b.merge(a.snapshot());
     expect(b.getTracker(t.id)!.display).toBe('avg');

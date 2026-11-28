@@ -7,6 +7,8 @@
   import { toast, type TrackerView } from '../../lib/state.svelte';
   import { go } from '../../lib/router.svelte';
   import GoalBar from './GoalBar.svelte';
+  import DisplayPicker from './DisplayPicker.svelte';
+  import { formatDisplay, parseDisplay, type Display } from '../../lib/domain/display';
   import Tally from './Tally.svelte';
 
   import type { LifeEvent } from '../../lib/types';
@@ -53,15 +55,28 @@
     const left = Math.max(12, Math.min(r.right - width, innerWidth - width - 12));
     // Below the button, or above it when there is no room left under it.
     const below = r.bottom + 8;
-    menuAt = { left, top: below + 210 > innerHeight ? Math.max(12, r.top - 8 - 210) : below };
+    menuAt = { left, top: below + 280 > innerHeight ? Math.max(12, r.top - 8 - 280) : below };
     menu?.showModal();
   }
-  function pick(mode: 'now' | 'done' | 'plan') {
+  function pick(mode: 'now' | 'done' | 'plan' | 'display') {
     menu?.close();
     if (mode === 'now') void log();
+    else if (mode === 'display') sheet?.showModal();
     else onlog(view, mode);
   }
 
+  // ---------- « Show on the tile… »: the display picker, applied right away ----------
+  let sheet = $state<HTMLDialogElement>();
+  /** The user's choice while it applies, null for Auto. */
+  const chosen = $derived(tr.display && formatDisplay(view.display) === tr.display ? parseDisplay(tr.display) : null);
+  async function setDisplay(d: Display | null) {
+    sheet?.close();
+    const before = tr.display ?? null;
+    const after = formatDisplay(d);
+    if (after === before) return;
+    await db.write('setDisplay', tr.id, after);
+    toast(t('display.changed', { name: tr.name }), { icon: tr.icon ?? undefined, action: { label: t('common.undo'), run: () => void db.write('setDisplay', tr.id, before) } });
+  }
 
   async function log(e?: MouseEvent) {
     e?.stopPropagation();
@@ -136,9 +151,20 @@
     <button role="menuitem" onclick={() => pick('now')}><span aria-hidden="true">{sp ? (running ? '⏹' : '▶') : '⚡'}</span><span>{sp ? (running ? t('span.stop') : t('span.start')) : t('menu.now')}<small>{sp ? t('menu.now') : t('menu.nowHelp')}</small></span></button>
     <button role="menuitem" onclick={() => pick('done')}><span aria-hidden="true">🕘</span><span>{t('menu.earlier')}<small>{t('menu.earlierHelp')}</small></span></button>
     <button role="menuitem" onclick={() => pick('plan')}><span aria-hidden="true">📅</span><span>{t('menu.plan')}<small>{t('menu.planHelp')}</small></span></button>
+    <hr />
+    <button role="menuitem" onclick={() => pick('display')}><span aria-hidden="true">👁️</span><span>{t('menu.display')}<small>{t('menu.displayHelp')}</small></span></button>
   </div>
 </dialog>
 
+<dialog bind:this={sheet} class="sheet" aria-labelledby="display-{tr.id}" onclick={(e) => { if (e.target === sheet) sheet?.close(); }}>
+  <div class="sheet-body">
+    <span class="grab" aria-hidden="true"></span>
+    <h2 id="display-{tr.id}">{tr.icon ?? ''} {t('display.title')}</h2>
+    <p class="small muted">{t('display.sheetHelp')}</p>
+    <DisplayPicker {view} value={chosen} {now} onpick={setDisplay} />
+    <p class="more"><a href="#/t/{tr.id}/edit" onclick={(e) => { e.preventDefault(); sheet?.close(); go(`t/${tr.id}/edit`); }}>{t('display.more')}</a></p>
+  </div>
+</dialog>
 
 <style>
   .tracker {
@@ -215,6 +241,17 @@
     background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer;
   }
   .menu button:hover, .menu button:focus-visible { background: var(--surface-2); }
+  .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 8px; }
+  .sheet {
+    position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 560px; max-height: 88dvh; padding: 0;
+    border: 0; border-radius: 26px 26px 0 0; background: var(--bg); color: var(--text); overflow: auto;
+  }
+  .sheet::backdrop { background: rgb(20 10 60 / 0.35); }
+  .sheet-body { padding: 10px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .grab { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--border); margin: 0 auto 12px; }
+  .sheet h2 { margin: 0; font-family: var(--font-display); font-size: 1.3rem; }
+  .sheet p { margin: 4px 0 12px; }
+  .sheet .more { text-align: center; margin: 14px 0 0; }
   .menu small { display: block; font-weight: 400; color: var(--muted); font-size: 0.78rem; }
   .log {
     justify-self: start; border: 0; cursor: pointer; border-radius: 999px;
