@@ -38,6 +38,7 @@ async fn main() -> anyhow::Result<()> {
             }
         });
     }
+    tokio::spawn(lifelog_server::calendar::run(state.clone()));
     let app = lifelog_server::router(state);
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     tracing::info!("LifeLog écoute sur http://{listen}");

@@ -479,3 +479,190 @@ async fn static_files_are_revalidated() {
         .unwrap()
         .contains("immutable"));
 }
+
+#[tokio::test]
+async fn calendar_events_follow_the_calendar() {
+    use chrono::{Duration, Utc};
+    use lifelog_server::calendar::{self, ics};
+    let fmt = |d: chrono::DateTime<Utc>| d.format("%Y%m%dT%H%M%SZ").to_string();
+    let soon = Utc::now() + Duration::days(14);
+    let later = Utc::now() + Duration::days(40);
+    let past = Utc::now() - Duration::days(30);
+    let cal = |events: &[(&str, chrono::DateTime<Utc>, &str, &str)]| {
+        let mut s = String::from("BEGIN:VCALENDAR\r\nX-WR-CALNAME:Nos spectacles\r\n");
+        for (uid, at, title, status) in events {
+            s += &format!(
+                "BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:{}\r\nSUMMARY:{title}\r\nLOCATION:Paris\r\nSTATUS:{status}\r\nEND:VEVENT\r\n",
+                fmt(*at)
+            );
+        }
+        s + "END:VCALENDAR\r\n"
+    };
+    for (url, state) in backends().await {
+        let user = state.db.create_user(Some("Alex")).await.unwrap();
+        let uid = user.id.as_str();
+        let rows = |v: Value| serde_json::from_value::<lifelog_server::db::ChangeSet>(v).unwrap();
+        state
+            .db
+            .apply(
+                uid,
+                &rows(
+                    json!({ "tracker": [tracker("t1", "Spectacles", "1795600000000-0000-dev1")] }),
+                ),
+            )
+            .await
+            .unwrap();
+        let sync = |text: String| {
+            let state = state.clone();
+            async move {
+                let events = ics::parse(&text, chrono_tz::Europe::Paris).events;
+                let (changes, stats) = calendar::plan(
+                    &state,
+                    uid,
+                    "t1",
+                    "feed1",
+                    "Nos spectacles",
+                    &events,
+                    Utc::now(),
+                )
+                .await
+                .unwrap();
+                state.db.apply(uid, &changes).await.unwrap();
+                stats
+            }
+        };
+        let first = cal(&[
+            ("a", soon, "Le Roi Lion", "CONFIRMED"),
+            ("b", later, "Muse", "CONFIRMED"),
+            ("c", past, "Starmania", "CONFIRMED"),
+        ]);
+        let s = sync(first.clone()).await;
+        assert_eq!((s.added, s.upcoming, s.past), (3, 2, 1), "{url}");
+        // Same calendar again: nothing to do.
+        let s = sync(first).await;
+        assert_eq!((s.added, s.updated, s.removed), (0, 0, 0), "{url}");
+
+        let id = |u: &str| calendar::event_id("t1", u, None);
+        let get = |u: &'static str| {
+            let state = state.clone();
+            let want = id(u);
+            async move {
+                state
+                    .db
+                    .calendar_events(uid, "t1")
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .find(|r| r["id"] == json!(want))
+                    .unwrap()
+            }
+        };
+        assert_eq!(
+            get("a").await["note"],
+            json!("Le Roi Lion · Paris"),
+            "{url}"
+        );
+
+        // The user writes a note on « Starmania » and rates it.
+        let mut c = get("c").await;
+        c["note"] = json!("Génial");
+        c["measures"] = json!("{\"f1\":9}");
+        c["updated_at"] = json!(format!("{:013}-0000-dev1", Utc::now().timestamp_millis()));
+        state
+            .db
+            .apply(uid, &rows(json!({ "event": [c] })))
+            .await
+            .unwrap();
+
+        // Muse moves, Le Roi Lion leaves the calendar, Starmania is renamed.
+        let moved = later + Duration::days(1);
+        let s = sync(cal(&[
+            ("b", moved, "Muse", "CONFIRMED"),
+            ("c", past, "Starmania (tournée)", "CONFIRMED"),
+        ]))
+        .await;
+        assert_eq!((s.updated, s.removed), (2, 1), "{url}");
+        assert!(!get("a").await["deleted_at"].is_null(), "{url}");
+        let c = get("c").await;
+        assert_eq!(c["note"], json!("Génial"), "{url}: the user's note stays");
+        assert_eq!(c["measures"], json!("{\"f1\":9}"), "{url}");
+        assert!(
+            c["source"]
+                .as_str()
+                .unwrap()
+                .contains("Starmania (tournée)"),
+            "{url}"
+        );
+
+        // A cancelled show goes to the trash, and does not come back.
+        let s = sync(cal(&[
+            ("b", moved, "Muse", "CANCELLED"),
+            ("c", past, "Starmania (tournée)", "CONFIRMED"),
+        ]))
+        .await;
+        assert_eq!(s.removed, 1, "{url}");
+        let s = sync(cal(&[
+            ("b", moved, "Muse", "CONFIRMED"),
+            ("c", past, "Starmania (tournée)", "CONFIRMED"),
+        ]))
+        .await;
+        assert_eq!((s.added, s.updated), (0, 0), "{url}: trashed stays trashed");
+
+        // A past event that leaves the calendar stays: it happened.
+        let s = sync(cal(&[])).await;
+        assert_eq!(s.removed, 0, "{url}");
+        assert!(get("c").await["deleted_at"].is_null(), "{url}");
+    }
+}
+
+#[tokio::test]
+async fn calendar_routes() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let (s, v, _) = c.req("GET", "/api/v1/calendars", None, None).await;
+        assert_eq!(s, StatusCode::OK, "{url}");
+        assert_eq!(v["calendars"], json!([]), "{url}");
+        // Unknown tracker, then a local address: refused before anything is stored.
+        let body = |t: &str, link: &str| json!({ "tracker_id": t, "source": { "kind": "link", "url": link } });
+        let (s, _, _) = c
+            .req(
+                "POST",
+                "/api/v1/calendars",
+                Some(body("nope", "webcal://example.org/a")),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{url}");
+        let push = json!({ "changes": { "tracker": [tracker("t1", "Spectacles", "1795600000000-0000-dev1")] } });
+        c.req("POST", "/api/v1/changes", Some(push), None).await;
+        let (s, v, _) = c
+            .req(
+                "POST",
+                "/api/v1/calendars",
+                Some(body("t1", "http://192.168.1.4/a.ics")),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{url} {v}");
+        // An unreachable link is stored, its error shown, its secret never sent back.
+        let (s, v, raw) = c
+            .req(
+                "POST",
+                "/api/v1/calendars",
+                Some(body("t1", "webcal://calendar.invalid/published/2/SECRET")),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{url} {v}");
+        assert_eq!(v["calendar"]["hint"], json!("calendar.invalid/…"), "{url}");
+        assert!(!v["calendar"]["last_error"].is_null(), "{url} {v}");
+        assert!(!String::from_utf8_lossy(&raw).contains("SECRET"), "{url}");
+        let id = v["calendar"]["id"].as_str().unwrap().to_string();
+        let (_, v, _) = c.req("GET", "/api/v1/calendars", None, None).await;
+        assert_eq!(v["calendars"][0]["id"], json!(id), "{url}");
+        let (s, _, _) = c
+            .req("DELETE", &format!("/api/v1/calendars/{id}"), None, None)
+            .await;
+        assert_eq!(s, StatusCode::NO_CONTENT, "{url}");
+    }
+}

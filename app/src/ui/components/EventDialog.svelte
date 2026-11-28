@@ -7,6 +7,7 @@
   import { toast } from '../../lib/state.svelte';
   import { PLANNED_SLACK, needsCompletion } from '../../lib/domain/planned';
   import DateTimeInput from './DateTimeInput.svelte';
+  import { readSource } from '../../lib/io/ics';
 
   let {
     tracker,
@@ -28,6 +29,10 @@
     usualStart?: number | null;
     onclose: () => void;
   } = $props();
+
+  /** An event a calendar brought: its date belongs to the calendar. */
+  // svelte-ignore state_referenced_locally
+  const source = readSource(event?.source);
 
   /** A measure is a number (comma or dot). Required once the event happened, optional while it is planned. */
   const NUMBER = '\\s*-?\\d+([.,]\\d+)?\\s*';
@@ -175,7 +180,13 @@
     <h2 id="event-title" style="margin-top:0">
       {#if completing}✍️ {t('todo.title')}{:else}{tracker.icon ?? ''} {event ? t('event.title') : planned ? t('up.planTitle') : t('event.newTitle')}{/if} · {tracker.name}
     </h2>
-    {#if completing && event}
+    {#if source && event}
+      <p class="banner small from">📆 {t('cal.from', { name: source.cal })}</p>
+      <div class="field">
+        <span>{t('event.when')}</span>
+        <div class="ro">{fmtDateTime(event.occurred_at)}{#if event.ended_at} – {fmtDateTime(event.ended_at)}{/if}</div>
+      </div>
+    {:else if completing && event}
       <p class="muted intro">{t('todo.intro', { when: fmtDateTime(event.occurred_at) })}</p>
     {:else}
       <div class="segmented mode" role="group" aria-label={t('event.when')}>
@@ -183,6 +194,7 @@
         <button type="button" aria-pressed={planned} onclick={() => setPlanned(true)}>📅 {t('up.planned.tab')}</button>
       </div>
     {/if}
+    {#if !source}
     <div class="field">
       <span>{spans ? t('span.start') : t('event.when')}</span>
       <DateTimeInput bind:value={when} label={spans ? t('span.start') : t('event.when')} future={planned} />
@@ -199,6 +211,7 @@
           <p class="length">{clockDuration(end - when)}</p>
         {/if}
       </div>
+    {/if}
     {/if}
     {#each fields as f (f.id)}
       <label class="field">
@@ -243,6 +256,8 @@
 
 <style>
   .planned { margin: 0; }
+  .from { margin: 0 0 12px; }
+  .ro { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 14px; }
   .skip { display: block; margin: 12px 0 0 auto; border: 0; background: none; padding: 6px 4px; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
   .intro { margin: -4px 0 12px; }
   .mode { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 12px; }

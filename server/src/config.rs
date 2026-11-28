@@ -14,6 +14,8 @@ pub struct FileConfig {
     pub database_url: Option<String>,
     pub static_dir: Option<PathBuf>,
     pub timezone: Option<String>,
+    /// Key that encrypts calendar links and passwords (created if missing).
+    pub secret_key_file: Option<PathBuf>,
     pub registration: Registration,
     pub auth: AuthConfig,
 }
@@ -82,6 +84,7 @@ pub struct Config {
     pub database_url: String,
     pub static_dir: Option<PathBuf>,
     pub timezone: chrono_tz::Tz,
+    pub secret_key_file: PathBuf,
     pub registration_enabled: bool,
     pub passkey: PasskeyConfig,
     pub oidc: BTreeMap<String, ResolvedOidc>,
@@ -138,6 +141,18 @@ impl Config {
         let timezone: chrono_tz::Tz = tz_name
             .parse()
             .map_err(|_| anyhow::anyhow!("fuseau horaire inconnu : {tz_name}"))?;
+        // By default the key sits next to a SQLite database, else in the working directory.
+        let secret_key_file = env("LIFELOG_SECRET_KEY_FILE")
+            .map(PathBuf::from)
+            .or(file.secret_key_file)
+            .unwrap_or_else(|| {
+                let dir = database_url
+                    .strip_prefix("sqlite://")
+                    .map(|rest| rest.split('?').next().unwrap_or(rest))
+                    .and_then(|p| std::path::Path::new(p).parent().map(PathBuf::from))
+                    .unwrap_or_default();
+                dir.join("lifelog-secret.key")
+            });
         let registration_enabled = match env("LIFELOG_REGISTRATION") {
             Some(v) => matches!(v.as_str(), "1" | "true" | "yes" | "on"),
             None => file.registration.enabled,
@@ -178,6 +193,7 @@ impl Config {
             database_url,
             static_dir,
             timezone,
+            secret_key_file,
             registration_enabled,
             passkey: file.auth.passkey,
             oidc,

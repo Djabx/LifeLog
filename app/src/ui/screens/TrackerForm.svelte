@@ -12,6 +12,8 @@
   import { displayFlags, formatDisplay, parseDisplay, type Display } from '../../lib/domain/display';
   import { displayLabel } from '../../lib/figure';
   import UnitInput from '../components/UnitInput.svelte';
+  import CalendarLink from '../components/CalendarLink.svelte';
+  import { readSource } from '../../lib/io/ics';
   import { toast } from '../../lib/state.svelte';
   import type { DisplayMode, GoalKind, Period, Polarity, TileSize, Tracker, TrackerField } from '../../lib/types';
   import { TILE_SIZES, tileSize } from '../../lib/domain/tile';
@@ -101,6 +103,17 @@
       size: t(`form.tile.${tile ?? 'auto'}`).toLocaleLowerCase(),
     }),
   );
+
+  /** Calendars feeding this tracker: linked on the server, or seen on imported events. */
+  let linkedFeeds = $state<string[]>([]);
+  const sumCalendar = $derived.by(() => {
+    const names = new Set(linkedFeeds);
+    if (existing) for (const e of app.events) if (e.tracker_id === existing.id) {
+      const src = readSource(e.source);
+      if (src) names.add(src.cal);
+    }
+    return names.size ? [...names].join(', ') : t('cal.sum.none');
+  });
 
   /** Schéma 6 × 2 de chaque taille : cases remplies. */
   const MINI: Record<TileSize | 'auto', number[]> = {
@@ -287,6 +300,14 @@
             </div>
             <span class="small muted">{tile ? t('form.tile.help') : t('form.tile.autoHelp', { size: t(`form.tile.${autoTile}`).toLowerCase() })}</span>
           </div>
+        </Fold>
+
+        <Fold id="t-calendar" icon="📆" color="#0090ff" title={t('cal.fold')} summary={sumCalendar} {...fold('calendar')}>
+          {#if existing}
+            <CalendarLink tracker={existing} onfeeds={(names) => (linkedFeeds = names)} />
+          {:else}
+            <p class="small muted">{t('cal.saveFirst')}</p>
+          {/if}
         </Fold>
 
         <Fold id="t-trophies" icon="🏆" color="#ffb224" title={t('form.fold.trophies')} summary={t(trophiesOn ? 'form.sum.trophiesOn' : 'form.sum.trophiesOff')} {...fold('trophies')}>

@@ -16,7 +16,7 @@ export const COLUMNS: Record<SyncTable, readonly string[]> = {
     'created_at', 'updated_at', 'deleted_at', 'device_id',
   ],
   event: [
-    'id', 'tracker_id', 'occurred_at', 'tz_offset', 'measures', 'note', 'ended_at',
+    'id', 'tracker_id', 'occurred_at', 'tz_offset', 'measures', 'note', 'ended_at', 'source',
     'created_at', 'updated_at', 'deleted_at', 'device_id',
   ],
 };
@@ -79,6 +79,8 @@ CREATE TABLE IF NOT EXISTS event (
   note         TEXT,
   -- Fin d'une période (instant UTC), pour un compteur de périodes. NULL : instant, ou période en cours.
   ended_at     TEXT,
+  -- Calendar an event comes from (JSON: feed, cal, uid, note). NULL: entered in LifeLog.
+  source       TEXT,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   deleted_at   TEXT,
@@ -96,6 +98,7 @@ export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[]
   { table: 'tracker', column: 'span', type: 'INTEGER' },
   { table: 'event', column: 'ended_at', type: 'TEXT' },
   { table: 'tracker', column: 'display', type: 'TEXT' },
+  { table: 'event', column: 'source', type: 'TEXT' },
 ];
 
 /**

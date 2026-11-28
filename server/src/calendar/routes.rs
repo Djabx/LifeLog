@@ -1,0 +1,202 @@
+//! HTTP routes for linked calendars (signed-in user only, never with an API token).
+
+use super::{fetch, ics, select, sync, Feed, NewFeed, Source};
+use crate::auth::require_user;
+use crate::error::AppError;
+use crate::AppState;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::Json;
+use axum_extra::extract::CookieJar;
+use chrono::Utc;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+fn bad(e: anyhow::Error) -> AppError {
+    AppError::BadRequest(format!("{e:#}"))
+}
+
+/// GET /api/v1/calendars
+pub async fn list(State(state): State<AppState>, jar: CookieJar) -> Result<Json<Value>, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    Ok(Json(json!({ "calendars": state.db.feeds_of(&uid).await? })))
+}
+
+#[derive(Deserialize)]
+pub struct AccountBody {
+    server: String,
+    username: String,
+    password: String,
+}
+
+/// POST /api/v1/calendars/account — the calendars of a CalDAV account, to pick one.
+pub async fn account(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Json(b): Json<AccountBody>,
+) -> Result<Json<Value>, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    if !state.rate_limit.check(&format!("caldav:{uid}")) {
+        return Err(AppError::TooManyRequests);
+    }
+    let acc = fetch::Account {
+        server: b.server.trim(),
+        username: b.username.trim(),
+        password: b.password.trim(),
+    };
+    let calendars = fetch::list(&state.http, &acc).await.map_err(bad)?;
+    Ok(Json(json!({ "calendars": calendars })))
+}
+
+#[derive(Deserialize)]
+pub struct PreviewBody {
+    source: Source,
+    #[serde(default)]
+    title_filter: Option<String>,
+}
+
+fn brief(e: &ics::CalEvent) -> Value {
+    json!({
+        "title": e.summary,
+        "location": e.location,
+        "start": super::iso(e.start),
+        "end": e.end.map(super::iso),
+        "all_day": e.all_day,
+    })
+}
+
+/// POST /api/v1/calendars/preview — what linking would bring, before linking.
+pub async fn preview(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Json(b): Json<PreviewBody>,
+) -> Result<Json<Value>, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    if !state.rate_limit.check(&format!("caldav:{uid}")) {
+        return Err(AppError::TooManyRequests);
+    }
+    let (name, events) = b.source.read(&state).await.map_err(bad)?;
+    let mut events: Vec<_> = select(events, None, b.title_filter.as_deref())
+        .into_iter()
+        .filter(|e| !e.cancelled)
+        .collect();
+    events.sort_by_key(|e| e.start);
+    let now = Utc::now();
+    let (past, upcoming): (Vec<_>, Vec<_>) = events.iter().partition(|e| e.start <= now);
+    Ok(Json(json!({
+        "name": name,
+        "total": events.len(),
+        "upcoming": upcoming.len(),
+        "past": past.len(),
+        "first_at": events.first().map(|e| super::iso(e.start)),
+        "next": upcoming.iter().take(3).map(|e| brief(e)).collect::<Vec<_>>(),
+        "last": past.iter().rev().take(3).map(|e| brief(e)).collect::<Vec<_>>(),
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct CreateBody {
+    tracker_id: String,
+    source: Source,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default = "yes")]
+    include_past: bool,
+    #[serde(default)]
+    title_filter: Option<String>,
+}
+fn yes() -> bool {
+    true
+}
+
+async fn synced(state: &AppState, uid: &str, feed: &Feed) -> Result<Json<Value>, AppError> {
+    // A failed read is kept on the calendar (last_error) and shown by the app.
+    let _ = sync(state, feed).await;
+    let fresh = state
+        .db
+        .feed(uid, &feed.id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(json!({ "calendar": fresh })))
+}
+
+/// POST /api/v1/calendars — links a calendar to a tracker, and reads it right away.
+pub async fn create(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Json(b): Json<CreateBody>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    let uid = require_user(&state, &jar).await?;
+    if !state.db.tracker_exists(&uid, &b.tracker_id).await? {
+        return Err(AppError::BadRequest(
+            "compteur inconnu (synchronise d'abord)".into(),
+        ));
+    }
+    // Checked now, so a typo shows up here rather than at the first read.
+    match &b.source {
+        Source::Link { url } => drop(fetch::check_url(url).map_err(bad)?),
+        Source::Caldav {
+            server, calendar, ..
+        } => {
+            fetch::check_url(server).map_err(bad)?;
+            fetch::check_url(calendar).map_err(bad)?;
+        }
+    }
+    let name = b
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(80).collect::<String>())
+        .unwrap_or_else(|| "Calendrier".into());
+    let filter = b
+        .title_filter
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let sealed = state.seal_source(&b.source).map_err(bad)?;
+    let feed = state
+        .db
+        .insert_feed(
+            &uid,
+            &sealed,
+            &NewFeed {
+                tracker_id: &b.tracker_id,
+                source: &b.source,
+                name: &name,
+                include_past: b.include_past,
+                title_filter: filter,
+            },
+        )
+        .await?;
+    let res = synced(&state, &uid, &feed).await?;
+    Ok((StatusCode::CREATED, res))
+}
+
+/// POST /api/v1/calendars/{id}/sync — reads it now.
+pub async fn sync_now(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    if !state.rate_limit.check(&format!("caldav:{uid}")) {
+        return Err(AppError::TooManyRequests);
+    }
+    let feed = state.db.feed(&uid, &id).await?.ok_or(AppError::NotFound)?;
+    synced(&state, &uid, &feed).await
+}
+
+/// DELETE /api/v1/calendars/{id} — unlinks it. The events already brought stay.
+pub async fn remove(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    if state.db.delete_feed(&uid, &id).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(AppError::NotFound)
+    }
+}

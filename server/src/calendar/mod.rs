@@ -1,0 +1,557 @@
+//! Calendars linked to a tracker: their events become LifeLog events.
+//!
+//! The server reads each linked calendar every [`INTERVAL`] (a published link, or a CalDAV
+//! account) and writes its events through the normal merge, so they reach every device on
+//! the next sync. An event keeps an id derived from the calendar's UID: reading the same
+//! calendar again (or importing its `.ics` file in the app) never makes duplicates.
+//!
+//! What the calendar owns: the date, the end (span trackers), and the note while nobody
+//! edited it. Measures and a note written in LifeLog stay. A future event that leaves the
+//! calendar, or is cancelled, goes to the trash; a past one stays, since it happened.
+
+pub mod fetch;
+pub mod ics;
+pub mod routes;
+pub mod secret;
+
+use crate::db::{now, ChangeSet, Db, Row};
+use crate::AppState;
+use anyhow::{anyhow, Context, Result};
+use chrono::{DateTime, SecondsFormat, Utc};
+use ics::CalEvent;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use sqlx::Row as _;
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
+
+/// How often the server reads each linked calendar.
+pub const INTERVAL: Duration = Duration::from_secs(30 * 60);
+
+/// Id of the LifeLog event made from a calendar event. Same recipe in the app
+/// (`app/src/lib/io/ics.ts`), so a file import and a linked calendar meet on the same rows.
+pub fn event_id(tracker_id: &str, uid: &str, recurrence: Option<&str>) -> String {
+    let d = Sha256::digest(
+        format!(
+            "lifelog-calendar\n{tracker_id}\n{uid}\n{}",
+            recurrence.unwrap_or("")
+        )
+        .as_bytes(),
+    );
+    let mut b = [0u8; 16];
+    b.copy_from_slice(&d[..16]);
+    b[6] = (b[6] & 0x0f) | 0x80; // UUID version 8 (custom)
+    b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
+    uuid::Uuid::from_bytes(b).to_string()
+}
+
+fn iso(t: DateTime<Utc>) -> String {
+    t.to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+/// Where to read a calendar. Kept encrypted in `calendar_feed.secret`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Source {
+    Link {
+        url: String,
+    },
+    Caldav {
+        server: String,
+        username: String,
+        password: String,
+        /// URL of the chosen calendar.
+        calendar: String,
+        #[serde(default)]
+        name: Option<String>,
+    },
+}
+
+impl Source {
+    fn kind(&self) -> &'static str {
+        match self {
+            Source::Link { .. } => "link",
+            Source::Caldav { .. } => "caldav",
+        }
+    }
+
+    /// What the app shows of the source: never the full link nor the password.
+    fn hint(&self) -> String {
+        match self {
+            Source::Link { url } => fetch::check_url(url)
+                .ok()
+                .and_then(|u| u.host_str().map(|h| format!("{h}/…")))
+                .unwrap_or_else(|| "…".into()),
+            Source::Caldav {
+                server, username, ..
+            } => {
+                let host = fetch::check_url(server)
+                    .ok()
+                    .and_then(|u| u.host_str().map(str::to_string))
+                    .unwrap_or_default();
+                format!("{username} · {host}")
+            }
+        }
+    }
+
+    /// Downloads the calendar: its name (if it gives one) and its events.
+    pub async fn read(&self, state: &AppState) -> Result<(Option<String>, Vec<CalEvent>)> {
+        let tz = state.config.timezone;
+        match self {
+            Source::Link { url } => {
+                let text = fetch::link(&state.http, url).await?;
+                let cal = ics::parse(&text, tz);
+                Ok((cal.name, cal.events))
+            }
+            Source::Caldav {
+                server,
+                username,
+                password,
+                calendar,
+                name,
+            } => {
+                let acc = fetch::Account {
+                    server,
+                    username,
+                    password,
+                };
+                let texts = fetch::events(&state.http, &acc, calendar).await?;
+                let events = texts
+                    .iter()
+                    .flat_map(|t| ics::parse(t, tz).events)
+                    .collect();
+                Ok((name.clone(), events))
+            }
+        }
+    }
+}
+
+/// A linked calendar, as the app sees it.
+#[derive(Debug, Clone, Serialize)]
+pub struct Feed {
+    pub id: String,
+    pub tracker_id: String,
+    pub kind: String,
+    pub name: String,
+    pub hint: String,
+    pub include_past: bool,
+    pub title_filter: Option<String>,
+    pub created_at: String,
+    pub last_sync_at: Option<String>,
+    pub last_error: Option<String>,
+    pub stats: Option<Value>,
+    #[serde(skip)]
+    user_id: String,
+    #[serde(skip)]
+    secret: String,
+}
+
+#[derive(Debug, Default, Clone, Copy, Serialize)]
+pub struct Stats {
+    pub upcoming: u32,
+    pub past: u32,
+    pub added: u32,
+    pub updated: u32,
+    pub removed: u32,
+}
+
+/// The events that a feed keeps: title filter, and past events only if asked.
+pub fn select(
+    events: Vec<CalEvent>,
+    since: Option<DateTime<Utc>>,
+    title_filter: Option<&str>,
+) -> Vec<CalEvent> {
+    let filter = title_filter
+        .map(|f| f.trim().to_lowercase())
+        .filter(|f| !f.is_empty());
+    events
+        .into_iter()
+        .filter(|e| match &filter {
+            Some(f) => e.summary.to_lowercase().contains(f),
+            None => true,
+        })
+        .filter(|e| since.is_none_or(|s| e.start >= s))
+        .collect()
+}
+
+fn source_json(feed_id: &str, cal: &str, e: &CalEvent) -> String {
+    json!({ "feed": feed_id, "cal": cal, "uid": e.uid, "note": e.note() }).to_string()
+}
+
+fn source_note(row: &Row) -> Option<String> {
+    let src: Value = serde_json::from_str(row.get("source")?.as_str()?).ok()?;
+    src.get("note")?.as_str().map(str::to_string)
+}
+
+fn source_feed(row: &Row) -> Option<String> {
+    let src: Value = serde_json::from_str(row.get("source")?.as_str()?).ok()?;
+    src.get("feed")?.as_str().map(str::to_string)
+}
+
+/// Rows to write so that the tracker matches the calendar.
+pub async fn plan(
+    state: &AppState,
+    user_id: &str,
+    tracker_id: &str,
+    feed_id: &str,
+    cal_name: &str,
+    events: &[CalEvent],
+    now_at: DateTime<Utc>,
+) -> Result<(ChangeSet, Stats)> {
+    let span = state.db.tracker_is_span(user_id, tracker_id).await?;
+    let existing: HashMap<String, Row> = state
+        .db
+        .calendar_events(user_id, tracker_id)
+        .await?
+        .into_iter()
+        .filter_map(|r| Some((r.get("id")?.as_str()?.to_string(), r)))
+        .collect();
+    let mut stats = Stats::default();
+    let mut out = ChangeSet::default();
+    let mut seen = HashSet::new();
+    let now_s = iso(now_at);
+    for e in events {
+        let id = event_id(tracker_id, &e.uid, e.recurrence.as_deref());
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let current = existing.get(&id);
+        let live = current.filter(|r| r.get("deleted_at").is_none_or(Value::is_null));
+        if e.cancelled {
+            if let Some(row) = live {
+                if e.start > now_at {
+                    let mut row = row.clone();
+                    row.insert("deleted_at".into(), json!(now_s));
+                    row.insert("updated_at".into(), json!(state.hlc.now()));
+                    row.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
+                    out.event.push(row);
+                    stats.removed += 1;
+                }
+            }
+            continue;
+        }
+        if e.start > now_at {
+            stats.upcoming += 1;
+        } else {
+            stats.past += 1;
+        }
+        let note = e.note();
+        let ended = if span { e.end.map(iso) } else { None };
+        let source = source_json(feed_id, cal_name, e);
+        match current {
+            // In the trash: the user chose not to count it.
+            Some(_) if live.is_none() => {}
+            None => {
+                let mut row = Row::new();
+                row.insert("id".into(), json!(id));
+                row.insert("tracker_id".into(), json!(tracker_id));
+                row.insert("occurred_at".into(), json!(iso(e.start)));
+                row.insert("tz_offset".into(), json!(e.tz_offset));
+                row.insert("measures".into(), Value::Null);
+                row.insert("note".into(), json!(note));
+                row.insert("ended_at".into(), json!(ended));
+                row.insert("source".into(), json!(source));
+                row.insert("created_at".into(), json!(now_s));
+                row.insert("updated_at".into(), json!(state.hlc.now()));
+                row.insert("deleted_at".into(), Value::Null);
+                row.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
+                out.event.push(row);
+                stats.added += 1;
+            }
+            Some(row) => {
+                let old_note = row.get("note").and_then(Value::as_str);
+                // A note written in LifeLog wins over the calendar's.
+                let edited = old_note.is_some() && old_note.map(str::to_string) != source_note(row);
+                let mut next = row.clone();
+                next.insert("occurred_at".into(), json!(iso(e.start)));
+                next.insert("tz_offset".into(), json!(e.tz_offset));
+                if span {
+                    next.insert("ended_at".into(), json!(ended));
+                }
+                if !edited {
+                    next.insert("note".into(), json!(note));
+                }
+                next.insert("source".into(), json!(source));
+                let same = ["occurred_at", "tz_offset", "ended_at", "note", "source"]
+                    .iter()
+                    .all(|k| {
+                        let (a, b) = (row.get(*k), next.get(*k));
+                        // Dates are compared as instants (the app may write them differently).
+                        match (a.and_then(Value::as_str), b.and_then(Value::as_str)) {
+                            (Some(x), Some(y)) if *k == "occurred_at" || *k == "ended_at" => {
+                                DateTime::parse_from_rfc3339(x).ok()
+                                    == DateTime::parse_from_rfc3339(y).ok()
+                            }
+                            (Some(x), Some(y)) if *k == "source" => {
+                                serde_json::from_str::<Value>(x).ok()
+                                    == serde_json::from_str::<Value>(y).ok()
+                            }
+                            _ => a.unwrap_or(&Value::Null) == b.unwrap_or(&Value::Null),
+                        }
+                    });
+                if !same {
+                    next.insert("updated_at".into(), json!(state.hlc.now()));
+                    next.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
+                    out.event.push(next);
+                    stats.updated += 1;
+                }
+            }
+        }
+    }
+    // Future events of this feed that left the calendar.
+    for (id, row) in &existing {
+        let future = row
+            .get("occurred_at")
+            .and_then(Value::as_str)
+            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+            .is_some_and(|t| t > now_at);
+        let live = row.get("deleted_at").is_none_or(Value::is_null);
+        if live && future && !seen.contains(id) && source_feed(row).as_deref() == Some(feed_id) {
+            let mut row = row.clone();
+            row.insert("deleted_at".into(), json!(now_s));
+            row.insert("updated_at".into(), json!(state.hlc.now()));
+            row.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
+            out.event.push(row);
+            stats.removed += 1;
+        }
+    }
+    Ok((out, stats))
+}
+
+/// Reads a linked calendar and updates its tracker.
+pub async fn sync(state: &AppState, feed: &Feed) -> Result<Stats> {
+    let result = async {
+        if !state
+            .db
+            .tracker_exists(&feed.user_id, &feed.tracker_id)
+            .await?
+        {
+            anyhow::bail!("le compteur n'existe plus");
+        }
+        let source = state.open_source(&feed.secret)?;
+        let (_, events) = source.read(state).await?;
+        let since = (!feed.include_past)
+            .then(|| DateTime::parse_from_rfc3339(&feed.created_at).ok())
+            .flatten()
+            .map(|t| t.with_timezone(&Utc));
+        let events = select(events, since, feed.title_filter.as_deref());
+        let (changes, stats) = plan(
+            state,
+            &feed.user_id,
+            &feed.tracker_id,
+            &feed.id,
+            &feed.name,
+            &events,
+            Utc::now(),
+        )
+        .await?;
+        if !changes.is_empty() {
+            state.db.apply(&feed.user_id, &changes).await?;
+        }
+        Ok(stats)
+    }
+    .await;
+    let (error, stats) = match &result {
+        Ok(s) => (None, Some(json!(s))),
+        Err(e) => (Some(format!("{e:#}")), None),
+    };
+    state
+        .db
+        .feed_synced(&feed.id, error.as_deref(), stats.as_ref())
+        .await?;
+    result
+}
+
+/// Reads every linked calendar, forever.
+pub async fn run(state: AppState) {
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    loop {
+        match state.db.all_feeds().await {
+            Ok(feeds) => {
+                for f in feeds {
+                    if let Err(e) = sync(&state, &f).await {
+                        tracing::warn!("calendar {}: {e:#}", f.id);
+                    }
+                }
+            }
+            Err(e) => tracing::warn!("calendars: {e:#}"),
+        }
+        tokio::time::sleep(INTERVAL).await;
+    }
+}
+
+impl AppState {
+    fn secrets(&self) -> Result<&secret::SecretBox> {
+        self.secrets
+            .as_ref()
+            .ok_or_else(|| anyhow!("clé secrète du serveur indisponible (voir les logs)"))
+    }
+
+    fn open_source(&self, sealed: &str) -> Result<Source> {
+        let plain = self.secrets()?.open(sealed)?;
+        serde_json::from_str(&plain).context("secret du calendrier illisible")
+    }
+
+    pub fn seal_source(&self, src: &Source) -> Result<String> {
+        self.secrets()?.seal(&serde_json::to_string(src)?)
+    }
+}
+
+pub struct NewFeed<'a> {
+    pub tracker_id: &'a str,
+    pub source: &'a Source,
+    pub name: &'a str,
+    pub include_past: bool,
+    pub title_filter: Option<&'a str>,
+}
+
+fn feed_from(r: &sqlx::any::AnyRow) -> Result<Feed> {
+    Ok(Feed {
+        id: r.try_get("id")?,
+        user_id: r.try_get("user_id")?,
+        tracker_id: r.try_get("tracker_id")?,
+        kind: r.try_get("kind")?,
+        name: r.try_get("name")?,
+        hint: r.try_get("hint")?,
+        secret: r.try_get("secret")?,
+        include_past: r.try_get::<i64, _>("include_past")? != 0,
+        title_filter: r.try_get("title_filter")?,
+        created_at: r.try_get("created_at")?,
+        last_sync_at: r.try_get("last_sync_at")?,
+        last_error: r.try_get("last_error")?,
+        stats: r
+            .try_get::<Option<String>, _>("stats")?
+            .and_then(|s| serde_json::from_str(&s).ok()),
+    })
+}
+
+const FEED_COLUMNS: &str = "id, user_id, tracker_id, kind, name, hint, secret, CAST(include_past AS BIGINT) AS include_past, title_filter, created_at, last_sync_at, last_error, stats";
+
+impl Db {
+    pub async fn insert_feed(&self, user_id: &str, sealed: &str, f: &NewFeed<'_>) -> Result<Feed> {
+        let id = uuid::Uuid::now_v7().to_string();
+        sqlx::query("INSERT INTO calendar_feed (id, user_id, tracker_id, kind, name, hint, secret, include_past, title_filter, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)")
+            .bind(&id)
+            .bind(user_id)
+            .bind(f.tracker_id)
+            .bind(f.source.kind())
+            .bind(f.name)
+            .bind(f.source.hint())
+            .bind(sealed)
+            .bind(i64::from(f.include_past))
+            .bind(f.title_filter)
+            .bind(now())
+            .execute(&self.pool)
+            .await?;
+        self.feed(user_id, &id)
+            .await?
+            .ok_or_else(|| anyhow!("calendar not saved"))
+    }
+
+    pub async fn feed(&self, user_id: &str, id: &str) -> Result<Option<Feed>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {FEED_COLUMNS} FROM calendar_feed WHERE user_id = $1 AND id = $2"
+        )))
+        .bind(user_id)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .as_ref()
+        .map(feed_from)
+        .transpose()
+    }
+
+    pub async fn feeds_of(&self, user_id: &str) -> Result<Vec<Feed>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {FEED_COLUMNS} FROM calendar_feed WHERE user_id = $1 ORDER BY created_at"
+        )))
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(feed_from)
+        .collect()
+    }
+
+    pub async fn all_feeds(&self) -> Result<Vec<Feed>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {FEED_COLUMNS} FROM calendar_feed ORDER BY created_at"
+        )))
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(feed_from)
+        .collect()
+    }
+
+    pub async fn delete_feed(&self, user_id: &str, id: &str) -> Result<bool> {
+        Ok(
+            sqlx::query("DELETE FROM calendar_feed WHERE user_id = $1 AND id = $2")
+                .bind(user_id)
+                .bind(id)
+                .execute(&self.pool)
+                .await?
+                .rows_affected()
+                > 0,
+        )
+    }
+
+    pub async fn feed_synced(
+        &self,
+        id: &str,
+        error: Option<&str>,
+        stats: Option<&Value>,
+    ) -> Result<()> {
+        // Keep the last good figures when a read fails.
+        sqlx::query("UPDATE calendar_feed SET last_sync_at = $1, last_error = $2, stats = COALESCE($3, stats) WHERE id = $4")
+            .bind(now())
+            .bind(error)
+            .bind(stats.map(Value::to_string))
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn tracker_is_span(&self, user_id: &str, tracker_id: &str) -> Result<bool> {
+        Ok(sqlx::query(
+            "SELECT CAST(span AS BIGINT) AS span FROM tracker WHERE user_id = $1 AND id = $2",
+        )
+        .bind(user_id)
+        .bind(tracker_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .and_then(|r| r.try_get::<Option<i64>, _>("span").ok().flatten())
+        .unwrap_or(0)
+            != 0)
+    }
+
+    /// Events of a tracker that came from a calendar (trashed ones included).
+    pub async fn calendar_events(&self, user_id: &str, tracker_id: &str) -> Result<Vec<Row>> {
+        let rows = sqlx::query(
+            "SELECT * FROM event WHERE user_id = $1 AND tracker_id = $2 AND source IS NOT NULL",
+        )
+        .bind(user_id)
+        .bind(tracker_id)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(|r| crate::db::decode("event", r)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stable_ids() {
+        let a = event_id("t1", "abc@icloud.com", None);
+        assert_eq!(a, event_id("t1", "abc@icloud.com", None));
+        assert_ne!(a, event_id("t2", "abc@icloud.com", None));
+        assert_ne!(a, event_id("t1", "abc@icloud.com", Some("20261212T200000")));
+        assert_eq!(&a[14..15], "8");
+        // Shared with the app: see app/src/lib/io/ics.test.ts.
+        assert_eq!(a, "84473459-d246-8fea-ba5a-f5fad77b2996");
+    }
+}
