@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0](https://github.com/Djabx/LifeLog/compare/v0.2.0...v0.3.0) (2026-11-28)
+
+
+### Features
+
+* **app:** add examples for periods and countdowns ([604e8c6](https://github.com/Djabx/LifeLog/commit/604e8c6c5901cf877b24248b501d21b4de577644))
+* **app:** plan events in one step and fill in their measures later ([6da7a71](https://github.com/Djabx/LifeLog/commit/6da7a71d1df57a931381750589a4b7364a929dda))
+* let a tracker count down to its next planned event ([97d4b14](https://github.com/Djabx/LifeLog/commit/97d4b14f0194f4a188bc2c0248591e360758355b))
+* track periods with a start and an end ([5a44dbb](https://github.com/Djabx/LifeLog/commit/5a44dbb1e70edc8ec082380ad65942036497fac1))
+
 ## [0.2.0](https://github.com/Djabx/LifeLog/compare/v0.1.0...v0.2.0) (2026-11-28)
 
 
