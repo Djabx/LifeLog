@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/Djabx/LifeLog/compare/v0.4.0...v0.4.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* make linking a calendar hard to miss ([7a4e0b5](https://github.com/Djabx/LifeLog/commit/7a4e0b54c0f5798722186d84f4de38b85296a165))
+
 ## [0.4.0](https://github.com/Djabx/LifeLog/compare/v0.3.0...v0.4.0) (2026-11-28)
 
 
