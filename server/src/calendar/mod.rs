@@ -97,6 +97,25 @@ impl Source {
 
     /// Downloads the calendar: its name (if it gives one) and its events.
     pub async fn read(&self, state: &AppState) -> Result<(Option<String>, Vec<CalEvent>)> {
+        let started = std::time::Instant::now();
+        let result = self.read_inner(state).await;
+        match &result {
+            Ok((_, events)) => tracing::info!(
+                "calendar ({}) read: {} events in {} ms",
+                self.kind(),
+                events.len(),
+                started.elapsed().as_millis()
+            ),
+            Err(e) => tracing::warn!(
+                "calendar ({}) not read after {} ms: {e:#}",
+                self.kind(),
+                started.elapsed().as_millis()
+            ),
+        }
+        result
+    }
+
+    async fn read_inner(&self, state: &AppState) -> Result<(Option<String>, Vec<CalEvent>)> {
         let tz = state.config.timezone;
         match self {
             Source::Link { url } => {

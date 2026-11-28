@@ -160,6 +160,11 @@ async fn dav(
         .map_err(|e| hide(e, "serveur CalDAV injoignable"))?;
     let status = res.status();
     let final_url = res.url().clone();
+    // Host only: paths hold account ids, and a published link is a secret.
+    tracing::debug!(
+        "CalDAV {method} {} -> {status}",
+        final_url.host_str().unwrap_or("?")
+    );
     if status != StatusCode::MULTI_STATUS && !status.is_success() {
         return Err(http_error(status));
     }

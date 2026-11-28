@@ -505,5 +505,8 @@ export const en: Record<Key, string> = {
   'cal.kind.caldav': "CalDAV",
   'cal.another': "Add a source",
   'cal.from': "From the calendar “{name}”. Change the date in that calendar: LifeLog follows.",
+  'cal.reading': "Reading the calendar…",
+  'cal.linking': "Linking the calendar and bringing its events…",
+  'cal.linkedToast': "Calendar “{name}” linked",
   'cal.badgeTitle': "From the calendar “{name}”",
 };

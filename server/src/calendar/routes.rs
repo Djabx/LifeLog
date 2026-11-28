@@ -44,7 +44,11 @@ pub async fn account(
         username: b.username.trim(),
         password: b.password.trim(),
     };
-    let calendars = fetch::list(&state.http, &acc).await.map_err(bad)?;
+    let calendars = fetch::list(&state.http, &acc).await.map_err(|e| {
+        tracing::warn!("CalDAV account not read: {e:#}");
+        bad(e)
+    })?;
+    tracing::info!("CalDAV account: {} calendars", calendars.len());
     Ok(Json(json!({ "calendars": calendars })))
 }
 
