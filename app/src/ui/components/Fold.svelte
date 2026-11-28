@@ -44,7 +44,7 @@
 
 <section class="fold" class:open bind:this={tile} style:--c={color}>
   <h2>
-    <button class="head" id="fold-{id}-head" aria-expanded={open} aria-controls="fold-{id}" onclick={ontoggle}>
+    <button type="button" class="head" id="fold-{id}-head" aria-expanded={open} aria-controls="fold-{id}" onclick={ontoggle}>
       <span class="icon" aria-hidden="true">{icon}</span>
       <span class="text">
         <span class="title">{title}</span>

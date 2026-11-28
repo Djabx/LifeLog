@@ -1,3 +1,4 @@
+import { resolveDisplay, type Display } from './domain/display';
 import { db } from './db/client';
 import { rememberHolder } from './storage';
 import type { LifeEvent, Tracker, TrackerField } from './types';
@@ -46,10 +47,15 @@ export interface TrackerView {
   stats: TrackerStats;
   goal: GoalStatus | null;
   achievements: Achievement[];
+  /** What the tile shows big: the user's choice, or the automatic one. */
+  display: Display;
 }
 
-/** Calcule la vue d'un compteur à un instant donné. */
-export function viewOf(tracker: Tracker, now: number): TrackerView {
+/**
+ * Calcule la vue d'un compteur à un instant donné. `ownFields`: the measures to use instead
+ * of the saved ones (the tracker form previews unsaved changes).
+ */
+export function viewOf(tracker: Tracker, now: number, ownFields?: TrackerField[]): TrackerView {
   const events: LifeEvent[] = [];
   const upcoming: LifeEvent[] = [];
   const spans = isSpan(tracker);
@@ -63,12 +69,12 @@ export function viewOf(tracker: Tracker, now: number): TrackerView {
     } else events.push(e);
   }
   upcoming.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
-  const fields = app.fields.filter((f) => f.tracker_id === tracker.id);
+  const fields = ownFields ?? app.fields.filter((f) => f.tracker_id === tracker.id);
   const todo = events.filter((e) => needsCompletion(e, fields, now)).sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
   const tz = localOffset();
   const stats = computeStats(tracker, events, now, tz);
   const goal = goalStatus(tracker, events, now, tz);
-  return { tracker, fields, events, upcoming, todo, running, span: spans ? spanStats(events) : null, stats, goal, achievements: achievements(tracker, stats, goal) };
+  return { tracker, fields, events, upcoming, todo, running, span: spans ? spanStats(events) : null, stats, goal, achievements: achievements(tracker, stats, goal), display: resolveDisplay(tracker, fields, events, upcoming.length > 0) };
 }
 
 // ---------- toasts ----------

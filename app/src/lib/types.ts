@@ -34,6 +34,8 @@ export interface Tracker extends SyncMeta {
   show_next?: number | null;
   /** Tracks periods, with a start and an end (sleep, fasting): 1. Instant events otherwise. */
   span?: number | null;
+  /** What the tile shows big: null = automatic. See `domain/display.ts`. */
+  display?: string | null;
 }
 
 export interface TrackerField extends SyncMeta {
@@ -80,7 +82,7 @@ export interface MergeSummary {
 
 export type TrackerInput = Pick<
   Tracker,
-  'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span'
+  'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span' | 'display'
 > & { id?: string };
 
 export type FieldInput = { id?: string; name: string; unit: string | null };

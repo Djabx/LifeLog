@@ -278,7 +278,7 @@
     >
       {#each views as v (v.tracker.id)}
         <div
-          class="cell {tileSize(v.tracker, v.fields.length)}"
+          class="cell {tileSize(v.tracker, v.display)}"
           class:placeholder={lifted === v.tracker.id}
           class:pressing={pressing === v.tracker.id}
           data-cell={v.tracker.id}

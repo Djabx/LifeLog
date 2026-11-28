@@ -260,6 +260,27 @@ describe('Store', () => {
     expect(a.getTracker(t.id)!.show_next).toBeNull();
   });
 
+  it('saves and syncs what the tile shows, and rejects unknown choices', async () => {
+    const a = await newStore();
+    const input = { name: 'Bière', icon: null, color: null, polarity: 'bad' as const, display_mode: 'abstinence' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const t = a.saveTracker({ ...input, display: 'measure:f1:sum:week' });
+    expect(a.getTracker(t.id)!.display).toBe('measure:f1:sum:week');
+    a.saveTracker({ ...input, id: t.id });
+    expect(a.getTracker(t.id)!.display).toBe('measure:f1:sum:week');
+    a.saveTracker({ ...input, id: t.id, display: 'whatever' });
+    expect(a.getTracker(t.id)!.display).toBeNull();
+
+    a.saveTracker({ ...input, id: t.id, display: 'avg' });
+    const b = await newStore();
+    b.merge(a.snapshot());
+    expect(b.getTracker(t.id)!.display).toBe('avg');
+    const snap = a.snapshot();
+    snap.tracker[0].display = 'measure:x:sum:year';
+    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    b.merge(snap);
+    expect(b.getTracker(t.id)!.display).toBeNull();
+  });
+
   it('enregistre la fin des périodes et refuse une fin avant le début', async () => {
     const a = await newStore();
     const t = a.saveTracker({ name: 'Sommeil', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null, span: 1 });
