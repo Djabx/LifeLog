@@ -1,9 +1,9 @@
 <script lang="ts">
   import { db } from '../../lib/db/client';
-  import { clockDuration, fmtNumber, fmtRelative, fmtShortDate, fmtTime, humanDuration, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
+  import { fmtRelative, fmtShortDate, t, untilLabel } from '../../lib/i18n/index.svelte';
+  import { figureOf } from '../../lib/figure';
   import { startSpan, stopSpan } from '../../lib/spans';
-  import { TALLY_MAX, tileSize } from '../../lib/domain/tile';
-  import { unitLabel } from '../../lib/templates';
+  import { tileSize } from '../../lib/domain/tile';
   import { toast, type TrackerView } from '../../lib/state.svelte';
   import { go } from '../../lib/router.svelte';
   import GoalBar from './GoalBar.svelte';
@@ -25,50 +25,19 @@
   } = $props();
   const tr = $derived(view.tracker);
   const s = $derived(view.stats);
-  const size = $derived(tileSize(tr, view.fields.length));
+  const size = $derived(tileSize(tr, view.display));
   const wide = $derived(size === 'wide');
-  const abstinence = $derived(tr.display_mode === 'abstinence');
-  /** Dernières saisies avec mesures, de la plus ancienne à la plus récente. */
-  const measured = $derived(
-    view.fields.length
-      ? view.events.filter((e) => e.measures && Object.keys(e.measures).length).sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)).slice(-12)
-      : [],
-  );
-  const last = $derived(measured.at(-1) ?? null);
   /** Next planned event, shown as a countdown under the tile's main figure. */
   const next = $derived(view.upcoming[0] ?? null);
   /** The tile looks ahead: a countdown to the next planned event. */
-  const ahead = $derived(!!tr.show_next);
-  const lastAt = $derived(view.stats.lastAt);
+  const ahead = $derived(view.display.kind === 'next');
   /** Span tracker (sleep, fasting): Start, then Stop. */
   const sp = $derived(view.span);
   const running = $derived(view.running);
-  /** « 12,5 / 8 » : une valeur par mesure ; l'unité seulement si elle est commune. */
-  const lastValue = $derived.by(() => {
-    if (!last) return '';
-    const vals = view.fields.map((f) => last.measures![f.id]).filter((n) => n !== undefined).map((n) => fmtNumber(n, 1));
-    const units = new Set(view.fields.map((f) => f.unit));
-    const u = units.size === 1 ? [...units][0] : null;
-    return vals.join(' / ') + (u ? ` ${unitLabel(u)}` : '');
-  });
-  /** Une courbe par mesure : échelle commune si même unité (tension), sinon chacune la sienne. */
-  const lines = $derived.by(() => {
-    if (measured.length < 2) return [];
-    const shared = new Set(view.fields.map((f) => f.unit)).size === 1;
-    const all = measured.flatMap((e) => Object.values(e.measures!));
-    return view.fields.map((f, i) => {
-      const pts = measured.map((e, x) => [x, e.measures![f.id]] as const).filter(([, y]) => y !== undefined);
-      const ys = shared ? all : pts.map(([, y]) => y);
-      const lo = Math.min(...ys), hi = Math.max(...ys);
-      const step = 100 / (measured.length - 1);
-      const d = pts.map(([x, y], k) => `${k ? 'L' : 'M'}${(x * step).toFixed(1)} ${(hi === lo ? 20 : 36 - ((y - lo) / (hi - lo)) * 32).toFixed(1)}`).join(' ');
-      return { d, faded: i > 0 };
-    });
-  });
-  /** Petits objectifs : on les montre en bâtons plutôt qu'en barre. */
-  const tally = $derived(view.goal && view.goal.unit === 'count' && view.goal.target > 0 && view.goal.target <= TALLY_MAX ? view.goal : null);
+  /** What the tile shows big, as chosen in the tracker form (or automatically). */
+  const fig = $derived(figureOf(view, view.display, now, size));
   const tallyLabel = $derived(
-    tally ? t('detail.goal.progress', { current: tally.current, target: tally.target, when: t(`period.this.${tally.period}`) }) : '',
+    fig.tally ? t('detail.goal.progress', { current: fig.tally.current, target: fig.tally.target, when: t(`period.this.${fig.tally.period}`) }) : '',
   );
 
   /** Planned events whose time came, still missing their measures. */
@@ -92,6 +61,7 @@
     if (mode === 'now') void log();
     else onlog(view, mode);
   }
+
 
   async function log(e?: MouseEvent) {
     e?.stopPropagation();
@@ -121,60 +91,20 @@
       <span class="icon" aria-hidden="true">{tr.icon ?? '•'}</span>
       <span class="name">{tr.name}</span>
     </span>
-    {#if sp}
-      {#if running}
-        {@const from = Date.parse(running.occurred_at)}
-        <span class="live"><span class="dot" aria-hidden="true"></span>{size === 'small' ? clockDuration(now - from) : t('span.since', { time: fmtTime(from) })}</span>
-        {#if size !== 'small'}<span class="big">{clockDuration(now - from)}</span>{/if}
-      {:else if sp.last}
-        {#if size === 'small'}
-          <span class="sub">{clockDuration(sp.lastMs)}</span>
-        {:else}
-          <span class="big">{clockDuration(sp.lastMs)}</span>
-          <span class="sub">{t('span.last', { when: fmtRelative(Date.parse(sp.last.ended_at!), now) })}{#if sp.avgMs !== null && s.count > 1}{' · '}{t('span.avg', { d: clockDuration(sp.avgMs) })}{/if}</span>
-        {/if}
-      {:else}
-        <span class={size === 'small' ? 'sub' : 'big none'}>{t('span.never')}</span>
-      {/if}
-    {:else if ahead}
-      {#if next}
-        {@const at = Date.parse(next.occurred_at)}
-        {#if size === 'small'}
-          <span class="sub"><b>{untilLabel(at, now, 'bare')}</b></span>
-        {:else}
-          <span class="big">{untilLabel(at, now, size === 'wide' ? 'full' : 'short')}</span>
-          <span class="sub">📅 {fmtShortDate(at, now)}{#if next.note}{' · '}{next.note}{/if}</span>
-        {/if}
-      {:else}
-        <span class={size === 'small' ? 'sub' : 'big none'}>{t('up.none')}</span>
-        {#if lastAt !== null && size !== 'small'}<span class="sub">{t('up.last', { when: fmtRelative(lastAt, now) })}</span>{/if}
-      {/if}
-    {:else if size === 'small'}
-      <span class="sub">
-        {#if abstinence}{humanDuration(s.currentGapFrom, now)}{:else if last}{lastValue}{:else}{t('dash.today', { n: s.today })}{/if}
-      </span>
-    {:else if abstinence}
-      <span class="big">{humanDuration(s.currentGapFrom, now)}</span>
-      <span class="sub">{sinceLabel(s.currentGapFrom, now, s.count === 0)}</span>
-    {:else if last && size !== 'normal'}
-      <span class="big">{lastValue}</span>
-      <span class="sub">{fmtRelative(Date.parse(last.occurred_at), now)}</span>
-      {#if lines.length}
+    {#if size === 'small'}
+      <span class="sub">{#if fig.live}<span class="dot" aria-hidden="true"></span> {/if}{#if !fig.none}<b>{fig.small}</b>{:else}{fig.small}{/if}</span>
+    {:else}
+      {#if fig.live}<span class="live"><span class="dot" aria-hidden="true"></span>{fig.live}</span>{/if}
+      {#if fig.tally}<Tally current={fig.tally.current} target={fig.tally.target} color="var(--c)" overColor="var(--bad)" label={tallyLabel} />{/if}
+      <span class="big" class:none={fig.none}>{fig.big}</span>
+      {#if fig.sub}<span class="sub">{fig.sub}</span>{/if}
+      {#if fig.spark}
         <svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-          {#each lines as l, i (i)}<path d={l.d} style:stroke-opacity={l.faded ? 0.45 : 1} />{/each}
+          {#each fig.spark as l, i (i)}<path d={l.d} style:stroke-opacity={l.faded ? 0.45 : 1} />{/each}
         </svg>
       {/if}
-    {:else if tally}
-      <Tally current={tally.current} target={tally.target} color="var(--c)" overColor="var(--bad)" label={tallyLabel} />
-      <span class="big">{tally.current} / {tally.target}</span>
-      <span class="sub">{t(`period.this.${tally.period}`)}{#if s.currentStreak > 1}{' · '}🔥 {t('dash.streak', { n: s.currentStreak })}{/if}</span>
-    {:else}
-      <span class="big">{t('dash.today', { n: s.today })}</span>
-      <span class="sub">
-        {t('dash.week', { n: s.thisWeek })}{#if s.currentStreak > 1}{' · '}🔥 {t('dash.streak', { n: s.currentStreak })}{/if}
-      </span>
     {/if}
-    {#if view.goal && !tally && size !== 'small'}
+    {#if view.goal && !fig.tally && size !== 'small'}
       <GoalBar goal={view.goal} compact />
     {/if}
     {#if next && !todo && !ahead}
@@ -208,6 +138,7 @@
     <button role="menuitem" onclick={() => pick('plan')}><span aria-hidden="true">📅</span><span>{t('menu.plan')}<small>{t('menu.planHelp')}</small></span></button>
   </div>
 </dialog>
+
 
 <style>
   .tracker {

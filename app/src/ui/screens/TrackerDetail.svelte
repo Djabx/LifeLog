@@ -2,6 +2,7 @@
   import { app, clock, viewOf } from '../../lib/state.svelte';
   import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtNumber, fmtRelative, humanDuration, locale, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
+  import { figureOf } from '../../lib/figure';
   import { evDay, eventsInRange, fieldSummaries, heatmap, measureSeries, periodSeries } from '../../lib/domain/stats';
   import { periodKey } from '../../lib/domain/time';
   import { localOffset } from '../../lib/db/store';
@@ -170,21 +171,10 @@
         {:else}
           <div class="big">{t('span.never')}</div>
         {/if}
-      {:else if tracker.show_next}
-        {#if view.upcoming[0]}
-          {@const at = Date.parse(view.upcoming[0].occurred_at)}
-          <div class="big">{untilLabel(at, clock.now)}</div>
-          <div class="muted">📅 {fmtDateTime(at)}{#if view.upcoming[0].note}{' · '}{view.upcoming[0].note}{/if}</div>
-        {:else}
-          <div class="big">{t('up.none')}</div>
-          {#if view.stats.lastAt !== null}<div class="muted">{t('up.last', { when: fmtRelative(view.stats.lastAt, clock.now) })}</div>{/if}
-        {/if}
-      {:else if tracker.display_mode === 'abstinence'}
-        <div class="big">{humanDuration(view.stats.currentGapFrom, clock.now)}</div>
-        <div class="muted">{sinceLabel(view.stats.currentGapFrom, clock.now, view.stats.count === 0)}</div>
       {:else}
-        <div class="big">{t('dash.today', { n: view.stats.today })}</div>
-        <div class="muted">{t('dash.week', { n: view.stats.thisWeek })}</div>
+        {@const fig = figureOf(view, view.display, clock.now, 'wide')}
+        <div class="big">{fig.big}</div>
+        {#if fig.sub}<div class="muted">{fig.sub}</div>{/if}
       {/if}
       <div class="hero-actions">
         <button class="btn primary log" onclick={quickLog}>{#if view.span}{view.running ? '⏹' : '▶'} {view.running ? t('span.stop') : t('span.start')}{:else}{t('dash.log')}{/if}</button>

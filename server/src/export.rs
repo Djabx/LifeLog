@@ -222,6 +222,7 @@ fn json_cols(table: &str, present: &[String]) -> String {
             "tile",
             "show_next",
             "span",
+            "display",
             "created_at",
             "updated_at",
             "deleted_at",

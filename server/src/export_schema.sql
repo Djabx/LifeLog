@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS tracker (
   show_next    INTEGER,
   -- Compteur de périodes, avec un début et une fin (sommeil, jeûne) : NULL ou 0 = non, 1 = oui.
   span         INTEGER,
+  -- What the tile shows big: NULL = automatic. See app/src/lib/domain/display.ts.
+  display      TEXT,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   deleted_at   TEXT,

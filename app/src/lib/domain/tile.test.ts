@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { tileSize } from './tile';
 
-const base = { tile: null, display_mode: 'frequency' as const, goal_count: null };
+const base = { tile: null, goal_count: null, span: null };
 
 describe('tileSize', () => {
-  it('choisit automatiquement selon le type', () => {
-    expect(tileSize({ ...base, display_mode: 'abstinence' }, 0)).toBe('wide');
-    expect(tileSize(base, 2)).toBe('wide');
-    expect(tileSize({ ...base, goal_count: 8 }, 0)).toBe('tall');
-    expect(tileSize({ ...base, goal_count: 100 }, 0)).toBe('normal');
-    expect(tileSize(base, 0)).toBe('normal');
+  it('choisit automatiquement selon ce que la tuile affiche', () => {
+    expect(tileSize(base, { kind: 'since' })).toBe('wide');
+    expect(tileSize({ ...base, span: 1 }, { kind: 'span' })).toBe('wide');
+    expect(tileSize(base, { kind: 'measure' })).toBe('wide');
+    expect(tileSize(base, { kind: 'measure', field: 'f', agg: 'sum', period: 'week' })).toBe('normal');
+    expect(tileSize({ ...base, goal_count: 8 }, { kind: 'goal' })).toBe('tall');
+    expect(tileSize({ ...base, goal_count: 100 }, { kind: 'goal' })).toBe('normal');
+    expect(tileSize({ ...base, goal_count: 8 }, { kind: 'count' })).toBe('normal');
+    expect(tileSize(base, { kind: 'next' })).toBe('normal');
   });
   it('respecte le choix de l’utilisateur', () => {
-    expect(tileSize({ ...base, tile: 'small' }, 2)).toBe('small');
-    expect(tileSize({ ...base, display_mode: 'abstinence', tile: 'normal' }, 0)).toBe('normal');
+    expect(tileSize({ ...base, tile: 'small' }, { kind: 'measure' })).toBe('small');
+    expect(tileSize({ ...base, tile: 'normal' }, { kind: 'since' })).toBe('normal');
   });
 });

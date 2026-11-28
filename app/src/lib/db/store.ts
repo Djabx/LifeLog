@@ -3,6 +3,7 @@ import {
   type SyncTable,
 } from './schema';
 import { TILE_SIZES } from '../domain/tile';
+import { validDisplay } from '../domain/display';
 import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
@@ -137,6 +138,7 @@ export class Store {
       tile: input.tile === undefined ? (existing?.tile ?? null) : input.tile,
       show_next: input.show_next === undefined ? (existing?.show_next ?? null) : input.show_next ? 1 : null,
       span: input.span === undefined ? (existing?.span ?? null) : input.span ? 1 : null,
+      display: input.display === undefined ? (existing?.display ?? null) : validDisplay(input.display),
       created_at: existing?.created_at ?? nowIso(),
       updated_at: stamp,
       deleted_at: null,
@@ -601,6 +603,7 @@ function sanitize(table: SyncTable, raw: Row): Row | null {
   if (table === 'tracker' && row.span !== null && row.span !== 0 && row.span !== 1) row.span = null;
   if (table === 'event' && row.ended_at !== null && (typeof row.ended_at !== 'string' || Number.isNaN(Date.parse(row.ended_at)))) row.ended_at = null;
   if (table === 'tracker' && row.show_next !== null && row.show_next !== 0 && row.show_next !== 1) row.show_next = null;
+  if (table === 'tracker') row.display = validDisplay(row.display);
   if (table === 'tracker_field' && row.sort_order === null) row.sort_order = 0;
   if (table === 'event' && row.measures !== null) {
     try {

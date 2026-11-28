@@ -1,13 +1,19 @@
 <script lang="ts">
-  import { app } from '../../lib/state.svelte';
+  import { app, clock, viewOf } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { uuidv7 } from '../../lib/db/ids';
+  import { clockDuration, t } from '../../lib/i18n/index.svelte';
   import { back, go, replace } from '../../lib/router.svelte';
   import { PALETTE, TEMPLATES } from '../../lib/templates';
   import EmojiPicker from '../components/EmojiPicker.svelte';
+  import Fold from '../components/Fold.svelte';
+  import DisplayPicker from '../components/DisplayPicker.svelte';
+  import TrackerCard from '../components/TrackerCard.svelte';
+  import { displayFlags, formatDisplay, parseDisplay, type Display } from '../../lib/domain/display';
+  import { displayLabel } from '../../lib/figure';
   import UnitInput from '../components/UnitInput.svelte';
   import { toast } from '../../lib/state.svelte';
-  import type { DisplayMode, GoalKind, Period, Polarity, TileSize } from '../../lib/types';
+  import type { DisplayMode, GoalKind, Period, Polarity, TileSize, Tracker, TrackerField } from '../../lib/types';
   import { TILE_SIZES, tileSize } from '../../lib/domain/tile';
   import { achievementsEnabled } from '../../lib/domain/achievements';
 
@@ -24,7 +30,8 @@
   let polarity = $state<Polarity>(existing?.polarity ?? tpl?.polarity ?? 'good');
   let mode = $state<DisplayMode>(existing?.display_mode ?? tpl?.display_mode ?? 'frequency');
   /** Countdown to the next planned event instead of the past (concerts, appointments). */
-  let showNext = $state<boolean>(!!(existing?.show_next ?? tpl?.show_next));
+  /** What the tile shows big: null for Auto. The countdown was a choice of its own before. */
+  let display = $state<Display | null>(parseDisplay(existing?.display) ?? (existing?.show_next || tpl?.show_next ? { kind: 'next' } : null));
   /** Periods with a start and an end (sleep, fasting), rather than instant events. */
   let span = $state<boolean>(!!(existing?.span ?? tpl?.span));
   /** The goal of a span tracker is a length, entered in hours and stored in minutes. */
@@ -36,15 +43,65 @@
   // svelte-ignore state_referenced_locally
   let fields = $state(
     existing
-      ? app.fields.filter((f) => f.tracker_id === existing.id).map((f) => ({ id: f.id as string | undefined, name: f.name, unit: f.unit ?? '' }))
-      : (tpl?.fields ?? []).map((f) => ({ id: undefined as string | undefined, name: t(f.name), unit: f.unit })),
+      ? app.fields.filter((f) => f.tracker_id === existing.id).map((f) => ({ id: f.id, name: f.name, unit: f.unit ?? '' }))
+      : // New measures get their id now, so that the tile can already show one of them.
+        (tpl?.fields ?? []).map((f) => ({ id: uuidv7(), name: t(f.name), unit: f.unit })),
   );
   /** Trophées : null = selon le type (désactivés pour un compteur neutre). */
   let trophies = $state<number | null>(existing?.achievements ?? tpl?.achievements ?? null);
   const trophiesOn = $derived(achievementsEnabled({ achievements: trophies, polarity }));
   /** Taille de la tuile : null = automatique. */
   let tile = $state<TileSize | null>(existing?.tile ?? null);
-  const autoTile = $derived(tileSize({ tile: null, display_mode: mode, span: span ? 1 : null, goal_count: goalKind && !span ? goalCount : null }, fields.length));
+
+  // ---------- the tracker as it would be saved, for the preview and the display choice ----------
+  const goalTotal = $derived(goalKind ? (span ? Math.round(goalHours * 60) : goalCount) : null);
+  // svelte-ignore state_referenced_locally
+  const draft: Tracker = $derived({
+    ...(existing ?? { id: 'new', sort_order: 0, archived_at: null, created_at: new Date(clock.now).toISOString(), updated_at: '', deleted_at: null, device_id: '' }),
+    name: name.trim() || t('form.name'),
+    icon: icon.trim() || null,
+    color,
+    polarity,
+    ...displayFlags(formatDisplay(display), mode),
+    goal_kind: goalKind || null,
+    goal_count: goalTotal,
+    goal_period: goalKind ? goalPeriod : null,
+    span: span ? 1 : null,
+    achievements: trophies,
+    tile,
+    display: formatDisplay(display),
+  });
+  const draftFields: TrackerField[] = $derived(
+    fields
+      .filter((f) => f.name.trim())
+      .map((f, i) => ({ id: f.id, tracker_id: draft.id, name: f.name.trim(), unit: f.unit || null, sort_order: i, created_at: '', updated_at: '', deleted_at: null, device_id: '' })),
+  );
+  const preview = $derived(viewOf(draft, clock.now, draftFields));
+  /** The choice, while it still makes sense (a removed goal or measure falls back to Auto). */
+  const chosen = $derived(display && formatDisplay(preview.display) === formatDisplay(display) ? display : null);
+  const autoTile = $derived(tileSize({ ...draft, tile: null }, preview.display));
+
+  // ---------- folds: one open at a time, each closed one sums up its settings ----------
+  let open = $state<string | null>(existing ? null : 'name');
+  const fold = (id: string) => ({ open: open === id, ontoggle: () => (open = open === id ? null : id) });
+  const sumName = $derived(name.trim() ? `${icon.trim() ? icon.trim() + ' ' : ''}${name.trim()}` : t('form.sum.unnamed'));
+  const sumType = $derived(`${t(`form.polarity.${polarity}`)} · ${t(span ? 'form.kind.span' : 'form.kind.instant').toLocaleLowerCase()}`);
+  const sumFields = $derived(draftFields.length ? draftFields.map((f) => f.name).join(', ') : t('form.sum.noFields'));
+  const sumGoal = $derived(
+    goalKind
+      ? t(goalKind === 'max' ? 'form.sum.goalMax' : 'form.sum.goalMin', {
+          n: span ? clockDuration(goalHours * 3_600_000) : t('form.sum.times', { n: goalCount }),
+          period: t(`period.${goalPeriod}`),
+        })
+      : t('form.sum.noGoal'),
+  );
+  const sumDisplay = $derived(
+    t('form.sum.display', {
+      what: chosen ? displayLabel(chosen, preview) : t('form.sum.auto', { what: displayLabel(preview.display, preview).toLocaleLowerCase() }),
+      size: t(`form.tile.${tile ?? 'auto'}`).toLocaleLowerCase(),
+    }),
+  );
+
   /** Schéma 6 × 2 de chaque taille : cases remplies. */
   const MINI: Record<TileSize | 'auto', number[]> = {
     auto: [], small: [0, 1], normal: [0, 1, 2], wide: [0, 1, 2, 3, 4, 5], tall: [0, 1, 2, 6, 7, 8],
@@ -69,14 +126,15 @@
           icon: icon.trim() || null,
           color,
           polarity,
-          display_mode: mode,
-          goal_kind: goalKind || null,
-          goal_count: goalKind ? (span ? Math.round(goalHours * 60) : goalCount) : null,
-          span: span ? 1 : null,
+          display_mode: draft.display_mode,
+          goal_kind: draft.goal_kind,
+          goal_count: draft.goal_count,
+          span: draft.span,
           achievements: trophies,
           tile,
-          show_next: showNext && !span ? 1 : null,
-          goal_period: goalKind ? goalPeriod : null,
+          show_next: draft.show_next,
+          display: formatDisplay(chosen),
+          goal_period: draft.goal_period,
         },
         $state.snapshot(fields).map((f) => ({ id: f.id, name: f.name, unit: f.unit || null })),
       );
@@ -125,58 +183,66 @@
 
   {#key template}
     <form onsubmit={save}>
-      <label class="field">
-        <span>{t('form.name')}</span>
-        <input type="text" bind:value={name} required maxlength="80" placeholder={t('form.namePlaceholder')} />
-      </label>
-
-      <div class="field">
-        <span>{t('form.icon')}</span>
-        <EmojiPicker bind:value={icon} />
+      <div class="preview {autoTile}" class:fixed={tile} inert aria-hidden="true">
+        <span class="label">{t('form.preview')}</span>
+        <div class="tile {tile ?? autoTile}"><TrackerCard view={preview} now={clock.now} onlog={() => {}} /></div>
       </div>
 
-      <div class="field">
-        <span>{t('form.color')}</span>
-        <div class="row">
-          {#each PALETTE as c (c)}
-            <button type="button" class="swatch" style:background={c} aria-pressed={color === c} aria-label={c} onclick={() => (color = c)}></button>
-          {/each}
-        </div>
-      </div>
+      <div class="folds">
+        <Fold id="t-name" icon="✏️" color="#0090ff" title={t('form.fold.name')} summary={sumName} {...fold('name')}>
+          <label class="field">
+            <span>{t('form.name')}</span>
+            <input type="text" bind:value={name} required maxlength="80" placeholder={t('form.namePlaceholder')} />
+          </label>
+          <div class="field">
+            <span>{t('form.icon')}</span>
+            <EmojiPicker bind:value={icon} />
+          </div>
+          <div class="field">
+            <span>{t('form.color')}</span>
+            <div class="row">
+              {#each PALETTE as c (c)}
+                <button type="button" class="swatch" style:background={c} aria-pressed={color === c} aria-label={c} onclick={() => (color = c)}></button>
+              {/each}
+            </div>
+          </div>
+        </Fold>
 
-      <div class="field">
-        <span>{t('form.polarity')}</span>
-        <div class="segmented">
-          {#each ['good', 'bad', 'neutral'] as const as p (p)}
-            <button type="button" aria-pressed={polarity === p} onclick={() => setPolarity(p)}>{t(`form.polarity.${p}`)}</button>
-          {/each}
-        </div>
-      </div>
+        <Fold id="t-type" icon="🧭" color="#6e56cf" title={t('form.fold.type')} summary={sumType} {...fold('type')}>
+          <div class="field">
+            <span>{t('form.polarity')}</span>
+            <div class="segmented">
+              {#each ['good', 'bad', 'neutral'] as const as p (p)}
+                <button type="button" aria-pressed={polarity === p} onclick={() => setPolarity(p)}>{t(`form.polarity.${p}`)}</button>
+              {/each}
+            </div>
+          </div>
+          <div class="field">
+            <span>{t('form.kind')}</span>
+            <div class="segmented">
+              <button type="button" aria-pressed={!span} onclick={() => (span = false)}>⚡ {t('form.kind.instant')}</button>
+              <button type="button" aria-pressed={span} onclick={() => (span = true)}>⏱️ {t('form.kind.span')}</button>
+            </div>
+            <span class="small muted">{t(span ? 'form.kind.spanHelp' : 'form.kind.instantHelp')}</span>
+          </div>
+        </Fold>
 
-      <div class="field">
-        <span>{t('form.kind')}</span>
-        <div class="segmented">
-          <button type="button" aria-pressed={!span} onclick={() => (span = false)}>⚡ {t('form.kind.instant')}</button>
-          <button type="button" aria-pressed={span} onclick={() => (span = true)}>⏱️ {t('form.kind.span')}</button>
-        </div>
-        <span class="small muted">{t(span ? 'form.kind.spanHelp' : 'form.kind.instantHelp')}</span>
-      </div>
+        <Fold id="t-fields" icon="📏" color="#12a594" title={t('form.fold.fields')} summary={sumFields} {...fold('fields')}>
+          <div class="field">
+            <span class="small muted" style="font-weight:400">{t('form.fieldsHelp')}</span>
+            {#each fields as f, i (f.id)}
+              <div class="field-row">
+                <input type="text" bind:value={f.name} placeholder={t('form.fieldName')} aria-label={t('form.fieldName')} />
+                <UnitInput bind:value={f.unit} />
+                <button type="button" class="icon-btn" aria-label={t('common.delete')} onclick={() => fields.splice(i, 1)}>✕</button>
+              </div>
+            {/each}
+            <div><button type="button" class="btn small" onclick={() => fields.push({ id: uuidv7(), name: '', unit: '' })}>＋ {t('form.addField')}</button></div>
+          </div>
+        </Fold>
 
-      {#if !span}
-      <div class="field">
-        <span>{t('form.mode')}</span>
-        <div class="segmented">
-          {#each ['abstinence', 'frequency'] as const as m (m)}
-            <button type="button" aria-pressed={!showNext && mode === m} onclick={() => ((mode = m), (showNext = false))}>{t(`form.mode.${m}`)}</button>
-          {/each}
-          <button type="button" aria-pressed={showNext} onclick={() => (showNext = true)}>📅 {t('form.mode.next')}</button>
-        </div>
-        {#if showNext}<span class="small muted">{t('form.mode.nextHelp')}</span>{/if}
-      </div>
-      {/if}
-
-      <div class="field">
-        <span>{t('form.goal')}</span>
+        <Fold id="t-goal" icon="🎯" color="#46a758" title={t('form.fold.goal')} summary={sumGoal} {...fold('goal')}>
+          <div class="field">
         <div class="segmented">
           <button type="button" aria-pressed={goalKind === ''} onclick={() => (goalKind = '')}>{t('form.goal.none')}</button>
           <button type="button" aria-pressed={goalKind === 'max'} onclick={() => (goalKind = 'max')}>{t('form.goal.max')}</button>
@@ -198,46 +264,45 @@
             </select>
           </div>
         {/if}
-      </div>
-
-      <div class="field">
-        <span>{t('form.trophies')}</span>
-        <div class="segmented">
-          <button type="button" aria-pressed={trophiesOn} onclick={() => (trophies = polarity === 'neutral' ? 1 : null)}>{t('form.trophies.on')}</button>
-          <button type="button" aria-pressed={!trophiesOn} onclick={() => (trophies = polarity === 'neutral' ? null : 0)}>{t('form.trophies.off')}</button>
-        </div>
-        <span class="small muted">{t(polarity === 'bad' ? 'form.trophies.helpBad' : polarity === 'good' ? 'form.trophies.helpGood' : 'form.trophies.helpNeutral')}</span>
-      </div>
-
-      <div class="field">
-        <span>{t('form.tile')}</span>
-        <div class="sizes">
-          {#each [null, ...TILE_SIZES] as sz (sz ?? 'auto')}
-            <button type="button" class="size" aria-pressed={tile === sz} onclick={() => (tile = sz)}>
-              <span class="mini" aria-hidden="true">
-                {#each { length: 12 } as _, i (i)}<b class:x={MINI[sz ?? autoTile].includes(i)}></b>{/each}
-              </span>
-              {t(`form.tile.${sz ?? 'auto'}`)}
-            </button>
-          {/each}
-        </div>
-        <span class="small muted">{tile ? t('form.tile.help') : t('form.tile.autoHelp', { size: t(`form.tile.${autoTile}`).toLowerCase() })}</span>
-      </div>
-
-      <div class="field">
-        <span>{t('form.fields')}</span>
-        <span class="small muted" style="font-weight:400">{t('form.fieldsHelp')}</span>
-        {#each fields as f, i (i)}
-          <div class="field-row">
-            <input type="text" bind:value={f.name} placeholder={t('form.fieldName')} aria-label={t('form.fieldName')} />
-            <UnitInput bind:value={f.unit} />
-            <button type="button" class="icon-btn" aria-label={t('common.delete')} onclick={() => fields.splice(i, 1)}>✕</button>
           </div>
-        {/each}
-        <div><button type="button" class="btn small" onclick={() => fields.push({ id: undefined, name: '', unit: '' })}>＋ {t('form.addField')}</button></div>
+        </Fold>
+
+        <Fold id="t-display" icon="👁️" color="#f76b15" title={t('form.fold.display')} summary={sumDisplay} {...fold('display')}>
+          <div class="field">
+            <span>{t('display.big')}</span>
+            <DisplayPicker view={preview} value={chosen} now={clock.now} onpick={(d) => (display = d)} />
+            <span class="small muted">{t('display.help')}</span>
+          </div>
+          <div class="field">
+            <span>{t('display.size')}</span>
+            <div class="sizes">
+              {#each [null, ...TILE_SIZES] as sz (sz ?? 'auto')}
+                <button type="button" class="size" aria-pressed={tile === sz} onclick={() => (tile = sz)}>
+                  <span class="mini" aria-hidden="true">
+                    {#each { length: 12 } as _, i (i)}<b class:x={MINI[sz ?? autoTile].includes(i)}></b>{/each}
+                  </span>
+                  {t(`form.tile.${sz ?? 'auto'}`)}
+                </button>
+              {/each}
+            </div>
+            <span class="small muted">{tile ? t('form.tile.help') : t('form.tile.autoHelp', { size: t(`form.tile.${autoTile}`).toLowerCase() })}</span>
+          </div>
+        </Fold>
+
+        <Fold id="t-trophies" icon="🏆" color="#ffb224" title={t('form.fold.trophies')} summary={t(trophiesOn ? 'form.sum.trophiesOn' : 'form.sum.trophiesOff')} {...fold('trophies')}>
+          <div class="field">
+            <div class="segmented">
+              <button type="button" aria-pressed={trophiesOn} onclick={() => (trophies = polarity === 'neutral' ? 1 : null)}>{t('form.trophies.on')}</button>
+              <button type="button" aria-pressed={!trophiesOn} onclick={() => (trophies = polarity === 'neutral' ? null : 0)}>{t('form.trophies.off')}</button>
+            </div>
+            <span class="small muted">{t(polarity === 'bad' ? 'form.trophies.helpBad' : polarity === 'good' ? 'form.trophies.helpGood' : 'form.trophies.helpNeutral')}</span>
+          </div>
+        </Fold>
       </div>
 
-      <div class="row" style="margin-top:24px">
+      {#if !existing}<p class="small muted optional">{t('form.optional')}</p>{/if}
+
+      <div class="row" style="margin-top:20px">
         <button type="submit" class="btn primary" disabled={busy}>{t('common.save')}</button>
         <button type="button" class="btn" onclick={back}>{t('common.cancel')}</button>
       </div>
@@ -259,6 +324,15 @@
 </div>
 
 <style>
+  .folds { display: grid; gap: 12px; }
+  .folds .field:first-child { margin-top: 0; }
+  .preview { display: grid; gap: 6px; margin-bottom: 16px; }
+  .preview .label { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .preview .tile { width: calc(50% - 6px); min-width: 0; }
+  .preview .tile.wide { width: 100%; }
+  .preview .tile.small { width: calc(25% - 9px); min-width: 96px; }
+  .preview .tile.tall { min-height: 260px; display: grid; }
+  .optional { text-align: center; margin: 14px 0 0; }
   .actions { display: grid; gap: 12px; }
   .sizes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
   .size {
