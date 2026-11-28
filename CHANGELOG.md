@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0](https://github.com/Djabx/LifeLog/compare/v0.3.0...v0.4.0) (2026-11-28)
+
+
+### Features
+
+* **app:** change what a tile shows from its ▾ menu ([850175c](https://github.com/Djabx/LifeLog/commit/850175cb3d07f515b6ce5e14ebb75f038bc5b2f7))
+* bring a calendar's events into a tracker ([d834144](https://github.com/Djabx/LifeLog/commit/d8341446ef62018318891f6a0589731e6087ba40))
+* tracker form in folds, with a choice of what the tile shows ([237789a](https://github.com/Djabx/LifeLog/commit/237789a6c2d45f5c107fe965419b589b42ff4ca0))
+
 ## [0.3.0](https://github.com/Djabx/LifeLog/compare/v0.2.0...v0.3.0) (2026-11-28)
 
 
