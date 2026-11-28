@@ -3,7 +3,7 @@ import {
   type SyncTable,
 } from './schema';
 import { TILE_SIZES } from '../domain/tile';
-import { validDisplay } from '../domain/display';
+import { displayFlags, validDisplay } from '../domain/display';
 import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
@@ -181,6 +181,14 @@ export class Store {
     const t = this.getTracker(id);
     if (!t) return;
     this.upsert('tracker', { ...t, archived_at: archived ? nowIso() : null, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+  }
+
+  /** Changes what the tile shows big (null: automatic), from the tile itself. */
+  setDisplay(id: string, display: string | null): void {
+    const t = this.getTracker(id);
+    if (!t) return;
+    const d = validDisplay(display);
+    this.upsert('tracker', { ...t, ...displayFlags(d, t.display_mode), display: d, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
   }
 
   /** Suppression logique du compteur et de ses événements. */
