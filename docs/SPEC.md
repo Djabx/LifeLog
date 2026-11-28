@@ -71,6 +71,7 @@ LifeLog est une **application pour soi**, pas une vitrine : rien n'est partagé 
 - Événements prévus : un événement daté dans le futur ne compte qu'une fois sa date passée. On le crée en une fois (menu ▾ du +1, ou bouton Prévoir de la fiche). Ses mesures sont facultatives tant qu'il est prévu. Une fois passé, s'il lui manque des mesures (créé avant sa date), il est « à compléter » : on enregistre ses valeurs, on remet à plus tard, ou on le retire (pas fait).
 - Compte à rebours au choix par compteur (colonne `tracker.show_next` : NULL ou 0 = non, 1 = oui). La tuile et la fiche mettent alors en avant le prochain événement prévu (« dans 1 mois », date et note), ou « Rien de prévu ». Pour des concerts ou des rendez-vous, l'avenir compte plus que le passé.
 - Ce que la tuile affiche en grand, au choix par compteur (colonne `tracker.display`) : NULL = automatique, sinon `since` (depuis quand), `count` (nombre de fois), `span` (combien de temps, compteur sur une durée), `next` (dans combien de temps), `avg` (moyenne), `goal` (objectif), `measure:<id du champ>:last` (dernière valeur d'une mesure) ou `measure:<id du champ>:sum:<day|week|month>` (total d'une mesure sur la période). Seuls les choix utiles au compteur sont proposés, chacun avec un aperçu calculé sur ses vraies données. Automatique : la durée pour un compteur sur une durée, le temps depuis pour l'abstinence, les mesures, l'objectif, le compte à rebours s'il n'y a que des événements prévus, sinon le nombre de fois. Un choix qui ne s'applique plus (objectif ou mesure retirés) revient à l'automatique. Choisir « depuis quand » ou « nombre de fois » règle aussi `display_mode` (les trophées), et « dans combien de temps » `show_next`, pour les versions précédentes de l'app.
+- Calendriers liés à un compteur (spectacles, concerts) : les événements d'un calendrier deviennent des événements du compteur, prévus s'ils sont à venir. Trois sources : un lien public (`webcal://`, par ex. « Calendrier public » d'iCloud) ou un compte CalDAV (iCloud avec un mot de passe pour app, Nextcloud…), relus par le serveur toutes les 30 minutes, ou un fichier `.ics` importé sur l'appareil (sans serveur). Voir 8.3.
 - Compteurs de périodes, avec un début et une fin : sommeil, jeûne, travail (colonne `tracker.span` : NULL ou 0 = non, 1 = oui ; colonne `event.ended_at`, NULL tant que la période est en cours). La tuile a un bouton Début, puis Fin, et montre le chrono en direct. On peut aussi saisir après coup le début et la fin. Une période compte pour le jour où elle finit (une nuit compte pour le matin). Statistiques en durées (« 7 h 25 », jamais de secondes ni de jours) : dernière, moyenne, plus longue, heures moyennes de début et de fin, les dernières périodes en barres sur un axe horaire commun. L'objectif porte sur le temps total (`goal_count` en minutes).
 - Les succès sont **calculés** à partir des événements, jamais stockés comme vérité (voir 4.3).
 - Une notification dans l'application quand un succès est débloqué pendant que l'app est ouverte.
@@ -154,6 +155,7 @@ CREATE TABLE event (
   measures     TEXT,                      -- JSON { "<field_id>": 5.2, … }, NULL si aucune mesure
   note         TEXT,
   ended_at     TEXT,                      -- fin d'une période (compteur de périodes), NULL si instant ou en cours
+  source       TEXT,                      -- JSON { feed, cal, uid, note } si l'événement vient d'un calendrier (8.3), NULL sinon
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,             -- HLC
   deleted_at   TEXT,
@@ -312,6 +314,10 @@ API HTTP JSON, versionnée sous `/api/v1`. Authentification décrite en 5.5.
 | `POST` | `/api/v1/import` | Envoi d'un fichier `.lifelog.sqlite` ou JSON (multipart). Même fusion que `changes` |
 | `GET` | `/api/v1/export?format=sqlite\|json` | Télécharge toutes les données du compte |
 | `POST` | `/api/v1/trackers/{id}/events` | Ajoute un événement (corps facultatif : `occurred_at`, `ended_at` pour une période, `measures`, `note`). Pour les scripts. |
+| `GET` `POST` | `/api/v1/calendars` | Calendriers liés (sans leurs secrets) ; lier un calendrier à un compteur, lu aussitôt (8.3) |
+| `POST` | `/api/v1/calendars/account` | Calendriers d'un compte CalDAV, pour en choisir un |
+| `POST` | `/api/v1/calendars/preview` | Aperçu d'un calendrier avant de le lier |
+| `POST` `DELETE` | `/api/v1/calendars/{id}/sync`, `/api/v1/calendars/{id}` | Relire maintenant ; délier (les événements restent) |
 | `POST` | `/hooks/{token}` | **Webhook entrant** : ajoute un événement au compteur lié au jeton. Aucun en-tête requis, pour les outils qui ne savent faire qu'un simple POST. |
 
 Cycle client :
@@ -513,6 +519,21 @@ Strava fournit une API OAuth 2. Une intégration directe exige :
 Principe : on associe un compteur LifeLog à un type d'activité Strava (ex. « Course » → `Run`). Chaque nouvelle activité crée un événement, avec un identifiant dérivé de l'ID Strava pour que la réimportation ne crée pas de doublon. Les événements arrivent ensuite sur les appareils par la sync normale.
 
 D'autres services (Garmin Connect, Google Fit / Health Connect, Apple Santé) suivraient le même modèle de « connecteur » côté serveur. Apple Santé et Health Connect ne sont accessibles qu'à une appli native, pas à une PWA.
+
+### 8.3 Calendriers (fichier sans serveur, lien ou CalDAV avec serveur)
+
+Un calendrier alimente un compteur : chaque événement du calendrier devient un événement LifeLog, prévu tant que sa date n'est pas passée. Note : « Titre · Lieu ». Pour un compteur de périodes, la fin du calendrier devient `ended_at`.
+
+- **Identifiant stable** : l'id de l'événement LifeLog est dérivé du compteur et de l'`UID` (et du `RECURRENCE-ID`) du calendrier (SHA-256 tronqué, UUID version 8), avec la même recette dans l'app et le serveur. Relire le calendrier, réimporter le fichier ou passer du fichier au lien ne crée jamais de doublon.
+- **Ce que le calendrier possède** : la date, la fin et la note tant que personne ne l'a modifiée dans LifeLog (`event.source.note` garde la note du calendrier pour le savoir). Les mesures et une note écrite dans LifeLog restent. La date d'un événement de calendrier n'est pas modifiable dans l'app.
+- **Changements** : un événement déplacé est mis à jour. Un événement futur annulé (`STATUS:CANCELLED`) ou sorti du calendrier va à la corbeille ; un événement passé reste (il a eu lieu). Un événement mis à la corbeille dans LifeLog y reste. Un fichier ne retire rien (il peut ne contenir qu'une partie du calendrier).
+- **Limites** : un événement répété (`RRULE`) compte pour sa première occurrence, plus les occurrences listées à part. Un événement « journée entière » commence à minuit (fuseau du calendrier, sinon `LIFELOG_TIMEZONE`).
+
+**Pourquoi le serveur.** Un navigateur ne peut pas lire un calendrier iCloud (pas d'en-têtes CORS), et il faut le relire même quand l'app est fermée. Le serveur relit chaque calendrier lié toutes les 30 minutes et écrit par la fusion habituelle : les événements arrivent sur les appareils à la sync suivante.
+
+**Secrets.** Le lien (qui donne accès au calendrier) et les identifiants CalDAV sont chiffrés (XChaCha20-Poly1305) avec une clé hors de la base (`LIFELOG_SECRET_KEY_FILE`, créée au premier démarrage ; par défaut à côté d'une base SQLite). L'app n'en voit qu'un indice (« p52-caldav.icloud.com/… »). Les erreurs réseau ne contiennent jamais l'URL. Le serveur ne lit que des adresses `https://` (ou `webcal://`) publiques : pas de `http`, ni d'adresse locale, pour qu'un lien ne serve pas à sonder le réseau du serveur. Effacer définitivement un compteur efface ses calendriers liés (table `calendar_feed`, jamais synchronisée ni exportée).
+
+**iCloud.** Lien : app Calendrier › Calendriers › ⓘ › Calendrier public › Partager le lien (seul le créateur d'un calendrier partagé peut le rendre public). CalDAV : serveur `https://caldav.icloud.com/`, identifiant Apple et mot de passe pour app ; fonctionne aussi pour un calendrier partagé avec soi. Apple ne permet pas de limiter ce mot de passe à un calendrier : il ouvre tout le compte iCloud au serveur.
 
 ## 9. Plan de livraison
 

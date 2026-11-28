@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod auth;
+pub mod calendar;
 pub mod config;
 pub mod db;
 pub mod error;
@@ -31,6 +32,10 @@ pub struct Inner {
     pub oidc_pending: auth::Ephemeral<auth::oidc::Pending>,
     pub oidc_metadata: auth::oidc::MetadataCache,
     pub rate_limit: auth::RateLimiter,
+    /// Encrypts calendar links and passwords. `None` if the key file cannot be read.
+    pub secrets: Option<calendar::secret::SecretBox>,
+    /// Client for reading calendars.
+    pub http: reqwest::Client,
 }
 
 impl std::ops::Deref for AppState {
@@ -44,6 +49,13 @@ impl AppState {
     pub async fn new(config: config::Config) -> anyhow::Result<Self> {
         let db = db::Db::connect(&config.database_url).await?;
         let webauthn = auth::passkey::build(&config.public_url)?;
+        let secrets = match calendar::secret::SecretBox::load_or_create(&config.secret_key_file) {
+            Ok(s) => Some(s),
+            Err(e) => {
+                tracing::warn!("linked calendars disabled: {e:#}");
+                None
+            }
+        };
         Ok(Self(Arc::new(Inner {
             db,
             hlc: hlc::Hlc::new(),
@@ -52,6 +64,8 @@ impl AppState {
             oidc_pending: auth::Ephemeral::new(Duration::from_secs(600)),
             oidc_metadata: Default::default(),
             rate_limit: auth::RateLimiter::new(60),
+            secrets,
+            http: calendar::fetch::client(),
             config,
         })))
     }
@@ -92,6 +106,14 @@ pub fn router(state: AppState) -> Router {
         .route("/trackers/{id}/events", post(api::add_event))
         .route("/tokens", get(api::list_tokens).post(api::create_token))
         .route("/tokens/{id}", delete(api::revoke_token))
+        .route(
+            "/calendars",
+            get(calendar::routes::list).post(calendar::routes::create),
+        )
+        .route("/calendars/account", post(calendar::routes::account))
+        .route("/calendars/preview", post(calendar::routes::preview))
+        .route("/calendars/{id}", delete(calendar::routes::remove))
+        .route("/calendars/{id}/sync", post(calendar::routes::sync_now))
         .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,

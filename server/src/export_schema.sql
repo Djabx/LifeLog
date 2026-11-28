@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS event (
   note         TEXT,
   -- Fin d'une période (instant UTC), pour un compteur de périodes. NULL : instant, ou période en cours.
   ended_at     TEXT,
+  -- Calendar an event comes from (JSON: feed, cal, uid, note). NULL: entered in LifeLog.
+  source       TEXT,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   deleted_at   TEXT,

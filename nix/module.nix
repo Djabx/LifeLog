@@ -194,6 +194,8 @@ in
         LIFELOG_PUBLIC_URL = cfg.publicUrl;
         LIFELOG_DATABASE_URL = databaseUrl;
         LIFELOG_TIMEZONE = cfg.timezone;
+        # Encrypts linked calendar links and passwords; created on first start.
+        LIFELOG_SECRET_KEY_FILE = "/var/lib/lifelog/secret-key";
         TMPDIR = "/var/lib/lifelog/tmp";
       };
       preStart = "mkdir -p /var/lib/lifelog/tmp";

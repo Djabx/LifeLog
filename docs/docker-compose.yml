@@ -13,7 +13,9 @@ services:
       LIFELOG_TIMEZONE: Europe/Paris
       # Fournisseurs OIDC : monter un fichier TOML et pointer LIFELOG_CONFIG dessus.
       # LIFELOG_CONFIG: /config/lifelog.toml
-    # volumes:
+    volumes:
+      # Keeps the key that encrypts linked calendars (LIFELOG_SECRET_KEY_FILE=/data/secret.key).
+      - lifelog:/data
     #   - ./lifelog.toml:/config/lifelog.toml:ro
     depends_on:
       - db
@@ -27,4 +29,5 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 volumes:
+  lifelog:
   pgdata:

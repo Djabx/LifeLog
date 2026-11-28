@@ -2,6 +2,7 @@ import { SqliteSql, type Sql } from './sql';
 import { Store, readJsonExport, readSqliteExport } from './store';
 import { toCsv } from '../io/csv';
 import type { ChangeSet, EventInput, FieldInput, TrackerInput } from '../types';
+import type { CalendarItem } from '../io/ics';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Sqlite3 = any;
@@ -39,6 +40,7 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     listAllEvents: () => store.listAllEvents(),
     saveEvent: (input: EventInput) => store.saveEvent(input),
     deleteEvent: (id: string) => store.deleteEvent(id),
+    importCalendar: (trackerId: string, cal: string, items: CalendarItem[]) => store.importCalendar(trackerId, cal, items),
     listDeletedEvents: () => store.listDeletedEvents(),
     restoreEvent: (id: string) => store.restoreEvent(id),
     purgeEvent: (id: string) => store.purgeEvent(id),

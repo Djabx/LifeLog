@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readSource } from '../../lib/io/ics';
   import { app, clock, viewOf } from '../../lib/state.svelte';
   import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtNumber, fmtRelative, humanDuration, locale, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
@@ -199,7 +200,7 @@
         {#each view.upcoming as e (e.id)}
           <li>
             <button class="ev" onclick={() => (editing = e)}>
-              <span class="until">📅 {untilLabel(Date.parse(e.occurred_at), clock.now)} <span class="badge">{t('up.badge')}</span></span>
+              <span class="until">📅 {untilLabel(Date.parse(e.occurred_at), clock.now)} <span class="badge">{t('up.badge')}</span>{#if e.source}{' '}<span class="badge cal" title={t('cal.badgeTitle', { name: readSource(e.source)?.cal ?? '' })}>📆</span>{/if}</span>
               <span class="small">{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · {clockDuration(durationOf(e))}{/if}</span>
               {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
               {#if e.note}<span class="small muted">{e.note}</span>{/if}
@@ -228,7 +229,7 @@
           {#each history.slice(0, shown) as e (e.id)}
             <li>
               <button class="ev" onclick={() => (editing = e)}>
-                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}</span>
+                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}{#if e.source}{' '}<span class="badge cal" title={t('cal.badgeTitle', { name: readSource(e.source)?.cal ?? '' })}>📆</span>{/if}</span>
                 {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
                 {#if e.note}<span class="small muted">{e.note}</span>{/if}
               </button>
@@ -413,6 +414,7 @@
   .tabs { margin-top: 16px; }
   .badge { font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); white-space: nowrap; }
   .badge.todo { background: #fff4d6; color: #5c3d00; }
+  .badge.cal { background: color-mix(in srgb, #0090ff 15%, var(--surface)); color: #0a6dc2; }
   .log { justify-self: start; min-width: 120px; font-family: var(--font-display); font-size: 1.15rem; background: var(--c); border-color: var(--c); color: #fff; color: lch(from var(--c) calc((68 - l) * 100) 0 0); }
   .upcoming { border: 1px dashed color-mix(in srgb, var(--c) 55%, transparent); }
   .upcoming .until { font-weight: 700; }

@@ -78,6 +78,7 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
             ("measures", OptText),
             ("note", OptText),
             ("ended_at", OptText),
+            ("source", OptText),
             ("created_at", Text),
             ("updated_at", Text),
             ("deleted_at", OptText),
@@ -210,6 +211,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0005_show_next.sql"),
     include_str!("../migrations/postgres/0006_span.sql"),
     include_str!("../migrations/postgres/0007_display.sql"),
+    include_str!("../migrations/postgres/0008_calendar.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -219,6 +221,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0005_show_next.sql"),
     include_str!("../migrations/sqlite/0006_span.sql"),
     include_str!("../migrations/sqlite/0007_display.sql"),
+    include_str!("../migrations/sqlite/0008_calendar.sql"),
 ];
 
 impl Db {
@@ -346,6 +349,11 @@ impl Db {
                 continue;
             }
             if tbl == "tracker" {
+                sqlx::query("DELETE FROM calendar_feed WHERE user_id = $1 AND tracker_id = $2")
+                    .bind(user_id)
+                    .bind(&id)
+                    .execute(&mut *tx)
+                    .await?;
                 for child in ["event", "tracker_field"] {
                     sqlx::query(sqlx::AssertSqlSafe(format!(
                         "DELETE FROM {child} WHERE user_id = $1 AND tracker_id = $2"
@@ -529,7 +537,7 @@ async fn next_seq(tx: &mut sqlx::Transaction<'_, sqlx::Any>) -> Result<i64> {
     )
 }
 
-fn decode(table: &str, r: &AnyRow) -> Result<Row> {
+pub fn decode(table: &str, r: &AnyRow) -> Result<Row> {
     let mut out = Map::new();
     for (col, ty) in columns(table) {
         let v = match ty {
