@@ -106,6 +106,7 @@
 
   /** Calendars feeding this tracker: linked on the server, or seen on imported events. */
   let linkedFeeds = $state<string[]>([]);
+  let calLink = $state<ReturnType<typeof CalendarLink>>();
   const sumCalendar = $derived.by(() => {
     const names = new Set(linkedFeeds);
     if (existing) for (const e of app.events) if (e.tracker_id === existing.id) {
@@ -151,6 +152,11 @@
         },
         $state.snapshot(fields).map((f) => ({ id: f.id, name: f.name, unit: f.unit || null })),
       );
+      // A calendar checked in its fold but not linked yet is linked now, not dropped.
+      if (calLink && !(await calLink.finish())) {
+        open = 'calendar';
+        return;
+      }
       if (existing) back();
       else replace(`t/${tr.id}`);
     } catch (err) {
@@ -304,7 +310,7 @@
 
         <Fold id="t-calendar" icon="📆" color="#0090ff" title={t('cal.fold')} summary={sumCalendar} {...fold('calendar')}>
           {#if existing}
-            <CalendarLink tracker={existing} onfeeds={(names) => (linkedFeeds = names)} />
+            <CalendarLink bind:this={calLink} tracker={existing} onfeeds={(names) => (linkedFeeds = names)} />
           {:else}
             <p class="small muted">{t('cal.saveFirst')}</p>
           {/if}

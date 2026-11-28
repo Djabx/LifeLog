@@ -503,6 +503,9 @@ export const fr = {
   'cal.kind.caldav': "CalDAV",
   'cal.another': "Ajouter une source",
   'cal.from': "Vient du calendrier « {name} ». La date se modifie dans ce calendrier : LifeLog suivra.",
+  'cal.reading': "Lecture du calendrier…",
+  'cal.linking': "Liaison du calendrier et premiers événements…",
+  'cal.linkedToast': "Calendrier « {name} » lié",
   'cal.badgeTitle': "Vient du calendrier « {name} »",
 } as const;
 

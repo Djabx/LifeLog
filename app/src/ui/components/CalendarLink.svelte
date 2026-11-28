@@ -110,6 +110,7 @@
       error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
+      doing = '';
     }
   }
 
@@ -123,14 +124,27 @@
         json: { server: service === 'icloud' ? ICLOUD : davServer.trim(), username: username.trim(), password: password.trim() },
       });
       remotes = r.calendars;
+      // A single calendar: no choice to make.
+      if (r.calendars.length === 1) pick(r.calendars[0]);
     });
+
+  /** What is running, shown under the form (reading a calendar can take a few seconds). */
+  let doing = $state('');
+  let result = $state<HTMLElement>();
 
   const check = () =>
     run(async () => {
-      preview = await api<Preview>('/api/v1/calendars/preview', {
-        method: 'POST',
-        json: { source: sourceBody(), title_filter: filter.trim() || null },
-      });
+      doing = t('cal.reading');
+      try {
+        preview = await api<Preview>('/api/v1/calendars/preview', {
+          method: 'POST',
+          json: { source: sourceBody(), title_filter: filter.trim() || null },
+        });
+      } finally {
+        doing = '';
+      }
+      // The preview and its button sit below the options: bring them into view.
+      setTimeout(() => result?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
     });
 
   function pick(r: Remote) {
@@ -140,6 +154,7 @@
 
   const link = () =>
     run(async () => {
+      doing = t('cal.linking');
       // The server only knows trackers it has received.
       await syncNow();
       const name = source === 'caldav' ? chosen?.name : preview?.name || new URL(url.trim().replace(/^webcals?:/i, 'https:')).hostname;
@@ -148,6 +163,8 @@
         json: { tracker_id: tracker.id, source: sourceBody(), name, include_past: includePast, title_filter: filter.trim() || null },
       });
       await syncNow();
+      doing = '';
+      toast(t('cal.linkedToast', { name: name ?? '' }), { icon: '📆' });
       url = '';
       password = '';
       preview = null;
@@ -210,6 +227,21 @@
       file = null;
       preview = null;
     });
+
+  /**
+   * Called when the tracker form is saved: a calendar that is ready (checked, not yet linked)
+   * gets linked, or imported for a file, rather than silently dropped.
+   * Returns false if that failed, so the form stays open with the error.
+   */
+  export async function finish(): Promise<boolean> {
+    if (!adding || busy) return true;
+    if (source === 'file') {
+      if (file) await importFile();
+    } else if (server && (preview || (source === 'caldav' && chosen) || (source === 'link' && url.trim()))) {
+      await link();
+    }
+    return !error;
+  }
 
   function when(b: Brief) {
     return b.all_day ? `${fmtDate(b.start)} · ${t('cal.allDay')}` : fmtDateTime(b.start);
@@ -313,6 +345,8 @@
         <input type="text" bind:value={filter} placeholder={t('cal.filterPlaceholder')} oninput={() => (source === 'file' ? filePreview() : reset())} />
       </label>
 
+      <div bind:this={result} class="result">
+      {#if doing}<p class="small muted doing" role="status">⏳ {doing}</p>{/if}
       {#if error}<p class="banner warn small" role="alert">{error}</p>{/if}
 
       {#if preview}
@@ -323,7 +357,7 @@
         </div>
         {#if preview.next.length}
           <div class="small muted label">{t('cal.upcoming')}</div>
-          {#each preview.next as b (b.start + b.title)}
+          {#each preview.next as b, i (i)}
             <div class="ev"><b>{b.title}</b>{#if b.location}{' · '}{b.location}{/if}<br /><span class="small muted">{when(b)}</span></div>
           {/each}
         {/if}
@@ -337,7 +371,10 @@
           <button type="button" class="btn primary" disabled={busy} onclick={link}>{t('cal.link.do')}</button>
         {:else if source === 'link'}
           <button type="button" class="btn primary" disabled={busy || !url.trim()} onclick={check}>{t('cal.check')}</button>
+        {:else if chosen}
+          <button type="button" class="btn primary" disabled={busy} onclick={check}>{t('cal.check')}</button>
         {/if}
+      </div>
       </div>
     {/if}
   {/if}
@@ -361,5 +398,7 @@
   .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .ev { padding: 6px 0; border-bottom: 1px solid var(--border); }
   .label { font-weight: 700; }
+  .result { display: grid; gap: 12px; }
+  .doing { margin: 0; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 </style>
