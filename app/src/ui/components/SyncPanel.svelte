@@ -18,8 +18,7 @@
   let busy = $state(false);
   let tokens = $state<TokenInfo[]>([]);
   let newName = $state('');
-  let newScope = $state<TokenInfo['scope']>('webhook');
-  let newTracker = $state('');
+  let newScope = $state<TokenInfo['scope']>('events:write');
   let created = $state<{ secret: string; webhook_url: string | null } | null>(null);
 
   async function run(fn: () => Promise<unknown>) {
@@ -52,7 +51,7 @@
       await syncNow(); // le compteur doit exister côté serveur
       const r = await api<{ secret: string; webhook_url: string | null }>('/api/v1/tokens', {
         method: 'POST',
-        json: { name: newName, scope: newScope, tracker_id: newScope === 'webhook' ? newTracker : null },
+        json: { name: newName, scope: newScope, tracker_id: null },
       });
       created = r;
       newName = '';
@@ -131,7 +130,7 @@
   </div>
 
   <h3>{t('sync.tokens')}</h3>
-  <p class="small muted">{t('sync.tokens.help')}</p>
+  <p class="small muted">{t('sync.tokens.help')} {t('sync.tokens.hooksMoved')}</p>
   {#if tokens.length}
     <ul class="list card" style="padding:0 16px">
       {#each tokens as tk (tk.id)}
@@ -161,16 +160,9 @@
     <strong>{t('sync.token.new')}</strong>
     <input type="text" bind:value={newName} required maxlength="80" placeholder={t('sync.token.name')} aria-label={t('sync.token.name')} />
     <select bind:value={newScope} aria-label="Portée">
-      <option value="webhook">{t('sync.token.scope.webhook')}</option>
       <option value="events:write">{t('sync.token.scope.events')}</option>
       <option value="export:read">{t('sync.token.scope.export')}</option>
     </select>
-    {#if newScope === 'webhook'}
-      <select bind:value={newTracker} required aria-label={t('form.name')}>
-        <option value="" disabled>—</option>
-        {#each app.trackers as tr (tr.id)}<option value={tr.id}>{tr.icon ?? ''} {tr.name}</option>{/each}
-      </select>
-    {/if}
     <div><button class="btn primary small" disabled={busy}>{t('sync.token.new')}</button></div>
   </form>
 {/if}

@@ -13,6 +13,7 @@
   import { displayLabel } from '../../lib/figure';
   import UnitInput from '../components/UnitInput.svelte';
   import CalendarLink from '../components/CalendarLink.svelte';
+  import TrackerWebhooks from '../components/TrackerWebhooks.svelte';
   import { readSource } from '../../lib/io/ics';
   import { toast } from '../../lib/state.svelte';
   import type { DisplayMode, GoalKind, Period, Polarity, TileSize, Tracker, TrackerField } from '../../lib/types';
@@ -115,6 +116,9 @@
     }
     return names.size ? [...names].join(', ') : t('cal.sum.none');
   });
+
+  let hookNames = $state<string[]>([]);
+  const sumHooks = $derived(hookNames.length ? hookNames.join(', ') : t('hook.sum.none'));
 
   /** Schéma 6 × 2 de chaque taille : cases remplies. */
   const MINI: Record<TileSize | 'auto', number[]> = {
@@ -313,6 +317,14 @@
             <CalendarLink bind:this={calLink} tracker={existing} onfeeds={(names) => (linkedFeeds = names)} />
           {:else}
             <p class="small muted">{t('cal.saveFirst')}</p>
+          {/if}
+        </Fold>
+
+        <Fold id="t-webhook" icon="🔗" color="#8e4ec6" title={t('hook.fold')} summary={sumHooks} {...fold('webhook')}>
+          {#if existing}
+            <TrackerWebhooks tracker={existing} {span} onnames={(names) => (hookNames = names)} />
+          {:else}
+            <p class="small muted">{t('hook.saveFirst')}</p>
           {/if}
         </Fold>
 
