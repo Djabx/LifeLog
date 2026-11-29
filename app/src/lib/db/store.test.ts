@@ -195,6 +195,36 @@ describe('Store', () => {
     expect(sql.all('SELECT id FROM event')).toEqual([]);
   });
 
+  it('vide toute la corbeille d\'un coup, partout', async () => {
+    const sqlA = await memorySql();
+    const a = new Store(sqlA);
+    const sqlB = await memorySql();
+    const b = new Store(sqlB);
+    const mk = (name: string, fields: { name: string; unit: string }[] = []) =>
+      a.saveTracker({ name, icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, fields);
+    const gone = mk('Parti', [{ name: 'Poids', unit: 'kg' }]);
+    a.saveEvent({ tracker_id: gone.id, note: 'secret' });
+    const kept = mk('Gardé', [{ name: 'Distance', unit: 'km' }, { name: 'Durée', unit: 'min' }]);
+    const live = a.saveEvent({ tracker_id: kept.id });
+    a.deleteEvent(a.saveEvent({ tracker_id: kept.id, note: 'oups' }).id);
+    const [dist] = a.listFields(kept.id);
+    a.saveTracker({ ...a.getTracker(kept.id)! }, [{ id: dist.id, name: dist.name, unit: dist.unit }]);
+    a.deleteTracker(gone.id);
+    b.merge(a.changesSince(''));
+    expect(sqlB.all('SELECT id FROM event WHERE deleted_at IS NOT NULL')).toHaveLength(2);
+
+    expect(a.emptyTrash()).toBe(3);
+    b.merge(a.changesSince(''));
+    for (const sql of [sqlA, sqlB]) {
+      expect(sql.all('SELECT id FROM tracker')).toEqual([{ id: kept.id }]);
+      expect(sql.all('SELECT id FROM event')).toEqual([{ id: live.id }]);
+      expect(sql.all('SELECT id FROM tracker_field')).toEqual([{ id: dist.id }]);
+    }
+    expect(a.listDeletedTrackers()).toHaveLength(0);
+    expect(b.listDeletedEvents()).toHaveLength(0);
+    expect(a.emptyTrash()).toBe(0);
+  });
+
   it('vide la corbeille après 30 jours', async () => {
     const s = await newStore();
     const mk = (name: string) =>

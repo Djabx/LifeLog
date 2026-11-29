@@ -202,6 +202,15 @@
               {/each}
             </ul>
           {/if}
+          <div class="trash-empty">
+            <button
+              class="btn small danger"
+              onclick={async () => {
+                if (!confirm(t('settings.trash.emptyConfirm', { n: app.deleted.length + app.deletedEvents.length }))) return;
+                await db.write('emptyTrash');
+                toast(t('settings.trash.emptied'), { icon: '🔥' });
+              }}>🔥 {t('settings.trash.empty')}</button>
+          </div>
         </div>
       </Fold>
     {/if}
@@ -221,6 +230,7 @@
   }
   .trash ul + .trash-sub { border-top: 1px solid var(--border); padding-top: 12px; }
   h3 { font-size: 1rem; margin: 16px 0 8px; }
+  .trash-empty { display: flex; justify-content: flex-end; border-top: 1px solid var(--border); padding: 12px 0 8px; }
   .trash-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
   .linkish { text-align: left; border: 0; background: none; cursor: pointer; padding: 8px 0; }
 </style>
