@@ -71,6 +71,7 @@ function day(n: number, weights: Map<string, number>, planned: Set<string>, toda
 
 /**
  * The overview: `weeks` columns of 7 days ending with the current week, then `ahead` weeks to come.
+ * `back` shifts it that many weeks into the past (to page through older years).
  * A month is labelled on the column holding its 1st; the first column gets a label too when the
  * next one leaves room for it.
  */
@@ -81,9 +82,10 @@ export function calendarGrid(
   weeks: number,
   ahead = 0,
   scale = levelScale(weights.values()),
+  back = 0,
 ): CalendarGrid {
   const today = dayNumber(todayKey);
-  const first = mondayOf(today) - (weeks - 1) * 7;
+  const first = mondayOf(today) - (weeks - 1 + back) * 7;
   const columns: CalendarDay[][] = [];
   const months: { col: number; key: string }[] = [];
   for (let c = 0; c < weeks + ahead; c++) {

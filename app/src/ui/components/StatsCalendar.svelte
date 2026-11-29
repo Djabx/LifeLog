@@ -33,6 +33,9 @@
     onpick: (e: LifeEvent) => void;
   } = $props();
 
+  const asDate = (key: string) => new Date(key.length === 7 ? key + '-15T12:00:00Z' : key + 'T12:00:00Z');
+  const fmt = (key: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale(), { ...o, timeZone: 'UTC' }).format(asDate(key));
+
   const weights = $derived(dayWeights(events, weight));
   const scale = $derived(levelScale(weights.values()));
   const planned = $derived(new Set(upcoming.map(evDay)));
@@ -42,9 +45,19 @@
   /** Fit as many weeks as the card holds: 18px of weekday letters, then 10px squares 2px apart. */
   let width = $state(0);
   const weeks = $derived(width ? Math.max(13, Math.min(53, Math.floor((width - 18 + 2) / 12))) : 26);
-  const ahead = $derived(futureWeeks(planned, todayKey));
-  const grid = $derived(calendarGrid(weights, planned, todayKey, weeks - ahead, ahead, scale));
-  const monthsShown = $derived(Math.max(1, Math.round(((weeks - ahead) * 7) / 30.4)));
+  /** Pages back in time, each as wide as the grid: 0 ends with this week (and the weeks planned ahead). */
+  let page = $state(0);
+  const ahead = $derived(page ? 0 : futureWeeks(planned, todayKey));
+  const grid = $derived(calendarGrid(weights, planned, todayKey, weeks - ahead, ahead, scale, page * weeks));
+  const firstKey = $derived(grid.columns[0][0].key);
+  const lastKey = $derived(grid.columns[grid.columns.length - 1][6].key);
+  const hasOlder = $derived(events.some((e) => evDay(e) < firstKey));
+  /** « juin – nov. 2026 », « déc. 2024 – nov. 2025 ». */
+  const rangeLabel = $derived(
+    fmt(firstKey, firstKey.slice(0, 4) === lastKey.slice(0, 4) ? { month: 'short' } : { month: 'short', year: 'numeric' }) +
+      ' – ' +
+      fmt(lastKey, { month: 'short', year: 'numeric' }),
+  );
 
   /** The month open for details, null for the overview. */
   let month = $state<string | null>(null);
@@ -57,8 +70,6 @@
   );
   const isPlanned = (e: LifeEvent) => upcoming.includes(e);
 
-  const asDate = (key: string) => new Date(key.length === 7 ? key + '-15T12:00:00Z' : key + 'T12:00:00Z');
-  const fmt = (key: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale(), { ...o, timeZone: 'UTC' }).format(asDate(key));
   /** Weekday letters, Monday first. 2026-11-30 is a Monday. */
   const weekdays = $derived(Array.from({ length: 7 }, (_, i) => fmt(keyFromDayNumber(dayNumber('2026-11-30') + i), { weekday: 'narrow' })));
   const longDay = (key: string) => fmt(key, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -76,7 +87,12 @@
 
 <div class="cal" style:--c={color} bind:clientWidth={width}>
   {#if !month}
-    <p class="small muted hint">{t('stats.cal.range', { n: monthsShown })}{#if measure}<br />{t('stats.cal.measure', { name: measure })}{/if}</p>
+    <div class="row nav">
+      <button class="icon-btn" disabled={!hasOlder} onclick={() => page++} aria-label={t('stats.cal.older')} title={t('stats.cal.older')}>‹</button>
+      <strong class="grow title">{rangeLabel}</strong>
+      <button class="icon-btn" disabled={page === 0} onclick={() => page--} aria-label={t('stats.cal.newer')} title={t('stats.cal.newer')}>›</button>
+    </div>
+    <p class="small muted hint">{t('stats.cal.range')}{#if measure}<br />{t('stats.cal.measure', { name: measure })}{/if}</p>
     <div class="grid" style:--cols={grid.columns.length}>
       {#each grid.months as m (m.key)}
         <span class="month" style:grid-column={m.col + 2}>{fmt(m.key, { month: 'short' })}</span>
@@ -134,7 +150,7 @@
       {#each [1, 2, 3, 4] as l (l)}<i class="sw l{l}"></i>{/each}
       <span>{t(span ? 'stats.cal.longer' : 'stats.cal.more')}</span>
     {/if}
-    <span class="key"><i class="sw today"></i>{t('stats.cal.today')}</span>
+    {#if month || page === 0}<span class="key"><i class="sw today"></i>{t('stats.cal.today')}</span>{/if}
     {#if planned.size}<span class="key"><i class="sw planned"></i>{t('stats.cal.planned')}</span>{/if}
   </div>
 
@@ -162,7 +178,7 @@
 </div>
 
 <style>
-  .hint { margin: 0 0 8px; }
+  .hint { margin: 0 0 8px; text-align: center; }
   .grid {
     display: grid;
     grid-template-columns: 18px repeat(var(--cols), minmax(0, 1fr));
@@ -190,7 +206,8 @@
   .key { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
   .key.first { margin-left: 0; }
   .nav { align-items: center; margin-bottom: 8px; }
-  .title { text-align: center; text-transform: capitalize; font-family: var(--font-display); font-size: 17px; }
+  .title::first-letter { text-transform: uppercase; }
+  .title { text-align: center; font-weight: 700; font-family: var(--font-display); font-size: 17px; }
   .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
   .days .wd { grid-column: auto; height: auto; font-weight: 600; font-size: 11px; padding-bottom: 2px; }
   .day { aspect-ratio: 1; border-radius: 10px; font-weight: 600; font-size: 13px; cursor: pointer; }
