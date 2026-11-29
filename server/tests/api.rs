@@ -502,6 +502,77 @@ async fn webhooks_start_and_stop_periods() {
 }
 
 #[tokio::test]
+async fn webhooks_follow_their_tracker() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let push = json!({ "changes": { "tracker": [tracker("t1", "Cigarette", "1795600000000-0000-dev1")] }});
+        c.req("POST", "/api/v1/changes", Some(push), None).await;
+        let (_, v, _) = c
+            .req(
+                "POST",
+                "/api/v1/tokens",
+                Some(json!({"name": "NFC", "scope": "webhook", "tracker_id": "t1"})),
+                None,
+            )
+            .await;
+        let hook = format!("/hooks/{}", v["secret"].as_str().unwrap());
+        let anon = Client {
+            app: router(state.clone()),
+            cookie: None,
+        };
+        assert_eq!(
+            anon.req("POST", &hook, None, None).await.0,
+            StatusCode::CREATED,
+            "{url}"
+        );
+
+        // In the trash: calls are refused, and nothing is added.
+        let mut trashed = tracker("t1", "Cigarette", "1795600000001-0000-dev1");
+        trashed["deleted_at"] = json!("2026-11-29T08:00:00.000Z");
+        c.req(
+            "POST",
+            "/api/v1/changes",
+            Some(json!({ "changes": { "tracker": [trashed] }})),
+            None,
+        )
+        .await;
+        assert_eq!(
+            anon.req("POST", &hook, None, None).await.0,
+            StatusCode::NOT_FOUND,
+            "{url}"
+        );
+
+        // Restored: the same webhook works again.
+        let restored = tracker("t1", "Cigarette", "1795600000002-0000-dev1");
+        c.req(
+            "POST",
+            "/api/v1/changes",
+            Some(json!({ "changes": { "tracker": [restored] }})),
+            None,
+        )
+        .await;
+        assert_eq!(
+            anon.req("POST", &hook, None, None).await.0,
+            StatusCode::CREATED,
+            "{url}"
+        );
+
+        // Deleted for good: the webhook goes with it.
+        let purge = json!({ "changes": { "purge": [
+            {"id": "t1", "tbl": "tracker", "updated_at": "1795600000003-0000-dev1", "device_id": "dev1"},
+        ]}});
+        c.req("POST", "/api/v1/changes", Some(purge), None).await;
+        assert_eq!(
+            anon.req("POST", &hook, None, None).await.0,
+            StatusCode::NOT_FOUND,
+            "{url}"
+        );
+        let (_, v, _) = c.req("GET", "/api/v1/tokens", None, None).await;
+        assert_eq!(v["tokens"].as_array().unwrap().len(), 0, "{url} {v}");
+    }
+}
+
+#[tokio::test]
 async fn health_and_registration_config() {
     let mut file = FileConfig::default();
     let dir = tempfile::tempdir().unwrap().keep();
