@@ -4,6 +4,7 @@
   import { api, syncNow } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
   import type { Tracker } from '../../lib/types';
+  import { canAddShortcut, hookExamples, hookUrl, SHORTCUT_TEMPLATE, trackerHooks, type HookAction, type HookToken } from '../../lib/webhooks';
 
   /**
    * Webhooks of one tracker (server mode): URLs that add an event, or start and end a
@@ -11,24 +12,21 @@
    */
   let { tracker, span, onnames }: { tracker: Tracker; span: boolean; onnames?: (names: string[]) => void } = $props();
 
-  interface Hook {
-    id: string;
-    name: string;
-    scope: string;
-    tracker_id: string | null;
-    last_used_at: string | null;
-  }
+  type Hook = HookToken;
 
   const server = $derived(sync.mode === 'server' && !!sync.user);
   let hooks = $state<Hook[]>([]);
   let name = $state('');
   let busy = $state(false);
   let created = $state<string | null>(null);
+  /** What the iOS shortcut does on a span tracker. */
+  let shortcutAction = $state<HookAction>('toggle');
+  const ios = canAddShortcut(navigator);
 
   async function load() {
     try {
       const all = (await api<{ tokens: Hook[] }>('/api/v1/tokens')).tokens;
-      hooks = all.filter((h) => h.scope === 'webhook' && h.tracker_id === tracker.id);
+      hooks = trackerHooks(all, tracker.id);
       onnames?.(hooks.map((h) => h.name));
     } catch {
       /* offline */
@@ -78,20 +76,14 @@
     }
   }
 
-  const examples = $derived(
-    created
-      ? span
-        ? [
-            [t('hook.ex.start'), `curl -X POST "${created}?action=start"`],
-            [t('hook.ex.stop'), `curl -X POST "${created}?action=stop"`],
-            [t('hook.ex.toggle'), `curl -X POST "${created}?action=toggle"`],
-          ]
-        : [
-            [t('hook.ex.now'), `curl -X POST ${created}`],
-            [t('hook.ex.note'), `curl -X POST ${created} -H "Content-Type: application/json" -d '{"note": "…"}'`],
-          ]
-      : [],
-  );
+  const examples = $derived(created ? hookExamples(created, span) : []);
+
+  /** Copies the URL the shortcut will ask for, then opens the template in Shortcuts. */
+  async function addShortcut() {
+    if (!created) return;
+    await copy(hookUrl(created, span ? shortcutAction : null));
+    location.href = SHORTCUT_TEMPLATE;
+  }
 </script>
 
 {#if !server}
@@ -119,8 +111,22 @@
         <button type="button" class="btn small primary" onclick={() => copy(created!)}>📋 {t('hook.copy')}</button>
         <button type="button" class="btn small" onclick={() => (created = null)}>{t('common.close')}</button>
       </div>
+      {#if ios}
+        <div class="shortcut">
+          <strong>{t('hook.shortcut.title')}</strong>
+          {#if span}
+            <div class="segmented" role="group" aria-label={t('hook.shortcut.title')}>
+              {#each ['start', 'stop', 'toggle'] as const as a (a)}
+                <button type="button" aria-pressed={shortcutAction === a} onclick={() => (shortcutAction = a)}>{t(`hook.shortcut.${a}`)}</button>
+              {/each}
+            </div>
+          {/if}
+          <div><button type="button" class="btn small primary" onclick={addShortcut}>➕ {t('hook.shortcut.add')}</button></div>
+          <span class="small muted">{t('hook.shortcut.help')}</span>
+        </div>
+      {/if}
       {#each examples as [label, cmd] (cmd)}
-        <p class="small muted ex">{label}<br /><code>{cmd}</code></p>
+        <p class="small muted ex">{t(label)}<br /><code>{cmd}</code></p>
       {/each}
     </div>
   {/if}
@@ -136,6 +142,7 @@
   .banner { display: grid; gap: 8px; margin-bottom: 8px; }
   .secret { display: block; word-break: break-all; padding: 8px; border-radius: 8px; background: var(--surface); user-select: all; }
   .ex { margin: 0; }
+  .shortcut { display: grid; gap: 8px; padding: 10px; border-radius: 12px; background: var(--surface); }
   .ex code { word-break: break-all; user-select: all; }
   .add input { min-width: 0; }
 </style>
