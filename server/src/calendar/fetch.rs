@@ -283,7 +283,11 @@ pub async fn events(
         .filter(|n| n.has_tag_name((CALDAV, "calendar-data")))
         .filter_map(|n| {
             // The text may be split around CDATA sections.
-            let t: String = n.descendants().filter_map(|c| c.text()).collect();
+            let t: String = n
+                .descendants()
+                .filter(|c| c.is_text())
+                .filter_map(|c| c.text())
+                .collect();
             (!t.trim().is_empty()).then_some(t)
         })
         .collect())
