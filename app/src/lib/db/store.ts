@@ -397,21 +397,26 @@ export class Store {
     return this.purgeTrash(new Date(now - days * 86_400_000).toISOString());
   }
 
-  /** Vide toute la corbeille d'un coup : tout ce qui est supprimé est effacé définitivement. */
-  emptyTrash(): number {
-    return this.purgeTrash(null);
+  /**
+   * Vide la corbeille d'un coup : tout ce qui est supprimé est effacé définitivement.
+   * Avec `trackerId`, seulement la corbeille de ce compteur (ses événements et champs retirés).
+   */
+  emptyTrash(trackerId?: string): number {
+    return this.purgeTrash(null, trackerId);
   }
 
   /** Efface ce qui est à la corbeille depuis avant `limit` (tout, si `limit` est nul). */
-  private purgeTrash(limit: string | null): number {
-    const before = limit === null ? '' : ' AND deleted_at < ?';
-    const args = limit === null ? [] : [limit];
+  private purgeTrash(limit: string | null, trackerId?: string): number {
+    const before = (limit === null ? '' : ' AND deleted_at < ?') + (trackerId ? ' AND tracker_id = ?' : '');
+    const args = [...(limit === null ? [] : [limit]), ...(trackerId ? [trackerId] : [])];
     let n = 0;
     this.tx(() => {
-      const trackers = this.sql.all<{ id: string }>(
-        `SELECT id FROM tracker WHERE (deleted_at IS NOT NULL${before}) OR name = ?`,
-        [...args, LEGACY_PURGED_NAME],
-      );
+      const trackers = trackerId
+        ? []
+        : this.sql.all<{ id: string }>(
+            `SELECT id FROM tracker WHERE (deleted_at IS NOT NULL${before}) OR name = ?`,
+            [...args, LEGACY_PURGED_NAME],
+          );
       for (const { id } of trackers) this.erase('tracker', id);
       for (const tbl of ['event', 'tracker_field'] as const) {
         const rows = this.sql.all<{ id: string }>(`SELECT id FROM ${tbl} WHERE deleted_at IS NOT NULL${before}`, args);

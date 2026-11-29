@@ -1,7 +1,7 @@
 <script lang="ts">
   import { app, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
-  import { fmtDate, fmtDateTime, i18n, setLang, t, type Lang } from '../../lib/i18n/index.svelte';
+  import { fmtDate, i18n, setLang, t, type Lang } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
   import { download, stamp } from '../../lib/io/download';
   import { APP_VERSION, TRASH_DAYS } from '../../lib/db/store';
@@ -9,6 +9,7 @@
   import SyncPanel from '../components/SyncPanel.svelte';
   import Fold from '../components/Fold.svelte';
   import AboutContent from '../components/AboutContent.svelte';
+  import TrashEvents from '../components/TrashEvents.svelte';
   import { memoryWarning } from '../../lib/storage';
   import { sync } from '../../lib/sync/sync.svelte';
 
@@ -176,31 +177,7 @@
           {/if}
           {#if app.deletedEvents.length}
             <h3 class="trash-sub">{t('settings.trash.events')} · {app.deletedEvents.length}</h3>
-            <ul class="list">
-              {#each app.deletedEvents as ev (ev.id)}
-                <li class="row" style="padding:8px 0">
-                  <div class="grow">
-                    <div>{ev.tracker_icon ?? ''} {ev.tracker_name} · {fmtDateTime(ev.occurred_at)}</div>
-                    <div class="small muted">{t('settings.trash.eventMeta', { date: fmtDate(ev.deleted_at!), purge: fmtDate(purgeDate(ev.deleted_at!)) })}</div>
-                  </div>
-                  <div class="trash-actions">
-                    <button
-                      class="btn small"
-                      onclick={async () => {
-                        await db.write('restoreEvent', ev.id);
-                        toast(t('settings.trash.eventRestored'), { icon: '♻️' });
-                      }}>{t('settings.trash.restore')}</button>
-                    <button
-                      class="btn small danger"
-                      onclick={async () => {
-                        if (!confirm(t('settings.trash.eventPurgeConfirm'))) return;
-                        await db.write('purgeEvent', ev.id);
-                        toast(t('settings.trash.eventPurged'), { icon: '🔥' });
-                      }}>{t('settings.trash.purge')}</button>
-                  </div>
-                </li>
-              {/each}
-            </ul>
+            <TrashEvents events={app.deletedEvents} />
           {/if}
           <div class="trash-empty">
             <button
