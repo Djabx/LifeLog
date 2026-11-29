@@ -124,13 +124,14 @@ pnpm coverage                   # tests + couverture (rapport HTML dans app/cove
 cd server
 cargo run                       # serveur sur http://localhost:8080, base SQLite locale
 cargo test                      # LIFELOG_TEST_PG=postgres://… pour tester aussi PostgreSQL
+cargo llvm-cov --ignore-filename-regex 'main\.rs'   # tests + couverture
 
 nix build .#server              # serveur + PWA
 nix build .#app-solo            # PWA pour GitHub Pages
 nix flake check                 # tout construire et tester
 ```
 
-Chaque nouvelle fonctionnalité ou correction arrive avec ses tests, dans la même PR. La CI échoue si la couverture de l'app passe sous 80 % (lignes, instructions, fonctions et branches). Les tests des écrans tournent dans jsdom avec Testing Library, sur une vraie base SQLite en mémoire à la place du worker (`app/src/test/`), et un faux serveur LifeLog derrière `fetch`.
+Chaque nouvelle fonctionnalité ou correction arrive avec ses tests, dans la même PR. La CI échoue si la couverture passe sous 80 % : lignes, instructions, fonctions et branches pour l'app, lignes pour le serveur. Les tests des écrans tournent dans jsdom avec Testing Library, sur une vraie base SQLite en mémoire à la place du worker (`app/src/test/`), et un faux serveur LifeLog derrière `fetch`. Côté serveur, `server/tests/` a une passkey logicielle, un faux fournisseur OIDC et de faux serveurs de calendrier en HTTPS.
 
 Les messages de commit suivent [Conventional Commits](https://www.conventionalcommits.org/fr/) (`feat(app): …`, `fix(server): …`, `build(nix): …`). Les dépendances npm, Cargo, Nix et GitHub Actions sont tenues à jour par [Renovate](renovate.json), qui n'installe que des versions publiées depuis au moins un jour.
 
