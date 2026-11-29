@@ -30,7 +30,8 @@ jobs:
           cache-dependency-path: app/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: pnpm test
+      # Tests, and a coverage floor (see app/vite.config.ts).
+      - run: pnpm coverage
       - run: pnpm build
 
   server:
