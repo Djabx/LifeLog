@@ -217,6 +217,7 @@ export const fr = {
   'detail.chart': 'Par {period}',
   'detail.calendar': 'Calendrier',
   'stats.cal.range': '{n} derniers mois · 1 case = 1 jour · touche un jour pour le détail',
+  'stats.cal.measure': 'Couleur selon : {name} par jour',
   'stats.cal.less': 'Moins',
   'stats.cal.more': 'Plus',
   'stats.cal.once': 'Au moins une fois',

@@ -132,6 +132,13 @@ describe('tracker page', () => {
     await user.click(screen.getByRole('button', { name: 'Statistics' }));
     expect(screen.getByText(/^Last \d+ months · 1 square = 1 day/)).toBeInTheDocument();
     expect(screen.getByText('Planned')).toBeInTheDocument();
+    // Its colours follow the measure picked for the chart; all measures keep the count.
+    const show = screen.getByRole('group', { name: 'Show' });
+    await user.click(within(show).getByRole('button', { name: 'Distance' }));
+    expect(screen.getByText(/Colour by: Distance \(km\) per day/)).toBeInTheDocument();
+    expect(screen.getByText('Less')).toBeInTheDocument();
+    await user.click(within(show).getByRole('button', { name: 'All measures' }));
+    expect(screen.queryByText(/Colour by/)).not.toBeInTheDocument();
 
     // The planned race is shown ahead; tapping it opens its month with the day's events.
     const race = m.app.events.find((e) => e.note === 'race')!;

@@ -81,6 +81,14 @@
     const end = chartPeriod === 'week' ? new Date(Date.parse(last + 'T12:00:00Z') + 6 * 86_400_000).toISOString().slice(0, 10) : last;
     return `${fmt(first, { day: 'numeric', month: 'short' })} – ${fmt(end, { day: 'numeric', month: 'short', year: 'numeric' })}`;
   }
+  /** The calendar follows the measure picked for the chart; « all measures » keeps the count. */
+  const calField = $derived(view?.fields.find((f) => f.id === chartShow) ?? null);
+  const calWeight = $derived.by(() => {
+    const f = calField;
+    if (f) return (e: LifeEvent) => e.measures?.[f.id] ?? 0;
+    return view?.span ? hours : undefined;
+  });
+
   /** One line about an event in the calendar's day list: when, how long, its measures and note. */
   function eventLine(e: LifeEvent): string {
     const start = Date.parse(e.occurred_at);
@@ -376,8 +384,9 @@
           upcoming={view.upcoming}
           todayKey={dayKey(clock.now, localOffset())}
           {color}
-          weight={view.span ? hours : undefined}
-          span={!!view.span}
+          weight={calWeight}
+          measure={calField ? calField.name + (calField.unit ? ` (${unitLabel(calField.unit)})` : '') : null}
+          span={!!view.span && !calField}
           describe={eventLine}
           onpick={(e) => (editing = e)}
         />
