@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0](https://github.com/Djabx/LifeLog/compare/v0.5.0...v0.6.0) (2026-11-29)
+
+
+### Features
+
+* **app:** colour the statistics calendar by the chosen measure ([fc5ddee](https://github.com/Djabx/LifeLog/commit/fc5ddee099ee4d87a4cabc95877aa60452161aaa))
+* **app:** make the statistics calendar readable ([5a5239b](https://github.com/Djabx/LifeLog/commit/5a5239b200dd89415bd4eebfc64e925cce664216))
+* **app:** page the statistics calendar back in time ([7a5f5fd](https://github.com/Djabx/LifeLog/commit/7a5f5fda9e80ff1ac87f610dc35cd261a496ee68))
+
+
+### Bug Fixes
+
+* **app:** detect a newer build even when no update is waiting ([88bdcc2](https://github.com/Djabx/LifeLog/commit/88bdcc291ed450c8f76d18047ce9db603c52ff28))
+
 ## [0.5.0](https://github.com/Djabx/LifeLog/compare/v0.4.1...v0.5.0) (2026-11-29)
 
 
