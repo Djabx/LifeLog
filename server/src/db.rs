@@ -511,6 +511,43 @@ impl Db {
         .is_some())
     }
 
+    /// Whether a tracker records periods (start and end); `None` if it does not exist.
+    pub async fn tracker_span(&self, user_id: &str, tracker_id: &str) -> Result<Option<bool>> {
+        Ok(sqlx::query(
+            "SELECT span FROM tracker WHERE user_id = $1 AND id = $2 AND deleted_at IS NULL",
+        )
+        .bind(user_id)
+        .bind(tracker_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .map(|r| {
+            r.try_get::<Option<i64>, _>("span")
+                .ok()
+                .flatten()
+                .unwrap_or(0)
+                != 0
+        }))
+    }
+
+    /// The running period of a span tracker: the latest started event without an end.
+    pub async fn running_span(
+        &self,
+        user_id: &str,
+        tracker_id: &str,
+        now: &str,
+    ) -> Result<Option<Row>> {
+        let row = sqlx::query(
+            "SELECT * FROM event WHERE user_id = $1 AND tracker_id = $2 AND deleted_at IS NULL \
+             AND ended_at IS NULL AND occurred_at <= $3 ORDER BY occurred_at DESC LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(tracker_id)
+        .bind(now)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|r| decode("event", &r)).transpose()
+    }
+
     /// Champs de mesure d'un compteur : (id, nom).
     pub async fn tracker_fields(
         &self,

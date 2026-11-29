@@ -386,6 +386,203 @@ async fn tokens_webhooks_export_import() {
 }
 
 #[tokio::test]
+async fn webhooks_start_and_stop_periods() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let mut sleep = tracker("sleep", "Sommeil", "1795600000000-0000-dev1");
+        sleep["span"] = json!(1);
+        let mut planned = event("planned", "sleep", "1795600000000-0000-dev1");
+        planned["occurred_at"] = json!("2099-01-01T22:00:00.000Z");
+        planned["ended_at"] = Value::Null;
+        let push = json!({ "changes": {
+            "tracker": [sleep, tracker("run", "Course", "1795600000000-0000-dev1")],
+            "tracker_field": [field("q", "sleep", "Qualité", "")],
+            "event": [planned],
+        }});
+        c.req("POST", "/api/v1/changes", Some(push), None).await;
+        let (_, v, _) = c
+            .req(
+                "POST",
+                "/api/v1/tokens",
+                Some(json!({"name": "Nuit", "scope": "webhook", "tracker_id": "sleep"})),
+                None,
+            )
+            .await;
+        let hook = format!("/hooks/{}", v["secret"].as_str().unwrap());
+        let secret = v["secret"].as_str().unwrap().to_string();
+        let anon = Client {
+            app: router(state.clone()),
+            cookie: None,
+        };
+
+        // Nothing running yet: a planned (future) period is not running.
+        let (s, v, _) = anon
+            .req("POST", &format!("{hook}?action=stop"), None, None)
+            .await;
+        assert_eq!(s, StatusCode::CONFLICT, "{url} {v}");
+
+        // Start with an empty POST and the action in the query string.
+        let (s, started, _) = anon
+            .req("POST", &format!("{hook}?action=start"), None, None)
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{url} {started}");
+        assert!(started["ended_at"].is_null());
+        let (s, _, _) = anon
+            .req("POST", &format!("{hook}?action=start"), None, None)
+            .await;
+        assert_eq!(s, StatusCode::CONFLICT, "{url}");
+        let (s, _, _) = anon
+            .req(
+                "POST",
+                &format!("{hook}?action=start"),
+                Some(json!({"ended_at": "2026-11-29T08:00:00Z"})),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::CONFLICT, "{url}");
+
+        // Stop through the header form, with a note and a measure: same event, now ended.
+        let (s, v, _) = anon
+            .req(
+                "POST",
+                "/hooks",
+                Some(json!({"action": "stop", "note": "bien dormi", "measures": {"qualité": 4}})),
+                Some(&secret),
+            )
+            .await;
+        assert_eq!(s, StatusCode::OK, "{url} {v}");
+        assert_eq!(v["id"], started["id"]);
+        assert!(v["ended_at"].is_string());
+        assert_eq!(v["note"], "bien dormi");
+        let m: Value = serde_json::from_str(v["measures"].as_str().unwrap()).unwrap();
+        assert_eq!(m["q"], 4.0);
+        let (s, _, _) = anon
+            .req("POST", &format!("{hook}?action=stop"), None, None)
+            .await;
+        assert_eq!(s, StatusCode::CONFLICT, "{url}");
+
+        // Toggle: one button starts, the next press ends.
+        let (s, a, _) = anon
+            .req("POST", &hook, Some(json!({"action": "toggle"})), None)
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{url} {a}");
+        let (s, b, _) = anon
+            .req("POST", &hook, Some(json!({"action": "toggle"})), None)
+            .await;
+        assert_eq!(s, StatusCode::OK, "{url} {b}");
+        assert_eq!(a["id"], b["id"]);
+        // An end before the start is refused.
+        let (s, _, _) = anon
+            .req("POST", &format!("{hook}?action=start"), None, None)
+            .await;
+        assert_eq!(s, StatusCode::CREATED);
+        let (s, _, _) = anon
+            .req(
+                "POST",
+                &hook,
+                Some(json!({"action": "stop", "ended_at": "2020-01-01T00:00:00Z"})),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{url}");
+        let (s, _, _) = anon
+            .req(
+                "POST",
+                &hook,
+                Some(json!({"action": "stop", "ended_at": "2099-01-01T00:00:00+01:00"})),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::OK, "{url}");
+
+        // A whole period in one call, as before.
+        let (s, v, _) = anon
+            .req(
+                "POST",
+                &hook,
+                Some(json!({"occurred_at": "2026-11-27T22:30:00+01:00", "ended_at": "2026-11-28T06:45:00+01:00"})),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{url} {v}");
+        assert_eq!(v["occurred_at"], "2026-11-27T21:30:00.000Z");
+        assert_eq!(v["ended_at"], "2026-11-28T05:45:00.000Z");
+        let (s, _, _) = anon
+            .req(
+                "POST",
+                &hook,
+                Some(json!({"occurred_at": "2026-11-28T06:45:00Z", "ended_at": "2026-11-27T22:30:00Z"})),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{url}");
+
+        // Actions are for span trackers only; plain events there are unchanged.
+        let (_, v, _) = c
+            .req(
+                "POST",
+                "/api/v1/tokens",
+                Some(json!({"name": "API", "scope": "events:write"})),
+                None,
+            )
+            .await;
+        let api = v["secret"].as_str().unwrap().to_string();
+        let (s, _, _) = anon
+            .req(
+                "POST",
+                "/api/v1/trackers/run/events",
+                Some(json!({"action": "start"})),
+                Some(&api),
+            )
+            .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{url}");
+        let (s, _, _) = anon
+            .req(
+                "POST",
+                "/api/v1/trackers/run/events?action=bogus",
+                None,
+                Some(&api),
+            )
+            .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{url}");
+        let (s, _, _) = anon
+            .req("POST", "/api/v1/trackers/run/events", None, Some(&api))
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{url}");
+        // Session users can start and stop too.
+        let (s, _, _) = c
+            .req(
+                "POST",
+                "/api/v1/trackers/sleep/events?action=start",
+                None,
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::CREATED, "{url}");
+        let (s, _, _) = c
+            .req(
+                "POST",
+                "/api/v1/trackers/sleep/events?action=stop",
+                None,
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::OK, "{url}");
+
+        // Every period ended: no event without an end is left behind, but the planned one.
+        let (_, export, _) = c.req("GET", "/api/v1/export?format=json", None, None).await;
+        let open: Vec<_> = export["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["tracker_id"] == "sleep" && e["ended_at"].is_null())
+            .map(|e| e["id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(open, vec!["planned".to_string()], "{url}");
+    }
+}
+
+#[tokio::test]
 async fn health_and_registration_config() {
     let mut file = FileConfig::default();
     let dir = tempfile::tempdir().unwrap().keep();

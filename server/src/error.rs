@@ -12,6 +12,8 @@ pub enum AppError {
     NotFound,
     #[error("requête invalide : {0}")]
     BadRequest(String),
+    #[error("conflit : {0}")]
+    Conflict(String),
     #[error("trop de requêtes")]
     TooManyRequests,
     #[error("erreur interne : {0}")]
@@ -41,6 +43,7 @@ impl IntoResponse for AppError {
             AppError::Forbidden(_) => StatusCode::FORBIDDEN,
             AppError::NotFound => StatusCode::NOT_FOUND,
             AppError::BadRequest(_) => StatusCode::BAD_REQUEST,
+            AppError::Conflict(_) => StatusCode::CONFLICT,
             AppError::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             AppError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
