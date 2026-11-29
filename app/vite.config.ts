@@ -1,6 +1,8 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
+import { svelteTesting } from '@testing-library/svelte/vite';
 import { execSync } from 'node:child_process';
 
 // BASE : "/lifelog/" pour GitHub Pages, "/" quand la PWA est servie par le serveur.
@@ -27,6 +29,8 @@ export default defineConfig({
   },
   plugins: [
     svelte(),
+    // Tests only: Svelte's browser build and DOM cleanup after each test.
+    svelteTesting(),
     VitePWA({
       // "prompt": the new version waits for the user's OK (see src/lib/pwa.svelte.ts), so that a
       // reload never interrupts an entry. Registration is done by that module.
@@ -59,5 +63,21 @@ export default defineConfig({
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
   worker: { format: 'es' },
   build: { target: 'es2022' },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['src/test/setup.ts'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,svelte}'],
+      exclude: [
+        'src/**/*.test.ts',
+        'src/test/**',
+        // Entry point: mounts the app and nothing else.
+        'src/main.ts',
+        'src/vite-env.d.ts',
+      ],
+      reporter: ['text-summary', 'text', 'html'],
+    },
+  },
   server: { proxy: { '/api': 'http://127.0.0.1:8080', '/auth': 'http://127.0.0.1:8080', '/hooks': 'http://127.0.0.1:8080' } },
 });
