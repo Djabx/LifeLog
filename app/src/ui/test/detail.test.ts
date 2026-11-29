@@ -1,0 +1,200 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { loadApp } from '../../test/app.svelte';
+import { FakeServer } from '../../test/server';
+import type { Api } from '../../lib/db/api';
+import type { TrackerInput } from '../../lib/types';
+
+const base: TrackerInput = { name: 'Run', icon: '🏃', color: '#46a758', polarity: 'good', display_mode: 'frequency', goal_kind: 'min', goal_count: 3, goal_period: 'week' };
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+beforeEach(() => {
+  const server = new FakeServer();
+  server.health = null;
+  server.install();
+  vi.stubGlobal('confirm', () => true);
+});
+
+afterEach(() => vi.useRealTimers());
+
+/** A run tracker with two measures and a few weeks of history, plus one planned run. */
+function runs(api: Api) {
+  const t = api.saveTracker({ ...base }, [{ name: 'Distance', unit: 'km' }, { name: 'Time', unit: 'min' }]);
+  const [dist, time] = api.listFields(t.id);
+  for (let i = 0; i < 14; i++) {
+    api.saveEvent({ tracker_id: t.id, occurred_at: ago(i * 2 * DAY + HOUR), measures: { [dist.id]: 5 + i, [time.id]: 30 + i }, note: i === 0 ? 'park' : null });
+  }
+  api.saveEvent({ tracker_id: t.id, occurred_at: new Date(Date.now() + 2 * DAY).toISOString(), note: 'race' });
+  return t;
+}
+
+async function open(arrange: (api: Api) => { id: string }) {
+  let id = '';
+  const m = await loadApp('#/', (api) => void (id = arrange(api).id));
+  const { goTo } = await import('../../test/app.svelte');
+  goTo(`#/t/${id}`);
+  await screen.findByRole('button', { name: 'Edit' });
+  return { ...m, id };
+}
+
+describe('tracker page', () => {
+  it('shows the journal: upcoming, then recent events', async () => {
+    const user = userEvent.setup();
+    await open(runs);
+    expect(screen.getByRole('heading', { name: 'Upcoming' })).toBeInTheDocument();
+    expect(screen.getByText('race')).toBeInTheDocument();
+    expect(screen.getByText('park')).toBeInTheDocument();
+    expect(screen.getAllByText(/Distance 5 km · Time 30 min/)).toHaveLength(1);
+    // Ten events, then more.
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+  });
+
+  it('edits and deletes an event, and restores it', async () => {
+    const user = userEvent.setup();
+    const m = await open(runs);
+    await user.click(screen.getByText('park').closest('button')!);
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading')).toHaveTextContent('Event');
+    const note = within(dialog).getByRole('textbox', { name: 'Note' });
+    await user.clear(note);
+    await user.type(note, 'forest');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByText('forest')).toBeInTheDocument());
+
+    await user.click(screen.getByText('forest').closest('button')!);
+    dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(m.app.deletedEvents).toHaveLength(1));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(m.app.deletedEvents).toHaveLength(0));
+  });
+
+  it('logs from the hero, and plans', async () => {
+    const user = userEvent.setup();
+    const m = await open((api) => api.saveTracker({ ...base, goal_kind: null, goal_count: null, goal_period: null }, []));
+    expect(screen.getByText('Nothing yet. Tap +1 when it happens.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '+1' }));
+    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(m.app.events).toHaveLength(0));
+
+    await user.click(screen.getByRole('button', { name: '📅 Plan' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Tomorrow' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Plan' }));
+    await waitFor(() => expect(m.app.events).toHaveLength(1));
+  });
+
+  it('opens the entry dialog from the hero for a tracker with measures', async () => {
+    const user = userEvent.setup();
+    await open(runs);
+    await user.click(screen.getByRole('button', { name: '+1' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('shows the statistics, charts and measures', async () => {
+    const user = userEvent.setup();
+    await open(runs);
+    await user.click(screen.getByRole('button', { name: 'Statistics' }));
+    expect(screen.getByText('At least 3 per week')).toBeInTheDocument();
+    expect(screen.getByText('In this range')).toBeInTheDocument();
+
+    // Measures as curves: one, then all.
+    const show = screen.getByRole('group', { name: 'Show' });
+    await user.click(within(show).getByRole('button', { name: 'Distance' }));
+    expect(screen.getByText('Average per week')).toBeInTheDocument();
+    await user.click(within(show).getByRole('button', { name: 'All measures' }));
+    await user.click(within(show).getByRole('button', { name: 'Count' }));
+
+    for (const p of ['month', 'year', 'week', 'day']) await user.click(screen.getByRole('button', { name: p }));
+
+    // Back in time and forth (14 days shown, 4 weeks of runs).
+    const older = screen.getByRole('button', { name: 'Previous period' });
+    expect(older).toBeEnabled();
+    await user.click(older);
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+    expect(screen.getByRole('button', { name: 'Next period' })).toBeDisabled();
+    await user.click(older);
+    await user.click(screen.getByRole('button', { name: 'Next period' }));
+  });
+
+  it('shows the record of a bad habit', async () => {
+    const user = userEvent.setup();
+    await open((api) => {
+      const t = api.saveTracker({ ...base, name: 'Cigarette', polarity: 'bad', display_mode: 'abstinence', goal_kind: null, goal_count: null, goal_period: null }, []);
+      api.saveEvent({ tracker_id: t.id, occurred_at: ago(40 * DAY) });
+      api.saveEvent({ tracker_id: t.id, occurred_at: ago(10 * DAY) });
+      return t;
+    });
+    await user.click(screen.getByRole('button', { name: 'Statistics' }));
+    expect(screen.getByText('Record')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Achievements' }));
+    expect(screen.getByText('1 day without')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
+  });
+
+  it('runs a period from the hero and shows its statistics', async () => {
+    const user = userEvent.setup();
+    const m = await open((api) => {
+      const t = api.saveTracker({ ...base, name: 'Sleep', span: 1, goal_count: 420, goal_period: 'day' }, []);
+      for (let i = 1; i <= 3; i++) api.saveEvent({ tracker_id: t.id, occurred_at: ago(i * DAY), ended_at: ago(i * DAY - 7 * HOUR) });
+      return t;
+    });
+    expect(screen.getByText(/average 7 h/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '▶ Start' }));
+    await waitFor(() => expect(m.app.events.filter((e) => !e.ended_at)).toHaveLength(1));
+    expect(await screen.findByText('running')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '⏹ Stop' }));
+    await waitFor(() => expect(m.app.events.filter((e) => !e.ended_at)).toHaveLength(0));
+
+    await user.click(screen.getByRole('button', { name: 'Statistics' }));
+    expect(screen.getByText('Average length')).toBeInTheDocument();
+    expect(screen.getByText('At least 7 h per day')).toBeInTheDocument();
+  });
+
+  it('edits a running period', async () => {
+    const user = userEvent.setup();
+    const m = await open((api) => {
+      const t = api.saveTracker({ ...base, name: 'Fast', span: 1, goal_kind: null, goal_count: null, goal_period: null }, []);
+      api.saveEvent({ tracker_id: t.id, occurred_at: ago(3 * HOUR), ended_at: null });
+      return t;
+    });
+    await user.click(screen.getByText('running').closest('button')!);
+    const dialog = await screen.findByRole('dialog');
+    const running = within(dialog).getByRole('checkbox', { name: /Running, not over yet/ });
+    expect(running).toBeChecked();
+    await user.click(running);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.events[0].ended_at).not.toBeNull());
+  });
+
+  it('stops a period with measures through the dialog', async () => {
+    const user = userEvent.setup();
+    const m = await open((api) => {
+      const t = api.saveTracker({ ...base, name: 'Work', span: 1, goal_kind: null, goal_count: null, goal_period: null }, [{ name: 'Tasks', unit: null }]);
+      api.saveEvent({ tracker_id: t.id, occurred_at: ago(3 * HOUR), ended_at: null });
+      return t;
+    });
+    await user.click(screen.getByRole('button', { name: '⏹ Stop' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /Tasks/ }), '2');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.events[0].ended_at).not.toBeNull());
+  });
+
+  it('goes back and to the form', async () => {
+    const user = userEvent.setup();
+    const m = await open(runs);
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await waitFor(() => expect(m.router.route.name).toBe('edit'));
+  });
+
+  it('says 404 for an unknown tracker', async () => {
+    await loadApp('#/t/nope');
+    expect(await screen.findByText('404')).toBeInTheDocument();
+  });
+});

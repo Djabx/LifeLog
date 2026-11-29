@@ -1,0 +1,278 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { goTo, loadApp } from '../../test/app.svelte';
+import { FakeServer } from '../../test/server';
+import type { Api } from '../../lib/db/api';
+import type { TrackerInput } from '../../lib/types';
+
+const base: TrackerInput = { name: 'Water', icon: '💧', color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null };
+
+beforeEach(() => {
+  const server = new FakeServer();
+  server.health = null;
+  server.install();
+  vi.stubGlobal('confirm', () => true);
+});
+
+const fold = (title: string) => screen.getByRole('button', { name: new RegExp(`^${title}`) });
+
+async function edit(arrange: (api: Api) => { id: string }) {
+  let id = '';
+  const m = await loadApp('#/', (api) => void (id = arrange(api).id));
+  goTo(`#/t/${id}/edit`);
+  await screen.findByRole('heading', { name: 'Edit tracker' });
+  return { ...m, id };
+}
+
+describe('tracker form', () => {
+  it('creates a tracker from scratch', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/new');
+    await screen.findByRole('heading', { name: 'New tracker' });
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Push-ups');
+    const icon = screen.getByRole('textbox', { name: 'Icon' });
+    await user.clear(icon);
+    await user.type(icon, '💪');
+    await user.click(screen.getByRole('button', { name: '#e5484d' }));
+
+    await user.click(fold('Type'));
+    await user.click(screen.getByRole('button', { name: 'Neutral' }));
+    await user.click(screen.getByRole('button', { name: 'Bad' }));
+    await user.click(screen.getByRole('button', { name: 'Good' }));
+
+    await user.click(fold('Measures'));
+    await user.click(screen.getByRole('button', { name: /Add a measure/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Measure name' }), 'Reps');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), '{rep}');
+    await user.click(screen.getByRole('button', { name: /Add a measure/ }));
+    await user.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!);
+
+    await user.click(fold('Goal'));
+    await user.click(screen.getByRole('button', { name: 'At least' }));
+    const goal = screen.getByRole('spinbutton', { name: 'Goal' });
+    await user.clear(goal);
+    await user.type(goal, '5');
+    await user.selectOptions(screen.getByDisplayValue('week'), 'day');
+    expect(fold('Goal')).toHaveTextContent('at least 5 times a day');
+
+    await user.click(fold('Display'));
+    await user.click(screen.getByRole('button', { name: /Wide/ }));
+    await user.click(screen.getByRole('button', { name: /Auto/, pressed: false }));
+
+    await user.click(fold('Trophies'));
+    await user.click(screen.getByRole('button', { name: 'Off' }));
+    expect(fold('Trophies')).toHaveTextContent('Off');
+
+    await user.click(fold('Linked calendar'));
+    expect(screen.getByText(/Save the tracker first, then come back here to link a calendar/)).toBeInTheDocument();
+    await user.click(fold('Webhook'));
+    expect(screen.getByText(/Save the tracker first, then come back here to create a webhook/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.router.route.name).toBe('tracker'));
+    const [tr] = m.app.trackers;
+    expect(tr).toMatchObject({ name: 'Push-ups', icon: '💪', color: '#e5484d', polarity: 'good', goal_kind: 'min', goal_count: 5, goal_period: 'day', achievements: 0, tile: null });
+    expect(m.app.fields.map((f) => [f.name, f.unit])).toEqual([['Reps', '{rep}']]);
+  });
+
+  it('starts from an example, and switches examples', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/new/sleep');
+    await screen.findByRole('heading', { name: 'New tracker' });
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Sleep');
+    await user.click(fold('Goal'));
+    expect(screen.getByRole('spinbutton', { name: 'Goal' })).toHaveValue(7);
+    expect(fold('Goal')).toHaveTextContent('at least 7 h a day');
+
+    await user.click(screen.getByRole('link', { name: /Blood pressure/ }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Blood pressure'));
+    await user.click(screen.getByRole('link', { name: /Blank/ }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue(''));
+    expect(m.router.route).toEqual({ name: 'new', template: undefined });
+  });
+
+  it('saves a period tracker with a goal in hours', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/new/fasting');
+    await screen.findByRole('heading', { name: 'New tracker' });
+    await user.click(fold('Goal'));
+    await user.click(screen.getByRole('button', { name: 'At most' }));
+    const goal = screen.getByRole('spinbutton', { name: 'Goal' });
+    await user.clear(goal);
+    await user.type(goal, '16');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.trackers).toHaveLength(1));
+    expect(m.app.trackers[0]).toMatchObject({ span: 1, goal_kind: 'max', goal_count: 960 });
+  });
+
+  it('picks a measure for the tile, as a total per period', async () => {
+    const user = userEvent.setup();
+    const m = await edit((api) => {
+      const t = api.saveTracker({ ...base }, [{ name: 'Glasses', unit: null }]);
+      const [f] = api.listFields(t.id);
+      api.saveEvent({ tracker_id: t.id, measures: { [f.id]: 2 } });
+      return t;
+    });
+    await user.click(fold('Display'));
+    await user.click(screen.getByRole('radio', { name: /^Glasses/ }));
+    await user.click(screen.getByRole('button', { name: 'The total' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: /per/ }), 'month');
+    await user.click(screen.getByRole('button', { name: 'The last one' }));
+    await user.click(screen.getByRole('button', { name: 'The total' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.trackers[0].display).toMatch(/^measure:.*sum/));
+  });
+
+  it('archives, unarchives and deletes a tracker', async () => {
+    const user = userEvent.setup();
+    const m = await edit((api) => api.saveTracker({ ...base }, []));
+    await user.click(screen.getByRole('button', { name: /Archive/ }));
+    await waitFor(() => expect(m.app.archived).toHaveLength(1));
+    goTo(`#/t/${m.id}/edit`);
+    await user.click(await screen.findByRole('button', { name: /Unarchive/ }));
+    await waitFor(() => expect(m.app.archived).toHaveLength(0));
+
+    goTo(`#/t/${m.id}/edit`);
+    await user.click(await screen.findByRole('button', { name: /Move to trash/ }));
+    await waitFor(() => expect(m.app.deleted).toHaveLength(1));
+    expect(m.router.route.name).toBe('dashboard');
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(m.app.trackers).toHaveLength(1));
+  });
+
+  it('keeps a tracker when the deletion is not confirmed', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('confirm', () => false);
+    const m = await edit((api) => api.saveTracker({ ...base }, []));
+    await user.click(screen.getByRole('button', { name: /Move to trash/ }));
+    expect(m.app.deleted).toHaveLength(0);
+  });
+
+  it('edits an existing tracker and goes back', async () => {
+    const user = userEvent.setup();
+    const m = await edit((api) => api.saveTracker({ ...base, goal_kind: 'max', goal_count: 2, goal_period: 'day' }, [{ name: 'Volume', unit: 'mL' }]));
+    expect(fold('Measures')).toHaveTextContent('Volume');
+    await user.click(fold('Name and look'));
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'Tea');
+    await user.click(fold('Measures'));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), '__other__');
+    await user.type(screen.getByRole('textbox', { name: 'Other…' }), 'cups');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.trackers[0].name).toBe('Tea'));
+    expect(m.app.fields[0].unit).toBe('cups');
+  });
+
+  it('shows a save error', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/new');
+    await screen.findByRole('heading', { name: 'New tracker' });
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'X');
+    const write = vi.spyOn(m.db, 'write').mockRejectedValueOnce(new Error('disk full'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('disk full')).toBeInTheDocument();
+    write.mockRestore();
+  });
+
+  it('opens the emoji list and takes a pick', async () => {
+    const user = userEvent.setup();
+    await loadApp('#/new');
+    await screen.findByRole('heading', { name: 'New tracker' });
+    await user.click(screen.getByRole('button', { name: 'Choose…' }));
+    const picker = document.querySelector('emoji-picker')!;
+    expect(picker).not.toBeNull();
+    await fireEvent(picker, new CustomEvent('emoji-click', { detail: { unicode: '🦄' } }));
+    expect(screen.getByRole('textbox', { name: 'Icon' })).toHaveValue('🦄');
+    expect(document.querySelector('emoji-picker')).toBeNull();
+  });
+
+  it('imports an .ics file into the tracker', async () => {
+    const user = userEvent.setup();
+    const m = await edit((api) => api.saveTracker({ ...base, name: 'Shows' }, []));
+    await user.click(fold('Linked calendar'));
+    const soon = new Date(Date.now() + 5 * 86_400_000).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+    const ics = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Gigs', 'BEGIN:VEVENT', 'UID:1', `DTSTART:${soon}`, 'SUMMARY:Big show', 'LOCATION:Arena', 'END:VEVENT', 'BEGIN:VEVENT', 'UID:2', 'DTSTART:20200101T200000Z', 'SUMMARY:Old show', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const input = document.querySelector<HTMLInputElement>('.cal input[type=file]')!;
+    await user.upload(input, new File([ics], 'gigs.ics', { type: 'text/calendar' }));
+    expect(await screen.findByText(/Calendar “Gigs” found/)).toBeInTheDocument();
+    expect(screen.getByText('2 events: 1 upcoming, 1 past.')).toBeInTheDocument();
+    expect(screen.getByText('Big show')).toBeInTheDocument();
+
+    await user.type(screen.getByRole('textbox', { name: 'Only if the title contains…' }), 'big');
+    expect(screen.getByText('1 events: 1 upcoming, 0 past.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    expect(await screen.findByText('1 added, 0 updated, 0 cancelled')).toBeInTheDocument();
+  });
+
+  it('refuses an empty .ics file', async () => {
+    const user = userEvent.setup();
+    await edit((api) => api.saveTracker({ ...base }, []));
+    await user.click(fold('Linked calendar'));
+    const input = document.querySelector<HTMLInputElement>('.cal input[type=file]')!;
+    await user.upload(input, new File(['BEGIN:VCALENDAR\r\nEND:VCALENDAR'], 'empty.ics'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No calendar found on this account.');
+  });
+
+  it('imports a calendar file picked but not imported when saving', async () => {
+    const user = userEvent.setup();
+    const m = await edit((api) => api.saveTracker({ ...base }, []));
+    await user.click(fold('Linked calendar'));
+    const ics = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:9', 'DTSTART:20250101T200000Z', 'SUMMARY:Gig', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    await user.upload(document.querySelector<HTMLInputElement>('.cal input[type=file]')!, new File([ics], 'cal.ics'));
+    await screen.findByText(/found/);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    expect(fold('Linked calendar')).toHaveTextContent('cal');
+  });
+
+  it('says that linking a calendar needs a server', async () => {
+    const user = userEvent.setup();
+    await edit((api) => api.saveTracker({ ...base }, []));
+    await user.click(fold('Linked calendar'));
+    await user.click(screen.getByRole('button', { name: '🔗 Public link' }));
+    expect(screen.getByText(/Automatic sync goes through your LifeLog server/)).toBeInTheDocument();
+    within(document.body);
+  });
+});
+
+describe("tracker's own trash", () => {
+  it('restores, erases and empties the deleted events of one tracker', async () => {
+    const user = userEvent.setup();
+    const m = await edit((api) => {
+      const tr = api.saveTracker({ ...base }, []);
+      for (const note of ['first', 'second', 'third']) api.deleteEvent(api.saveEvent({ tracker_id: tr.id, note }).id);
+      const other = api.saveTracker({ ...base, name: 'Other' }, []);
+      api.deleteEvent(api.saveEvent({ tracker_id: other.id, note: 'not mine' }).id);
+      return tr;
+    });
+    await user.click(fold('Trash'));
+    expect(fold('Trash')).toHaveTextContent('3 item(s)');
+    expect(screen.queryByText('not mine')).not.toBeInTheDocument();
+    const row = (note: string) => screen.getByText(note).closest('li')!;
+    await user.click(within(row('first')).getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('Event restored')).toBeInTheDocument();
+    await user.click(within(row('second')).getByRole('button', { name: 'Delete for good' }));
+    expect(await screen.findByText('Event erased for good')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Empty trash/ }));
+    expect(await screen.findByText('Trash emptied')).toBeInTheDocument();
+    await waitFor(() => expect(m.app.deletedEvents.map((e) => e.note)).toEqual(['not mine']));
+    expect(screen.queryByRole('button', { name: /^Trash/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps the trash when emptying is not confirmed', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('confirm', () => false);
+    const m = await edit((api) => {
+      const tr = api.saveTracker({ ...base }, []);
+      api.deleteEvent(api.saveEvent({ tracker_id: tr.id }).id);
+      return tr;
+    });
+    await user.click(fold('Trash'));
+    await user.click(screen.getByRole('button', { name: /Empty trash/ }));
+    expect(m.app.deletedEvents).toHaveLength(1);
+  });
+});
+

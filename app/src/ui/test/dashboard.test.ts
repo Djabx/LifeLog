@@ -1,0 +1,288 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { loadApp } from '../../test/app.svelte';
+import { FakeServer } from '../../test/server';
+import type { TrackerInput } from '../../lib/types';
+
+const base: TrackerInput = { name: '', icon: '🚬', color: null, polarity: 'bad', display_mode: 'abstinence', goal_kind: null, goal_count: null, goal_period: null };
+const HOUR = 3_600_000;
+
+beforeEach(() => {
+  const server = new FakeServer();
+  server.health = null;
+  server.install();
+  vi.stubGlobal('confirm', () => true);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const menu = (name: string) => screen.getByRole('button', { name: `More options for ${name}` });
+
+describe('home screen', () => {
+  it('welcomes a new user with the examples', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp();
+    const run = await screen.findByRole('button', { name: /Run$/ });
+    await user.click(run);
+    await waitFor(() => expect(m.router.route).toEqual({ name: 'new', template: 'run' }));
+  });
+
+  it('logs an event with +1 and undoes it', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
+    await user.click(await screen.findByRole('button', { name: '+1 Cigarette' }));
+    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    expect(await screen.findByText('Cigarette: logged')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(m.app.events).toHaveLength(0));
+  });
+
+  it('asks for the measures of a tracker that has some', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Run', icon: '🏃', polarity: 'good', display_mode: 'frequency' }, [{ name: 'Distance', unit: 'km' }]));
+    await user.click(await screen.findByRole('button', { name: '+1 Run' }));
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByRole('textbox', { name: /Distance/ });
+    await user.type(input, '5,5');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Note' }), 'easy');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    expect(Object.values(m.app.events[0].measures!)).toEqual([5.5]);
+    expect(m.app.events[0].note).toBe('easy');
+  });
+
+  it('refuses a measure that is not a number', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Run' }, [{ name: 'Distance', unit: 'km' }]));
+    await user.click(await screen.findByRole('button', { name: '+1 Run' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /Distance/ }), 'far');
+    await fireEvent.submit(dialog.querySelector('form')!);
+    expect(await screen.findByText('Enter a number, for example 12 or 12.5')).toBeInTheDocument();
+    expect(m.app.events).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('logs an earlier event from the menu', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
+    await screen.findByRole('button', { name: '+1 Cigarette' });
+    await user.click(menu('Cigarette'));
+    await user.click(screen.getByRole('menuitem', { name: /Earlier/ }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Yesterday' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    const ago = Date.now() - Date.parse(m.app.events[0].occurred_at);
+    expect(ago).toBeGreaterThan(23 * HOUR);
+  });
+
+  it('logs now from the menu', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
+    await screen.findByRole('button', { name: '+1 Cigarette' });
+    await user.click(menu('Cigarette'));
+    await user.click(screen.getByRole('menuitem', { name: /Now/ }));
+    await waitFor(() => expect(m.app.events).toHaveLength(1));
+  });
+
+  it('plans an event, then shows the countdown', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Concert', icon: '🎸', polarity: 'good', display_mode: 'frequency' }, []));
+    await screen.findByRole('button', { name: '+1 Concert' });
+    await user.click(menu('Concert'));
+    await user.click(screen.getByRole('menuitem', { name: /Plan/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading')).toHaveTextContent('Plan');
+    await user.click(within(dialog).getByRole('button', { name: 'Plan' }));
+    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    expect(Date.parse(m.app.events[0].occurred_at)).toBeGreaterThan(Date.now());
+    expect(await screen.findByText(/Concert: planned/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Concert' })).toHaveTextContent('tomorrow');
+  });
+
+  it('changes what the tile shows, and undoes it', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
+    await screen.findByRole('button', { name: '+1 Cigarette' });
+    await user.click(menu('Cigarette'));
+    await user.click(screen.getByRole('menuitem', { name: /Show on the tile/ }));
+    const radios = screen.getAllByRole('radio', { hidden: true });
+    expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+    await user.click(radios.find((r) => r.textContent?.startsWith('Number of times'))!);
+    await waitFor(() => expect(m.app.trackers[0].display).toBe('count'));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(m.app.trackers[0].display ?? null).toBeNull());
+  });
+
+  it('opens the tracker form from the display sheet', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
+    await screen.findByRole('button', { name: '+1 Cigarette' });
+    await user.click(menu('Cigarette'));
+    await user.click(screen.getByRole('menuitem', { name: /Show on the tile/ }));
+    await user.click(screen.getByRole('link', { name: 'More settings', hidden: true }));
+    await waitFor(() => expect(m.router.route.name).toBe('edit'));
+  });
+
+  it('starts and stops a period', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Sleep', icon: '😴', polarity: 'good', display_mode: 'frequency', span: 1 }, []));
+    await user.click(await screen.findByRole('button', { name: 'Start · Sleep' }));
+    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    expect(m.app.events[0].ended_at).toBeNull();
+    expect(await screen.findByText(/Running since/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Stop · Sleep' }));
+    await waitFor(() => expect(m.app.events[0].ended_at).not.toBeNull());
+    // Undo the stop: running again.
+    await user.click((await screen.findAllByRole('button', { name: 'Undo' })).at(-1)!);
+    await waitFor(() => expect(m.app.events[0].ended_at).toBeNull());
+  });
+
+  it('asks for the measures when a period with measures stops', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => {
+      const t = api.saveTracker({ ...base, name: 'Work', polarity: 'neutral', display_mode: 'frequency', span: 1 }, [{ name: 'Tasks', unit: null }]);
+      api.saveEvent({ tracker_id: t.id, occurred_at: new Date(Date.now() - 2 * HOUR).toISOString(), ended_at: null });
+    });
+    await user.click(await screen.findByRole('button', { name: 'Stop · Work' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /Tasks/ }), '3');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.events[0].ended_at).not.toBeNull());
+    expect(Object.values(m.app.events[0].measures!)).toEqual([3]);
+  });
+
+  it('asks to complete a planned event once its time came', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => {
+      const t = api.saveTracker({ ...base, name: 'Run', polarity: 'good', display_mode: 'frequency' }, [{ name: 'Distance', unit: 'km' }]);
+      // Planned an hour ahead, three hours ago.
+      api.saveEvent({ tracker_id: t.id, occurred_at: new Date(Date.now() + HOUR).toISOString(), measures: {} });
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3 * HOUR });
+    });
+    await user.click(await screen.findByRole('button', { name: 'To complete · Run' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading')).toHaveTextContent('Complete');
+    await user.click(within(dialog).getByRole('button', { name: /Didn't happen/ }));
+    await waitFor(() => expect(m.app.events).toHaveLength(0));
+    expect(await screen.findByText("Removed: it didn't happen")).toBeInTheDocument();
+  });
+
+  it('reorders the trackers with the arrows', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => {
+      api.saveTracker({ ...base, name: 'A' }, []);
+      api.saveTracker({ ...base, name: 'B' }, []);
+    });
+    await screen.findByRole('button', { name: '+1 A' });
+    await user.click(screen.getByRole('button', { name: 'Reorder trackers' }));
+    expect(screen.getByRole('button', { name: 'Move A up' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Move A down' }));
+    await waitFor(() => expect(m.app.trackers.map((t) => t.name)).toEqual(['B', 'A']));
+    await user.click(screen.getByRole('button', { name: 'Move A up' }));
+    await waitFor(() => expect(m.app.trackers.map((t) => t.name)).toEqual(['A', 'B']));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(await screen.findByRole('button', { name: '+1 A' })).toBeInTheDocument();
+  });
+
+  it('reorders the trackers by dragging the handle', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => {
+      api.saveTracker({ ...base, name: 'A' }, []);
+      api.saveTracker({ ...base, name: 'B' }, []);
+    });
+    await screen.findByRole('button', { name: '+1 A' });
+    await user.click(screen.getByRole('button', { name: 'Reorder trackers' }));
+    const handle = screen.getByRole('button', { name: 'Move A' });
+    const rowB = screen.getByRole('button', { name: 'Move B' }).closest('li')!;
+    handle.setPointerCapture = () => {};
+    document.elementFromPoint = () => rowB;
+    await fireEvent.pointerDown(handle, { pointerId: 1 });
+    await fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: 100 });
+    await fireEvent.pointerUp(handle, { pointerId: 1 });
+    await waitFor(() => expect(m.app.trackers.map((t) => t.name)).toEqual(['B', 'A']));
+  });
+
+  it('moves a tile with a long press', async () => {
+    const m = await loadApp('#/', (api) => {
+      api.saveTracker({ ...base, name: 'A' }, []);
+      api.saveTracker({ ...base, name: 'B' }, []);
+    });
+    await screen.findByRole('button', { name: '+1 A' });
+    const cells = [...document.querySelectorAll<HTMLElement>('.cell[data-cell]')];
+    const grid = cells[0].parentElement!;
+    grid.setPointerCapture = () => {};
+    // Lay the two tiles side by side: jsdom has no layout.
+    cells.forEach((el, i) => {
+      Object.defineProperty(el, 'offsetLeft', { configurable: true, value: i * 100 });
+      Object.defineProperty(el, 'offsetTop', { configurable: true, value: 0 });
+      Object.defineProperty(el, 'offsetWidth', { configurable: true, value: 100 });
+      Object.defineProperty(el, 'offsetHeight', { configurable: true, value: 100 });
+      el.getBoundingClientRect = () => ({ left: i * 100, top: 0, width: 100, height: 100, right: i * 100 + 100, bottom: 100, x: i * 100, y: 0, toJSON() {} });
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const tileA = within(cells[0]).getByRole('button', { name: 'A' });
+    await fireEvent.pointerDown(tileA, { pointerId: 1, button: 0, clientX: 50, clientY: 50 });
+    await vi.advanceTimersByTimeAsync(450);
+    expect(document.querySelector('.ghost')).not.toBeNull();
+    await fireEvent.pointerMove(grid, { pointerId: 1, clientX: 150, clientY: 50 });
+    await fireEvent.pointerUp(grid, { pointerId: 1 });
+    await vi.advanceTimersByTimeAsync(500);
+    vi.useRealTimers();
+    await waitFor(() => expect(m.app.trackers.map((t) => t.name)).toEqual(['B', 'A']));
+  });
+
+  it('does not lift a tile when the finger scrolls', async () => {
+    await loadApp('#/', (api) => {
+      api.saveTracker({ ...base, name: 'A' }, []);
+      api.saveTracker({ ...base, name: 'B' }, []);
+    });
+    await screen.findByRole('button', { name: '+1 A' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const tileA = screen.getByRole('button', { name: 'A' });
+    await fireEvent.pointerDown(tileA, { pointerId: 1, button: 0, clientX: 50, clientY: 50 });
+    await fireEvent.pointerMove(tileA, { pointerId: 1, clientX: 50, clientY: 90 });
+    await vi.advanceTimersByTimeAsync(450);
+    expect(document.querySelector('.ghost')).toBeNull();
+  });
+
+  it('opens a tracker and the settings', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
+    await user.click(await screen.findByRole('button', { name: 'Cigarette' }));
+    await waitFor(() => expect(m.router.route.name).toBe('tracker'));
+    location.hash = '#/';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
+    await waitFor(() => expect(m.router.route.name).toBe('settings'));
+  });
+
+  it('warns when the data cannot be kept on the device', async () => {
+    await loadApp('#/', { storage: { persistent: false, problem: { issue: 'locked', detail: 'NoModificationAllowedError' } } });
+    expect(await screen.findByText(/already open elsewhere/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('pauses when another tab takes the database', async () => {
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
+    await screen.findByRole('button', { name: '+1 Cigarette' });
+    m.db.onDisplaced();
+    expect(await screen.findByText('LifeLog is open in another tab')).toBeInTheDocument();
+  });
+
+  it('announces an achievement', async () => {
+    const m = await loadApp('#/', (api) => {
+      api.saveTracker({ ...base, name: 'Run', icon: '🏃', polarity: 'good', display_mode: 'frequency' }, []);
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: '+1 Run' }));
+    expect(await screen.findByText(/Achievement unlocked!.*Run/)).toBeInTheDocument();
+    expect(m.app.events).toHaveLength(1);
+  });
+});
