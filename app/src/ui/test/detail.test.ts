@@ -127,10 +127,23 @@ describe('tracker page', () => {
     const m = await open((api) => {
       const t = runs(api);
       api.saveEvent({ tracker_id: t.id, occurred_at: ago(70 * DAY), note: 'old' });
+      api.saveEvent({ tracker_id: t.id, occurred_at: ago(400 * DAY), note: 'last year' });
       return t;
     });
     await user.click(screen.getByRole('button', { name: 'Statistics' }));
-    expect(screen.getByText(/^Last \d+ months · 1 square = 1 day/)).toBeInTheDocument();
+    expect(screen.getByText(/^1 square = 1 day/)).toBeInTheDocument();
+
+    // Back a page to last year's runs, and forth.
+    const later = screen.getByRole('button', { name: 'Later' });
+    expect(later).toBeDisabled();
+    const range = screen.getByText(/ – /, { selector: 'strong' }).textContent;
+    await user.click(screen.getByRole('button', { name: 'Earlier' }));
+    expect(screen.getByText(/ – /, { selector: 'strong' }).textContent).not.toBe(range);
+    await user.click(screen.getByRole('button', { name: 'Earlier' }));
+    expect(screen.getByRole('button', { name: 'Earlier' })).toBeDisabled();
+    await user.click(later);
+    await user.click(later);
+    expect(screen.getByText(/ – /, { selector: 'strong' }).textContent).toBe(range);
     expect(screen.getByText('Planned')).toBeInTheDocument();
     // Its colours follow the measure picked for the chart; all measures keep the count.
     const show = screen.getByRole('group', { name: 'Show' });
@@ -162,7 +175,7 @@ describe('tracker page', () => {
     await user.click(empty);
     expect(screen.getByText('Nothing that day.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '← Back to the overview' }));
-    expect(screen.getByText(/^Last \d+ months/)).toBeInTheDocument();
+    expect(screen.getByText(/^1 square = 1 day/)).toBeInTheDocument();
   });
 
   it('shows the record of a bad habit', async () => {

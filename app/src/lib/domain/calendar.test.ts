@@ -57,6 +57,12 @@ describe('calendarGrid', () => {
     expect(g.months).toEqual([{ col: 0, key: '2026-10' }, { col: 4, key: '2026-11' }]);
   });
 
+  it('pages back in time', () => {
+    const g = calendarGrid(new Map(), new Set(), today, 9, 0, undefined, 9);
+    expect(g.columns[8][6].key).toBe('2026-09-27');
+    expect(g.columns.flat().some((d) => d.today)).toBe(false);
+  });
+
   it('labels the first column when the next month is far enough', () => {
     expect(calendarGrid(new Map(), new Set(), '2026-12-20', 6).months).toEqual([{ col: 0, key: '2026-11' }, { col: 3, key: '2026-12' }]);
     expect(calendarGrid(new Map(), new Set(), '2026-11-15', 4).months).toEqual([{ col: 1, key: '2026-11' }]);
