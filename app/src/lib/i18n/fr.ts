@@ -353,6 +353,8 @@ export const fr = {
   'settings.trash.eventRestored': 'Événement restauré',
   'settings.trash.eventPurgeConfirm': 'Effacer définitivement cet événement ? C\'est irréversible, y compris sur tes autres appareils synchronisés.',
   'settings.trash.eventPurged': 'Événement effacé définitivement',
+  'form.trash.help': 'Les événements de ce compteur que tu as supprimés. Ils restent ici 30 jours, puis sont effacés définitivement. Tout est aussi visible dans la corbeille des Réglages.',
+  'form.trash.emptyConfirm': 'Effacer définitivement les {n} événement(s) supprimés de « {name} » ? C\'est irréversible, y compris sur tes autres appareils synchronisés.',
   'settings.trash.empty': 'Vider la corbeille',
   'settings.trash.emptyConfirm': 'Vider la corbeille ? Ses {n} élément(s) seront supprimés définitivement, avec leurs événements. C\'est irréversible, y compris sur tes autres appareils synchronisés.',
   'settings.trash.emptied': 'Corbeille vidée',

@@ -225,6 +225,23 @@ describe('Store', () => {
     expect(a.emptyTrash()).toBe(0);
   });
 
+  it('vide la corbeille d\'un seul compteur', async () => {
+    const sql = await memorySql();
+    const s = new Store(sql);
+    const mk = (name: string) =>
+      s.saveTracker({ name, icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null });
+    const a = mk('A');
+    const b = mk('B');
+    const live = s.saveEvent({ tracker_id: a.id });
+    s.deleteEvent(s.saveEvent({ tracker_id: a.id }).id);
+    s.deleteEvent(s.saveEvent({ tracker_id: a.id }).id);
+    const other = s.saveEvent({ tracker_id: b.id });
+    s.deleteEvent(other.id);
+    expect(s.emptyTrash(a.id)).toBe(2);
+    expect(sql.all('SELECT id FROM event ORDER BY id')).toEqual([{ id: live.id }, { id: other.id }].sort((x, y) => x.id.localeCompare(y.id)));
+    expect(s.listDeletedEvents().map((e) => e.id)).toEqual([other.id]);
+  });
+
   it('vide la corbeille après 30 jours', async () => {
     const s = await newStore();
     const mk = (name: string) =>

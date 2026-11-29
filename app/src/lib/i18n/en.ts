@@ -355,6 +355,8 @@ export const en: Record<Key, string> = {
   'settings.trash.eventRestored': 'Event restored',
   'settings.trash.eventPurgeConfirm': 'Erase this event for good? This cannot be undone, including on your other synced devices.',
   'settings.trash.eventPurged': 'Event erased for good',
+  'form.trash.help': 'Events of this tracker that you deleted. They stay here for 30 days, then are erased for good. Everything also shows in the trash in Settings.',
+  'form.trash.emptyConfirm': 'Erase the {n} deleted event(s) of “{name}” for good? This cannot be undone, including on your other synced devices.',
   'settings.trash.empty': 'Empty trash',
   'settings.trash.emptyConfirm': 'Empty the trash? Its {n} item(s) will be deleted for good, with their events. This cannot be undone, including on your other synced devices.',
   'settings.trash.emptied': 'Trash emptied',

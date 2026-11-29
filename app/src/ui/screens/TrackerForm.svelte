@@ -14,6 +14,7 @@
   import UnitInput from '../components/UnitInput.svelte';
   import CalendarLink from '../components/CalendarLink.svelte';
   import TrackerWebhooks from '../components/TrackerWebhooks.svelte';
+  import TrashEvents from '../components/TrashEvents.svelte';
   import { readSource } from '../../lib/io/ics';
   import { toast } from '../../lib/state.svelte';
   import type { DisplayMode, GoalKind, Period, Polarity, TileSize, Tracker, TrackerField } from '../../lib/types';
@@ -108,6 +109,13 @@
   /** Calendars feeding this tracker: linked on the server, or seen on imported events. */
   let linkedFeeds = $state<string[]>([]);
   let calLink = $state<ReturnType<typeof CalendarLink>>();
+  /** This tracker's own trash: its events deleted one by one. */
+  const trashed = $derived(existing ? app.deletedEvents.filter((e) => e.tracker_id === existing.id) : []);
+  async function emptyOwnTrash() {
+    if (!existing || !confirm(t('form.trash.emptyConfirm', { n: trashed.length, name: existing.name }))) return;
+    await db.write('emptyTrash', existing.id);
+    toast(t('settings.trash.emptied'), { icon: '🔥' });
+  }
   const sumCalendar = $derived.by(() => {
     const names = new Set(linkedFeeds);
     if (existing) for (const e of app.events) if (e.tracker_id === existing.id) {
@@ -337,6 +345,18 @@
             <span class="small muted">{t(polarity === 'bad' ? 'form.trophies.helpBad' : polarity === 'good' ? 'form.trophies.helpGood' : 'form.trophies.helpNeutral')}</span>
           </div>
         </Fold>
+
+        {#if trashed.length}
+          <Fold id="t-trash" icon="🗑️" color="#e5484d" title={t('settings.trash')} summary={t('settings.sum.trash', { n: trashed.length })} {...fold('trash')}>
+            <p class="small muted">{t('form.trash.help')}</p>
+            <div class="card trash">
+              <TrashEvents events={trashed} withTracker={false} />
+              <div class="trash-empty">
+                <button type="button" class="btn small danger" onclick={emptyOwnTrash}>🔥 {t('settings.trash.empty')}</button>
+              </div>
+            </div>
+          </Fold>
+        {/if}
       </div>
 
       {#if !existing}<p class="small muted optional">{t('form.optional')}</p>{/if}
@@ -384,6 +404,8 @@
   .mini b.x { background: var(--muted); }
   .size[aria-pressed='true'] .mini b.x { background: var(--accent); }
   .action p { margin: 4px 0 0; }
+  .trash { padding: 4px 16px 4px; }
+  .trash-empty { display: flex; justify-content: flex-end; border-top: 1px solid var(--border); padding: 12px 0 8px; }
   .field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: start; }
   .templates { background: var(--surface-2); border: 1px dashed var(--border); border-radius: 16px; padding: 12px 14px; margin-bottom: 20px; }
   .templates h2 { margin: 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
