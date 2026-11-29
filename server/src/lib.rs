@@ -47,6 +47,11 @@ impl std::ops::Deref for AppState {
 
 impl AppState {
     pub async fn new(config: config::Config) -> anyhow::Result<Self> {
+        Self::with_http(config, calendar::fetch::client()).await
+    }
+
+    /// With another HTTP client for reading calendars (the tests point it at local servers).
+    pub async fn with_http(config: config::Config, http: reqwest::Client) -> anyhow::Result<Self> {
         let db = db::Db::connect(&config.database_url).await?;
         let webauthn = auth::passkey::build(&config.public_url)?;
         let secrets = match calendar::secret::SecretBox::load_or_create(&config.secret_key_file) {
@@ -65,7 +70,7 @@ impl AppState {
             oidc_metadata: Default::default(),
             rate_limit: auth::RateLimiter::new(60),
             secrets,
-            http: calendar::fetch::client(),
+            http,
             config,
         })))
     }
