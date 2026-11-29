@@ -411,6 +411,9 @@ export const fr = {
   'update.offline': 'Hors ligne : impossible de vérifier.',
   'update.force': 'Forcer le rechargement',
   'update.forceConfirm': 'Recharger l\'app depuis le serveur ? Les fichiers de l\'app seront téléchargés de nouveau, tes données restent sur l\'appareil.',
+  'update.stuck': 'LifeLog {v} est sur le serveur mais n\'a pas pu s\'installer. Force le rechargement pour l\'avoir.',
+  'update.forceShort': 'Forcer',
+  'update.failed': 'Le serveur n\'a pas répondu : réessaie plus tard.',
   'settings.source': 'Code source',
 
   'sync.title': 'Compte et synchronisation',

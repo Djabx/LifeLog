@@ -1,9 +1,10 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 // BASE : "/lifelog/" pour GitHub Pages, "/" quand la PWA est servie par le serveur.
 const base = process.env.LIFELOG_BASE ?? './';
@@ -20,6 +21,19 @@ function commit(): string {
   }
 }
 
+/** Writes `version.json` (version and commit of this build) next to index.html. Never precached:
+    the app reads it from the server to know whether it runs the latest build (src/lib/pwa.svelte.ts). */
+function versionFile(): Plugin {
+  const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
+  return {
+    name: 'lifelog-version-file',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version, commit: commit() }) });
+    },
+  };
+}
+
 export default defineConfig({
   base,
   define: {
@@ -29,6 +43,7 @@ export default defineConfig({
   },
   plugins: [
     svelte(),
+    versionFile(),
     // Tests only: Svelte's browser build and DOM cleanup after each test.
     svelteTesting(),
     VitePWA({
@@ -55,6 +70,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,wasm,json,woff2}'],
+        // Read from the network to compare with the running build: a cached copy would always match.
+        globIgnores: ['**/node_modules/**/*', 'version.json'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/hooks\//],
       },

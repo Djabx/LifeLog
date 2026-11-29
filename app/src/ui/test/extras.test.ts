@@ -150,4 +150,14 @@ describe('updates in About', () => {
     expect(await screen.findByRole('button', { name: '✨ Reload' })).toBeInTheDocument();
     pwa.pwa.needRefresh = false;
   });
+
+  it('says when a newer version is stuck on the server', async () => {
+    const pwa = await import('../../lib/pwa.svelte');
+    await loadApp('#/about');
+    await screen.findByRole('button', { name: 'Check for updates' });
+    pwa.pwa.stuck = '9.9.9';
+    expect(await screen.findByText(/LifeLog 9\.9\.9 is on the server but could not be installed/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Force reload' })).toHaveClass('primary');
+    pwa.pwa.stuck = null;
+  });
 });
