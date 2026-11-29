@@ -413,6 +413,9 @@ export const en: Record<Key, string> = {
   'update.offline': 'Offline: cannot check.',
   'update.force': 'Force reload',
   'update.forceConfirm': 'Reload the app from the server? The app files will be downloaded again; your data stays on this device.',
+  'update.stuck': 'LifeLog {v} is on the server but could not be installed. Force the reload to get it.',
+  'update.forceShort': 'Force',
+  'update.failed': 'The server did not answer: try again later.',
   'settings.source': 'Source code',
 
   'sync.title': 'Account and sync',

@@ -9,8 +9,11 @@
   import { toast } from '../../lib/state.svelte';
 
   async function onCheck() {
-    if (!navigator.onLine) return toast(t('update.offline'), { icon: '📡' });
-    if (!(await check())) toast(t('update.upToDate'), { icon: '✅' });
+    // "ready" and "stuck" announce themselves (toast and button below).
+    const r = await check();
+    if (r === 'current') toast(t('update.upToDate'), { icon: '✅' });
+    else if (r === 'offline') toast(t('update.offline'), { icon: '📡' });
+    else if (r === 'failed') toast(t('update.failed'), { icon: '📡' });
   }
 
   const REPO = 'https://github.com/Djabx/lifelog';
@@ -55,8 +58,11 @@
           {pwa.checking ? t('update.checking') : t('update.check')}
         </button>
       {/if}
-      <button class="btn" onclick={() => confirm(t('update.forceConfirm')) && void forceReload()}>{t('update.force')}</button>
+      <button class={pwa.stuck && !pwa.needRefresh ? 'btn primary' : 'btn'} onclick={() => confirm(t('update.forceConfirm')) && void forceReload()}>{t('update.force')}</button>
     </div>
+    {#if pwa.stuck && !pwa.needRefresh}
+      <p class="small">⚠️ {t('update.stuck', { v: pwa.stuck })}</p>
+    {/if}
   </section>
 
   <p class="small muted">{t('settings.versionCommit', { v: APP_VERSION, c: APP_COMMIT })} · MIT</p>
