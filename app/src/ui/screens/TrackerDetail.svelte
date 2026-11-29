@@ -4,8 +4,8 @@
   import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtNumber, fmtRelative, humanDuration, locale, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
   import { figureOf } from '../../lib/figure';
-  import { evDay, eventsInRange, fieldSummaries, heatmap, measureSeries, periodSeries } from '../../lib/domain/stats';
-  import { periodKey } from '../../lib/domain/time';
+  import { evDay, eventsInRange, fieldSummaries, measureSeries, periodSeries } from '../../lib/domain/stats';
+  import { dayKey, periodKey } from '../../lib/domain/time';
   import { localOffset } from '../../lib/db/store';
   import { PALETTE, unitLabel } from '../../lib/templates';
   import LineChart from '../components/LineChart.svelte';
@@ -13,7 +13,7 @@
   import { toast } from '../../lib/state.svelte';
   import type { ChartPeriod, LifeEvent } from '../../lib/types';
   import GoalBar from '../components/GoalBar.svelte';
-  import Heatmap from '../components/Heatmap.svelte';
+  import StatsCalendar from '../components/StatsCalendar.svelte';
   import BarChart from '../components/BarChart.svelte';
   import Achievements from '../components/Achievements.svelte';
   import EventDialog from '../components/EventDialog.svelte';
@@ -81,7 +81,12 @@
     const end = chartPeriod === 'week' ? new Date(Date.parse(last + 'T12:00:00Z') + 6 * 86_400_000).toISOString().slice(0, 10) : last;
     return `${fmt(first, { day: 'numeric', month: 'short' })} – ${fmt(end, { day: 'numeric', month: 'short', year: 'numeric' })}`;
   }
-  const cells = $derived(view ? heatmap(view.stats.perDay, clock.now, localOffset()) : []);
+  /** One line about an event in the calendar's day list: when, how long, its measures and note. */
+  function eventLine(e: LifeEvent): string {
+    const start = Date.parse(e.occurred_at);
+    const when = e.ended_at ? `${fmtTime(start)} → ${fmtTime(Date.parse(e.ended_at))} · ${clockDuration(durationOf(e))}` : fmtTime(start);
+    return [when, measureText(e), e.note].filter(Boolean).join(' · ');
+  }
   const history = $derived(view ? [...view.events].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)) : []);
   let shown = $state(10);
   /** Journal first: what is coming and what just happened, then the statistics. */
@@ -365,7 +370,18 @@
 
     <section class="section">
       <h2>{t('detail.calendar')}</h2>
-      <div class="card"><Heatmap {cells} {color} /></div>
+      <div class="card">
+        <StatsCalendar
+          events={view.events}
+          upcoming={view.upcoming}
+          todayKey={dayKey(clock.now, localOffset())}
+          {color}
+          weight={view.span ? hours : undefined}
+          span={!!view.span}
+          describe={eventLine}
+          onpick={(e) => (editing = e)}
+        />
+      </div>
     </section>
 
     {:else}

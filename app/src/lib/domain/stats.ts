@@ -199,20 +199,6 @@ export function fieldSummaries(fields: TrackerField[], events: LifeEvent[]): Fie
   });
 }
 
-/** Calendrier des N derniers jours (heatmap). */
-export function heatmap(perDay: Map<string, number>, now: number, tzOffset: number, days = 371): { key: string; count: number }[] {
-  const today = dayNumber(dayKey(now, tzOffset));
-  // Aligne la première colonne sur un lundi.
-  let start = today - days + 1;
-  start -= (new Date(start * DAY).getUTCDay() + 6) % 7;
-  const out: { key: string; count: number }[] = [];
-  for (let n = start; n <= today; n++) {
-    const key = keyFromDayNumber(n);
-    out.push({ key, count: perDay.get(key) ?? 0 });
-  }
-  return out;
-}
-
 export { addMonths };
 
 /** Événements dont la période (au sens de `period`) tombe entre deux clés incluses. */
