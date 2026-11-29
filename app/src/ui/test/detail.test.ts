@@ -122,6 +122,42 @@ describe('tracker page', () => {
     await user.click(screen.getByRole('button', { name: 'Next period' }));
   });
 
+  it('shows the calendar and opens a month for the details of a day', async () => {
+    const user = userEvent.setup();
+    const m = await open((api) => {
+      const t = runs(api);
+      api.saveEvent({ tracker_id: t.id, occurred_at: ago(70 * DAY), note: 'old' });
+      return t;
+    });
+    await user.click(screen.getByRole('button', { name: 'Statistics' }));
+    expect(screen.getByText(/^Last \d+ months · 1 square = 1 day/)).toBeInTheDocument();
+    expect(screen.getByText('Planned')).toBeInTheDocument();
+
+    // The planned race is shown ahead; tapping it opens its month with the day's events.
+    const race = m.app.events.find((e) => e.note === 'race')!;
+    const month = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(new Date(race.occurred_at));
+    await user.click(screen.getByRole('button', { name: /· Planned$/ }));
+    expect(screen.getByText(month)).toBeInTheDocument();
+    const day = screen.getByText(/race/).closest('button')!;
+    expect(within(day).getByText('planned')).toBeInTheDocument();
+    await user.click(day);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    // Back to older months and forth; an empty day says so.
+    const next = screen.getByRole('button', { name: 'Next month' });
+    expect(next).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Previous month' }));
+    expect(screen.queryByText(month)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next month' }));
+    expect(screen.getByText(month)).toBeInTheDocument();
+    const empty = screen.getAllByRole('button', { pressed: false }).find((b) => b.classList.contains('l0') && !b.classList.contains('planned'))!;
+    await user.click(empty);
+    expect(screen.getByText('Nothing that day.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '← Back to the overview' }));
+    expect(screen.getByText(/^Last \d+ months/)).toBeInTheDocument();
+  });
+
   it('shows the record of a bad habit', async () => {
     const user = userEvent.setup();
     await open((api) => {
@@ -132,6 +168,8 @@ describe('tracker page', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Statistics' }));
     expect(screen.getByText('Record')).toBeInTheDocument();
+    // One cigarette a day at most: the calendar only says on which days.
+    expect(screen.getByText('At least once')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Achievements' }));
     expect(screen.getByText('1 day without')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show more' }));
@@ -154,6 +192,7 @@ describe('tracker page', () => {
     await user.click(screen.getByRole('button', { name: 'Statistics' }));
     expect(screen.getByText('Average length')).toBeInTheDocument();
     expect(screen.getByText('At least 7 h per day')).toBeInTheDocument();
+    expect(screen.getByText('Shorter')).toBeInTheDocument();
   });
 
   it('edits a running period', async () => {

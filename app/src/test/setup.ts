@@ -37,3 +37,10 @@ if (!Element.prototype.animate) {
 }
 
 Element.prototype.scrollIntoView ??= function () {};
+
+// Nor ResizeObserver (bind:clientWidth): sizes stay 0, components fall back to a default.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
