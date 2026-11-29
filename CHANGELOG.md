@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0](https://github.com/Djabx/LifeLog/compare/v0.4.1...v0.5.0) (2026-11-29)
+
+
+### Features
+
+* **app:** add a tracker's webhook to iOS Shortcuts ([69d9743](https://github.com/Djabx/LifeLog/commit/69d974391831545f469372abe702581b2de33913))
+* **app:** create a tracker's webhooks from its own settings ([2d4726f](https://github.com/Djabx/LifeLog/commit/2d4726f64e97b0b639d18a2d7d9367de58934fe9))
+* **app:** empty the whole trash at once ([88a363d](https://github.com/Djabx/LifeLog/commit/88a363d9b448bd6f70e8f0502357cbf1aeba28b8))
+* **app:** show each tracker's own trash in its settings ([00a8aa6](https://github.com/Djabx/LifeLog/commit/00a8aa6b9241d610175cf8a0ce8c7bf25e5a1330))
+* **server:** start and stop periods through webhooks ([110ab31](https://github.com/Djabx/LifeLog/commit/110ab3171689385fb734039c120fa1353562900a))
+
+
+### Bug Fixes
+
+* **server:** delete a tracker's webhooks when it is deleted for good ([bd51129](https://github.com/Djabx/LifeLog/commit/bd511292265353fc61190dd95a09d64d7036d948))
+* **server:** read each CalDAV event once ([ad480c7](https://github.com/Djabx/LifeLog/commit/ad480c7b928c0d1f2bc9623deed17f73292f7cb2))
+
 ## [0.4.1](https://github.com/Djabx/LifeLog/compare/v0.4.0...v0.4.1) (2026-11-28)
 
 
