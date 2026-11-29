@@ -313,12 +313,12 @@ API HTTP JSON, versionnée sous `/api/v1`. Authentification décrite en 5.5.
 | `POST` | `/api/v1/changes` | Envoi d'un lot de lignes modifiées. Le serveur applique la règle 5.2 et renvoie le nouveau `cursor` |
 | `POST` | `/api/v1/import` | Envoi d'un fichier `.lifelog.sqlite` ou JSON (multipart). Même fusion que `changes` |
 | `GET` | `/api/v1/export?format=sqlite\|json` | Télécharge toutes les données du compte |
-| `POST` | `/api/v1/trackers/{id}/events` | Ajoute un événement (corps facultatif : `occurred_at`, `ended_at` pour une période, `measures`, `note`). Pour les scripts. |
+| `POST` | `/api/v1/trackers/{id}/events` | Ajoute un événement (corps facultatif : `occurred_at`, `ended_at` pour une période, `measures`, `note`, `action`: `start`, `stop` or `toggle` for span trackers, also as `?action=`). Pour les scripts. |
 | `GET` `POST` | `/api/v1/calendars` | Calendriers liés (sans leurs secrets) ; lier un calendrier à un compteur, lu aussitôt (8.3) |
 | `POST` | `/api/v1/calendars/account` | Calendriers d'un compte CalDAV, pour en choisir un |
 | `POST` | `/api/v1/calendars/preview` | Aperçu d'un calendrier avant de le lier |
 | `POST` `DELETE` | `/api/v1/calendars/{id}/sync`, `/api/v1/calendars/{id}` | Relire maintenant ; délier (les événements restent) |
-| `POST` | `/hooks/{token}` | **Webhook entrant** : ajoute un événement au compteur lié au jeton. Aucun en-tête requis, pour les outils qui ne savent faire qu'un simple POST. |
+| `POST` | `/hooks/{token}` | **Webhook entrant** : ajoute un événement au compteur lié au jeton. Aucun en-tête requis, pour les outils qui ne savent faire qu'un simple POST. Same body as above; `?action=start\|stop\|toggle` starts or ends a period. |
 
 Cycle client :
 1. **Push** : envoyer les lignes dont `updated_at` est postérieur au dernier push réussi.

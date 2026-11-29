@@ -102,6 +102,15 @@ curl -X POST https://lifelog.exemple.fr/hooks -H "Authorization: Bearer lt_…" 
      -d '{"measures": {"Distance": 10.2, "Durée": 52}, "note": "Footing"}'
 ```
 
+For trackers that record periods (sleep, fasting), `action` starts or ends one in two calls. It goes in the JSON body or, for tools that can only send an empty POST, in the query string. `start` creates a period without an end, `stop` ends the running one (200, with an optional `ended_at`, `note` and `measures`), and `toggle` does whichever fits, for a single button. Starting while a period runs, or stopping when none does, answers 409. Without `action`, nothing changes: send `occurred_at` and `ended_at` to record a whole period at once.
+
+```sh
+curl -X POST "https://lifelog.exemple.fr/hooks/lt_…?action=start"            # bedtime
+curl -X POST "https://lifelog.exemple.fr/hooks/lt_…?action=stop"             # wake up
+curl -X POST https://lifelog.exemple.fr/hooks/lt_… -H "Content-Type: application/json" \
+     -d '{"occurred_at": "2026-11-27T22:30:00+01:00", "ended_at": "2026-11-28T06:45:00+01:00"}'
+```
+
 ## Développement
 
 ```sh
