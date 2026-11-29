@@ -77,6 +77,8 @@ export default defineConfig({
         'src/vite-env.d.ts',
       ],
       reporter: ['text-summary', 'text', 'html'],
+      // CI fails below this: every new feature comes with its tests.
+      thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },
     },
   },
   server: { proxy: { '/api': 'http://127.0.0.1:8080', '/auth': 'http://127.0.0.1:8080', '/hooks': 'http://127.0.0.1:8080' } },
