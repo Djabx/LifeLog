@@ -219,6 +219,7 @@ export const en: Record<Key, string> = {
   'detail.chart': 'Per {period}',
   'detail.calendar': 'Calendar',
   'stats.cal.range': 'Last {n} months · 1 square = 1 day · tap a day for details',
+  'stats.cal.measure': 'Colour by: {name} per day',
   'stats.cal.less': 'Less',
   'stats.cal.more': 'More',
   'stats.cal.once': 'At least once',

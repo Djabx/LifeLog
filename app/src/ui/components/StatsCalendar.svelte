@@ -11,6 +11,7 @@
     todayKey,
     color,
     weight,
+    measure = null,
     span = false,
     describe,
     onpick,
@@ -23,6 +24,8 @@
     color: string;
     /** What a day weighs: its number of events by default, or the length of its periods. */
     weight?: (e: LifeEvent) => number;
+    /** The measure the colours follow (« Distance (km) »), null for the number of events. */
+    measure?: string | null;
     /** Periods: the legend says shorter / longer. */
     span?: boolean;
     /** One line about an event in the day's list. */
@@ -73,7 +76,7 @@
 
 <div class="cal" style:--c={color} bind:clientWidth={width}>
   {#if !month}
-    <p class="small muted hint">{t('stats.cal.range', { n: monthsShown })}</p>
+    <p class="small muted hint">{t('stats.cal.range', { n: monthsShown })}{#if measure}<br />{t('stats.cal.measure', { name: measure })}{/if}</p>
     <div class="grid" style:--cols={grid.columns.length}>
       {#each grid.months as m (m.key)}
         <span class="month" style:grid-column={m.col + 2}>{fmt(m.key, { month: 'short' })}</span>
