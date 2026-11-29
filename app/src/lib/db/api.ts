@@ -44,6 +44,7 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     listDeletedEvents: () => store.listDeletedEvents(),
     restoreEvent: (id: string) => store.restoreEvent(id),
     purgeEvent: (id: string) => store.purgeEvent(id),
+    emptyTrash: () => store.emptyTrash(),
     getMeta: (key: string) => store.getMeta(key),
     setMeta: (key: string, value: string) => store.setMeta(key, value),
 
