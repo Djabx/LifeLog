@@ -349,12 +349,8 @@ impl Db {
                 continue;
             }
             if tbl == "tracker" {
-                sqlx::query("DELETE FROM calendar_feed WHERE user_id = $1 AND tracker_id = $2")
-                    .bind(user_id)
-                    .bind(&id)
-                    .execute(&mut *tx)
-                    .await?;
-                for child in ["event", "tracker_field"] {
+                // Its calendars and webhooks go with it: nothing of it is left behind.
+                for child in ["calendar_feed", "api_token", "event", "tracker_field"] {
                     sqlx::query(sqlx::AssertSqlSafe(format!(
                         "DELETE FROM {child} WHERE user_id = $1 AND tracker_id = $2"
                     )))
