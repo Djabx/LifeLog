@@ -1,100 +1,19 @@
 //! Tests d'intégration de l'API, sur SQLite (toujours) et PostgreSQL (si LIFELOG_TEST_PG est défini).
 
+mod common;
+
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::Request;
+use axum::http::StatusCode;
+use common::*;
 use http_body_util::BodyExt;
-use lifelog_server::config::{Config, FileConfig};
-use lifelog_server::{router, AppState};
-use serde_json::{json, Value};
+use lifelog_server::config::Config;
+use lifelog_server::config::FileConfig;
+use lifelog_server::router;
+use lifelog_server::AppState;
+use serde_json::json;
+use serde_json::Value;
 use tower::ServiceExt;
-
-async fn backends() -> Vec<(String, AppState)> {
-    let mut out = Vec::new();
-    let dir = tempfile::tempdir().unwrap().keep();
-    let mut urls = vec![format!("sqlite://{}/t.db?mode=rwc", dir.display())];
-    if let Ok(pg) = std::env::var("LIFELOG_TEST_PG") {
-        urls.push(pg);
-    }
-    for url in urls {
-        let file = FileConfig {
-            database_url: Some(url.clone()),
-            public_url: Some("https://lifelog.example.org".into()),
-            ..Default::default()
-        };
-        let state = AppState::new(Config::from_parts(file).unwrap())
-            .await
-            .unwrap();
-        out.push((url, state));
-    }
-    out
-}
-
-struct Client {
-    app: axum::Router,
-    cookie: Option<String>,
-}
-
-impl Client {
-    async fn req(
-        &self,
-        method: &str,
-        uri: &str,
-        body: Option<Value>,
-        auth: Option<&str>,
-    ) -> (StatusCode, Value, Vec<u8>) {
-        let mut b = Request::builder().method(method).uri(uri);
-        if let Some(c) = &self.cookie {
-            b = b.header("cookie", c);
-        }
-        if let Some(a) = auth {
-            b = b.header("authorization", format!("Bearer {a}"));
-        }
-        let req = match body {
-            Some(v) => b
-                .header("content-type", "application/json")
-                .body(Body::from(v.to_string()))
-                .unwrap(),
-            None => b.body(Body::empty()).unwrap(),
-        };
-        let res = self.app.clone().oneshot(req).await.unwrap();
-        let status = res.status();
-        let bytes = res.into_body().collect().await.unwrap().to_bytes().to_vec();
-        let v = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        (status, v, bytes)
-    }
-}
-
-async fn login(state: &AppState) -> Client {
-    let user = state.db.create_user(Some("Alex")).await.unwrap();
-    let token = state.db.create_session(&user.id).await.unwrap();
-    Client {
-        app: router(state.clone()),
-        cookie: Some(format!("lifelog_session={token}")),
-    }
-}
-
-fn tracker(id: &str, name: &str, hlc: &str) -> Value {
-    json!({
-        "id": id, "name": name, "icon": "🏃", "color": null, "polarity": "good", "display_mode": "frequency",
-        "goal_kind": "min", "goal_count": 3, "goal_period": "week", "sort_order": 0, "archived_at": null,
-        "created_at": "2026-11-25T08:00:00.000Z", "updated_at": hlc, "deleted_at": null, "device_id": "dev1"
-    })
-}
-
-fn field(id: &str, tracker_id: &str, name: &str, unit: &str) -> Value {
-    json!({
-        "id": id, "tracker_id": tracker_id, "name": name, "unit": unit, "sort_order": 0,
-        "created_at": "2026-11-25T08:00:00.000Z", "updated_at": "1795600000000-0000-dev1", "deleted_at": null, "device_id": "dev1"
-    })
-}
-
-fn event(id: &str, tracker_id: &str, hlc: &str) -> Value {
-    json!({
-        "id": id, "tracker_id": tracker_id, "occurred_at": "2026-11-25T08:30:00.000Z", "tz_offset": 60,
-        "measures": null, "note": "test", "created_at": "2026-11-25T08:30:00.000Z", "updated_at": hlc,
-        "deleted_at": null, "device_id": "dev1"
-    })
-}
 
 #[tokio::test]
 async fn sync_push_pull_merge() {
