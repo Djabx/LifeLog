@@ -1,0 +1,341 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeServer, json } from '../../test/server';
+import { resetDb, rawApi } from '../../test/db';
+import { memorySql } from '../../test/sqlite';
+import { Store } from '../db/store';
+
+vi.mock('./webauthn', () => ({
+  supported: () => true,
+  get: vi.fn(async () => ({ id: 'cred-get' })),
+  create: vi.fn(async () => ({ id: 'cred-create' })),
+}));
+
+/** Fresh modules for each test: the client keeps its timers and its running sync at module level. */
+async function load() {
+  vi.resetModules();
+  const client = await import('./client');
+  const { sync } = await import('./sync.svelte');
+  const { db } = await import('../db/client');
+  const { app } = await import('../state.svelte');
+  return { ...client, sync, db, app };
+}
+
+const tracker = { name: 'Run', icon: '🏃', color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null } as const;
+
+/** Rows created on another device. */
+async function remoteRows(n = 1) {
+  const other = new Store(await memorySql());
+  const t = other.saveTracker({ ...tracker, name: 'Remote' });
+  for (let i = 0; i < n; i++) other.saveEvent({ tracker_id: t.id });
+  return other.snapshot();
+}
+
+let server: FakeServer;
+
+beforeEach(async () => {
+  await resetDb();
+  server = new FakeServer();
+  server.install();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('api', () => {
+  it('sends JSON and reads JSON', async () => {
+    const { api } = await load();
+    server.handlers.push(({ url, body }) => (url.pathname === '/echo' ? json({ got: body }) : undefined));
+    await expect(api('/echo', { method: 'POST', json: { a: 1 } })).resolves.toEqual({ got: { a: 1 } });
+  });
+
+  it('returns nothing on 204', async () => {
+    const { api } = await load();
+    await expect(api('/auth/logout', { method: 'POST' })).resolves.toBeUndefined();
+  });
+
+  it('throws the server error message with the status', async () => {
+    const { api, HttpError } = await load();
+    server.handlers.push(() => json({ error: 'nope' }, 403));
+    const err = await api('/x').catch((e) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err).toMatchObject({ status: 403, message: 'nope' });
+  });
+
+  it('falls back to the status text when the body is not JSON', async () => {
+    const { api } = await load();
+    server.handlers.push(() => new Response('<html>', { status: 502, statusText: 'Bad Gateway' }));
+    await expect(api('/x')).rejects.toMatchObject({ status: 502, message: 'Bad Gateway' });
+  });
+});
+
+describe('account', () => {
+  it('loads the signed-in user', async () => {
+    const { loadMe, sync } = await load();
+    server.identities = [{ id: 'i1', kind: 'passkey', provider: 'passkey', label: 'Phone', created_at: '2026-01-01T00:00:00Z', last_used_at: null }];
+    await loadMe();
+    expect(sync.user).toEqual({ id: 'u1', display_name: 'Alex' });
+    expect(sync.identities).toHaveLength(1);
+  });
+
+  it('clears the user on 401', async () => {
+    const { loadMe, sync } = await load();
+    sync.user = { id: 'old', display_name: null };
+    server.user = null;
+    await loadMe();
+    expect(sync.user).toBeNull();
+    expect(sync.identities).toEqual([]);
+  });
+
+  it('lets other errors through', async () => {
+    const { loadMe } = await load();
+    server.handlers.push(() => json({ error: 'down' }, 500));
+    await expect(loadMe()).rejects.toThrow('down');
+  });
+
+  it('signs in with a passkey, then syncs', async () => {
+    const { passkeyLogin, sync } = await load();
+    const webauthn = await import('./webauthn');
+    sync.mode = 'server';
+    server.handlers.push(({ url, body }) => {
+      if (url.pathname === '/auth/passkey/login/start') return json({ key: 'k1', options: { publicKey: {} } });
+      if (url.pathname === '/auth/passkey/login/finish') {
+        expect(body).toEqual({ key: 'k1', credential: { id: 'cred-get' } });
+        return json(null, 204);
+      }
+    });
+    await passkeyLogin();
+    expect(webauthn.get).toHaveBeenCalledWith({ publicKey: {} });
+    expect(sync.user?.id).toBe('u1');
+    await vi.waitFor(() => expect(server.calls.some((c) => c.startsWith('GET /api/v1/changes'))).toBe(true));
+  });
+
+  it('creates an account with a passkey', async () => {
+    const { passkeyRegister, sync } = await load();
+    const bodies: unknown[] = [];
+    server.handlers.push(({ url, body }) => {
+      if (url.pathname === '/auth/passkey/register/start') {
+        bodies.push(body);
+        return json({ key: 'k2', options: { publicKey: {} } });
+      }
+      if (url.pathname === '/auth/passkey/register/finish') {
+        bodies.push(body);
+        return json(null, 204);
+      }
+    });
+    await passkeyRegister('Alex', 'Laptop');
+    expect(bodies).toEqual([{ display_name: 'Alex' }, { key: 'k2', credential: { id: 'cred-create' }, label: 'Laptop' }]);
+    expect(sync.user?.id).toBe('u1');
+
+    bodies.length = 0;
+    await passkeyRegister();
+    expect(bodies).toEqual([{ display_name: null }, { key: 'k2', credential: { id: 'cred-create' }, label: null }]);
+  });
+
+  it('signs out', async () => {
+    const { logout, sync } = await load();
+    sync.user = { id: 'u1', display_name: null };
+    sync.identities = [{ id: 'i', kind: 'oidc', provider: 'authelia', label: null, created_at: '', last_used_at: null }];
+    await logout();
+    expect(server.calls).toContain('POST /auth/logout');
+    expect(sync.user).toBeNull();
+    expect(sync.identities).toEqual([]);
+  });
+});
+
+describe('syncNow', () => {
+  async function signedIn() {
+    const m = await load();
+    m.sync.mode = 'server';
+    m.sync.user = { id: 'u1', display_name: 'Alex' };
+    return m;
+  }
+
+  it('does nothing without a server or a user', async () => {
+    const m = await load();
+    await m.syncNow();
+    m.sync.mode = 'server';
+    await m.syncNow();
+    expect(server.calls).toEqual([]);
+  });
+
+  it('does nothing in a tab that gave the database away', async () => {
+    const m = await signedIn();
+    m.app.displaced = true;
+    await m.syncNow();
+    expect(server.calls).toEqual([]);
+  });
+
+  it('pushes local changes once, then pulls', async () => {
+    const m = await signedIn();
+    await m.db.write('saveTracker', { ...tracker }, []);
+    await m.syncNow();
+    expect(server.pushes).toHaveLength(1);
+    expect(server.pushes[0].tracker).toHaveLength(1);
+    expect(m.sync.status).toBe('idle');
+    expect(m.sync.lastSyncAt).not.toBeNull();
+
+    const st = await m.db.call('getSyncState');
+    expect(st).toMatchObject({ userId: 'u1', cursor: 1 });
+    expect(st.pushedHlc).toBe(await m.db.call('maxHlc'));
+
+    // Nothing new: no second push.
+    await m.syncNow();
+    expect(server.pushes).toHaveLength(1);
+  });
+
+  it('pushes in chunks of 2000 rows', async () => {
+    const m = await signedIn();
+    const api = await rawApi();
+    const t = api.saveTracker({ ...tracker }, []);
+    for (let i = 0; i < 2100; i++) api.saveEvent({ tracker_id: t.id });
+    await m.syncNow();
+    expect(server.pushes.map((c) => c.tracker.length + c.event.length + c.tracker_field.length + (c.purge?.length ?? 0))).toEqual([2000, 101]);
+  });
+
+  it('pulls remote changes page by page and tells the screens', async () => {
+    const m = await signedIn();
+    server.seed(await remoteRows(1200));
+    const seen: boolean[] = [];
+    m.db.subscribe((remote) => seen.push(remote));
+    await m.syncNow();
+    expect(server.calls.filter((c) => c.startsWith('GET /api/v1/changes'))).toEqual([
+      'GET /api/v1/changes?since=0&limit=1000',
+      'GET /api/v1/changes?since=1000&limit=1000',
+    ]);
+    expect(await m.db.call('listAllEvents')).toHaveLength(1200);
+    expect(seen).toEqual([true]);
+  });
+
+  it('does not tell the screens when nothing changed', async () => {
+    const m = await signedIn();
+    const seen: boolean[] = [];
+    m.db.subscribe((remote) => seen.push(remote));
+    await m.syncNow();
+    expect(seen).toEqual([]);
+  });
+
+  it('starts over when another account signs in', async () => {
+    const m = await signedIn();
+    await m.db.call('setSyncState', { cursor: 42, pushedHlc: 'zzz', lastSyncAt: null, userId: 'someone-else' });
+    await m.db.write('saveTracker', { ...tracker }, []);
+    await m.syncNow();
+    expect(server.calls).toContain('GET /api/v1/changes?since=0&limit=1000');
+    expect(server.pushes).toHaveLength(1);
+  });
+
+  it('signs out when the session expired', async () => {
+    const m = await signedIn();
+    server.user = null;
+    await m.syncNow();
+    expect(m.sync.user).toBeNull();
+    expect(m.sync.status).toBe('idle');
+  });
+
+  it('reports other errors', async () => {
+    const m = await signedIn();
+    server.handlers.push(() => json({ error: 'disk full' }, 500));
+    await m.syncNow();
+    expect(m.sync.status).toBe('error');
+    expect(m.sync.error).toBe('disk full');
+
+    server.handlers = [() => Promise.reject('offline')];
+    await m.syncNow();
+    expect(m.sync.error).toBe('offline');
+
+    server.handlers = [];
+    await m.syncNow();
+    expect(m.sync.status).toBe('idle');
+    expect(m.sync.error).toBe('');
+  });
+
+  it('runs one sync at a time, and once more when asked during it', async () => {
+    const m = await signedIn();
+    const a = m.syncNow();
+    const b = m.syncNow();
+    expect(b).toBe(a);
+    await a;
+    expect(server.calls.filter((c) => c.startsWith('GET /api/v1/changes'))).toHaveLength(2);
+  });
+});
+
+describe('startSync', () => {
+  it('stays solo without a LifeLog server', async () => {
+    const m = await load();
+    server.health = null;
+    await m.startSync();
+    expect(m.sync.mode).toBe('solo');
+    expect(m.sync.checked).toBe(true);
+
+    server.handlers.push(({ url }) => (url.pathname === '/api/v1/health' ? json({ name: 'something-else' }) : undefined));
+    await m.startSync();
+    expect(m.sync.mode).toBe('solo');
+  });
+
+  it('stays solo offline when never signed in', async () => {
+    const m = await load();
+    server.handlers.push(() => Promise.reject(new TypeError('Failed to fetch')));
+    await m.startSync();
+    expect(m.sync.mode).toBe('solo');
+    expect(m.sync.checked).toBe(true);
+  });
+
+  it('keeps the account offline when it was signed in', async () => {
+    const m = await load();
+    await m.db.call('setSyncState', { cursor: 3, pushedHlc: '', lastSyncAt: '2026-11-01T10:00:00.000Z', userId: 'u1' });
+    server.handlers.push(() => Promise.reject(new TypeError('Failed to fetch')));
+    await m.startSync();
+    expect(m.sync.mode).toBe('server');
+    expect(m.sync.user).toEqual({ id: 'u1', display_name: null });
+    expect(m.sync.lastSyncAt).toBe('2026-11-01T10:00:00.000Z');
+  });
+
+  it('detects the server, loads the account and syncs on changes, online and focus', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval'] });
+    const m = await load();
+    await m.startSync();
+    expect(m.sync.mode).toBe('server');
+    expect(m.sync.health?.name).toBe('lifelog');
+    expect(m.sync.user?.id).toBe('u1');
+    await vi.waitFor(() => expect(m.sync.lastSyncAt).not.toBeNull());
+
+    // Tabs of earlier tests listen to the same window: count new pulls, not exact ones.
+    const pulls = () => server.calls.filter((c) => c.startsWith('GET /api/v1/changes')).length;
+    let last = pulls();
+    const pulledAgain = async () => {
+      await vi.waitFor(() => expect(pulls()).toBeGreaterThan(last));
+      last = pulls();
+    };
+
+    // A local change syncs after a short delay; a remote one does not.
+    m.db.changed(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(pulls()).toBe(last);
+    m.db.changed();
+    await vi.advanceTimersByTimeAsync(2000);
+    await pulledAgain();
+
+    window.dispatchEvent(new Event('offline'));
+    expect(m.sync.online).toBe(false);
+    window.dispatchEvent(new Event('online'));
+    expect(m.sync.online).toBe(true);
+    await vi.advanceTimersByTimeAsync(300);
+    await pulledAgain();
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(300);
+    await pulledAgain();
+
+    // And every 5 minutes.
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await pulledAgain();
+  });
+
+  it('carries on offline when the account cannot be loaded', async () => {
+    const m = await load();
+    server.handlers.push(({ url }) => (url.pathname === '/api/v1/me' ? Promise.reject(new TypeError('Failed to fetch')) : undefined));
+    await m.startSync();
+    expect(m.sync.mode).toBe('server');
+    expect(m.sync.user).toBeNull();
+  });
+});
