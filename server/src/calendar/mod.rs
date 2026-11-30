@@ -366,7 +366,11 @@ pub async fn sync(state: &AppState, feed: &Feed) -> Result<Stats> {
         )
         .await?;
         if !changes.is_empty() {
-            state.db.apply(&feed.user_id, &changes).await?;
+            // The first reading brings the calendar's past: it calls no webhook.
+            state
+                .db
+                .apply_with(&feed.user_id, &changes, feed.last_sync_at.is_some())
+                .await?;
         }
         Ok(stats)
     }

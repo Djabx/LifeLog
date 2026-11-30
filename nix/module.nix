@@ -15,6 +15,7 @@ let
   settingsFile = (pkgs.formats.toml { }).generate "lifelog.toml" (
     lib.recursiveUpdate {
       registration.enabled = cfg.registration.enable;
+      webhooks.local_targets = cfg.webhooks.localTargets;
       auth.passkey = {
         enabled = cfg.auth.passkey.enable;
         allow_registration = cfg.auth.passkey.allowRegistration;
@@ -77,6 +78,12 @@ in
         default = false;
         description = "Create the \"lifelog\" database and role in services.postgresql (peer authentication).";
       };
+    };
+
+    webhooks.localTargets = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Outgoing webhooks may call addresses of the local network (Home Assistant next door). Set to false on a server shared with people you do not trust.";
     };
 
     registration.enable = mkOption {

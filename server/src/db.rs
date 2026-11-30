@@ -3,7 +3,7 @@
 
 use anyhow::{Context, Result};
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use sqlx::any::{AnyPoolOptions, AnyRow};
 use sqlx::{AnyPool, Row as _};
 
@@ -212,6 +212,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0006_span.sql"),
     include_str!("../migrations/postgres/0007_display.sql"),
     include_str!("../migrations/postgres/0008_calendar.sql"),
+    include_str!("../migrations/postgres/0009_outhooks.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -222,6 +223,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0006_span.sql"),
     include_str!("../migrations/sqlite/0007_display.sql"),
     include_str!("../migrations/sqlite/0008_calendar.sql"),
+    include_str!("../migrations/sqlite/0009_outhooks.sql"),
 ];
 
 impl Db {
@@ -315,8 +317,20 @@ impl Db {
     // ---------- synchronisation ----------
 
     /// Fusionne des lignes (règle last-writer-wins par `updated_at`) et renvoie le résumé.
+    /// The outgoing webhooks of the changed events are queued in the same transaction.
     pub async fn apply(&self, user_id: &str, changes: &ChangeSet) -> Result<MergeSummary> {
+        self.apply_with(user_id, changes, true).await
+    }
+
+    /// [`Self::apply`], calling the outgoing webhooks or not (`notify`).
+    pub async fn apply_with(
+        &self,
+        user_id: &str,
+        changes: &ChangeSet,
+        notify: bool,
+    ) -> Result<MergeSummary> {
         let mut sum = MergeSummary::default();
+        let mut events: Vec<crate::outhooks::Change> = Vec::new();
         let mut tx = self.pool.begin().await?;
         // Verrouille le compteur de séquence : les poussées sont sérialisées, et l'ordre
         // des server_seq suit l'ordre de validation (aucune ligne « sautée » au pull).
@@ -348,9 +362,52 @@ impl Db {
                 sum.ignored += 1;
                 continue;
             }
+            if tbl == "event" {
+                // Erased for good: not even a pending webhook call keeps a trace of it.
+                sqlx::query("DELETE FROM out_delivery WHERE event_id = $1 AND at IS NULL")
+                    .bind(&id)
+                    .execute(&mut *tx)
+                    .await?;
+                if notify {
+                    let live = sqlx::query(
+                        "SELECT tracker_id, occurred_at, ended_at, CAST(tz_offset AS BIGINT) AS tz_offset FROM event WHERE user_id = $1 AND id = $2 AND deleted_at IS NULL",
+                    )
+                    .bind(user_id)
+                    .bind(&id)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+                    if let Some(e) = live {
+                        let ended: Option<String> = e.get("ended_at");
+                        let mut row = Row::new();
+                        row.insert("id".into(), json!(id));
+                        row.insert("tracker_id".into(), json!(e.get::<String, _>("tracker_id")));
+                        row.insert(
+                            "occurred_at".into(),
+                            json!(e.get::<String, _>("occurred_at")),
+                        );
+                        row.insert("ended_at".into(), json!(ended));
+                        row.insert("tz_offset".into(), json!(e.get::<i64, _>("tz_offset")));
+                        row.insert("updated_at".into(), json!(now()));
+                        row.insert("deleted_at".into(), json!(now()));
+                        events.push(crate::outhooks::Change {
+                            row,
+                            prev: Some(crate::outhooks::Prev {
+                                deleted: false,
+                                ended: ended.is_some(),
+                            }),
+                        });
+                    }
+                }
+            }
             if tbl == "tracker" {
                 // Its calendars and webhooks go with it: nothing of it is left behind.
-                for child in ["calendar_feed", "api_token", "event", "tracker_field"] {
+                for child in [
+                    "calendar_feed",
+                    "api_token",
+                    "out_hook",
+                    "event",
+                    "tracker_field",
+                ] {
                     sqlx::query(sqlx::AssertSqlSafe(format!(
                         "DELETE FROM {child} WHERE user_id = $1 AND tracker_id = $2"
                     )))
@@ -408,14 +465,28 @@ impl Db {
                     sum.ignored += 1;
                     continue;
                 }
-                let current: Option<String> = sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "SELECT updated_at FROM {table} WHERE user_id = $1 AND id = $2"
+                let extra = if table == "event" {
+                    ", deleted_at, ended_at"
+                } else {
+                    ""
+                };
+                let found = sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "SELECT updated_at{extra} FROM {table} WHERE user_id = $1 AND id = $2"
                 )))
                 .bind(user_id)
                 .bind(id)
                 .fetch_optional(&mut *tx)
-                .await?
-                .map(|r| r.get::<String, _>("updated_at"));
+                .await?;
+                let current: Option<String> =
+                    found.as_ref().map(|r| r.get::<String, _>("updated_at"));
+                let prev =
+                    found
+                        .as_ref()
+                        .filter(|_| table == "event")
+                        .map(|r| crate::outhooks::Prev {
+                            deleted: r.get::<Option<String>, _>("deleted_at").is_some(),
+                            ended: r.get::<Option<String>, _>("ended_at").is_some(),
+                        });
                 if matches!(&current, Some(c) if c.as_str() >= updated_at) {
                     sum.ignored += 1;
                     continue;
@@ -431,12 +502,21 @@ impl Db {
                     };
                 }
                 q.bind(seq).execute(&mut *tx).await?;
+                if notify && table == "event" {
+                    events.push(crate::outhooks::Change {
+                        row: row.clone(),
+                        prev,
+                    });
+                }
                 if current.is_some() {
                     sum.updated += 1;
                 } else {
                     sum.inserted += 1;
                 }
             }
+        }
+        if !events.is_empty() {
+            crate::outhooks::enqueue(&mut tx, user_id, &events).await?;
         }
         tx.commit().await?;
         Ok(sum)

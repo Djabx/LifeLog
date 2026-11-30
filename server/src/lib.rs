@@ -8,12 +8,13 @@ pub mod db;
 pub mod error;
 pub mod export;
 pub mod hlc;
+pub mod outhooks;
 
 use axum::extract::Request;
 use axum::http::{header, HeaderValue};
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use axum::Router;
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,6 +37,8 @@ pub struct Inner {
     pub secrets: Option<calendar::secret::SecretBox>,
     /// Client for reading calendars.
     pub http: reqwest::Client,
+    /// Client for the outgoing webhooks (no redirects, short timeout).
+    pub hooks_http: reqwest::Client,
 }
 
 impl std::ops::Deref for AppState {
@@ -71,6 +74,7 @@ impl AppState {
             rate_limit: auth::RateLimiter::new(60),
             secrets,
             http,
+            hooks_http: outhooks::send::client(),
             config,
         })))
     }
@@ -119,6 +123,19 @@ pub fn router(state: AppState) -> Router {
         .route("/calendars/preview", post(calendar::routes::preview))
         .route("/calendars/{id}", delete(calendar::routes::remove))
         .route("/calendars/{id}/sync", post(calendar::routes::sync_now))
+        .route(
+            "/outhooks",
+            get(outhooks::routes::list).post(outhooks::routes::create),
+        )
+        .route(
+            "/outhooks/{id}",
+            patch(outhooks::routes::update).delete(outhooks::routes::remove),
+        )
+        .route("/outhooks/{id}/test", post(outhooks::routes::test))
+        .route(
+            "/outhooks/{id}/deliveries",
+            get(outhooks::routes::deliveries),
+        )
         .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,

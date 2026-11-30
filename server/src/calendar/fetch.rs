@@ -55,7 +55,8 @@ pub fn check_url(raw: &str) -> Result<Url> {
     Ok(url)
 }
 
-fn public(ip: IpAddr) -> bool {
+/// Whether an address is on the internet (not loopback, private, link-local or CGNAT).
+pub(crate) fn public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => {
             !(v.is_private()

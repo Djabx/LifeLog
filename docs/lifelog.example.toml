@@ -11,6 +11,9 @@ timezone = "Europe/Paris"                  # webhooks received without a UTC off
 # (default: next to a SQLite database, else in the working directory).
 # secret_key_file = "/var/lib/lifelog/secret-key"   # LIFELOG_SECRET_KEY_FILE
 
+[webhooks]
+local_targets = true      # outgoing webhooks may call the local network (Home Assistant); false on a shared server
+
 [registration]
 enabled = true            # false: no new accounts, existing ones can still sign in
 
