@@ -201,8 +201,8 @@
         {/if}
       {:else}
         {@const fig = figureOf(view, view.display, clock.now, 'wide')}
-        <div class="big">{fig.big}</div>
-        {#if fig.sub}<div class="muted">{fig.sub}</div>{/if}
+        <div class="big" class:lapsed={fig.lapsed}>{fig.big}</div>
+        {#if fig.sub}<div class="muted" class:lapsed={fig.lapsed}>{fig.sub}</div>{/if}
       {/if}
       <div class="hero-actions">
         <button class="btn primary log" onclick={quickLog}>{#if view.span}{view.running ? '⏹' : '▶'} {view.running ? t('span.stop') : t('span.start')}{:else}{t('dash.log')}{/if}</button>
@@ -435,6 +435,7 @@
 <style>
   .h2 { font-size: 1.05rem; font-weight: 700; }
   .hero { display: grid; gap: 4px; padding: 18px; border-radius: var(--radius); background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
+  .lapsed { color: var(--bad); }
   .big { font-family: var(--font-display); font-size: 2.4rem; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; }
   .chart-nav { margin-bottom: 8px; flex-wrap: nowrap; }
   .segmented.show { margin-top: 8px; }

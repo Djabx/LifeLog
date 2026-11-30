@@ -42,6 +42,15 @@ export function yearMilestones(upTo: number): number[] {
   return out.filter((v, i) => i === 0 || out[i - 1] <= upTo);
 }
 
+/**
+ * Does time without an occurrence earn trophies? Only when the tile counts the time since
+ * the last one, for a habit to avoid: a gap in a good habit (meditating) or in an
+ * « at least N » goal is a miss, not a success.
+ */
+export function abstinenceCounts(tracker: Pick<Tracker, 'display_mode' | 'polarity' | 'goal_kind'>): boolean {
+  return tracker.display_mode === 'abstinence' && tracker.polarity !== 'good' && tracker.goal_kind !== 'min';
+}
+
 const ABSTINENCE: Threshold[] = [
   { value: 1, unit: 'day' },
   { value: 3, unit: 'day' },
@@ -74,7 +83,7 @@ export function achievements(tracker: Tracker, stats: TrackerStats, goal: GoalSt
   // fumer 10 cigarettes ou prendre sa tension 10 fois ne mérite pas de trophée.
   const good = tracker.polarity === 'good';
 
-  if (tracker.display_mode === 'abstinence') {
+  if (abstinenceCounts(tracker)) {
     // Paliers fixes, puis 2, 3, 5, 10 ans et tous les 5 ans, jusqu'au prochain après le record.
     const longest = stats.longestGap;
     const years = longest ? Math.floor((longest.to - longest.from) / (365.25 * DAY)) : 0;
@@ -99,7 +108,8 @@ export function achievements(tracker: Tracker, stats: TrackerStats, goal: GoalSt
     out.push({ id: `count-${n}`, kind: 'count', value: n, unit: 'event', unlocked: stats.count >= n, active: false, progress: Math.min(1, stats.count / n) });
   }
 
-  if (good && tracker.display_mode === 'frequency') {
+  // Days in a row: for a good habit, whatever its tile shows.
+  if (good) {
     for (const n of STREAKS) {
       out.push({
         id: `streak-${n}`,

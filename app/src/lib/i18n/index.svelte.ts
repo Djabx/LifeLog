@@ -141,11 +141,12 @@ export function fmtShortDate(ms: number, now = Date.now()): string {
  * Point de départ d'une durée : « depuis le 12 mars 2006 », ou « depuis 14:05 » le jour même.
  * fromCreation : le compteur n'a encore aucun événement, la durée part de sa création.
  */
-export function sinceLabel(from: number, now: number, fromCreation = false): string {
+export function sinceLabel(from: number, now: number, fromCreation = false, last = false): string {
+  const was = last && !fromCreation;
   if (now - from < 86_400_000 && new Date(from).toDateString() === new Date(now).toDateString()) {
     const time = new Intl.DateTimeFormat(locale(), { timeStyle: 'short' }).format(from);
-    return t(fromCreation ? 'dur.createdTime' : 'dur.sinceTime', { time });
+    return t(fromCreation ? 'dur.createdTime' : was ? 'dur.lastTime' : 'dur.sinceTime', { time });
   }
   const date = new Intl.DateTimeFormat(locale(), { dateStyle: 'long' }).format(from);
-  return t(fromCreation ? 'dur.createdDate' : 'dur.sinceDate', { date });
+  return t(fromCreation ? 'dur.createdDate' : was ? 'dur.lastDate' : 'dur.sinceDate', { date });
 }

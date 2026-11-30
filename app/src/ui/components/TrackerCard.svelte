@@ -107,12 +107,12 @@
       <span class="name">{tr.name}</span>
     </span>
     {#if size === 'small'}
-      <span class="sub">{#if fig.live}<span class="dot" aria-hidden="true"></span> {/if}{#if !fig.none}<b>{fig.small}</b>{:else}{fig.small}{/if}</span>
+      <span class="sub">{#if fig.live}<span class="dot" aria-hidden="true"></span> {/if}{#if !fig.none}<b class:lapsed={fig.lapsed}>{fig.small}</b>{:else}{fig.small}{/if}</span>
     {:else}
       {#if fig.live}<span class="live"><span class="dot" aria-hidden="true"></span>{fig.live}</span>{/if}
       {#if fig.tally}<Tally current={fig.tally.current} target={fig.tally.target} color="var(--c)" overColor="var(--bad)" label={tallyLabel} />{/if}
-      <span class="big" class:none={fig.none}>{fig.big}</span>
-      {#if fig.sub}<span class="sub">{fig.sub}</span>{/if}
+      <span class="big" class:none={fig.none} class:lapsed={fig.lapsed}>{fig.big}</span>
+      {#if fig.sub}<span class="sub" class:lapsed={fig.lapsed}>{fig.sub}</span>{/if}
       {#if fig.spark}
         <svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
           {#each fig.spark as l, i (i)}<path d={l.d} style:stroke-opacity={l.faded ? 0.45 : 1} />{/each}
@@ -209,6 +209,9 @@
   @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
   .big.none { font-size: 1.15rem; color: var(--muted); }
   .sub { color: var(--muted); font-size: 0.8rem; }
+  /* A habit to keep up, left aside: the figure and its line take the alert color. */
+  .lapsed { color: var(--bad); }
+  .sub.lapsed { font-weight: 700; }
   .next {
     display: flex; align-items: center; gap: 6px; min-width: 0; justify-self: start; max-width: 100%;
     padding: 3px 10px 3px 8px; border-radius: 999px; font-size: 0.8rem; white-space: nowrap;

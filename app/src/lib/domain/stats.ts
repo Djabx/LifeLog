@@ -157,6 +157,8 @@ export interface GoalStatus {
   /** Périodes terminées consécutives où l'objectif a été tenu. */
   streak: number;
   bestStreak: number;
+  /** The last finished period missed the goal (min: not reached; max: exceeded). */
+  lapsed: boolean;
   /** What target and current count: events, or minutes of periods (span trackers). */
   unit: 'count' | 'minutes';
 }
@@ -190,7 +192,7 @@ export function goalStatus(tracker: Tracker, events: LifeEvent[], now: number, t
     run = ok(counts.get(key) ?? 0) ? run + 1 : 0;
     bestStreak = Math.max(bestStreak, run);
   }
-  return { kind, target, period, current, met: ok(current), streak: run, bestStreak, unit: minutes ? 'minutes' : 'count' };
+  return { kind, target, period, current, met: ok(current), streak: run, bestStreak, lapsed: keys.length > 0 && run === 0, unit: minutes ? 'minutes' : 'count' };
 }
 
 // ---------- mesures ----------

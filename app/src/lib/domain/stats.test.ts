@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LifeEvent, Tracker } from '../types';
 import { computeStats, goalStatus, periodSeries } from './stats';
-import { achievements, yearMilestones } from './achievements';
+import { abstinenceCounts, achievements, yearMilestones } from './achievements';
 import { DAY, breakdown, periodKey, addMonths } from './time';
 
 const T0 = Date.parse('2026-01-01T12:00:00Z');
@@ -71,7 +71,21 @@ describe('stats', () => {
     expect(g.met).toBe(true);
     expect(g.streak).toBe(2);
     expect(g.bestStreak).toBe(2);
+    expect(g.lapsed).toBe(false);
     expect(periodSeries(events, 'week', 4, created + 23 * DAY, 60).map((p) => p.count)).toEqual([3, 1, 0, 1]);
+  });
+});
+
+describe('goal lapsed', () => {
+  it('flags an « at least » goal missed in the last finished period', () => {
+    const created = Date.parse('2026-11-20T08:00:00Z');
+    const t = tracker({ polarity: 'good', created_at: new Date(created).toISOString(), goal_kind: 'min', goal_count: 1, goal_period: 'day' });
+    const events = [ev(created + DAY)]; // 21/11, then nothing
+    expect(goalStatus(t, events, created + 10 * DAY, 60)!.lapsed).toBe(true);
+    // Done yesterday: on track.
+    expect(goalStatus(t, events, created + 2 * DAY, 60)!.lapsed).toBe(false);
+    // Created today: no finished period yet.
+    expect(goalStatus(t, [], created + 3_600_000, 60)!.lapsed).toBe(false);
   });
 });
 
@@ -154,6 +168,25 @@ describe('trophées', () => {
     const good = tracker({ polarity: 'good', display_mode: 'frequency' });
     expect(achievements(good, s, null).length).toBeGreaterThan(0);
     expect(achievements({ ...good, achievements: 0 }, s, null)).toEqual([]);
+  });
+
+  it('no « days without » trophy for a habit to keep up (meditating 1 per day)', () => {
+    // Shown as « time since », a good habit used to unlock « 3 days without » after 3 days skipped.
+    const meditate = tracker({ polarity: 'good', display_mode: 'abstinence', goal_kind: 'min', goal_count: 1, goal_period: 'day' });
+    const events = [ev(T0 + DAY), ev(T0 + 2 * DAY)];
+    const now = T0 + 6 * DAY;
+    const s = computeStats(meditate, events, now, 60);
+    const g = goalStatus(meditate, events, now, 60);
+    const a = achievements(meditate, s, g);
+    expect(a.some((x) => x.kind === 'abstinence')).toBe(false);
+    // Days in a row and the goal still count.
+    expect(a.some((x) => x.kind === 'streak')).toBe(true);
+    expect(a.some((x) => x.kind === 'goal')).toBe(true);
+    expect(abstinenceCounts(meditate)).toBe(false);
+    expect(abstinenceCounts({ ...meditate, goal_kind: null })).toBe(false);
+    expect(abstinenceCounts({ ...meditate, polarity: 'neutral' })).toBe(false);
+    expect(abstinenceCounts({ ...meditate, polarity: 'bad', goal_kind: 'max' })).toBe(true);
+    expect(abstinenceCounts({ ...meditate, polarity: 'bad', goal_kind: null, display_mode: 'frequency' })).toBe(false);
   });
 
   it('paliers espacés au-delà d\'un an', () => {
