@@ -1,28 +1,28 @@
-# Configuration de lifelog-server, hors NixOS (le module NixOS génère ce fichier).
-# Chemin donné par LIFELOG_CONFIG. Les variables LIFELOG_* l'emportent sur ce fichier.
-# Vérifier avec : lifelog-server --check
+# lifelog-server configuration, outside NixOS (the NixOS module generates this file).
+# Path given by LIFELOG_CONFIG. LIFELOG_* variables take precedence over this file.
+# Check it with: lifelog-server --check
 
 listen = "127.0.0.1:8080"                  # LIFELOG_LISTEN
-public_url = "https://lifelog.exemple.fr"  # LIFELOG_PUBLIC_URL (passkeys et retours OIDC)
-database_url = "postgres:///lifelog?host=/run/postgresql&user=lifelog"  # ou "sqlite:///var/lib/lifelog/lifelog.db?mode=rwc"
-timezone = "Europe/Paris"                  # webhooks reçus sans décalage horaire
-# static_dir = "/chemin/vers/la/pwa"       # déjà réglé par le paquet Nix
+public_url = "https://lifelog.example.com" # LIFELOG_PUBLIC_URL (passkeys and OIDC callbacks)
+database_url = "postgres:///lifelog?host=/run/postgresql&user=lifelog"  # or "sqlite:///var/lib/lifelog/lifelog.db?mode=rwc"
+timezone = "Europe/Paris"                  # webhooks received without a UTC offset
+# static_dir = "/path/to/the/pwa"          # already set by the Nix package
 # Key that encrypts linked calendar links and passwords, created on first start
 # (default: next to a SQLite database, else in the working directory).
 # secret_key_file = "/var/lib/lifelog/secret-key"   # LIFELOG_SECRET_KEY_FILE
 
 [registration]
-enabled = true            # false : plus aucun nouveau compte, les existants se connectent toujours
+enabled = true            # false: no new accounts, existing ones can still sign in
 
 [auth.passkey]
 enabled = true
-allow_registration = false  # une passkey seule ne crée pas de compte ; on l'ajoute depuis un compte connecté
+allow_registration = false  # a passkey alone doesn't create an account; add it from a signed-in account
 
-# Autant de fournisseurs OIDC que voulu. URL de retour à déclarer chez le fournisseur :
-#   https://lifelog.exemple.fr/auth/oidc/callback
+# As many OIDC providers as you like. Callback URL to register with the provider:
+#   https://lifelog.example.com/auth/oidc/callback
 [auth.oidc.pocket-id]
 display_name = "Pocket ID"
-issuer = "https://id.exemple.fr"
+issuer = "https://id.example.com"
 client_id = "lifelog"
 client_secret_file = "/run/secrets/lifelog-pocket-id"
 allow_registration = true
@@ -32,5 +32,5 @@ display_name = "Google"
 issuer = "https://accounts.google.com"
 client_id = "1234.apps.googleusercontent.com"
 client_secret_file = "/run/secrets/lifelog-google"
-allow_registration = false  # connexion à un compte existant seulement
+allow_registration = false  # sign in to an existing account only
 # scopes = ["openid", "email", "profile"]

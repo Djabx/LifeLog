@@ -1,6 +1,6 @@
-# Exemple : LifeLog + PostgreSQL avec Docker.
-# L'image se construit avec Nix :  nix build .#docker && docker load < result
-# Mettre un reverse proxy HTTPS (Caddy, nginx) devant le port 8080.
+# Example: LifeLog + PostgreSQL with Docker.
+# The image is built with Nix:  nix build .#docker && docker load < result
+# Put an HTTPS reverse proxy (Caddy, nginx) in front of port 8080.
 services:
   lifelog:
     image: lifelog:0.1.0
@@ -8,10 +8,10 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     environment:
-      LIFELOG_PUBLIC_URL: https://lifelog.exemple.fr
+      LIFELOG_PUBLIC_URL: https://lifelog.example.com
       LIFELOG_DATABASE_URL: postgres://lifelog:changeme@db/lifelog
       LIFELOG_TIMEZONE: Europe/Paris
-      # Fournisseurs OIDC : monter un fichier TOML et pointer LIFELOG_CONFIG dessus.
+      # OIDC providers: mount a TOML file and point LIFELOG_CONFIG to it.
       # LIFELOG_CONFIG: /config/lifelog.toml
     volumes:
       # Keeps the key that encrypts linked calendars (LIFELOG_SECRET_KEY_FILE=/data/secret.key).
