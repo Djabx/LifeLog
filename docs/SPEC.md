@@ -72,6 +72,7 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 - Optional countdown per tracker (column `tracker.show_next`: NULL or 0 = no, 1 = yes). The tile and the tracker page then put the next planned event forward ("in 1 month", date and note), or "Nothing planned". For concerts or appointments, the future matters more than the past.
 - What the tile shows large, chosen per tracker (column `tracker.display`): NULL = automatic, otherwise `since` (since when), `count` (number of times), `span` (how long, for a period tracker), `next` (how long until), `avg` (average), `goal` (goal), `measure:<field id>:last` (last value of a measure) or `measure:<field id>:sum:<day|week|month>` (total of a measure over the period). Only the choices that make sense for the tracker are offered, each with a preview computed from its real data. Automatic: the duration for a period tracker, time since for abstinence, the measures, the goal, the countdown when there are only planned events, otherwise the number of times. A choice that no longer applies (goal or measure removed) falls back to automatic. Choosing "since when" or "number of times" also sets `display_mode` (the trophies), and "how long until" sets `show_next`, for earlier versions of the app.
 - Calendars linked to a tracker (shows, concerts): a calendar's events become the tracker's events, planned if they are upcoming. Three sources: a public link (`webcal://`, e.g. iCloud's "Public Calendar") or a CalDAV account (iCloud with an app-specific password, Nextcloud…), re-read by the server every 30 minutes, or an `.ics` file imported on the device (no server). See 8.3.
+- Outgoing webhooks (server mode): on each entry of a tracker, the server calls addresses set in its settings (n8n, Home Assistant, Discord, Slack, Mattermost, ntfy). Signed JSON or a readable message, retried for a day. See 5.6.
 - Period trackers, with a start and an end: sleep, fasting, work (column `tracker.span`: NULL or 0 = no, 1 = yes; column `event.ended_at`, NULL while the period is running). The tile has a Start button, then Stop, and shows a live timer. Start and end can also be entered afterwards. A period counts for the day it ends (a night counts for the morning). Statistics in durations ("7 h 25", never seconds nor days): last, average, longest, average start and end times, the latest periods as bars on a shared time axis. The goal applies to the total time (`goal_count` in minutes).
 - Achievements are **computed** from events, never stored as the truth (see 4.3).
 - An in-app notification when an achievement is unlocked while the app is open.
@@ -318,6 +319,9 @@ JSON HTTP API, versioned under `/api/v1`. Authentication described in 5.5.
 | `POST` | `/api/v1/calendars/account` | Calendars of a CalDAV account, to pick one |
 | `POST` | `/api/v1/calendars/preview` | Preview of a calendar before linking it |
 | `POST` `DELETE` | `/api/v1/calendars/{id}/sync`, `/api/v1/calendars/{id}` | Re-read now; unlink (the events stay) |
+| `GET` `POST` | `/api/v1/outhooks` | Outgoing webhooks (without their secrets); add one (5.6) |
+| `PATCH` `DELETE` | `/api/v1/outhooks/{id}` | Change (pause with `enabled: false`), delete with its history |
+| `POST` `GET` | `/api/v1/outhooks/{id}/test`, `/api/v1/outhooks/{id}/deliveries` | Call now with a sample; the latest attempts |
 | `POST` | `/hooks/{token}` | **Incoming webhook**: adds an event to the tracker bound to the token. No header required, for tools that can only send a plain POST. Same body as above; `?action=start\|stop\|toggle` starts or ends a period. |
 
 Client cycle:
@@ -367,6 +371,18 @@ How it works:
 - Each user can create **API tokens** from the interface: for automated backups (`export:read`) and to **push events** (`events:write`, webhook, see 5.4).
 
 **The PWA is always served by its own server** (same origin). No CORS: the GitHub Pages PWA cannot connect to a self-hosted server. Data moves from one front end to the other through export and import.
+
+### 5.6 Outgoing webhooks (server mode)
+
+A tracker can have up to ten addresses that the server calls when one of its entries changes. Only the server sends them: an offline device couldn't, and each device would send the same call.
+
+- **When**: `entry.created`, `entry.updated`, `entry.deleted` (to the trash, or erased for good while live), and for period trackers `span.started` (a period without an end) and `span.stopped` (a running period gets its end). A whole period recorded at once is an `entry.created`. Chosen per webhook.
+- **Once**: every write goes through the merge, which queues the calls in the same transaction (`out_delivery`). The same row pushed by a second device is ignored by the merge, so it is never sent twice. Changes older than 7 days (a device syncing for the first time), imports and the first reading of a linked calendar call nothing.
+- **Body** (format `json`): `{ "type", "timestamp", "data": { "tracker": { id, name, icon }, "entry": { id, occurred_at, ended_at, tz_offset, duration_minutes, measures: [{ name, unit, value }], note } } }`. The note only when the webhook asks for it; an `entry.deleted` carries neither measures nor note. Signed per [Standard Webhooks](https://www.standardwebhooks.com/): headers `webhook-id` (the same on every retry), `webhook-timestamp`, `webhook-signature` (`v1,` + base64 HMAC-SHA256 of `id.timestamp.body` with the `whsec_…` secret, shown once, stored encrypted like the calendar secrets).
+- **Readable formats**: `discord` (`content`, no mentions), `slack` (`text`, also Mattermost), `ntfy` (text body, the tracker as `title`). One line like "🏃 Course · nouvelle saisie · 30/11 18:05", then the measures and the note, in the language of the app that created the webhook.
+- **Retries**: a call that doesn't answer 2xx within 10 s is tried again after 1 min, 5 min, 30 min, 2 h, 12 h and 12 h, then the webhook turns off (the app shows it; it can be turned back on). Pausing drops what was waiting. No redirects are followed.
+- **Privacy**: a call's content is kept only while it waits; the history (50 attempts per webhook) keeps the date, the kind, the status and the duration. Erasing an entry for good drops its waiting calls; erasing a tracker erases its webhooks.
+- **Local network**: allowed by default (Home Assistant next to the server). `webhooks.local_targets = false` (`LIFELOG_WEBHOOKS_LOCAL_TARGETS`) refuses addresses that resolve to a private, loopback or link-local address, checked at each call.
 
 ## 6. Architecture
 

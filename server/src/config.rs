@@ -18,6 +18,22 @@ pub struct FileConfig {
     pub secret_key_file: Option<PathBuf>,
     pub registration: Registration,
     pub auth: AuthConfig,
+    pub webhooks: WebhooksConfig,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WebhooksConfig {
+    /// Outgoing webhooks may call addresses of the local network (Home Assistant next door).
+    /// Set it to false on a server shared with people you do not trust.
+    pub local_targets: bool,
+}
+impl Default for WebhooksConfig {
+    fn default() -> Self {
+        Self {
+            local_targets: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -88,6 +104,7 @@ pub struct Config {
     pub registration_enabled: bool,
     pub passkey: PasskeyConfig,
     pub oidc: BTreeMap<String, ResolvedOidc>,
+    pub webhooks_local_targets: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -157,6 +174,10 @@ impl Config {
             Some(v) => matches!(v.as_str(), "1" | "true" | "yes" | "on"),
             None => file.registration.enabled,
         };
+        let webhooks_local_targets = match env("LIFELOG_WEBHOOKS_LOCAL_TARGETS") {
+            Some(v) => matches!(v.as_str(), "1" | "true" | "yes" | "on"),
+            None => file.webhooks.local_targets,
+        };
         let mut oidc = BTreeMap::new();
         for (key, p) in file.auth.oidc {
             if !key
@@ -197,6 +218,7 @@ impl Config {
             registration_enabled,
             passkey: file.auth.passkey,
             oidc,
+            webhooks_local_targets,
         })
     }
 

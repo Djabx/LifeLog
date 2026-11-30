@@ -151,7 +151,8 @@ pub async fn import(
             .await
             .map_err(|e| AppError::BadRequest(e.to_string()))?,
     };
-    let summary = state.db.apply(&uid, &changes).await?;
+    // An import restores the past: it calls no webhook.
+    let summary = state.db.apply_with(&uid, &changes, false).await?;
     Ok(Json(json!({ "summary": summary })))
 }
 

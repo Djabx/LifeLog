@@ -13,6 +13,7 @@ base64 = "0.23"
 chacha20poly1305 = "0.10"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
+hmac = "0.13"
 clap = { version = "4", features = ["derive", "env"] }
 openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls"] }
 rand = "0.10"

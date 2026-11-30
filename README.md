@@ -47,7 +47,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 - **Linked calendars**: an iCloud or CalDAV calendar, or an `.ics` file, feeds a tracker (concerts, shows).
 - **Export and import**: SQLite, JSON and CSV export; SQLite and JSON import, merged without duplicates.
 - **Trash** with real, permanent erasure: nothing is kept behind your back.
-- **Server mode**: multiple accounts, passkeys and OIDC, automatic sync, API tokens and incoming webhooks (iOS Shortcuts, Home Assistant, `curl`…).
+- **Server mode**: multiple accounts, passkeys and OIDC, automatic sync, API tokens, incoming webhooks (iOS Shortcuts, Home Assistant, `curl`…) and outgoing webhooks (n8n, Home Assistant, Discord, Slack, ntfy).
 - **English and French.**
 
 ## Principles
@@ -151,6 +151,24 @@ curl -X POST "https://lifelog.example.com/hooks/lt_…?action=stop"             
 curl -X POST https://lifelog.example.com/hooks/lt_… -H "Content-Type: application/json" \
      -d '{"occurred_at": "2026-11-27T22:30:00+01:00", "ended_at": "2026-11-28T06:45:00+01:00"}'
 ```
+
+### Outgoing webhooks
+
+A tracker's settings (✏️ → Webhooks → Send) also list addresses the server calls on each entry: new, edited or deleted, and the start and end of a period. Pick the moments, and whether the note goes along.
+
+- **Signed JSON** (n8n, Home Assistant, Node-RED, your code), signed per [Standard Webhooks](https://www.standardwebhooks.com/) with the `whsec_…` secret shown once:
+
+  ```json
+  { "type": "entry.created", "timestamp": "2026-11-30T17:05:02.120Z",
+    "data": { "tracker": { "id": "…", "name": "Course", "icon": "🏃" },
+              "entry": { "id": "…", "occurred_at": "2026-11-30T17:05:00.000Z", "ended_at": null, "tz_offset": 60,
+                         "measures": [{ "name": "Distance", "unit": "km", "value": 10.2 }] } } }
+  ```
+
+  Check it with any Standard Webhooks library, or by hand: `base64(HMAC-SHA256(base64decode(secret without "whsec_"), "{webhook-id}.{webhook-timestamp}.{body}"))` equals what follows `v1,` in `webhook-signature`.
+- **Discord**, **Slack / Mattermost**, **ntfy**: a readable message, "🏃 Course · nouvelle saisie · 30/11 18:05".
+
+A call that fails is tried again for about a day (1 min, 5 min, 30 min, 2 h, 12 h, 12 h), then the webhook turns off until you turn it back on. Addresses on the local network are allowed; set `webhooks.local_targets = false` on a server shared with people you don't trust.
 
 ## Development
 
