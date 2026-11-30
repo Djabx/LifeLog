@@ -14,6 +14,8 @@
   import UnitInput from '../components/UnitInput.svelte';
   import CalendarLink from '../components/CalendarLink.svelte';
   import TrackerWebhooks from '../components/TrackerWebhooks.svelte';
+  import TrackerOutHooks from '../components/TrackerOutHooks.svelte';
+  import { sync } from '../../lib/sync/sync.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { readSource } from '../../lib/io/ics';
   import { toast } from '../../lib/state.svelte';
@@ -86,9 +88,9 @@
   const autoTile = $derived(tileSize({ ...draft, tile: null }, preview.display));
 
   // ---------- folds: one open at a time, each closed one sums up its settings ----------
-  /** `?fold=goal`: the setting a greyed-out display choice of the tile needs (see DisplayPicker). */
+  /** `?fold=goal`: the setting a greyed-out display choice of the tile needs (see DisplayPicker); `?fold=webhook` from the outgoing webhooks overview. */
   const asked = hashParams().get('fold');
-  let open = $state<string | null>(existing ? (asked && ['type', 'fields', 'goal'].includes(asked) ? asked : null) : 'name');
+  let open = $state<string | null>(existing ? (asked && ['type', 'fields', 'goal', 'webhook'].includes(asked) ? asked : null) : 'name');
   const fold = (id: string) => ({ open: open === id, ontoggle: () => (open = open === id ? null : id) });
   const sumName = $derived(name.trim() ? `${icon.trim() ? icon.trim() + ' ' : ''}${name.trim()}` : t('form.sum.unnamed'));
   const sumType = $derived(`${t(`form.polarity.${polarity}`)} · ${t(span ? 'form.kind.span' : 'form.kind.instant').toLocaleLowerCase()}`);
@@ -128,7 +130,12 @@
   });
 
   let hookNames = $state<string[]>([]);
-  const sumHooks = $derived(hookNames.length ? hookNames.join(', ') : t('hook.sum.none'));
+  let outNames = $state<string[]>([]);
+  const sumHooks = $derived(
+    hookNames.length || outNames.length
+      ? [hookNames.length ? t('hook.sum.in', { names: hookNames.join(', ') }) : '', outNames.length ? t('hook.sum.out', { names: outNames.join(', ') }) : ''].filter(Boolean).join(' · ')
+      : t('hook.sum.none'),
+  );
 
   /** Schéma 6 × 2 de chaque taille : cases remplies. */
   const MINI: Record<TileSize | 'auto', number[]> = {
@@ -332,7 +339,12 @@
 
         <Fold id="t-webhook" icon="🔗" color="#8e4ec6" title={t('hook.fold')} summary={sumHooks} {...fold('webhook')}>
           {#if existing}
+            <h4 class="sub">📥 {t('hook.in')}</h4>
             <TrackerWebhooks tracker={existing} {span} onnames={(names) => (hookNames = names)} />
+            {#if sync.mode === 'server' && sync.user}
+              <h4 class="sub">📤 {t('hook.out')}</h4>
+              <TrackerOutHooks tracker={existing} {span} onnames={(names) => (outNames = names)} />
+            {/if}
           {:else}
             <p class="small muted">{t('hook.saveFirst')}</p>
           {/if}
@@ -385,6 +397,9 @@
 </div>
 
 <style>
+  .sub { margin: 4px 0 6px; font-size: 0.95rem; }
+  .sub ~ .sub { margin-top: 24px; }
+  .sub + :global(p) { margin-top: 0; }
   .folds { display: grid; gap: 12px; }
   .folds .field:first-child { margin-top: 0; }
   .preview { display: grid; gap: 6px; margin-bottom: 16px; }

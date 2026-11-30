@@ -456,3 +456,230 @@ describe('tracker webhooks', () => {
     expect(screen.getByText(/Webhooks go through the server/)).toBeInTheDocument();
   });
 });
+
+describe('outgoing webhooks', () => {
+  type Out = Record<string, unknown> & { id: string; tracker_id: string; name: string; enabled: boolean };
+  let outs: Out[];
+  let sent: { method: string; path: string; body: Record<string, unknown> }[];
+  const at = '2026-11-30T19:00:00Z';
+  const out = (over: Partial<Out> & { id: string; tracker_id: string; name: string }): Out => ({
+    url: 'https://n8n.example.org/webhook/x', format: 'json', events: ['entry.created'], include_note: false, enabled: true,
+    last_attempt_at: null, last_status: null, failing_since: null, next_retry_at: null, ...over,
+  });
+
+  beforeEach(() => {
+    outs = [];
+    sent = [];
+    server.handlers.push(({ url, method, body }) => {
+      const p = url.pathname;
+      if (!p.startsWith('/api/v1/outhooks')) return;
+      if (method !== 'GET') sent.push({ method, path: p, body: (body ?? {}) as Record<string, unknown> });
+      if (p === '/api/v1/outhooks' && method === 'GET') return json({ hooks: outs });
+      if (p === '/api/v1/outhooks' && method === 'POST') {
+        const b = body as Out;
+        outs = [...outs, out({ ...b, id: `o${outs.length}` })];
+        return json({ hook: outs.at(-1), secret: b.format === 'json' ? 'whsec_abc' : null }, 201);
+      }
+      const id = p.split('/')[4];
+      if (p.endsWith('/deliveries')) {
+        return json({ deliveries: id === 'o1' ? [
+          { id: 'd1', event: 'entry.created', at, status: 502, duration_ms: 300, error: null, attempt: 2 },
+          { id: 'd2', event: 'test', at, status: null, duration_ms: null, error: 'connexion impossible', attempt: 1 },
+        ] : [] });
+      }
+      if (p.endsWith('/test')) {
+        return json({ id: 'd9', event: 'test', at, status: id === 'o0' ? 200 : 500, duration_ms: 12, error: null, attempt: 1 });
+      }
+      if (method === 'PATCH') {
+        outs = outs.map((o) => (o.id === id ? { ...o, ...(body as object), ...((body as { enabled?: boolean }).enabled ? { failing_since: null } : {}) } : o));
+        return json({ hook: outs.find((o) => o.id === id), secret: null });
+      }
+      if (method === 'DELETE') {
+        outs = outs.filter((o) => o.id !== id);
+        return json(null, 204);
+      }
+    });
+  });
+
+  async function openOut(input: TrackerInput, existing: (id: string) => Out[] = () => []) {
+    let id = '';
+    const m = await loadApp('#/', (api) => {
+      id = api.saveTracker(input, []).id;
+      outs = existing(id);
+    });
+    await waitFor(() => expect(m.sync.user).not.toBeNull());
+    goTo(`#/t/${id}/edit?fold=webhook`);
+    await screen.findByRole('heading', { name: /Send/ });
+    return { ...m, id };
+  }
+
+  const card = (name: string) => screen.getByText(name, { selector: 'strong' }).closest('.hook') as HTMLElement;
+  const form = () => within(document.querySelector('.form') as HTMLElement);
+
+  it('lists the senders of a tracker with where each stands', async () => {
+    const user = userEvent.setup();
+    await openOut({ ...base }, (id) => [
+      out({ id: 'o0', tracker_id: id, name: 'Discord', format: 'discord', url: 'https://discord.com/api/webhooks/1/secret', last_attempt_at: at, last_status: 204 }),
+      out({ id: 'o1', tracker_id: id, name: 'n8n', include_note: true, events: ['entry.created', 'entry.updated'], last_attempt_at: at, failing_since: at, next_retry_at: at }),
+      out({ id: 'o2', tracker_id: id, name: 'ntfy', format: 'ntfy', enabled: false, failing_since: at }),
+      out({ id: 'o3', tracker_id: id, name: 'Paused', enabled: false }),
+      out({ id: 'o4', tracker_id: id, name: 'Fresh' }),
+      out({ id: 'o5', tracker_id: 'other', name: 'Elsewhere' }),
+    ]);
+    expect(await screen.findByText('Discord', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.queryByText('Elsewhere')).not.toBeInTheDocument();
+    expect(fold('Webhooks')).toHaveTextContent('sends: Discord, n8n, ntfy, Paused, Fresh');
+    expect(within(card('Discord')).getByText('discord.com/api/webhooks/…')).toBeInTheDocument();
+    expect(within(card('Discord')).getByText(/✅ Last sent on .* \(204\)/)).toBeInTheDocument();
+    expect(within(card('n8n')).getByText('New entry · Entry edited · with the note')).toBeInTheDocument();
+    expect(within(card('n8n')).getByText(/⚠️ Failing since .*, next try on/)).toBeInTheDocument();
+    expect(within(card('ntfy')).getByText(/⛔ Turned off: failing since/)).toBeInTheDocument();
+    expect(within(card('Paused')).getByText('⏸️ Paused')).toBeInTheDocument();
+    expect(within(card('Fresh')).getByText('🆕 Not used yet')).toBeInTheDocument();
+
+    // History: open, close, and empty.
+    await user.click(within(card('n8n')).getByRole('button', { name: 'History' }));
+    expect(await within(card('n8n')).findByText(/Entry created|New entry · try 2/)).toBeInTheDocument();
+    expect(within(card('n8n')).getByText('connexion impossible')).toBeInTheDocument();
+    expect(within(card('n8n')).getByText('502 · 300 ms')).toBeInTheDocument();
+    await user.click(within(card('n8n')).getByRole('button', { name: 'History' }));
+    expect(within(card('n8n')).queryByText('connexion impossible')).not.toBeInTheDocument();
+    await user.click(within(card('Discord')).getByRole('button', { name: 'History' }));
+    expect(await within(card('Discord')).findByText('Nothing sent yet.')).toBeInTheDocument();
+
+    // Test: it worked, or not (with the history open, it refreshes).
+    await user.click(within(card('Discord')).getByRole('button', { name: 'Test' }));
+    expect(await screen.findByText('Test received (200)')).toBeInTheDocument();
+    await user.click(within(card('n8n')).getByRole('button', { name: 'Test' }));
+    expect(await screen.findByText('The test failed: 500')).toBeInTheDocument();
+
+    // Back on.
+    await user.click(within(card('ntfy')).getByRole('button', { name: /Turn back on/ }));
+    await waitFor(() => expect(sent.at(-1)).toEqual({ method: 'PATCH', path: '/api/v1/outhooks/o2', body: { enabled: true } }));
+    expect(await within(card('ntfy')).findByRole('button', { name: 'Test' })).toBeInTheDocument();
+  });
+
+  it('adds a signed JSON sender and shows its secret once', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => {});
+    const { id } = await openOut({ ...base });
+    await user.click(screen.getByRole('button', { name: /Send to an address/ }));
+    const add = screen.getByRole('button', { name: 'Add' });
+    expect(add).toBeDisabled();
+    await user.type(screen.getByRole('textbox', { name: 'Address' }), 'https://n8n.example.org/webhook/x');
+    expect(add).toBeEnabled();
+    // At least one moment.
+    await user.click(screen.getByRole('checkbox', { name: 'New entry' }));
+    expect(add).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'New entry' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Entry deleted' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Include the note' }));
+    await user.click(add);
+    await waitFor(() => expect(sent.at(-1)?.method).toBe('POST'));
+    expect(sent.at(-1)!.body).toEqual({
+      name: 'Sender', url: 'https://n8n.example.org/webhook/x', format: 'json', events: ['entry.created', 'entry.deleted'],
+      include_note: true, tracker_id: id, lang: 'en',
+    });
+    expect(await screen.findByText('whsec_abc')).toBeInTheDocument();
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await user.click(screen.getByRole('button', { name: /Copy the secret/ }));
+    expect(writeText).toHaveBeenCalledWith('whsec_abc');
+    expect(await screen.findByText('Secret copied')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText('whsec_abc')).not.toBeInTheDocument();
+    expect(screen.getByText('Sender', { selector: 'strong' })).toBeInTheDocument();
+  });
+
+  it('picks the format from a pasted address, and the period moments', async () => {
+    const user = userEvent.setup();
+    await openOut({ ...base, span: 1 });
+    await user.click(screen.getByRole('button', { name: /Send to an address/ }));
+    expect(screen.getByRole('checkbox', { name: 'Period started' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Period ended' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'New entry' })).not.toBeChecked();
+    await user.type(screen.getByRole('textbox', { name: 'Address' }), 'https://ntfy.sh/alex');
+    expect(screen.getByRole('button', { name: 'ntfy' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/A notification on your phone/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Discord' }));
+    expect(screen.getByText(/Channel settings/)).toBeInTheDocument();
+    await user.type(form().getByRole('textbox', { name: 'Name' }), 'Famille');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('Famille', { selector: 'strong' })).toBeInTheDocument();
+    expect(sent.at(-1)!.body).toMatchObject({ format: 'discord', events: ['span.started', 'span.stopped'], name: 'Famille' });
+    // No secret for a chat format.
+    expect(screen.queryByText(/Signing secret/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Send to an address/ }));
+    await user.click(form().getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+  });
+
+  it('edits, pauses and deletes a sender', async () => {
+    const user = userEvent.setup();
+    await openOut({ ...base }, (id) => [out({ id: 'o0', tracker_id: id, name: 'n8n', last_attempt_at: at, last_status: 200 })]);
+    await screen.findByText('n8n', { selector: 'strong' });
+    await user.click(within(card('n8n')).getByRole('button', { name: 'Edit' }));
+    expect(screen.getByText('Edit sender')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue('https://n8n.example.org/webhook/x');
+    const name = form().getByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'Tableau');
+    await user.click(form().getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Tableau', { selector: 'strong' })).toBeInTheDocument();
+    expect(sent.at(-1)).toMatchObject({ method: 'PATCH', path: '/api/v1/outhooks/o0', body: { name: 'Tableau' } });
+
+    await user.click(within(card('Tableau')).getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: /Pause/ }));
+    expect(await within(card('Tableau')).findByText('⏸️ Paused')).toBeInTheDocument();
+    expect(sent.at(-1)).toEqual({ method: 'PATCH', path: '/api/v1/outhooks/o0', body: { enabled: false } });
+
+    vi.stubGlobal('confirm', () => false);
+    await user.click(within(card('Tableau')).getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: /Delete/ }));
+    expect(card('Tableau')).toBeInTheDocument();
+    vi.stubGlobal('confirm', () => true);
+    await user.click(screen.getByRole('button', { name: /Delete/ }));
+    await waitFor(() => expect(screen.queryByText('Tableau', { selector: 'strong' })).not.toBeInTheDocument());
+    expect(sent.at(-1)).toMatchObject({ method: 'DELETE', path: '/api/v1/outhooks/o0' });
+  });
+
+  it('reports what the server refuses', async () => {
+    const user = userEvent.setup();
+    await openOut({ ...base }, (id) => [out({ id: 'o0', tracker_id: id, name: 'n8n' })]);
+    server.handlers.unshift(({ url, method }) => {
+      if (url.pathname === '/api/v1/outhooks' && method === 'POST') return json({ error: 'adresse locale refusée' }, 400);
+      if (url.pathname.endsWith('/deliveries')) return json({ error: 'boom' }, 500);
+    });
+    await screen.findByText('n8n', { selector: 'strong' });
+    await user.click(within(card('n8n')).getByRole('button', { name: 'History' }));
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Send to an address/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Address' }), 'http://127.0.0.1/x');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('adresse locale refusée')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
+  });
+
+  it('sums them up in the account settings, each with a way to its tracker', async () => {
+    const user = userEvent.setup();
+    let id = '';
+    const m = await loadApp('#/settings', (api) => {
+      id = api.saveTracker({ ...base }, []).id;
+      outs = [out({ id: 'o0', tracker_id: id, name: 'Discord', format: 'discord', last_attempt_at: at, last_status: 204 }), out({ id: 'o1', tracker_id: id, name: 'n8n', enabled: false, failing_since: at })];
+    });
+    await waitFor(() => expect(m.sync.user).not.toBeNull());
+    await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
+    expect(await screen.findByText(/· Discord · Shows/)).toBeInTheDocument();
+    expect(screen.getByText('Working')).toBeInTheDocument();
+    expect(screen.getByText('⛔ Turned off after a day of failures')).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: /Settings/ }).at(-1)!);
+    expect(await screen.findByRole('heading', { name: /Send/ })).toBeInTheDocument();
+    expect(location.hash).toBe(`#/t/${id}/edit?fold=webhook`);
+  });
+
+  it('shows none in the account settings', async () => {
+    const m = await loadApp('#/settings');
+    await waitFor(() => expect(m.sync.user).not.toBeNull());
+    await userEvent.setup().click(await screen.findByRole('button', { name: /^Account and sync/ }));
+    expect(await screen.findByText('None yet.')).toBeInTheDocument();
+  });
+});
