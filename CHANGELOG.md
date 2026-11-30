@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0](https://github.com/Djabx/LifeLog/compare/v0.7.0...v0.8.0) (2026-11-30)
+
+
+### Features
+
+* **app:** show the display choices a tracker is not offered yet ([3a78566](https://github.com/Djabx/LifeLog/commit/3a78566c76abf6d3f1b7b21619bf0ec76c0bb156))
+* **app:** try LifeLog with demo data ([c69baf4](https://github.com/Djabx/LifeLog/commit/c69baf4fc7d8d15cda6168881e00a5ca0dca4575))
+
+
+### Bug Fixes
+
+* **app:** don't reward a gap in a habit to keep up ([08e6505](https://github.com/Djabx/LifeLog/commit/08e6505571850265f14852d715d736a7280ce1d4))
+* **app:** show toasts below the top bar so its buttons stay reachable ([56026c6](https://github.com/Djabx/LifeLog/commit/56026c6b6daa8f8a99febc6c75b8bae8d796844c))
+
 ## [0.7.0](https://github.com/Djabx/LifeLog/compare/v0.6.0...v0.7.0) (2026-11-30)
 
 
