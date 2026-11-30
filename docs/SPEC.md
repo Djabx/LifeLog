@@ -1,133 +1,133 @@
-# LifeLog : spécification v0.1
+# LifeLog: specification v0.1
 
-*Statut : v1 implémentée, 2026-11-25. Les écarts entre la spec initiale et le code sont listés en [section 11](#11-écarts-dimplémentation-v1).*
+*Status: v1 implemented, 2026-11-25. Differences between the initial spec and the code are listed in [section 11](#11-implementation-differences-v1).*
 
-Les décisions prises et les questions encore ouvertes sont en [section 10](#10-décisions-et-questions-ouvertes).
+Decisions taken and questions still open are in [section 10](#10-decisions-and-open-questions).
 
 ---
 
 ## 1. Vision
 
-LifeLog transforme les événements de la vie quotidienne en statistiques et en succès, comme dans un jeu vidéo. On déclare des **compteurs** (« cigarette », « course à pied », « passage aux toilettes »), on enregistre des **événements** d'un geste, et l'application affiche :
+LifeLog turns everyday life events into statistics and achievements, like in a video game. You declare **trackers** ("cigarette", "running", "trip to the toilet"), log **events** in one gesture, and the app shows:
 
-- le temps écoulé depuis la dernière occurrence (« 6 mois sans cigarette ») ;
-- le nombre d'occurrences sur une période, les séries, les records ;
-- des **succès** débloqués quand un palier est franchi.
+- the time elapsed since the last occurrence ("6 months without a cigarette");
+- the number of occurrences over a period, streaks, records;
+- **achievements** unlocked when a milestone is reached.
 
-Contraintes fondatrices :
+Founding constraints:
 
-| Contrainte | Conséquence |
+| Constraint | Consequence |
 |---|---|
-| Fonctionne seul, hors ligne | Toute la logique et les données sont dans le client. Le serveur n'est jamais requis. |
-| Export facile | Le format d'export est un fichier SQLite standard, ouvrable avec n'importe quel outil. |
-| Réimport sur un serveur auto-hébergé | Le même fichier s'importe dans le serveur, et l'import est idempotent. |
-| Backend en Rust | Serveur axum + sqlx. |
-| Stockage interchangeable | PostgreSQL (le NUC d'Alex) ou SQLite (installation légère). |
+| Works standalone, offline | All logic and data live in the client. The server is never required. |
+| Easy export | The export format is a standard SQLite file that any tool can open. |
+| Reimport into a self-hosted server | The same file imports into the server, and import is idempotent. |
+| Rust backend | axum + sqlx server. |
+| Pluggable storage | PostgreSQL (Alex's NUC) or SQLite (lightweight install). |
 
-## 2. Utilisateurs et cas d'usage
+## 2. Users and use cases
 
-Il existe deux façons d'utiliser LifeLog, chacune avec **son propre front** :
+There are two ways to use LifeLog, each with **its own front end**:
 
-- **Mode solo** : la PWA publiée sur **GitHub Pages**, accessible à tout le monde. Aucun serveur, aucun compte. Les données restent sur l'appareil, et on exporte de temps en temps une sauvegarde.
-- **Mode auto-hébergé** : un serveur LifeLog (par exemple sur le NUC d'Alex) sert **sa propre PWA** et synchronise les appareils. Un serveur accueille **plusieurs utilisateurs**, chacun avec ses données, connectés par SSO ou passkey (voir 5.5).
+- **Solo mode**: the PWA published on **GitHub Pages**, open to everyone. No server, no account. Data stays on the device, and you export a backup from time to time.
+- **Self-hosted mode**: a LifeLog server (for example on Alex's NUC) serves **its own PWA** and syncs devices. One server hosts **several users**, each with their own data, signed in with SSO or a passkey (see 5.5).
 
-Un front n'est jamais branché sur le backend d'un autre (pas de CORS). Pour passer du mode solo au mode auto-hébergé, on exporte ses données depuis la version GitHub Pages et on les importe dans la PWA du serveur.
+A front end is never wired to another one's backend (no CORS). To move from solo to self-hosted mode, you export your data from the GitHub Pages version and import it into the server's PWA.
 
-LifeLog est une **application pour soi**, pas une vitrine : rien n'est partagé ni publié.
+LifeLog is an **app for yourself**, not a showcase: nothing is shared or published.
 
-## 3. Fonctionnalités
+## 3. Features
 
 ### 3.1 MVP (v1)
 
-**Compteurs**
-- Créer, modifier, archiver un compteur : nom, icône (emoji), couleur, **polarité** (bon / mauvais / neutre).
-- Choisir le **mode d'affichage principal** :
-  - *abstinence* : « temps depuis la dernière fois » (cigarette) ;
-  - *fréquence* : « combien de fois » sur jour / semaine / mois (course).
-- **Mesures** facultatives, une ou plusieurs par compteur, chacune avec son nom et son unité : course = distance (km) + durée (min), tension = systolique + diastolique (mmHg), sommeil = durée (h).
+**Trackers**
+- Create, edit, archive a tracker: name, icon (emoji), colour, **polarity** (good / bad / neutral).
+- Pick the **main display mode**:
+  - *abstinence*: "time since last time" (cigarette);
+  - *frequency*: "how many times" per day / week / month (running).
+- Optional **measures**, one or more per tracker, each with its name and unit: running = distance (km) + duration (min), blood pressure = systolic + diastolic (mmHg), sleep = duration (h).
 
-**Événements**
-- Enregistrer un événement en un geste (bouton sur la carte du compteur). Horodatage = maintenant.
-- Modifier l'heure après coup (« j'ai oublié de noter ce matin »), ajouter une note ou les mesures.
-- Supprimer un événement : il va à la corbeille (Réglages), restaurable 30 jours, puis effacé définitivement.
+**Events**
+- Log an event in one gesture (button on the tracker's card). Timestamp = now.
+- Change the time afterwards ("I forgot to log it this morning"), add a note or the measures.
+- Delete an event: it goes to the trash (Settings), restorable for 30 days, then erased for good.
 
-**Tableau de bord**
-- Une carte par compteur, avec la statistique principale en grand et mise à jour en direct (« 182 j 4 h sans 🚬 »).
-- Formatage humain des durées : « 6 mois », « 3 semaines et 2 jours ».
+**Dashboard**
+- One card per tracker, with the main statistic shown large and updated live ("182 d 4 h without 🚬").
+- Human-friendly durations: "6 months", "3 weeks and 2 days".
 
-**Statistiques par compteur**
-- Historique (liste et calendrier façon heatmap).
-- Série en cours et record : plus longue abstinence, plus longue série de jours consécutifs avec au moins un événement.
-- Totaux par jour, semaine, mois.
+**Per-tracker statistics**
+- History (list and heatmap-style calendar).
+- Current streak and record: longest abstinence, longest run of consecutive days with at least one event.
+- Totals per day, week, month.
 
-**Succès**
-- Paliers prédéfinis selon le mode :
-  - abstinence : 1 j, 3 j, 1 sem, 2 sem, 1 mois, 3 mois, 6 mois, 1 an, 2, 3, 5, 10 ans, puis tous les 5 ans ;
-  - fréquence, compteur « bon » seulement : 1, 10, 50, 100, 500, 1000 occurrences ; séries de 7, 30, 100 jours ;
-  - objectif tenu : quel que soit le type.
-- Une occurrence d'un compteur « mauvais » ne donne jamais de trophée : on récompense le temps tenu sans.
-- Trophées activables par compteur (colonne `tracker.achievements` : NULL = selon le type, 0 = non, 1 = oui). Par défaut : activés, sauf pour un compteur « neutre » (mesures comme la tension).
-- Taille de la tuile sur l'accueil, au choix par compteur (colonne `tracker.tile` : NULL = automatique, sinon `small`, `normal`, `wide`, `tall`). En automatique : large pour l'abstinence et les compteurs avec mesures (dernière valeur et courbe), haute pour un objectif de 15 ou moins (bâtons), normale sinon. Grille de 6 colonnes sur téléphone (12 sur grand écran) : petite = 2, normale ou haute = 3, large = toute la ligne (6 sur grand écran).
-- Événements prévus : un événement daté dans le futur ne compte qu'une fois sa date passée. On le crée en une fois (menu ▾ du +1, ou bouton Prévoir de la fiche). Ses mesures sont facultatives tant qu'il est prévu. Une fois passé, s'il lui manque des mesures (créé avant sa date), il est « à compléter » : on enregistre ses valeurs, on remet à plus tard, ou on le retire (pas fait).
-- Compte à rebours au choix par compteur (colonne `tracker.show_next` : NULL ou 0 = non, 1 = oui). La tuile et la fiche mettent alors en avant le prochain événement prévu (« dans 1 mois », date et note), ou « Rien de prévu ». Pour des concerts ou des rendez-vous, l'avenir compte plus que le passé.
-- Ce que la tuile affiche en grand, au choix par compteur (colonne `tracker.display`) : NULL = automatique, sinon `since` (depuis quand), `count` (nombre de fois), `span` (combien de temps, compteur sur une durée), `next` (dans combien de temps), `avg` (moyenne), `goal` (objectif), `measure:<id du champ>:last` (dernière valeur d'une mesure) ou `measure:<id du champ>:sum:<day|week|month>` (total d'une mesure sur la période). Seuls les choix utiles au compteur sont proposés, chacun avec un aperçu calculé sur ses vraies données. Automatique : la durée pour un compteur sur une durée, le temps depuis pour l'abstinence, les mesures, l'objectif, le compte à rebours s'il n'y a que des événements prévus, sinon le nombre de fois. Un choix qui ne s'applique plus (objectif ou mesure retirés) revient à l'automatique. Choisir « depuis quand » ou « nombre de fois » règle aussi `display_mode` (les trophées), et « dans combien de temps » `show_next`, pour les versions précédentes de l'app.
-- Calendriers liés à un compteur (spectacles, concerts) : les événements d'un calendrier deviennent des événements du compteur, prévus s'ils sont à venir. Trois sources : un lien public (`webcal://`, par ex. « Calendrier public » d'iCloud) ou un compte CalDAV (iCloud avec un mot de passe pour app, Nextcloud…), relus par le serveur toutes les 30 minutes, ou un fichier `.ics` importé sur l'appareil (sans serveur). Voir 8.3.
-- Compteurs de périodes, avec un début et une fin : sommeil, jeûne, travail (colonne `tracker.span` : NULL ou 0 = non, 1 = oui ; colonne `event.ended_at`, NULL tant que la période est en cours). La tuile a un bouton Début, puis Fin, et montre le chrono en direct. On peut aussi saisir après coup le début et la fin. Une période compte pour le jour où elle finit (une nuit compte pour le matin). Statistiques en durées (« 7 h 25 », jamais de secondes ni de jours) : dernière, moyenne, plus longue, heures moyennes de début et de fin, les dernières périodes en barres sur un axe horaire commun. L'objectif porte sur le temps total (`goal_count` en minutes).
-- Les succès sont **calculés** à partir des événements, jamais stockés comme vérité (voir 4.3).
-- Une notification dans l'application quand un succès est débloqué pendant que l'app est ouverte.
+**Achievements**
+- Predefined milestones depending on the mode:
+  - abstinence: 1 d, 3 d, 1 wk, 2 wk, 1 month, 3 months, 6 months, 1 year, 2, 3, 5, 10 years, then every 5 years;
+  - frequency, "good" trackers only: 1, 10, 50, 100, 500, 1000 occurrences; streaks of 7, 30, 100 days;
+  - goal kept: whatever the type.
+- An occurrence of a "bad" tracker never earns a trophy: what gets rewarded is the time held without it.
+- Trophies can be switched on or off per tracker (column `tracker.achievements`: NULL = depends on the type, 0 = no, 1 = yes). Default: on, except for a "neutral" tracker (measurements such as blood pressure).
+- Tile size on the home screen, chosen per tracker (column `tracker.tile`: NULL = automatic, otherwise `small`, `normal`, `wide`, `tall`). Automatic: wide for abstinence and for trackers with measures (last value and curve), tall for a goal of 15 or less (tally marks), normal otherwise. 6-column grid on phones (12 on large screens): small = 2, normal or tall = 3, wide = the whole row (6 on large screens).
+- Planned events: an event dated in the future only counts once its date has passed. It is created in one go (the ▾ menu of the +1, or the Plan button on the tracker page). Its measures are optional while it is planned. Once past, if measures are missing (it was created before its date), it is "to complete": you record its values, postpone, or remove it (didn't happen).
+- Optional countdown per tracker (column `tracker.show_next`: NULL or 0 = no, 1 = yes). The tile and the tracker page then put the next planned event forward ("in 1 month", date and note), or "Nothing planned". For concerts or appointments, the future matters more than the past.
+- What the tile shows large, chosen per tracker (column `tracker.display`): NULL = automatic, otherwise `since` (since when), `count` (number of times), `span` (how long, for a period tracker), `next` (how long until), `avg` (average), `goal` (goal), `measure:<field id>:last` (last value of a measure) or `measure:<field id>:sum:<day|week|month>` (total of a measure over the period). Only the choices that make sense for the tracker are offered, each with a preview computed from its real data. Automatic: the duration for a period tracker, time since for abstinence, the measures, the goal, the countdown when there are only planned events, otherwise the number of times. A choice that no longer applies (goal or measure removed) falls back to automatic. Choosing "since when" or "number of times" also sets `display_mode` (the trophies), and "how long until" sets `show_next`, for earlier versions of the app.
+- Calendars linked to a tracker (shows, concerts): a calendar's events become the tracker's events, planned if they are upcoming. Three sources: a public link (`webcal://`, e.g. iCloud's "Public Calendar") or a CalDAV account (iCloud with an app-specific password, Nextcloud…), re-read by the server every 30 minutes, or an `.ics` file imported on the device (no server). See 8.3.
+- Period trackers, with a start and an end: sleep, fasting, work (column `tracker.span`: NULL or 0 = no, 1 = yes; column `event.ended_at`, NULL while the period is running). The tile has a Start button, then Stop, and shows a live timer. Start and end can also be entered afterwards. A period counts for the day it ends (a night counts for the morning). Statistics in durations ("7 h 25", never seconds nor days): last, average, longest, average start and end times, the latest periods as bars on a shared time axis. The goal applies to the total time (`goal_count` in minutes).
+- Achievements are **computed** from events, never stored as the truth (see 4.3).
+- An in-app notification when an achievement is unlocked while the app is open.
 
-**Données**
-- Export SQLite (`.lifelog.sqlite`) et JSON.
-- Import d'un fichier exporté, avec fusion sans doublon.
-- Fonctionnement 100 % hors ligne après la première visite. Installable sur l'écran d'accueil.
+**Data**
+- SQLite (`.lifelog.sqlite`) and JSON export.
+- Import of an exported file, merged without duplicates.
+- Works 100% offline after the first visit. Installable on the home screen.
 
-**Objectifs**
-- Optionnels, sur n'importe quel compteur, bon ou mauvais : « au plus 5 cigarettes par semaine », « au moins 3 courses par semaine ».
-- Affichage de la progression sur la période en cours, et succès liés (« 4 semaines d'affilée dans l'objectif »).
+**Goals**
+- Optional, on any tracker, good or bad: "at most 5 cigarettes a week", "at least 3 runs a week".
+- Progress shown for the current period, and related achievements ("4 weeks in a row within the goal").
 
 **Interface**
-- Français et anglais dès la v1, avec la langue du navigateur par défaut.
+- French and English from v1, defaulting to the browser language.
 
-**Synchronisation (mode auto-hébergé uniquement)**
-- Se connecter par passkey ou SSO (voir 5.5) sur la PWA servie par le serveur.
-- Synchronisation automatique au démarrage, au retour en ligne, et après chaque modification (avec un délai de regroupement).
+**Sync (self-hosted mode only)**
+- Sign in with a passkey or SSO (see 5.5) on the PWA served by the server.
+- Automatic sync at startup, when back online, and after each change (with a debounce delay).
 
-### 3.2 Plus tard (hors v1)
+### 3.2 Later (not in v1)
 
-- Paliers de succès personnalisés par compteur.
-- Rappels et notifications push (nécessite le serveur pour le Web Push).
-- Raccourcis : actions rapides de l'icône d'app, widget, Share Target.
-- Étiquettes / catégories de compteurs.
-- Import depuis d'autres applis (CSV générique).
-- Sources de données tierces, en entrée uniquement : Strava, fichiers GPX/FIT (voir [section 8](#8-intégrations-futures)).
+- Custom achievement milestones per tracker.
+- Reminders and push notifications (needs the server for Web Push).
+- Shortcuts: app icon quick actions, widget, Share Target.
+- Tracker tags / categories.
+- Import from other apps (generic CSV).
+- Third-party data sources, inbound only: Strava, GPX/FIT files (see [section 8](#8-future-integrations)).
 
-### 3.3 Hors périmètre
+### 3.3 Out of scope
 
-- Réseau social, partage public, classements, publication vers d'autres services. LifeLog est une appli « pour soi ».
-- Intégrations sortantes : les services tiers ne sont que des **sources** de données.
-- Toute dépendance à un service tiers (analytics, cloud propriétaire).
+- Social network, public sharing, leaderboards, publishing to other services. LifeLog is an app "for yourself".
+- Outbound integrations: third-party services are only data **sources**.
+- Any dependency on a third-party service (analytics, proprietary cloud).
 
-## 4. Modèle de données
+## 4. Data model
 
-### 4.1 Principes
+### 4.1 Principles
 
-- **Identifiants UUIDv7** générés par le client. Ils sont uniques sans coordination et triables dans le temps, ce qui rend la fusion d'exports et la sync triviales.
-- **Instants en UTC** (ISO 8601, millisecondes) + **décalage horaire local** au moment de l'événement, pour que « mardi 23 h à Tokyo » reste mardi dans les statistiques.
-- **Suppression logique** (`deleted_at`) : mettre à la corbeille est une modification comme une autre, elle se propage par la sync et par l'import.
-- **Effacement définitif** (corbeille vidée à la main ou après 30 jours) : les lignes sont réellement supprimées, sur l'appareil comme sur le serveur. Seul l'identifiant aléatoire de la ligne effacée reste, dans la table `purge` (avec la table d'origine et l'estampille), pour propager l'effacement et refuser qu'un appareil en retard la fasse revenir. Un effacement de compteur emporte ses champs et ses événements. Les exports ne contiennent pas `purge`.
-- **Chaque ligne synchronisable** porte `updated_at` (horloge logique hybride, voir 5.2) et `device_id`.
-- Le **même schéma** est utilisé dans le client, dans le fichier d'export, et (aux types près) sur le serveur.
+- **UUIDv7 identifiers** generated by the client. They are unique without coordination and sortable by time, which makes merging exports and syncing trivial.
+- **Instants in UTC** (ISO 8601, milliseconds) + **local UTC offset** at the time of the event, so that "Tuesday 11 pm in Tokyo" stays Tuesday in the statistics.
+- **Soft delete** (`deleted_at`): moving to the trash is a change like any other, and it propagates through sync and import.
+- **Permanent erasure** (trash emptied by hand or after 30 days): rows are really deleted, on the device as on the server. Only the random identifier of the erased row remains, in the `purge` table (with the source table and the timestamp), to propagate the erasure and refuse to let a lagging device bring it back. Erasing a tracker takes its fields and events with it. Exports don't contain `purge`.
+- **Every syncable row** carries `updated_at` (hybrid logical clock, see 5.2) and `device_id`.
+- The **same schema** is used in the client, in the export file, and (types aside) on the server.
 
-### 4.2 Schéma (SQLite, client et export)
+### 4.2 Schema (SQLite, client and export)
 
 ```sql
--- Métadonnées de la base / du fichier exporté
+-- Metadata of the database / exported file
 CREATE TABLE meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
--- clés attendues : schema_version, app_version, device_id,
---                  exported_at (fichiers d'export), created_at
+-- expected keys: schema_version, app_version, device_id,
+--                exported_at (export files), created_at
 
 CREATE TABLE tracker (
   id           TEXT PRIMARY KEY,          -- UUIDv7
@@ -136,8 +136,8 @@ CREATE TABLE tracker (
   color        TEXT,                      -- #RRGGBB
   polarity     TEXT NOT NULL CHECK (polarity IN ('good','bad','neutral')),
   display_mode TEXT NOT NULL CHECK (display_mode IN ('abstinence','frequency')),
-  goal_kind    TEXT CHECK (goal_kind IN ('max','min')),  -- NULL = pas d'objectif
-  goal_count   INTEGER,                   -- ex. 5
+  goal_kind    TEXT CHECK (goal_kind IN ('max','min')),  -- NULL = no goal
+  goal_count   INTEGER,                   -- e.g. 5
   goal_period  TEXT CHECK (goal_period IN ('day','week','month')),
   sort_order   REAL NOT NULL DEFAULT 0,
   archived_at  TEXT,
@@ -150,12 +150,12 @@ CREATE TABLE tracker (
 CREATE TABLE event (
   id           TEXT PRIMARY KEY,          -- UUIDv7
   tracker_id   TEXT NOT NULL REFERENCES tracker(id),
-  occurred_at  TEXT NOT NULL,             -- instant UTC
-  tz_offset    INTEGER NOT NULL,          -- minutes, ex. +60 pour Paris en hiver
-  measures     TEXT,                      -- JSON { "<field_id>": 5.2, … }, NULL si aucune mesure
+  occurred_at  TEXT NOT NULL,             -- UTC instant
+  tz_offset    INTEGER NOT NULL,          -- minutes, e.g. +60 for Paris in winter
+  measures     TEXT,                      -- JSON { "<field_id>": 5.2, … }, NULL if no measure
   note         TEXT,
-  ended_at     TEXT,                      -- fin d'une période (compteur de périodes), NULL si instant ou en cours
-  source       TEXT,                      -- JSON { feed, cal, uid, note } si l'événement vient d'un calendrier (8.3), NULL sinon
+  ended_at     TEXT,                      -- end of a period (period tracker), NULL for an instant or while running
+  source       TEXT,                      -- JSON { feed, cal, uid, note } if the event comes from a calendar (8.3), NULL otherwise
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,             -- HLC
   deleted_at   TEXT,
@@ -163,12 +163,12 @@ CREATE TABLE event (
 );
 CREATE INDEX event_by_tracker_time ON event(tracker_id, occurred_at);
 
--- Mesures définies pour un compteur (0, 1 ou plusieurs)
+-- Measures defined for a tracker (0, 1 or more)
 CREATE TABLE tracker_field (
-  id           TEXT PRIMARY KEY,          -- UUIDv7, clé utilisée dans event.measures
+  id           TEXT PRIMARY KEY,          -- UUIDv7, key used in event.measures
   tracker_id   TEXT NOT NULL REFERENCES tracker(id),
-  name         TEXT NOT NULL,             -- « Distance », « Systolique »
-  unit         TEXT,                      -- code UCUM : km, min, mm[Hg], h, g, L
+  name         TEXT NOT NULL,             -- "Distance", "Systolic"
+  unit         TEXT,                      -- UCUM code: km, min, mm[Hg], h, g, L
   sort_order   REAL NOT NULL DEFAULT 0,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,             -- HLC
@@ -176,41 +176,41 @@ CREATE TABLE tracker_field (
   device_id    TEXT NOT NULL
 );
 
--- Local au client, jamais exporté ni synchronisé
+-- Local to the client, never exported nor synced
 CREATE TABLE sync_state (
   server_url   TEXT PRIMARY KEY,
-  cursor       INTEGER NOT NULL DEFAULT 0, -- dernier server_seq reçu
+  cursor       INTEGER NOT NULL DEFAULT 0, -- last server_seq received
   last_sync_at TEXT
 );
 ```
 
-**Décidé** : pas de table `achievement`. Les succès sont dérivés des événements et des paliers (voir 4.3). Si on veut un jour mémoriser « vu / pas vu » pour les notifications, ce sera une table locale non synchronisée.
+**Decided**: no `achievement` table. Achievements are derived from events and milestones (see 4.3). If we ever want to remember "seen / not seen" for notifications, it will be a local, non-synced table.
 
-### 4.3 Succès et statistiques : calculés, pas stockés
+### 4.3 Achievements and statistics: computed, not stored
 
-Stocker un succès crée une seconde source de vérité. Si on corrige l'heure d'un événement, un succès stocké devient faux. On calcule donc tout à partir de `event` :
+Storing an achievement creates a second source of truth. If an event's time is corrected, a stored achievement becomes wrong. So everything is computed from `event`:
 
-- **Abstinence en cours** = `now - max(occurred_at)` des événements non supprimés.
-- **Record d'abstinence** = plus grand écart entre deux événements consécutifs (ou entre le dernier et maintenant).
-- **Succès « 6 mois sans »** = débloqué si un écart ≥ 6 mois existe. *Actif* si c'est l'écart en cours, *historique* sinon.
-- **Série de jours** = jours locaux consécutifs (via `tz_offset`) avec au moins un événement.
+- **Current abstinence** = `now - max(occurred_at)` over non-deleted events.
+- **Abstinence record** = the largest gap between two consecutive events (or between the last one and now).
+- **"6 months without" achievement** = unlocked if a gap ≥ 6 months exists. *Active* if it is the current gap, *historical* otherwise.
+- **Day streak** = consecutive local days (via `tz_offset`) with at least one event.
 
-**Mesures.** Les valeurs d'un événement sont stockées en JSON dans `event.measures`, indexées par l'`id` du champ. Un événement reste ainsi une seule ligne, ce qui garde la sync et la fusion simples. Les requêtes passent par `json_extract` (SQLite) ou `jsonb` (PostgreSQL). Les valeurs dérivées (allure = durée / distance) sont calculées, pas stockées. Les unités suivent les codes **UCUM**, le standard utilisé par FHIR et Open mHealth (voir section 10).
+**Measures.** An event's values are stored as JSON in `event.measures`, keyed by the field's `id`. An event thus stays a single row, which keeps sync and merging simple. Queries go through `json_extract` (SQLite) or `jsonb` (PostgreSQL). Derived values (pace = duration / distance) are computed, not stored. Units follow the **UCUM** codes, the standard used by FHIR and Open mHealth (see section 10).
 
-Les volumes attendus (quelques milliers d'événements par compteur et par an) permettent de tout calculer à la volée en SQL ou en mémoire. On ajoutera un cache si les mesures le justifient.
+The expected volumes (a few thousand events per tracker per year) allow computing everything on the fly in SQL or in memory. A cache will be added if measurements justify it.
 
-### 4.4 Schéma serveur (PostgreSQL et SQLite)
+### 4.4 Server schema (PostgreSQL and SQLite)
 
-Mêmes tables que le client, avec ces différences :
+Same tables as the client, with these differences:
 
-| Colonne | SQLite client | Serveur |
+| Column | Client SQLite | Server |
 |---|---|---|
-| en plus | | `user_id TEXT NOT NULL REFERENCES app_user(id)`, clé primaire `(user_id, id)` |
-| en plus | | `server_seq BIGINT` (séquence par serveur, mise à jour à chaque écriture) |
+| added | | `user_id TEXT NOT NULL REFERENCES app_user(id)`, primary key `(user_id, id)` |
+| added | | `server_seq BIGINT` (per-server sequence, updated on every write) |
 
-**Décidé à l'implémentation** : identifiants et dates restent en `TEXT` sur PostgreSQL aussi (UUID et ISO 8601 sous forme de chaînes). Le serveur utilise ainsi exactement les mêmes requêtes SQL sur les deux moteurs (pilote `Any` de sqlx), et une ligne fait l'aller-retour client → serveur → export sans conversion. Les migrations sont dans `server/migrations/{postgres,sqlite}`.
+**Decided during implementation**: identifiers and dates stay `TEXT` on PostgreSQL too (UUIDs and ISO 8601 as strings). The server thus runs exactly the same SQL queries on both engines (sqlx's `Any` driver), and a row makes the client → server → export round trip without conversion. Migrations live in `server/migrations/{postgres,sqlite}`.
 
-Tables propres au serveur, jamais exportées :
+Server-only tables, never exported:
 
 ```sql
 CREATE TABLE app_user (
@@ -219,22 +219,22 @@ CREATE TABLE app_user (
   created_at   TEXT NOT NULL
 );
 
--- Une ligne par moyen de connexion lié au compte
+-- One row per sign-in method linked to the account
 CREATE TABLE identity (
   id           TEXT PRIMARY KEY,
   user_id      TEXT NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
   kind         TEXT NOT NULL CHECK (kind IN ('oidc','passkey')),
-  provider     TEXT NOT NULL,    -- nom du fournisseur OIDC dans la config, ou 'passkey'
-  subject      TEXT NOT NULL,    -- claim `sub` OIDC, ou identifiant de la clé
-  label        TEXT,             -- affiché dans « Moyens de connexion »
-  credential   TEXT,             -- passkey WebAuthn sérialisée (clé publique)
+  provider     TEXT NOT NULL,    -- OIDC provider name in the config, or 'passkey'
+  subject      TEXT NOT NULL,    -- OIDC `sub` claim, or the key's identifier
+  label        TEXT,             -- shown under "Sign-in methods"
+  credential   TEXT,             -- serialized WebAuthn passkey (public key)
   created_at   TEXT NOT NULL,
   last_used_at TEXT,
   UNIQUE (provider, subject)
 );
 
 CREATE TABLE session (
-  token_hash TEXT PRIMARY KEY,   -- SHA-256 du cookie
+  token_hash TEXT PRIMARY KEY,   -- SHA-256 of the cookie
   user_id    TEXT NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL
@@ -244,27 +244,27 @@ CREATE TABLE api_token (
   id           TEXT PRIMARY KEY,
   user_id      TEXT NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
   name         TEXT NOT NULL,
-  token_hash   TEXT NOT NULL UNIQUE, -- seul le hash est stocké
-  scope        TEXT NOT NULL,        -- webhook, events:write ou export:read
-  tracker_id   TEXT,                 -- jeton limité à un compteur (webhook)
+  token_hash   TEXT NOT NULL UNIQUE, -- only the hash is stored
+  scope        TEXT NOT NULL,        -- webhook, events:write or export:read
+  tracker_id   TEXT,                 -- token limited to one tracker (webhook)
   created_at   TEXT NOT NULL,
   last_used_at TEXT
 );
 ```
 
-Le backend SQLite du serveur reprend le même schéma (`REAL` et `INTEGER` à la place de `DOUBLE PRECISION` et `BIGINT`).
+The server's SQLite backend uses the same schema (`REAL` and `INTEGER` instead of `DOUBLE PRECISION` and `BIGINT`).
 
-## 5. Export, import et synchronisation
+## 5. Export, import and sync
 
-### 5.1 Format d'export
+### 5.1 Export format
 
-**Format principal : fichier SQLite** `lifelog-AAAA-MM-JJ.lifelog.sqlite`.
+**Main format: SQLite file** `lifelog-YYYY-MM-DD.lifelog.sqlite`.
 
-- C'est une copie de la base du client, sans les tables locales (`sync_state`), avec `meta.exported_at` renseigné.
-- Il s'ouvre avec `sqlite3`, DB Browser, Datasette, Python, etc.
-- `meta.schema_version` permet de migrer un vieux fichier à l'import.
+- It is a copy of the client database, without the local tables (`sync_state`), with `meta.exported_at` set.
+- It opens with `sqlite3`, DB Browser, Datasette, Python, etc.
+- `meta.schema_version` lets an old file be migrated on import.
 
-**Format secondaire : JSON**, pour la lisibilité et les scripts :
+**Secondary format: JSON**, for readability and scripts:
 
 ```json
 {
@@ -276,97 +276,97 @@ Le backend SQLite du serveur reprend le même schéma (`REAL` et `INTEGER` à la
 }
 ```
 
-Le CSV n'est pas un format d'échange entre instances LifeLog (il perd les relations). Son rôle est discuté en section 10.
+CSV is not an exchange format between LifeLog instances (it loses the relations). Its role is discussed in section 10.
 
-### 5.2 Résolution des conflits
+### 5.2 Conflict resolution
 
-Le modèle est **last-writer-wins par ligne**, ordonné par une **horloge logique hybride** (HLC) plutôt que par l'horloge murale :
+The model is **last-writer-wins per row**, ordered by a **hybrid logical clock** (HLC) rather than by the wall clock:
 
-- `updated_at` = `"<ms UTC sur 13 chiffres>-<compteur sur 4 chiffres>-<device_id>"`, comparable comme une simple chaîne.
-- Une HLC reste monotone même si l'horloge d'un téléphone est fausse de quelques minutes, et départage deux écritures dans la même milliseconde.
-- Fusion d'une ligne entrante : on la garde si son `updated_at` est plus grand que celui de la ligne locale, sinon on l'ignore.
+- `updated_at` = `"<13-digit UTC ms>-<4-digit counter>-<device_id>"`, comparable as a plain string.
+- An HLC stays monotonic even if a phone's clock is off by a few minutes, and breaks ties between two writes in the same millisecond.
+- Merging an incoming row: keep it if its `updated_at` is greater than the local row's, otherwise ignore it.
 
-Pourquoi c'est suffisant ici :
-- Les événements sont essentiellement en **ajout seul**. Deux appareils qui ajoutent chacun un événement ne sont jamais en conflit (UUID différents).
-- Les vrais conflits (renommer le même compteur sur deux appareils hors ligne) sont rares, et « le plus récent gagne » est le comportement attendu.
+Why this is enough here:
+- Events are essentially **append-only**. Two devices each adding an event never conflict (different UUIDs).
+- Real conflicts (renaming the same tracker on two offline devices) are rare, and "most recent wins" is the expected behaviour.
 
-**Décidé** : pas de CRDT ni de fusion champ par champ. Ce serait plus complexe pour un gain quasi nul vu l'usage.
+**Decided**: no CRDT nor field-by-field merging. It would be more complex for almost no gain given the usage.
 
-### 5.3 Import d'un fichier
+### 5.3 Importing a file
 
-Import = **fusion** avec la règle 5.2, ligne par ligne, en une transaction :
+Import = **merge** with rule 5.2, row by row, in one transaction:
 
-1. Lire `meta.schema_version`, migrer en mémoire si le fichier est plus ancien, refuser s'il est plus récent que l'application.
-2. Pour chaque `tracker` puis chaque `event` : insérer s'il est absent, remplacer si `updated_at` est plus grand.
-3. Afficher un résumé : « 12 compteurs, 3 402 événements, 15 nouveaux, 2 mis à jour ».
+1. Read `meta.schema_version`, migrate in memory if the file is older, refuse it if it is newer than the app.
+2. For each `tracker`, then each `event`: insert if absent, replace if `updated_at` is greater.
+3. Show a summary: "12 trackers, 3,402 events, 15 new, 2 updated".
 
-Propriétés : **idempotent** (importer deux fois le même fichier ne change rien) et **commutatif** (l'ordre des imports n'importe pas). Le même code sert à importer un fichier dans la PWA et à l'envoyer au serveur.
+Properties: **idempotent** (importing the same file twice changes nothing) and **commutative** (the order of imports doesn't matter). The same code imports a file into the PWA and sends it to the server.
 
-### 5.4 Protocole de synchronisation
+### 5.4 Sync protocol
 
-API HTTP JSON, versionnée sous `/api/v1`. Authentification décrite en 5.5.
+JSON HTTP API, versioned under `/api/v1`. Authentication described in 5.5.
 
-| Méthode | Route | Rôle |
+| Method | Route | Role |
 |---|---|---|
-| `GET` | `/api/v1/health` | Version du serveur et du schéma |
-| `GET` | `/api/v1/changes?since=<cursor>&limit=500` | Lignes avec `server_seq > cursor`, plus le nouveau `cursor` et `has_more` |
-| `POST` | `/api/v1/changes` | Envoi d'un lot de lignes modifiées. Le serveur applique la règle 5.2 et renvoie le nouveau `cursor` |
-| `POST` | `/api/v1/import` | Envoi d'un fichier `.lifelog.sqlite` ou JSON (multipart). Même fusion que `changes` |
-| `GET` | `/api/v1/export?format=sqlite\|json` | Télécharge toutes les données du compte |
-| `POST` | `/api/v1/trackers/{id}/events` | Ajoute un événement (corps facultatif : `occurred_at`, `ended_at` pour une période, `measures`, `note`, `action`: `start`, `stop` or `toggle` for span trackers, also as `?action=`). Pour les scripts. |
-| `GET` `POST` | `/api/v1/calendars` | Calendriers liés (sans leurs secrets) ; lier un calendrier à un compteur, lu aussitôt (8.3) |
-| `POST` | `/api/v1/calendars/account` | Calendriers d'un compte CalDAV, pour en choisir un |
-| `POST` | `/api/v1/calendars/preview` | Aperçu d'un calendrier avant de le lier |
-| `POST` `DELETE` | `/api/v1/calendars/{id}/sync`, `/api/v1/calendars/{id}` | Relire maintenant ; délier (les événements restent) |
-| `POST` | `/hooks/{token}` | **Webhook entrant** : ajoute un événement au compteur lié au jeton. Aucun en-tête requis, pour les outils qui ne savent faire qu'un simple POST. Same body as above; `?action=start\|stop\|toggle` starts or ends a period. |
+| `GET` | `/api/v1/health` | Server and schema version |
+| `GET` | `/api/v1/changes?since=<cursor>&limit=500` | Rows with `server_seq > cursor`, plus the new `cursor` and `has_more` |
+| `POST` | `/api/v1/changes` | Sends a batch of changed rows. The server applies rule 5.2 and returns the new `cursor` |
+| `POST` | `/api/v1/import` | Sends a `.lifelog.sqlite` or JSON file (multipart). Same merge as `changes` |
+| `GET` | `/api/v1/export?format=sqlite\|json` | Downloads all the account's data |
+| `POST` | `/api/v1/trackers/{id}/events` | Adds an event (optional body: `occurred_at`, `ended_at` for a period, `measures`, `note`, `action`: `start`, `stop` or `toggle` for span trackers, also as `?action=`). For scripts. |
+| `GET` `POST` | `/api/v1/calendars` | Linked calendars (without their secrets); link a calendar to a tracker, read right away (8.3) |
+| `POST` | `/api/v1/calendars/account` | Calendars of a CalDAV account, to pick one |
+| `POST` | `/api/v1/calendars/preview` | Preview of a calendar before linking it |
+| `POST` `DELETE` | `/api/v1/calendars/{id}/sync`, `/api/v1/calendars/{id}` | Re-read now; unlink (the events stay) |
+| `POST` | `/hooks/{token}` | **Incoming webhook**: adds an event to the tracker bound to the token. No header required, for tools that can only send a plain POST. Same body as above; `?action=start\|stop\|toggle` starts or ends a period. |
 
-Cycle client :
-1. **Push** : envoyer les lignes dont `updated_at` est postérieur au dernier push réussi.
-2. **Pull** : demander `changes?since=cursor` en boucle jusqu'à `has_more = false`, fusionner, enregistrer le `cursor`.
+Client cycle:
+1. **Push**: send the rows whose `updated_at` is later than the last successful push.
+2. **Pull**: request `changes?since=cursor` in a loop until `has_more = false`, merge, save the `cursor`.
 
-Le serveur n'a aucune logique métier (pas de calcul de succès). Il stocke, fusionne et redistribue.
+The server has no business logic (no achievement computation). It stores, merges and redistributes.
 
-**Sécurité des webhooks.** Le jeton dans l'URL fonctionne comme les webhooks Slack ou Discord (« URL à capacité ») : qui connaît l'URL peut ajouter un événement, et rien d'autre. Les protections :
-- **Impossible à deviner** : 256 bits aléatoires (CSPRNG), préfixe `lt_` pour le repérer dans un dépôt de code ou un log.
-- **Stocké haché** (SHA-256) : une fuite de la base ne donne pas les jetons.
-- **Portée minimale** : un jeton de webhook ne peut qu'ajouter un événement à **un** compteur. Pas de lecture, pas d'export, pas de modification.
-- **Révocable** depuis l'interface, avec la date de dernière utilisation affichée.
-- **HTTPS obligatoire** (assuré par le reverse proxy) et limitation de débit par jeton.
-- **Variante en en-tête** : `Authorization: Bearer lt_…` sur `/hooks`, pour les outils qui le permettent. Le jeton n'apparaît alors pas dans les logs d'accès du reverse proxy (Caddy journalise l'URL complète par défaut).
+**Webhook security.** The token in the URL works like Slack or Discord webhooks (a "capability URL"): whoever knows the URL can add an event, and nothing else. The safeguards:
+- **Unguessable**: 256 random bits (CSPRNG), `lt_` prefix so it can be spotted in a code repository or a log.
+- **Stored hashed** (SHA-256): a database leak doesn't give away the tokens.
+- **Minimal scope**: a webhook token can only add an event to **one** tracker. No reading, no export, no editing.
+- **Revocable** from the interface, with the last-used date shown.
+- **HTTPS required** (handled by the reverse proxy) and per-token rate limiting.
+- **Header variant**: `Authorization: Bearer lt_…` on `/hooks`, for tools that allow it. The token then doesn't show up in the reverse proxy's access logs (Caddy logs the full URL by default).
 
-Le pire cas d'une URL qui fuit est donc l'ajout d'événements parasites sur un compteur. On les supprime, on révoque le jeton et on en crée un autre.
+The worst case for a leaked URL is therefore spurious events on one tracker. Delete them, revoke the token and create another one.
 
-**Pousser des événements depuis l'extérieur.** Un jeton d'API limité à un compteur donne une URL de webhook, par exemple `https://lifelog.exemple.fr/hooks/lt_9f3a…`. Exemples d'usage : un raccourci iOS ou Android « J'ai fumé » sur l'écran d'accueil, une automatisation Home Assistant, un bouton NFC, un `curl` dans un script. L'événement créé passe par la même fusion que la sync, et arrive sur les appareils au prochain pull.
+**Pushing events from outside.** An API token limited to one tracker gives a webhook URL, for example `https://lifelog.example.com/hooks/lt_9f3a…`. Uses: an iOS or Android "I smoked" shortcut on the home screen, a Home Assistant automation, an NFC button, a `curl` in a script. The created event goes through the same merge as sync, and reaches devices on the next pull.
 
-### 5.5 Authentification (mode serveur)
+### 5.5 Authentication (server mode)
 
-**Pas d'identifiant ni de mot de passe.** Le mode solo n'a aucune authentification. En mode auto-hébergé, deux méthodes, cumulables :
+**No username, no password.** Solo mode has no authentication at all. In self-hosted mode, two methods, which can be combined:
 
-1. **Passkeys (WebAuthn)**, méthode par défaut. Rien à configurer côté hébergeur. Le serveur stocke uniquement des clés publiques. Bibliothèque Rust : `webauthn-rs`.
-2. **SSO via OpenID Connect générique**, avec **autant de fournisseurs que voulu** (Google, Facebook, un IdP perso…). Le serveur ne connaît aucun fournisseur en dur : chacun est décrit dans la configuration (URL de l'émetteur, `client_id`, fichier du `client_secret`). Bibliothèque Rust : `openidconnect`.
+1. **Passkeys (WebAuthn)**, the default method. Nothing to configure for the host. The server only stores public keys. Rust library: `webauthn-rs`.
+2. **SSO via generic OpenID Connect**, with **as many providers as wanted** (Google, Facebook, a personal IdP…). The server knows no provider hard-coded: each one is described in the configuration (issuer URL, `client_id`, `client_secret` file). Rust library: `openidconnect`.
 
-Toute la configuration passe par le module NixOS (voir 6.4) ou, hors Nix, par des variables d'environnement et un fichier TOML. Il n'y a **aucun écran d'administration** dans l'interface.
+All configuration goes through the NixOS module (see 6.4) or, without Nix, through environment variables and a TOML file. There is **no admin screen** in the interface.
 
-Fournisseurs possibles :
+Possible providers:
 
-| Fournisseur | Effort pour l'hébergeur |
+| Provider | Effort for the host |
 |---|---|
-| **Google** | Créer un « client OAuth » dans Google Cloud Console (gratuit, environ 10 min) et y déclarer l'URL de retour `https://<serveur>/auth/oidc/callback`. Pas de validation Google nécessaire tant qu'on ne demande que `openid email profile`. |
-| **GitHub, Microsoft, GitLab** | Même principe : enregistrer une application, copier les identifiants. |
-| **Facebook** | Possible, mais plus pénible : support OIDC partiel (« Limited Login »), et l'app Facebook doit être validée pour d'autres comptes que le sien. |
-| **IdP auto-hébergé** (Pocket ID, Authelia, Authentik, Keycloak) | Idéal sur un NUC : un seul compte pour tous ses services. Pocket ID fait du passkey uniquement. |
+| **Google** | Create an "OAuth client" in Google Cloud Console (free, about 10 min) and declare the callback URL `https://<server>/auth/oidc/callback`. No Google verification needed as long as only `openid email profile` is requested. |
+| **GitHub, Microsoft, GitLab** | Same idea: register an application, copy the credentials. |
+| **Facebook** | Possible, but more painful: partial OIDC support ("Limited Login"), and the Facebook app must be reviewed for accounts other than your own. |
+| **Self-hosted IdP** (Pocket ID, Authelia, Authentik, Keycloak) | Ideal on a NUC: one account for all your services. Pocket ID is passkey-only. |
 
-Fonctionnement :
-- **Pas de rôle « propriétaire » ni d'administrateur.** Tous les comptes sont égaux. Le serveur se pilote uniquement par sa configuration.
-- **Création de comptes** : une première connexion réussie crée le compte, si l'inscription est ouverte. On contrôle qui peut s'inscrire par la configuration :
-  - `registration.enabled = false` ferme toute nouvelle inscription ;
-  - `allowRegistration` par fournisseur OIDC limite les inscriptions à une population (par exemple, seulement les comptes de son IdP perso, alors que Google sert à se connecter à un compte existant) ;
-  - une passkey seule ne crée un compte que si l'inscription par passkey est ouverte. Sinon, on l'ajoute depuis un compte déjà connecté.
-- Après connexion, le serveur ouvre une session par cookie `lifelog_session` (`HttpOnly`, `Secure` dès que l'URL publique est en HTTPS, `SameSite=Lax`, 90 jours). `Lax` et non `Strict` : avec `Strict`, le navigateur n'enverrait pas le cookie au retour d'un fournisseur OIDC. Seul le hash du cookie est stocké.
-- Plusieurs passkeys et identités OIDC peuvent être liées au même compte (téléphone, ordinateur, Google…).
-- Chaque utilisateur peut créer des **jetons d'API** depuis l'interface : pour la sauvegarde automatisée (`export:read`) et pour **pousser des événements** (`events:write`, webhook, voir 5.4).
+How it works:
+- **No "owner" or admin role.** All accounts are equal. The server is driven by its configuration only.
+- **Account creation**: a first successful sign-in creates the account, if registration is open. Who can register is controlled by the configuration:
+  - `registration.enabled = false` closes all new registrations;
+  - `allowRegistration` per OIDC provider limits registration to one population (for example, only accounts from your own IdP, while Google is used to sign in to an existing account);
+  - a passkey alone only creates an account if passkey registration is open. Otherwise, it is added from an already signed-in account.
+- After sign-in, the server opens a session with a `lifelog_session` cookie (`HttpOnly`, `Secure` as soon as the public URL uses HTTPS, `SameSite=Lax`, 90 days). `Lax` rather than `Strict`: with `Strict`, the browser would not send the cookie when coming back from an OIDC provider. Only the cookie's hash is stored.
+- Several passkeys and OIDC identities can be linked to the same account (phone, computer, Google…).
+- Each user can create **API tokens** from the interface: for automated backups (`export:read`) and to **push events** (`events:write`, webhook, see 5.4).
 
-**La PWA est toujours servie par son serveur** (même origine). Pas de CORS : la PWA de GitHub Pages ne peut pas se connecter à un serveur auto-hébergé. On migre ses données d'un front à l'autre par export et import.
+**The PWA is always served by its own server** (same origin). No CORS: the GitHub Pages PWA cannot connect to a self-hosted server. Data moves from one front end to the other through export and import.
 
 ## 6. Architecture
 
@@ -375,212 +375,211 @@ Fonctionnement :
 ```
 app/
   src/
-    ui/            écrans et composants Svelte
-    lib/domain/    calculs : durées, séries, objectifs, succès (fonctions pures, testées)
-    lib/db/        SQLite WASM dans un Web Worker, schéma, HLC, fusion, export/import
-    lib/sync/      client HTTP, passkeys, cycle push/pull
-    lib/i18n/      dictionnaires FR et EN
-    lib/io/        CSV, téléchargement
-  public/          icônes (le manifest est généré par vite-plugin-pwa)
+    ui/            Svelte screens and components
+    lib/domain/    computations: durations, streaks, goals, achievements (pure, tested functions)
+    lib/db/        SQLite WASM in a Web Worker, schema, HLC, merge, export/import
+    lib/sync/      HTTP client, passkeys, push/pull cycle
+    lib/i18n/      FR and EN dictionaries
+    lib/io/        CSV, download
+  public/          icons (the manifest is generated by vite-plugin-pwa)
 ```
 
-- La base tourne dans un **Web Worker** (exigence d'OPFS pour l'accès synchrone, et l'UI ne bloque pas).
-- Un **Service Worker** met en cache l'application pour le hors ligne.
-- Persistance demandée via `navigator.storage.persist()` pour éviter l'éviction par le navigateur.
+- The database runs in a **Web Worker** (OPFS requires it for synchronous access, and the UI doesn't block).
+- A **Service Worker** caches the app for offline use.
+- Persistence is requested via `navigator.storage.persist()` to avoid eviction by the browser.
 
-### 6.2 Serveur
+### 6.2 Server
 
 ```
 server/
-  migrations/      SQL PostgreSQL et SQLite
+  migrations/      PostgreSQL and SQLite SQL
   src/
-    config.rs      fichier TOML + variables LIFELOG_*
-    db.rs          fusion, curseur, instantané (mêmes requêtes sur les deux moteurs)
-    auth/          sessions, jetons, passkeys, OIDC
-    api.rs         routes /api/v1 et /hooks
-    export.rs      export/import SQLite et JSON
-  tests/           tests d'intégration (SQLite, et PostgreSQL si LIFELOG_TEST_PG)
+    config.rs      TOML file + LIFELOG_* variables
+    db.rs          merge, cursor, snapshot (same queries on both engines)
+    auth/          sessions, tokens, passkeys, OIDC
+    api.rs         /api/v1 and /hooks routes
+    export.rs      SQLite and JSON export/import
+  tests/           integration tests (SQLite, and PostgreSQL if LIFELOG_TEST_PG)
 ```
 
-**Décidé à l'implémentation** : une seule crate plutôt que trois, et pas de trait `Storage`. Le pilote `Any` de sqlx exécute les mêmes requêtes sur PostgreSQL et SQLite, ce qui rend l'abstraction inutile pour l'instant. On découpera si un troisième moteur ou un deuxième binaire apparaît.
+**Decided during implementation**: a single crate rather than three, and no `Storage` trait. sqlx's `Any` driver runs the same queries on PostgreSQL and SQLite, which makes the abstraction unnecessary for now. We'll split if a third engine or a second binary shows up.
 
-Pas de CLI d'administration : la configuration suffit. `lifelog-server --check` valide la configuration et la base, puis quitte.
+No admin CLI: configuration is enough. `lifelog-server --check` validates the configuration and the database, then exits.
 
-Configuration par variables d'environnement, par exemple `LIFELOG_DATABASE_URL=postgres://…` ou `sqlite:///data/lifelog.db`. Le schéma d'URL choisit l'implémentation. Les réglages structurés (liste des fournisseurs OIDC) vont dans un fichier TOML désigné par `LIFELOG_CONFIG`. Les secrets ne sont jamais écrits en clair : la configuration référence des fichiers (`client_secret_file`), ce qui marche directement avec sops-nix ou agenix.
+Configuration through environment variables, for example `LIFELOG_DATABASE_URL=postgres://…` or `sqlite:///data/lifelog.db`. The URL scheme picks the implementation. Structured settings (the list of OIDC providers) go in a TOML file pointed to by `LIFELOG_CONFIG`. Secrets are never written in clear: the configuration references files (`client_secret_file`), which works directly with sops-nix or agenix.
 
-Le serveur écoute en HTTP sur une adresse locale. Il est prévu pour être placé derrière un reverse proxy (Caddy, nginx) qui gère le TLS. Il n'utilise pas les en-têtes `X-Forwarded-*` : il connaît son URL publique (`LIFELOG_PUBLIC_URL`), nécessaire pour les passkeys et les retours OIDC.
+The server listens over HTTP on a local address. It is meant to sit behind a reverse proxy (Caddy, nginx) that handles TLS. It doesn't use `X-Forwarded-*` headers: it knows its public URL (`LIFELOG_PUBLIC_URL`), needed for passkeys and OIDC callbacks.
 
-Distribution : un module NixOS, un paquet Nix et une image Docker (construite par le flake, voir 6.4). Un `docker-compose.yml` d'exemple avec PostgreSQL est dans `docs/`.
+Distribution: a NixOS module, a Nix package and a Docker image (built by the flake, see 6.4). An example `docker-compose.yml` with PostgreSQL is in `docs/`.
 
 ### 6.3 Redis
 
-**Décidé** : **Redis n'est pas utilisé en v1.** Pour un serveur personnel ou familial, PostgreSQL suffit largement (y compris `LISTEN/NOTIFY` si on veut prévenir les autres appareils en direct). Redis pourra servir plus tard, en option, pour :
-- diffuser les changements en temps réel entre appareils (pub/sub, SSE) si on dépasse un seul processus ;
-- servir de cache de sessions ;
-- limiter le débit des requêtes (webhooks, connexions).
+**Decided**: **Redis is not used in v1.** For a personal or family server, PostgreSQL is plenty (including `LISTEN/NOTIFY` to notify other devices live if wanted). Redis may be used later, as an option, to:
+- broadcast changes in real time between devices (pub/sub, SSE) if we outgrow a single process;
+- act as a session cache;
+- rate-limit requests (webhooks, sign-ins).
 
-Le code ne doit pas en dépendre : derrière un trait, désactivé par défaut.
+The code must not depend on it: behind a trait, off by default.
 
 ### 6.4 Nix
 
-Le dépôt fournit un **`flake.nix` à la racine**, dès le squelette (étape 1 du plan). Il expose :
+The repository ships a **`flake.nix` at the root**, from the skeleton on (step 1 of the plan). It exposes:
 
-| Sortie | Contenu |
+| Output | Contents |
 |---|---|
-| `devShells.default` | Rust de nixpkgs (cargo, clippy, rustfmt, rust-analyzer), Node.js 22 + pnpm, `sqlite`, `postgresql`. `nix develop` suffit pour tout builder et tester. |
-| `packages.server` | Binaire `lifelog-server` (`rustPlatform.buildRustPackage`), avec la PWA embarquée pour qu'il la serve sur la même origine (voir 5.5). Les tests Rust tournent pendant le build. |
-| `packages.app` | PWA buildée (fichiers statiques), via `pnpm` et un hash des dépendances fixé. Les tests TS tournent pendant le build. `packages.app-solo` : la variante GitHub Pages. |
-| `packages.default` | Le serveur. |
-| `packages.docker` | Image OCI construite avec `dockerTools`, sans Dockerfile. |
-| `nixosModules.default` | Module NixOS `services.lifelog` pour l'auto-hébergement (voir ci-dessous). |
-| `checks` | Build de la PWA et du serveur, donc leurs tests. Lancés par `nix flake check` en CI (`clippy` et `rustfmt` tournent dans le job Rust de la CI). |
+| `devShells.default` | Rust from nixpkgs (cargo, clippy, rustfmt, rust-analyzer), Node.js 22 + pnpm, `sqlite`, `postgresql`. `nix develop` is enough to build and test everything. |
+| `packages.server` | The `lifelog-server` binary (`rustPlatform.buildRustPackage`), with the PWA embedded so it serves it on the same origin (see 5.5). Rust tests run during the build. |
+| `packages.app` | The built PWA (static files), via `pnpm` and a pinned dependency hash. TS tests run during the build. `packages.app-solo`: the GitHub Pages variant. |
+| `packages.default` | The server. |
+| `packages.docker` | OCI image built with `dockerTools`, no Dockerfile. |
+| `nixosModules.default` | NixOS module `services.lifelog` for self-hosting (see below). |
+| `checks` | Builds of the PWA and the server, hence their tests. Run by `nix flake check` in CI (`clippy` and `rustfmt` run in the CI's Rust job). |
 
-Module NixOS, exemple d'usage :
+NixOS module, usage example:
 
 ```nix
 services.lifelog = {
   enable = true;
-  listen = "127.0.0.1:8080";               # pas d'exposition directe
-  publicUrl = "https://lifelog.exemple.fr";
-  database.createLocally = true;           # crée la base et le rôle PostgreSQL (sinon SQLite dans /var/lib/lifelog)
+  listen = "127.0.0.1:8080";               # not exposed directly
+  publicUrl = "https://lifelog.example.com";
+  database.createLocally = true;           # creates the PostgreSQL database and role (otherwise SQLite in /var/lib/lifelog)
 
   registration.enable = true;
-  auth.passkey.allowRegistration = false;  # passkey ajoutée depuis un compte existant
+  auth.passkey.allowRegistration = false;  # passkey added from an existing account
   auth.oidc = {
     pocket-id = {
       displayName = "Pocket ID";
-      issuer = "https://id.exemple.fr";
+      issuer = "https://id.example.com";
       clientId = "lifelog";
       clientSecretFile = config.sops.secrets."lifelog/pocket-id".path;
-      allowRegistration = true;            # seuls les comptes de l'IdP perso s'inscrivent
+      allowRegistration = true;            # only accounts from your own IdP can register
     };
     google = {
       displayName = "Google";
       issuer = "https://accounts.google.com";
       clientId = "1234.apps.googleusercontent.com";
       clientSecretFile = config.sops.secrets."lifelog/google".path;
-      allowRegistration = false;           # connexion à un compte existant seulement
+      allowRegistration = false;           # sign in to an existing account only
     };
   };
 };
 
-# Reverse proxy de l'hôte
-services.caddy.virtualHosts."lifelog.exemple.fr".extraConfig = ''
+# The host's reverse proxy
+services.caddy.virtualHosts."lifelog.example.com".extraConfig = ''
   reverse_proxy 127.0.0.1:8080
 '';
 ```
 
-Toutes les options du serveur sont exposées par le module, qui génère les variables d'environnement et le fichier TOML. Les secrets passent par sops-nix (ou agenix) via les options `*File`. Le module crée un service systemd durci (`DynamicUser`, `ProtectSystem=strict`, `StateDirectory`, filtre d'appels système), charge les secrets OIDC par `LoadCredential`, et avec `createLocally` configure la base dans `services.postgresql` (authentification par socket Unix, sans mot de passe). Le reverse proxy et le TLS restent dans la configuration de l'hôte. Autres options : `timezone` (fuseau des webhooks sans décalage, par défaut `time.timeZone`), `extraSettings`, `environmentFile`.
+Every server option is exposed by the module, which generates the environment variables and the TOML file. Secrets go through sops-nix (or agenix) via the `*File` options. The module creates a hardened systemd service (`DynamicUser`, `ProtectSystem=strict`, `StateDirectory`, system call filter), loads the OIDC secrets with `LoadCredential`, and with `createLocally` sets up the database in `services.postgresql` (Unix socket authentication, no password). The reverse proxy and TLS stay in the host's configuration. Other options: `timezone` (time zone for webhooks without an offset, defaults to `time.timeZone`), `extraSettings`, `environmentFile`.
 
-**Décidé à l'implémentation** : uniquement nixpkgs (pas de `crane` ni de `rust-overlay`). Le flake n'a qu'une entrée, le Rust de nixpkgs suffit, et `Cargo.lock` sert directement au build.
+**Decided during implementation**: nixpkgs only (no `crane` nor `rust-overlay`). The flake has a single input, nixpkgs' Rust is enough, and `Cargo.lock` is used directly for the build.
 
-## 7. Choix techniques
+## 7. Technical choices
 
-| Sujet | Choix | Pourquoi | Alternatives écartées |
+| Topic | Choice | Why | Alternatives ruled out |
 |---|---|---|---|
-| Stockage client | **SQLite WASM officiel** (`@sqlite.org/sqlite-wasm`) persisté dans **OPFS** | L'export est le fichier lui-même, sans conversion. Requêtes SQL pour les stats. Même moteur que le backend SQLite. | IndexedDB (Dexie) : il faudrait convertir vers SQLite à l'export, et pas de SQL pour les stats. |
-| Langage client | **TypeScript** | Écosystème PWA mature, typage. | Rust/WASM (Leptos) : séduisant pour partager le code avec le serveur, mais plus lourd à builder et à déboguer, et l'UI reste du DOM. |
-| Framework UI | **Svelte 5 + Vite** | Bundle léger (bon pour le hors ligne et les mobiles modestes), réactivité simple pour un compteur qui tique chaque seconde. | React (plus lourd), Solid (écosystème plus petit). Choix réversible à ce stade. |
-| Hébergement mode solo | **GitHub Pages**, déployé par GitHub Actions | Gratuit, statique, aucun serveur à maintenir. | Netlify, Cloudflare Pages (équivalents, mais un compte de plus). |
-| i18n | **Dictionnaires TypeScript maison** | Deux langues, quelques centaines de clés : un objet typé par langue suffit. Le français est la source, une clé manquante en anglais est une erreur de compilation. Formats de dates et de nombres par `Intl`. | Paraglide (outil de plus pour un gain nul à cette taille), svelte-i18n (chargé à l'exécution). |
-| PWA | **vite-plugin-pwa** (Workbox) | Manifest et Service Worker générés, stratégie de cache standard. | Service Worker écrit à la main. |
-| Identifiants | **UUIDv7** | Uniques sans serveur, triables dans le temps. | Entiers auto-incrémentés (collisions entre appareils). |
-| Ordre des écritures | **HLC** | Robuste aux horloges décalées des téléphones. | `updated_at` en heure murale (fragile). |
-| Serveur | **Rust, axum, tokio** | Demandé. axum est le standard de fait, léger. | actix-web (équivalent, moins idiomatique avec tokio). |
-| Accès BDD serveur | **sqlx** (pilote `Any`, features `postgres`, `sqlite`) | Un seul outil et les mêmes requêtes pour les deux moteurs, migrations intégrées. | Diesel (plus lourd), SeaORM (ORM inutile pour 2 tables). |
-| Auth serveur | **Passkeys (`webauthn-rs`) + OIDC générique (`openidconnect`)** | Aucun mot de passe à stocker ni à réinitialiser. OIDC générique : n'importe quel fournisseur sans code spécifique. | Login/mot de passe (refusé), intégrations Google/Facebook codées en dur. |
-| Build et déploiement | **Nix flake** (devShell, paquets, image OCI, module NixOS) | Environnement de dev reproductible, et déploiement déclaratif sur un NUC sous NixOS. Le Docker reste disponible pour les autres. | Dockerfile seul, scripts d'installation. |
-| Format d'échange | **SQLite + JSON** | SQLite = sauvegarde complète et requêtable. JSON = lisible et scriptable. | CSV (perd la structure). |
+| Client storage | **Official SQLite WASM** (`@sqlite.org/sqlite-wasm`) persisted in **OPFS** | The export is the file itself, no conversion. SQL queries for stats. Same engine as the SQLite backend. | IndexedDB (Dexie): would need converting to SQLite on export, and no SQL for stats. |
+| Client language | **TypeScript** | Mature PWA ecosystem, typing. | Rust/WASM (Leptos): tempting to share code with the server, but heavier to build and debug, and the UI is still DOM. |
+| UI framework | **Svelte 5 + Vite** | Light bundle (good for offline and modest phones), simple reactivity for a counter ticking every second. | React (heavier), Solid (smaller ecosystem). Reversible choice at this stage. |
+| Solo mode hosting | **GitHub Pages**, deployed by GitHub Actions | Free, static, no server to maintain. | Netlify, Cloudflare Pages (equivalent, but one more account). |
+| i18n | **Home-made TypeScript dictionaries** | Two languages, a few hundred keys: one typed object per language is enough. French is the source, a key missing in English is a compile error. Date and number formats through `Intl`. | Paraglide (one more tool for no gain at this size), svelte-i18n (loaded at runtime). |
+| PWA | **vite-plugin-pwa** (Workbox) | Generated manifest and Service Worker, standard caching strategy. | Hand-written Service Worker. |
+| Identifiers | **UUIDv7** | Unique without a server, sortable by time. | Auto-increment integers (collisions between devices). |
+| Write ordering | **HLC** | Robust to phones with skewed clocks. | Wall-clock `updated_at` (fragile). |
+| Server | **Rust, axum, tokio** | Requested. axum is the de facto standard, lightweight. | actix-web (equivalent, less idiomatic with tokio). |
+| Server DB access | **sqlx** (`Any` driver, `postgres` and `sqlite` features) | One tool and the same queries for both engines, built-in migrations. | Diesel (heavier), SeaORM (an ORM is overkill for 2 tables). |
+| Server auth | **Passkeys (`webauthn-rs`) + generic OIDC (`openidconnect`)** | No password to store or reset. Generic OIDC: any provider without specific code. | Username/password (rejected), hard-coded Google/Facebook integrations. |
+| Build and deployment | **Nix flake** (devShell, packages, OCI image, NixOS module) | Reproducible dev environment, and declarative deployment on a NixOS NUC. Docker stays available for everyone else. | Dockerfile only, install scripts. |
+| Exchange format | **SQLite + JSON** | SQLite = full, queryable backup. JSON = readable and scriptable. | CSV (loses the structure). |
 
-### Compatibilité navigateurs
+### Browser support
 
-OPFS avec accès synchrone est disponible dans Chrome/Edge 108+, Firefox 111+ et Safari 16.4+ (iOS compris). On ne prend pas en charge les navigateurs plus anciens. Repli possible plus tard : SQLite en mémoire + sauvegarde dans IndexedDB.
+OPFS with synchronous access is available in Chrome/Edge 108+, Firefox 111+ and Safari 16.4+ (iOS included). Older browsers are not supported. Possible fallback later: in-memory SQLite + backup in IndexedDB.
 
-**Point d'attention iOS** : Safari peut purger les données d'un site non installé après 7 jours sans visite. Il faut inciter à « Ajouter à l'écran d'accueil » et rappeler l'export ou la sync dans l'interface.
+**iOS caveat**: Safari may purge a non-installed site's data after 7 days without a visit. The interface should encourage "Add to Home Screen" and remind users to export or sync.
 
-## 8. Intégrations futures
+## 8. Future integrations
 
-Hors v1. Deux familles, selon qu'elles exigent un serveur ou non.
+Not in v1. Two families, depending on whether they need a server.
 
-### 8.1 Import de fichiers (sans serveur)
+### 8.1 File import (no server)
 
-La PWA lit ces fichiers localement, sans compte tiers et hors ligne. On glisse un fichier, ou on le partage vers la PWA (Share Target sur Android).
+The PWA reads these files locally, with no third-party account and offline. Drop a file, or share it to the PWA (Share Target on Android).
 
-- **GPX, FIT, TCX** (montres et applis de sport) : chaque activité devient un événement avec date, distance et durée.
-- **CSV** (historique d'une autre appli, export de tableur) : l'utilisateur indique quelle colonne est la date, quel compteur alimenter, et quelle colonne va dans quelle mesure. Le mapping est mémorisé pour les imports suivants.
+- **GPX, FIT, TCX** (watches and sports apps): each activity becomes an event with date, distance and duration.
+- **CSV** (history from another app, spreadsheet export): the user says which column is the date, which tracker to feed, and which column goes into which measure. The mapping is remembered for later imports.
 
-### 8.2 Strava (serveur requis)
+### 8.2 Strava (server required)
 
-Strava fournit une API OAuth 2. Une intégration directe exige :
-- **un serveur**, car le `client_secret` Strava ne peut pas vivre dans une PWA, et le serveur doit garder les jetons de rafraîchissement ;
-- **que chaque hébergeur crée sa propre application Strava** (gratuit, sur strava.com/settings/api). Une nouvelle app est limitée à un seul athlète tant que Strava ne l'a pas validée, ce qui suffit pour un usage perso ;
-- idéalement une **URL publique** pour recevoir les webhooks de Strava (nouvelle activité). Sinon, le serveur interroge l'API périodiquement (limites : 100 requêtes / 15 min, 1 000 / jour).
+Strava offers an OAuth 2 API. A direct integration requires:
+- **a server**, because the Strava `client_secret` can't live in a PWA, and the server has to keep the refresh tokens;
+- **each host creating their own Strava application** (free, at strava.com/settings/api). A new app is limited to a single athlete until Strava reviews it, which is enough for personal use;
+- ideally a **public URL** to receive Strava webhooks (new activity). Otherwise, the server polls the API (limits: 100 requests / 15 min, 1,000 / day).
 
-Principe : on associe un compteur LifeLog à un type d'activité Strava (ex. « Course » → `Run`). Chaque nouvelle activité crée un événement, avec un identifiant dérivé de l'ID Strava pour que la réimportation ne crée pas de doublon. Les événements arrivent ensuite sur les appareils par la sync normale.
+Principle: a LifeLog tracker is mapped to a Strava activity type (e.g. "Running" → `Run`). Each new activity creates an event, with an identifier derived from the Strava ID so that reimporting doesn't create duplicates. Events then reach the devices through normal sync.
 
-D'autres services (Garmin Connect, Google Fit / Health Connect, Apple Santé) suivraient le même modèle de « connecteur » côté serveur. Apple Santé et Health Connect ne sont accessibles qu'à une appli native, pas à une PWA.
+Other services (Garmin Connect, Google Fit / Health Connect, Apple Health) would follow the same server-side "connector" model. Apple Health and Health Connect are only reachable from a native app, not from a PWA.
 
-### 8.3 Calendriers (fichier sans serveur, lien ou CalDAV avec serveur)
+### 8.3 Calendars (file without a server, link or CalDAV with a server)
 
-Un calendrier alimente un compteur : chaque événement du calendrier devient un événement LifeLog, prévu tant que sa date n'est pas passée. Note : « Titre · Lieu ». Pour un compteur de périodes, la fin du calendrier devient `ended_at`.
+A calendar feeds a tracker: each calendar event becomes a LifeLog event, planned until its date has passed. Note: "Title · Location". For a period tracker, the calendar event's end becomes `ended_at`.
 
-- **Identifiant stable** : l'id de l'événement LifeLog est dérivé du compteur et de l'`UID` (et du `RECURRENCE-ID`) du calendrier (SHA-256 tronqué, UUID version 8), avec la même recette dans l'app et le serveur. Relire le calendrier, réimporter le fichier ou passer du fichier au lien ne crée jamais de doublon.
-- **Ce que le calendrier possède** : la date, la fin et la note tant que personne ne l'a modifiée dans LifeLog (`event.source.note` garde la note du calendrier pour le savoir). Les mesures et une note écrite dans LifeLog restent. La date d'un événement de calendrier n'est pas modifiable dans l'app.
-- **Changements** : un événement déplacé est mis à jour. Un événement futur annulé (`STATUS:CANCELLED`) ou sorti du calendrier va à la corbeille ; un événement passé reste (il a eu lieu). Un événement mis à la corbeille dans LifeLog y reste. Un fichier ne retire rien (il peut ne contenir qu'une partie du calendrier).
-- **Limites** : un événement répété (`RRULE`) compte pour sa première occurrence, plus les occurrences listées à part. Un événement « journée entière » commence à minuit (fuseau du calendrier, sinon `LIFELOG_TIMEZONE`).
+- **Stable identifier**: the LifeLog event's id is derived from the tracker and the calendar's `UID` (and `RECURRENCE-ID`) (truncated SHA-256, UUID version 8), with the same recipe in the app and the server. Re-reading the calendar, reimporting the file or switching from the file to the link never creates duplicates.
+- **What the calendar owns**: the date, the end and the note, as long as nobody changed it in LifeLog (`event.source.note` keeps the calendar's note to tell). Measures and a note written in LifeLog stay. A calendar event's date can't be edited in the app.
+- **Changes**: a moved event is updated. A cancelled future event (`STATUS:CANCELLED`) or one removed from the calendar goes to the trash; a past event stays (it happened). An event moved to the trash in LifeLog stays there. A file never removes anything (it may only hold part of the calendar).
+- **Limits**: a recurring event (`RRULE`) counts as its first occurrence, plus any occurrences listed separately. An "all-day" event starts at midnight (in the calendar's time zone, otherwise `LIFELOG_TIMEZONE`).
 
-**Pourquoi le serveur.** Un navigateur ne peut pas lire un calendrier iCloud (pas d'en-têtes CORS), et il faut le relire même quand l'app est fermée. Le serveur relit chaque calendrier lié toutes les 30 minutes et écrit par la fusion habituelle : les événements arrivent sur les appareils à la sync suivante.
+**Why the server.** A browser can't read an iCloud calendar (no CORS headers), and it has to be re-read even when the app is closed. The server re-reads each linked calendar every 30 minutes and writes through the usual merge: events reach devices on the next sync.
 
-**Secrets.** Le lien (qui donne accès au calendrier) et les identifiants CalDAV sont chiffrés (XChaCha20-Poly1305) avec une clé hors de la base (`LIFELOG_SECRET_KEY_FILE`, créée au premier démarrage ; par défaut à côté d'une base SQLite). L'app n'en voit qu'un indice (« p52-caldav.icloud.com/… »). Les erreurs réseau ne contiennent jamais l'URL. Le serveur ne lit que des adresses `https://` (ou `webcal://`) publiques : pas de `http`, ni d'adresse locale, pour qu'un lien ne serve pas à sonder le réseau du serveur. Effacer définitivement un compteur efface ses calendriers liés (table `calendar_feed`, jamais synchronisée ni exportée).
+**Secrets.** The link (which grants access to the calendar) and the CalDAV credentials are encrypted (XChaCha20-Poly1305) with a key kept outside the database (`LIFELOG_SECRET_KEY_FILE`, created on first start; by default next to a SQLite database). The app only sees a hint ("p52-caldav.icloud.com/…"). Network errors never contain the URL. The server only reads public `https://` (or `webcal://`) addresses: no `http`, no local address, so that a link can't be used to probe the server's network. Erasing a tracker for good erases its linked calendars (table `calendar_feed`, never synced nor exported).
 
-**iCloud.** Lien : app Calendrier › Calendriers › ⓘ › Calendrier public › Partager le lien (seul le créateur d'un calendrier partagé peut le rendre public). CalDAV : serveur `https://caldav.icloud.com/`, identifiant Apple et mot de passe pour app ; fonctionne aussi pour un calendrier partagé avec soi. Apple ne permet pas de limiter ce mot de passe à un calendrier : il ouvre tout le compte iCloud au serveur.
+**iCloud.** Link: Calendar app › Calendars › ⓘ › Public Calendar › Share Link (only the creator of a shared calendar can make it public). CalDAV: server `https://caldav.icloud.com/`, Apple ID and app-specific password; also works for a calendar shared with you. Apple doesn't allow limiting that password to one calendar: it opens the whole iCloud account to the server.
 
-## 9. Plan de livraison
+## 9. Delivery plan
 
-1. **Squelette** : monorepo, `flake.nix` (devShell et checks), i18n FR/EN, déploiement GitHub Pages, PWA Vite + Svelte installable, SQLite WASM dans un worker, migrations.
-2. **Cœur hors ligne** : compteurs, événements, tableau de bord, durées, objectifs.
-3. **Stats et succès** : séries, records, paliers, heatmap.
-4. **Export / import** SQLite et JSON, avec tests de fusion (idempotence, commutativité).
-5. **Serveur Rust** : multi-utilisateur, API sync, backends PostgreSQL et SQLite, passkeys et OIDC multi-fournisseurs, jetons d'API et webhooks, paquet Nix, module NixOS et image Docker.
-6. **Sync côté PWA** : écran de configuration, cycle push/pull, indicateur d'état.
+1. **Skeleton**: monorepo, `flake.nix` (devShell and checks), FR/EN i18n, GitHub Pages deployment, installable Vite + Svelte PWA, SQLite WASM in a worker, migrations.
+2. **Offline core**: trackers, events, dashboard, durations, goals.
+3. **Stats and achievements**: streaks, records, milestones, heatmap.
+4. **SQLite and JSON export / import**, with merge tests (idempotence, commutativity).
+5. **Rust server**: multi-user, sync API, PostgreSQL and SQLite backends, passkeys and multi-provider OIDC, API tokens and webhooks, Nix package, NixOS module and Docker image.
+6. **Sync in the PWA**: setup screen, push/pull cycle, status indicator.
 
-Les étapes 1 à 4 donnent une application complète utilisable sans serveur. **Les six étapes sont livrées (v1).**
+Steps 1 to 4 give a complete app usable without a server. **All six steps are delivered (v1).**
 
-## 10. Décisions et questions ouvertes
+## 10. Decisions and open questions
 
-Décidé (revue du 2026-11-25) :
+Decided (review of 2026-11-25):
 
-- Un serveur accueille **plusieurs utilisateurs**, sans rôle d'administrateur. Tout se règle dans la configuration.
-- Mode solo = PWA sur GitHub Pages. Chaque front ne parle qu'à son propre backend, pas de CORS.
-- Connexion par passkeys et OIDC multi-fournisseurs, jamais de mot de passe.
-- Succès calculés, pas stockés. Fusion last-writer-wins par ligne.
-- Redis absent en v1, envisagé plus tard pour le cache de sessions.
-- Svelte, et pas de support des navigateurs sans OPFS (pas d'objection).
-- Interface en français et en anglais dès la v1.
-- Objectifs (max ou min par période) dès la v1, sur les compteurs bons comme mauvais.
-- Intégrations : sources de données uniquement, rien vers les réseaux sociaux.
-- Jetons d'API et webhooks entrants pour pousser des événements.
-- **Plusieurs mesures par compteur** (course : distance + durée, tension : systolique + diastolique), stockées en JSON dans l'événement, unités UCUM.
-- **CSV** : export simple en v1, import avec choix des colonnes plus tard (section 8.1).
-- Licence MIT.
+- One server hosts **several users**, with no admin role. Everything is set in the configuration.
+- Solo mode = PWA on GitHub Pages. Each front end only talks to its own backend, no CORS.
+- Sign-in with passkeys and multi-provider OIDC, never a password.
+- Achievements computed, not stored. Last-writer-wins merge per row.
+- No Redis in v1, considered later for a session cache.
+- Svelte, and no support for browsers without OPFS (no objection).
+- French and English interface from v1.
+- Goals (max or min per period) from v1, on good and bad trackers alike.
+- Integrations: data sources only, nothing towards social networks.
+- API tokens and incoming webhooks to push events.
+- **Several measures per tracker** (running: distance + duration, blood pressure: systolic + diastolic), stored as JSON in the event, UCUM units.
+- **CSV**: simple export in v1, import with column mapping later (section 8.1).
+- MIT license.
 
-Standards de données :
+Data standards:
 
-- **Correspondance avec les standards santé.** Il n'existe pas de standard pour des « événements de vie » en général. Les plus proches couvrent la santé : **HL7 FHIR** (ressource `Observation`, codes **LOINC**, très complet mais lourd), **Open mHealth** (schémas JSON simples, ex. `blood-pressure`), et les types d'Apple Santé ou de Google Health Connect (propriétaires, mais standards de fait). **Décidé** : garder notre format, utiliser les unités UCUM dès la v1, et permettre plus tard d'associer un champ à un code LOINC (ex. systolique = `8480-6`) pour exporter en FHIR ou Open mHealth si besoin.
+- **Mapping to health standards.** There is no standard for "life events" in general. The closest ones cover health: **HL7 FHIR** (`Observation` resource, **LOINC** codes, very complete but heavy), **Open mHealth** (simple JSON schemas, e.g. `blood-pressure`), and the Apple Health or Google Health Connect types (proprietary, but de facto standards). **Decided**: keep our format, use UCUM units from v1, and later allow mapping a field to a LOINC code (e.g. systolic = `8480-6`) to export to FHIR or Open mHealth if needed.
 
-## 11. Écarts d'implémentation (v1)
+## 11. Implementation differences (v1)
 
-Ce que le code fait différemment de la spec initiale, et pourquoi. Les sections ci-dessus sont déjà à jour.
+What the code does differently from the initial spec, and why. The sections above are already up to date.
 
-| Sujet | Spec initiale | v1 | Raison |
+| Topic | Initial spec | v1 | Reason |
 |---|---|---|---|
-| Types PostgreSQL | `UUID`, `TIMESTAMPTZ`, `TEXT[]` | `TEXT` partout, une portée par jeton | Mêmes requêtes sur les deux moteurs, aucune conversion (4.4). |
-| Crates Rust | trois crates, trait `Storage` | une crate | Le pilote `Any` de sqlx rend le trait inutile (6.2). |
-| Cookie de session | `SameSite=Strict` | `SameSite=Lax` | Sinon le retour OIDC arrive sans cookie (5.5). |
-| i18n | Paraglide | dictionnaires typés | Plus simple à cette taille (7). |
-| Nix | `crane` + `rust-overlay` | nixpkgs seul | Une seule entrée de flake (6.4). |
-| État de sync client | table `sync_state` | clé `sync_state` de la table `meta`, exclue de l'export | Une table de moins, même effet. |
-| pnpm | non précisé | pnpm 11, versions publiées depuis plus d'un jour seulement (`minimumReleaseAge`) | Protection contre les paquets npm compromis juste après publication. |
+| PostgreSQL types | `UUID`, `TIMESTAMPTZ`, `TEXT[]` | `TEXT` everywhere, one scope per token | Same queries on both engines, no conversion (4.4). |
+| Rust crates | three crates, `Storage` trait | one crate | sqlx's `Any` driver makes the trait unnecessary (6.2). |
+| Session cookie | `SameSite=Strict` | `SameSite=Lax` | Otherwise the OIDC callback arrives without the cookie (5.5). |
+| i18n | Paraglide | typed dictionaries | Simpler at this size (7). |
+| Nix | `crane` + `rust-overlay` | nixpkgs only | A single flake input (6.4). |
+| Client sync state | `sync_state` table | `sync_state` key in the `meta` table, excluded from export | One table fewer, same effect. |
+| pnpm | not specified | pnpm 11, only versions published more than a day ago (`minimumReleaseAge`) | Protection against npm packages compromised right after publication. |
 
-Reste pour après la v1 : section 3.2 et section 8 (imports GPX/FIT/CSV, Strava), cache de sessions Redis, codes LOINC.
-
+Left for after v1: section 3.2 and section 8 (GPX/FIT/CSV imports, Strava), Redis session cache, LOINC codes.
