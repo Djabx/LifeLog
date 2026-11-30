@@ -5,6 +5,8 @@
   import { fmtDateTime, fmtRelative, t } from '../../lib/i18n/index.svelte';
   import { app, clock, toast } from '../../lib/state.svelte';
   import SignIn from './SignIn.svelte';
+  import { go } from '../../lib/router.svelte';
+  import { formatKey, hookHealth, type OutHook } from '../../lib/outhooks';
 
   interface TokenInfo {
     id: string;
@@ -20,6 +22,7 @@
   let newName = $state('');
   let newScope = $state<TokenInfo['scope']>('events:write');
   let created = $state<{ secret: string; webhook_url: string | null } | null>(null);
+  let outHooks = $state<OutHook[]>([]);
 
   async function run(fn: () => Promise<unknown>) {
     busy = true;
@@ -39,6 +42,11 @@
       tokens = (await api<{ tokens: TokenInfo[] }>('/api/v1/tokens')).tokens;
     } catch {
       /* hors ligne */
+    }
+    try {
+      outHooks = (await api<{ hooks: OutHook[] }>('/api/v1/outhooks')).hooks;
+    } catch {
+      /* hors ligne, ou serveur sans webhooks sortants */
     }
   }
   $effect(() => {
@@ -128,6 +136,25 @@
       <a class="btn small" href="/auth/oidc/{p.id}/start">＋ {p.name}</a>
     {/each}
   </div>
+
+  <h3>{t('out.overview')}</h3>
+  <p class="small muted">{t('out.overview.help')}</p>
+  {#if outHooks.length}
+    <ul class="list card" style="padding:0 16px">
+      {#each outHooks as h (h.id)}
+        {@const health = hookHealth(h)}
+        <li class="row" style="padding:8px 0">
+          <span class="grow">
+            <strong>{h.name}</strong> · {t(formatKey(h.format))} · {trackerName(h.tracker_id)}<br />
+            <span class="small muted">{t(`out.health.${health}`)}</span>
+          </span>
+          <button class="btn small" onclick={() => go(`t/${h.tracker_id}/edit?fold=webhook`)}>✏️ {t('out.open')}</button>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p class="small muted">{t('out.overview.none')}</p>
+  {/if}
 
   <h3>{t('sync.tokens')}</h3>
   <p class="small muted">{t('sync.tokens.help')} {t('sync.tokens.hooksMoved')}</p>
