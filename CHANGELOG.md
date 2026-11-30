@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/Djabx/LifeLog/compare/v0.6.0...v0.7.0) (2026-11-30)
+
+
+### Features
+
+* **app:** show planned events in the statistics chart and calendar ([3b17958](https://github.com/Djabx/LifeLog/commit/3b179589d555877a7ba377d5db6c8e09b2c496c9))
+
 ## [0.6.0](https://github.com/Djabx/LifeLog/compare/v0.5.0...v0.6.0) (2026-11-29)
 
 
