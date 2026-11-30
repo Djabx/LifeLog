@@ -20,6 +20,8 @@ export interface Figure {
   live?: string;
   /** A small goal, drawn as tally marks. */
   tally?: GoalStatus;
+  /** A habit to keep up was left aside: the « at least » goal was missed (« À reprendre »). */
+  lapsed?: boolean;
   /** Measure curves (0 to 100 wide, 0 to 40 high). */
   spark?: { d: string; faded: boolean }[];
 }
@@ -72,7 +74,12 @@ export function figureOf(view: TrackerView, d: Display, now: number, size: TileS
   switch (d.kind) {
     case 'since': {
       const big = humanDuration(s.currentGapFrom, now);
-      return { big, sub: sinceLabel(s.currentGapFrom, now, s.count === 0), small: big };
+      // A gap in a habit to keep up is not time held without: say when it was last done,
+      // and flag it once the « at least » goal of the last finished period was missed.
+      const keepUp = view.tracker.polarity === 'good' || view.goal?.kind === 'min';
+      const lapsed = keepUp && view.goal?.kind === 'min' && view.goal.lapsed && s.count > 0;
+      const since = sinceLabel(s.currentGapFrom, now, s.count === 0, keepUp);
+      return { big, sub: lapsed ? `${t('since.lapsed')} · ${since}` : since, small: big, lapsed };
     }
     case 'span': {
       const sp = view.span;

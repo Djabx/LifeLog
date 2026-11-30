@@ -276,6 +276,29 @@ describe('home screen', () => {
     expect(await screen.findByText('LifeLog is open in another tab')).toBeInTheDocument();
   });
 
+  it('shows a habit to keep up, left aside for 3 days, as to resume, not as a success', async () => {
+    const m = await loadApp('#/', (api) => {
+      const t = api.saveTracker({ ...base, name: 'Meditate', icon: '🧘', polarity: 'good', display_mode: 'abstinence', display: 'since', goal_kind: 'min', goal_count: 1, goal_period: 'day' }, []);
+      api.saveEvent({ tracker_id: t.id, occurred_at: new Date(Date.now() - 3 * 24 * HOUR).toISOString() });
+    });
+    const tile = (await screen.findByRole('button', { name: 'Meditate' })).closest('article')!;
+    const line = await within(tile).findByText(/^Time to resume · last time on /);
+    expect(line).toHaveClass('lapsed');
+    expect(within(tile).getByText(/3 days/)).toHaveClass('lapsed');
+    expect(m.viewOf(m.app.trackers[0], Date.now()).achievements.some((a) => a.kind === 'abstinence')).toBe(false);
+    expect(screen.queryByText(/Achievement unlocked!.*without/)).not.toBeInTheDocument();
+  });
+
+  it('says when a good habit without goal was last done, with no alert', async () => {
+    await loadApp('#/', (api) => {
+      const t = api.saveTracker({ ...base, name: 'Read', icon: '📚', polarity: 'good', display_mode: 'abstinence', display: 'since' }, []);
+      api.saveEvent({ tracker_id: t.id, occurred_at: new Date(Date.now() - 3 * 24 * HOUR).toISOString() });
+    });
+    const tile = (await screen.findByRole('button', { name: 'Read' })).closest('article')!;
+    const line = await within(tile).findByText(/^last time on /);
+    expect(line).not.toHaveClass('lapsed');
+  });
+
   it('announces an achievement', async () => {
     const m = await loadApp('#/', (api) => {
       api.saveTracker({ ...base, name: 'Run', icon: '🏃', polarity: 'good', display_mode: 'frequency' }, []);
