@@ -1,158 +1,200 @@
-# LifeLog
+<p align="center">
+  <img src="app/public/icon.svg" alt="" width="104" height="104">
+</p>
 
-> Compte ce qui compte. Tes habitudes, tes compteurs, tes données.
+<h1 align="center">LifeLog</h1>
 
-LifeLog est une application web progressive (PWA) qui permet de suivre des événements du quotidien, bons ou mauvais, et de les transformer en compteurs et en succès façon jeu vidéo :
+<p align="center">
+  <b>Track what matters.</b><br>
+  Your habits, your trackers, your data.
+</p>
 
-- 🚭 **« 6 mois sans cigarette »** : le temps écoulé depuis la dernière occurrence.
-- 🏃 **« 100 courses »** : le nombre d'occurrences, les séries, les records.
-- 🚽 Ou n'importe quoi d'autre que tu as envie de compter.
+<p align="center">
+  <a href="https://djabx.github.io/LifeLog/"><b>Open the app</b></a> ·
+  <a href="#two-ways-to-use-it">Self-host it</a> ·
+  <a href="docs/SPEC.md">Read the spec</a>
+</p>
 
-## Principes
+<p align="center">
+  <a href="https://github.com/Djabx/LifeLog/releases"><img alt="Release" src="https://img.shields.io/github/v/release/Djabx/LifeLog?color=5b3df5"></a>
+  <a href="https://github.com/Djabx/LifeLog/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Djabx/LifeLog/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-ffc53d"></a>
+</p>
 
-1. **Local d'abord.** L'application fonctionne entièrement hors ligne, sans compte ni serveur. Les données vivent sur l'appareil.
-2. **Tes données t'appartiennent.** Export en un clic dans un fichier SQLite lisible par n'importe quel outil, et réimport sans perte.
-3. **Serveur optionnel et multi-utilisateur.** Un serveur auto-hébergé (en Rust) permet de sauvegarder et de synchroniser plusieurs appareils. Il accepte PostgreSQL ou SQLite comme stockage. Connexion par passkey ou SSO (OpenID Connect), sans mot de passe.
-4. **Simple à enregistrer.** Noter un événement doit prendre un seul geste depuis l'écran d'accueil.
+---
 
-## État du projet
+LifeLog counts the things that happen in your life, good or bad: a cigarette, a run, a night's sleep, a concert. Log them in one tap, and each tracker shows the number that matters to you.
 
-✅ **v1.** Application hors ligne complète, serveur de synchronisation, paquets Nix et module NixOS. La spécification est dans [`docs/SPEC.md`](docs/SPEC.md), et sa [section 11](docs/SPEC.md#11-écarts-dimplémentation-v1) liste ce qui a changé en route.
+| | Tracker | On its tile |
+|---|---|---|
+| 🚭 | Cigarette | **6 months** without |
+| 🏃 | Running | **3 times** this week · 24 km |
+| 🛌 | Sleep | **7 h 25** last night |
+| 🎸 | Concerts | next one in **12 days** |
 
-Ce que fait la v1 :
+It is a progressive web app (PWA): it works offline, installs on your home screen, and keeps your data on your device. A self-hosted server is there if you want to sync several devices.
 
-- Compteurs bons, mauvais ou neutres, en mode « temps depuis la dernière fois » ou « fréquence », avec icône, couleur et modèles (cigarette, alcool, course, eau, tension, sommeil).
-- Plusieurs mesures par événement (distance et durée, systolique et diastolique…), unités UCUM.
-- Objectifs (au plus ou au moins N par jour, semaine ou mois), séries, records, graphique, calendrier type heatmap, succès façon jeu vidéo.
-- Export SQLite, JSON et CSV, import SQLite et JSON par fusion (sans doublon).
-- Interface en français et en anglais.
-- Serveur : comptes multiples, passkeys et OIDC (autant de fournisseurs que voulu), synchronisation automatique, jetons d'API et webhooks entrants.
+## Features
 
-## Deux façons de l'utiliser
+- **Trackers** for good habits, bad ones, or neutral measurements, each with an emoji, a colour and a tile size. Templates get you started: cigarette, alcohol, running, water, blood pressure, sleep.
+- **One-tap logging** with **+1** from the home screen. Change the time afterwards, add a note or measures.
+- **What the tile shows is up to you**: time since last time, how many times, how long, time until the next one, an average, a goal, the last value of a measure.
+- **Measures**: several per event (distance and duration, systolic and diastolic…), with UCUM units.
+- **Periods** with a start and an end (sleep, fasting, work), with a live timer.
+- **Planned events** and countdowns, with measures to fill in afterwards.
+- **Goals**: at most or at least N per day, week or month.
+- **Stats**: streaks, records, charts, a calendar heatmap, averages over any period, and milestones reached ("1 year without", "100 times").
+- **Linked calendars**: an iCloud or CalDAV calendar, or an `.ics` file, feeds a tracker (concerts, shows).
+- **Export and import**: SQLite, JSON and CSV export; SQLite and JSON import, merged without duplicates.
+- **Trash** with real, permanent erasure: nothing is kept behind your back.
+- **Server mode**: multiple accounts, passkeys and OIDC, automatic sync, API tokens and incoming webhooks (iOS Shortcuts, Home Assistant, `curl`…).
+- **English and French.**
 
-- **Mode solo** : la PWA publiée sur GitHub Pages, sans compte ni serveur.
-- **Mode auto-hébergé** : ton serveur LifeLog sert sa propre PWA et synchronise tes appareils, pour plusieurs utilisateurs.
+## Principles
 
-On passe de l'un à l'autre par export et import (Réglages → Données).
+1. **Local first.** The app works fully offline, with no account and no server. Your data lives on your device.
+2. **Your data belongs to you.** One click exports it to a SQLite file any tool can read, and it imports back without loss.
+3. **The server is optional and multi-user.** A self-hosted Rust server backs up and syncs your devices, on PostgreSQL or SQLite. Sign in with a passkey or SSO (OpenID Connect), never a password.
+4. **Logging is one gesture.** From the home screen, always.
+5. **For you only.** No social feed, no analytics. Third-party services can feed data in, nothing goes out.
 
-## Architecture en bref
+## Two ways to use it
+
+| | Solo | Self-hosted |
+|---|---|---|
+| **Where** | The PWA on [GitHub Pages](https://djabx.github.io/LifeLog/) | Your own LifeLog server, which serves its own PWA |
+| **Account** | None | Passkey or SSO, several users per server |
+| **Data** | On your device, export a backup now and then | Synced across your devices |
+| **Extras** | Calendar from an `.ics` file | Webhooks, API tokens, live calendar links |
+
+Switch from one to the other by exporting and importing your data (Settings → Data).
+
+## Roadmap
+
+Custom milestones per tracker, reminders and push notifications, GPX / FIT / TCX and CSV import, and Strava as a data source. Details in [section 3.2 of the spec](docs/SPEC.md#32-later-not-in-v1) and [section 8](docs/SPEC.md#8-future-integrations).
+
+## Under the hood
 
 ```
 ┌──────────────────────────────┐            ┌──────────────────────────────┐
-│  PWA (navigateur / mobile)   │            │  Serveur Rust (optionnel)    │
+│  PWA (browser / mobile)      │            │  Rust server (optional)      │
 │                              │  HTTPS     │                              │
-│  UI  ──►  SQLite (WASM/OPFS) │ ◄────────► │  API sync  ──►  sqlx         │
+│  UI  ──►  SQLite (WASM/OPFS) │ ◄────────► │  sync API  ──►  sqlx         │
 │            │                 │  push/pull │                 ├─ PostgreSQL│
 │            ▼                 │            │                 └─ SQLite    │
 │  export .sqlite / JSON / CSV │            │  passkeys, OIDC, webhooks    │
 └──────────────────────────────┘            └──────────────────────────────┘
 ```
 
-- **Client** : Svelte 5 + TypeScript, base SQLite locale (SQLite WASM persistée dans OPFS). Le fichier exporté est cette même base.
-- **Serveur** : Rust (axum + sqlx), mêmes requêtes sur PostgreSQL et SQLite. Il sert la PWA sur la même origine (pas de CORS).
+- **Client**: Svelte 5 + TypeScript, with a local SQLite database (SQLite WASM persisted in OPFS). The exported file *is* that database.
+- **Server**: Rust (axum + sqlx), the same queries on PostgreSQL and SQLite. It serves the PWA on the same origin (no CORS).
+- **Stats are computed**, never stored: fix an event's time and every streak and record follows.
 
-Les choix détaillés et leurs justifications sont dans la [spec](docs/SPEC.md#7-choix-techniques).
+The detailed choices and their reasons are in the [spec](docs/SPEC.md#7-technical-choices).
 
-## Mode solo : GitHub Pages
+## Self-hosting
 
-Le workflow `.github/workflows/pages.yml` publie la PWA à chaque push sur `main`. Une seule fois, dans le dépôt GitHub : **Settings → Pages → Build and deployment → Source : GitHub Actions**.
-
-## Auto-hébergement sous NixOS
+### NixOS
 
 ```nix
-# flake.nix de la machine
+# your machine's flake.nix
 inputs.lifelog.url = "github:Djabx/lifelog";
 
-# configuration NixOS
+# NixOS configuration
 imports = [ inputs.lifelog.nixosModules.default ];
 
 services.lifelog = {
   enable = true;
-  publicUrl = "https://lifelog.exemple.fr";
-  database.createLocally = true;           # PostgreSQL local ; sans ça, SQLite dans /var/lib/lifelog
-  auth.passkey.allowRegistration = false;  # passkey ajoutée depuis un compte existant
+  publicUrl = "https://lifelog.example.com";
+  database.createLocally = true;           # local PostgreSQL; without it, SQLite in /var/lib/lifelog
+  auth.passkey.allowRegistration = false;  # passkeys are added from an existing account
   auth.oidc.pocket-id = {
     displayName = "Pocket ID";
-    issuer = "https://id.exemple.fr";
+    issuer = "https://id.example.com";
     clientId = "lifelog";
     clientSecretFile = config.sops.secrets."lifelog/pocket-id".path;
   };
 };
 
-services.caddy.virtualHosts."lifelog.exemple.fr".extraConfig = ''
+services.caddy.virtualHosts."lifelog.example.com".extraConfig = ''
   reverse_proxy 127.0.0.1:8080
 '';
 ```
 
-Pour un fournisseur OIDC, l'URL de retour à déclarer est `https://<serveur>/auth/oidc/callback`. Toutes les options sont décrites dans [`nix/module.nix`](nix/module.nix) et dans la [spec](docs/SPEC.md#64-nix).
+For an OIDC provider, the callback URL to register is `https://<server>/auth/oidc/callback`. Every option is described in [`nix/module.nix`](nix/module.nix) and in the [spec](docs/SPEC.md#64-nix).
 
-## Sans NixOS
+### Without NixOS
 
-- **Docker** : `nix build .#docker && docker load < result`, puis voir [`docs/docker-compose.yml`](docs/docker-compose.yml).
-- **Binaire** : `nix build .#server` donne `result/bin/lifelog-server`, PWA incluse. Configuration par variables `LIFELOG_*` ou par un fichier TOML ([exemple](docs/lifelog.example.toml)). `lifelog-server --check` vérifie la configuration.
+- **Docker**: `nix build .#docker && docker load < result`, then see [`docs/docker-compose.yml`](docs/docker-compose.yml).
+- **Binary**: `nix build .#server` gives `result/bin/lifelog-server`, PWA included. Configure it with `LIFELOG_*` variables or a TOML file ([example](docs/lifelog.example.toml)). `lifelog-server --check` validates the configuration.
+
+### Solo mode on GitHub Pages
+
+The `.github/workflows/pages.yml` workflow publishes the PWA on every push to `main`. Once, in the GitHub repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
 ## Webhooks
 
-Dans l'application connectée au serveur : Réglages → Jetons d'API → « Webhook » sur un compteur. L'URL n'est affichée qu'une fois.
+In the app connected to the server, open a tracker's settings and create a webhook. The URL is shown only once.
 
 ```sh
-curl -X POST https://lifelog.exemple.fr/hooks/lt_…                          # un événement maintenant
-curl -X POST https://lifelog.exemple.fr/hooks -H "Authorization: Bearer lt_…" \
+curl -X POST https://lifelog.example.com/hooks/lt_…                          # one event, now
+curl -X POST https://lifelog.example.com/hooks -H "Authorization: Bearer lt_…" \
      -H "Content-Type: application/json" \
-     -d '{"measures": {"Distance": 10.2, "Durée": 52}, "note": "Footing"}'
+     -d '{"measures": {"Distance": 10.2, "Duration": 52}, "note": "Easy run"}'
 ```
 
 For trackers that record periods (sleep, fasting), `action` starts or ends one in two calls. It goes in the JSON body or, for tools that can only send an empty POST, in the query string. `start` creates a period without an end, `stop` ends the running one (200, with an optional `ended_at`, `note` and `measures`), and `toggle` does whichever fits, for a single button. Starting while a period runs, or stopping when none does, answers 409. Without `action`, nothing changes: send `occurred_at` and `ended_at` to record a whole period at once.
 
 ```sh
-curl -X POST "https://lifelog.exemple.fr/hooks/lt_…?action=start"            # bedtime
-curl -X POST "https://lifelog.exemple.fr/hooks/lt_…?action=stop"             # wake up
-curl -X POST https://lifelog.exemple.fr/hooks/lt_… -H "Content-Type: application/json" \
+curl -X POST "https://lifelog.example.com/hooks/lt_…?action=start"            # bedtime
+curl -X POST "https://lifelog.example.com/hooks/lt_…?action=stop"             # wake up
+curl -X POST https://lifelog.example.com/hooks/lt_… -H "Content-Type: application/json" \
      -d '{"occurred_at": "2026-11-27T22:30:00+01:00", "ended_at": "2026-11-28T06:45:00+01:00"}'
 ```
 
-## Développement
+## Development
 
 ```sh
 nix develop                     # Rust, Node.js, pnpm, SQLite, PostgreSQL
 
 cd app && pnpm install
-pnpm dev                        # PWA sur http://localhost:5173 (proxy /api, /auth et /hooks vers :8080)
+pnpm dev                        # PWA on http://localhost:5173 (proxies /api, /auth and /hooks to :8080)
 pnpm test && pnpm check
-pnpm coverage                   # tests + couverture (rapport HTML dans app/coverage/)
+pnpm coverage                   # tests + coverage (HTML report in app/coverage/)
 
 cd server
-cargo run                       # serveur sur http://localhost:8080, base SQLite locale
-cargo test                      # LIFELOG_TEST_PG=postgres://… pour tester aussi PostgreSQL
-cargo llvm-cov --ignore-filename-regex 'main\.rs'   # tests + couverture
+cargo run                       # server on http://localhost:8080, local SQLite database
+cargo test                      # LIFELOG_TEST_PG=postgres://… to also test PostgreSQL
+cargo llvm-cov --ignore-filename-regex 'main\.rs'   # tests + coverage
 
-nix build .#server              # serveur + PWA
-nix build .#app-solo            # PWA pour GitHub Pages
-nix flake check                 # tout construire et tester
+nix build .#server              # server + PWA
+nix build .#app-solo            # PWA for GitHub Pages
+nix flake check                 # build and test everything
 ```
 
-Chaque nouvelle fonctionnalité ou correction arrive avec ses tests, dans la même PR. La CI échoue si la couverture passe sous 80 % : lignes, instructions, fonctions et branches pour l'app, lignes pour le serveur. Les tests des écrans tournent dans jsdom avec Testing Library, sur une vraie base SQLite en mémoire à la place du worker (`app/src/test/`), et un faux serveur LifeLog derrière `fetch`. Côté serveur, `server/tests/` a une passkey logicielle, un faux fournisseur OIDC et de faux serveurs de calendrier en HTTPS.
-
-Les messages de commit suivent [Conventional Commits](https://www.conventionalcommits.org/fr/) (`feat(app): …`, `fix(server): …`, `build(nix): …`). Les dépendances npm, Cargo, Nix et GitHub Actions sont tenues à jour par [Renovate](renovate.json), qui n'installe que des versions publiées depuis au moins un jour.
+- Every new feature or fix ships with its tests, in the same PR. CI fails if coverage drops below 80%: lines, statements, functions and branches for the app, lines for the server.
+- Screen tests run in jsdom with Testing Library, on a real in-memory SQLite database in place of the worker (`app/src/test/`), and a fake LifeLog server behind `fetch`. On the server side, `server/tests/` has a software passkey, a fake OIDC provider and fake HTTPS calendar servers.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat(app): …`, `fix(server): …`, `build(nix): …`). Code, docs and commits are written in English; the app itself speaks English and French.
+- npm, Cargo, Nix and GitHub Actions dependencies are kept up to date by [Renovate](renovate.json), which only installs versions published at least a day ago.
 
 ## Releases
 
-Les versions sont gérées par [release-please](https://github.com/googleapis/release-please) à partir des messages de commit : à chaque fusion sur `main`, une PR « release » se met à jour avec la prochaine version et le [CHANGELOG](CHANGELOG.md).
+Versions are managed by [release-please](https://github.com/googleapis/release-please) from the commit messages: on every merge to `main`, a "release" PR updates itself with the next version and the [CHANGELOG](CHANGELOG.md).
 
-- `fix` → correctif (0.1.0 → 0.1.1) ; `feat` → mineure (0.1.0 → 0.2.0) ; `!` ou `BREAKING CHANGE` → mineure tant qu'on est en 0.x, majeure ensuite.
-- Les commits `docs`, `ci`, `build`, `chore`, `refactor`, `test` (dont les mises à jour Renovate) n'apparaissent pas dans le CHANGELOG et ne déclenchent pas de release.
-- Fusionner la PR release crée le tag `vX.Y.Z` et la release GitHub, et reporte la version dans `app/package.json`, `app/src/lib/db/store.ts`, `server/Cargo.toml` et `server/Cargo.lock`. Nix lit la version dans ces fichiers.
+- `fix` → patch (0.1.0 → 0.1.1); `feat` → minor (0.1.0 → 0.2.0); `!` or `BREAKING CHANGE` → minor while in 0.x, major afterwards.
+- `docs`, `ci`, `build`, `chore`, `refactor` and `test` commits (Renovate updates included) don't appear in the CHANGELOG and don't trigger a release.
+- Merging the release PR creates the `vX.Y.Z` tag and the GitHub release, and writes the version into `app/package.json`, `app/src/lib/db/store.ts`, `server/Cargo.toml` and `server/Cargo.lock`. Nix reads the version from those files.
 
-## Organisation du dépôt
+## Repository layout
 
 ```
 app/       PWA (Svelte, TypeScript)
-server/    Serveur de synchronisation (Rust)
-nix/       Paquets, image Docker et module NixOS
-docs/      Spécification, exemples de configuration
-flake.nix  Point d'entrée Nix
+server/    Sync server (Rust)
+nix/       Packages, Docker image and NixOS module
+docs/      Specification, configuration examples
+flake.nix  Nix entry point
 ```
 
-## Licence
+## License
 
 [MIT](LICENSE).
