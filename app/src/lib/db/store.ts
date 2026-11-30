@@ -1,3 +1,4 @@
+import type { DemoTracker } from '../demo';
 import {
   ADDED_COLUMNS, COLUMNS, DATA_SCHEMA, LOCAL_SCHEMA, PURGE_COLUMNS, PURGE_SCHEMA, PURGE_TABLES, SCHEMA_VERSION, SYNC_TABLES,
   type SyncTable,
@@ -271,6 +272,23 @@ export class Store {
     };
     this.upsert('event', { ...e, measures: measures ? JSON.stringify(measures) : null } as unknown as Row);
     return e;
+  }
+
+  /** Saves the demo trackers and their events in one go (see `demo.ts`). */
+  loadDemo(demo: DemoTracker[]): Tracker[] {
+    const saved: Tracker[] = [];
+    this.tx(() => {
+      for (const d of demo) {
+        const tracker = this.saveTracker(d.tracker, d.fields);
+        const fields = this.listFields(tracker.id);
+        for (const e of d.events) {
+          const measures = e.values ? Object.fromEntries(e.values.map((v, i) => [fields[i].id, v])) : null;
+          this.saveEvent({ tracker_id: tracker.id, occurred_at: e.occurred_at, ended_at: e.ended_at, note: e.note, measures });
+        }
+        saved.push(tracker);
+      }
+    });
+    return saved;
   }
 
   /**

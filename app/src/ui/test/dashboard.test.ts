@@ -30,6 +30,29 @@ describe('home screen', () => {
     await waitFor(() => expect(m.router.route).toEqual({ name: 'new', template: 'run' }));
   });
 
+  it('fills the app with demo data', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp();
+    await user.click(await screen.findByRole('button', { name: /Try with demo data/ }));
+    await waitFor(() => expect(m.app.trackers).toHaveLength(7));
+    expect(m.app.events.length).toBeGreaterThan(500);
+    // Measures land on their fields.
+    const run = m.app.trackers.find((t) => t.icon === '🏃')!;
+    const fields = m.app.fields.filter((f) => f.tracker_id === run.id).map((f) => f.id);
+    const ev = m.app.events.find((e) => e.tracker_id === run.id)!;
+    expect(Object.keys(ev.measures!).sort()).toEqual([...fields].sort());
+    expect(await screen.findByText('Demo data loaded')).toBeInTheDocument();
+    expect(screen.queryByText(/Achievement unlocked!/)).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Meditation (demo)' })).toBeInTheDocument();
+  });
+
+  it('does not offer demo data once signed in to a server', async () => {
+    const m = await loadApp();
+    await screen.findByRole('button', { name: /Run$/ });
+    m.sync.user = { id: 'u', display_name: null };
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Try with demo data/ })).not.toBeInTheDocument());
+  });
+
   it('logs an event with +1 and undoes it', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
