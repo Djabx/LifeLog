@@ -38,6 +38,15 @@ export function previousPeriod(key: string, period: ChartPeriod): string {
   return d.toISOString().slice(0, 7);
 }
 
+/** The period after `key`: the next day, week, month or year. */
+export function nextPeriod(key: string, period: ChartPeriod): string {
+  if (period === 'year') return String(Number(key) + 1);
+  if (period === 'day') return keyFromDayNumber(dayNumber(key) + 1);
+  if (period === 'week') return keyFromDayNumber(dayNumber(key) + 7);
+  const [y, m] = key.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+}
+
 /** Ajoute des mois calendaires (le 31 janvier + 1 mois = fin février). */
 export function addMonths(ms: number, months: number): number {
   const d = new Date(ms);

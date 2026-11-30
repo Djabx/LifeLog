@@ -1,6 +1,6 @@
 import type { ChartPeriod, LifeEvent, Period, Tracker, TrackerField } from '../types';
 import { durationOf, isSpan } from './span';
-import { DAY, addMonths, dayKey, dayNumber, keyFromDayNumber, periodKey, previousPeriod } from './time';
+import { DAY, addMonths, dayKey, dayNumber, keyFromDayNumber, nextPeriod, periodKey, previousPeriod } from './time';
 
 export interface Gap {
   from: number;
@@ -96,6 +96,7 @@ export function countInPeriod(events: LifeEvent[], key: string, period: ChartPer
 /**
  * Comptes de N périodes consécutives, de la plus ancienne à la plus récente.
  * offset = nombre de fenêtres de N périodes à remonter (0 : la fenêtre finit sur la période en cours).
+ * A negative offset goes ahead, to the periods of planned events.
  */
 export function periodSeries(
   events: LifeEvent[],
@@ -106,6 +107,8 @@ export function periodSeries(
   offset = 0,
   /** What an event weighs: 1 by default (a count), or its length for instance. */
   weight: (e: LifeEvent) => number = () => 1,
+  /** Periods shown after the current one (to see what is planned). */
+  lead = 0,
 ): { key: string; count: number }[] {
   const counts = new Map<string, number>();
   for (const e of events) {
@@ -114,12 +117,32 @@ export function periodSeries(
   }
   const out: { key: string; count: number }[] = [];
   let k = periodKey(dayKey(now, tzOffset), period);
-  for (let i = 0; i < offset * n; i++) k = previousPeriod(k, period);
+  for (let i = 0; i < lead - offset * n; i++) k = nextPeriod(k, period);
+  for (let i = 0; i < offset * n - lead; i++) k = previousPeriod(k, period);
   for (let i = 0; i < n; i++) {
     out.unshift({ key: k, count: counts.get(k) ?? 0 });
     k = previousPeriod(k, period);
   }
   return out;
+}
+
+/**
+ * How many periods after the current one hold planned events, up to `max`: the chart shows
+ * them by default, so a year with concerts booked in March shows that March.
+ */
+export function leadPeriods(upcoming: LifeEvent[], period: ChartPeriod, now: number, tzOffset: number, max: number): number {
+  let last = '';
+  for (const e of upcoming) {
+    const k = periodKey(evDay(e), period);
+    if (k > last) last = k;
+  }
+  let k = periodKey(dayKey(now, tzOffset), period);
+  let n = 0;
+  while (n < max && k < last) {
+    k = nextPeriod(k, period);
+    n++;
+  }
+  return n;
 }
 
 // ---------- objectifs ----------

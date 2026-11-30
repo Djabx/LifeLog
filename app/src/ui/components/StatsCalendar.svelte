@@ -45,13 +45,18 @@
   /** Fit as many weeks as the card holds: 18px of weekday letters, then 10px squares 2px apart. */
   let width = $state(0);
   const weeks = $derived(width ? Math.max(13, Math.min(53, Math.floor((width - 18 + 2) / 12))) : 26);
-  /** Pages back in time, each as wide as the grid: 0 ends with this week (and the weeks planned ahead). */
+  /**
+   * Pages, each as wide as the grid: 0 ends with this week and the planned weeks just ahead,
+   * positive pages go back in time, negative ones on to the later planned events.
+   */
   let page = $state(0);
-  const ahead = $derived(page ? 0 : futureWeeks(planned, todayKey));
-  const grid = $derived(calendarGrid(weights, planned, todayKey, weeks - ahead, ahead, scale, page * weeks));
+  const ahead = $derived(futureWeeks(planned, todayKey));
+  const grid = $derived(calendarGrid(weights, planned, todayKey, weeks, 0, scale, page * weeks - ahead));
   const firstKey = $derived(grid.columns[0][0].key);
   const lastKey = $derived(grid.columns[grid.columns.length - 1][6].key);
-  const hasOlder = $derived(events.some((e) => evDay(e) < firstKey));
+  const hasOlder = $derived(page < 0 || events.some((e) => evDay(e) < firstKey));
+  const hasNewer = $derived(page > 0 || upcoming.some((e) => evDay(e) > lastKey));
+  const showsToday = $derived(firstKey <= todayKey && todayKey <= lastKey);
   /** « juin – nov. 2026 », « déc. 2024 – nov. 2025 ». */
   const rangeLabel = $derived(
     fmt(firstKey, firstKey.slice(0, 4) === lastKey.slice(0, 4) ? { month: 'short' } : { month: 'short', year: 'numeric' }) +
@@ -90,7 +95,7 @@
     <div class="row nav">
       <button class="icon-btn" disabled={!hasOlder} onclick={() => page++} aria-label={t('stats.cal.older')} title={t('stats.cal.older')}>‹</button>
       <strong class="grow title">{rangeLabel}</strong>
-      <button class="icon-btn" disabled={page === 0} onclick={() => page--} aria-label={t('stats.cal.newer')} title={t('stats.cal.newer')}>›</button>
+      <button class="icon-btn" disabled={!hasNewer} onclick={() => page--} aria-label={t('stats.cal.newer')} title={t('stats.cal.newer')}>›</button>
     </div>
     <p class="small muted hint">{t('stats.cal.range')}{#if measure}<br />{t('stats.cal.measure', { name: measure })}{/if}</p>
     <div class="grid" style:--cols={grid.columns.length}>
@@ -150,7 +155,7 @@
       {#each [1, 2, 3, 4] as l (l)}<i class="sw l{l}"></i>{/each}
       <span>{t(span ? 'stats.cal.longer' : 'stats.cal.more')}</span>
     {/if}
-    {#if month || page === 0}<span class="key"><i class="sw today"></i>{t('stats.cal.today')}</span>{/if}
+    {#if month || showsToday}<span class="key"><i class="sw today"></i>{t('stats.cal.today')}</span>{/if}
     {#if planned.size}<span class="key"><i class="sw planned"></i>{t('stats.cal.planned')}</span>{/if}
   </div>
 

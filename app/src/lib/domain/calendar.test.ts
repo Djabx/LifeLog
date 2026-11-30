@@ -61,6 +61,10 @@ describe('calendarGrid', () => {
     const g = calendarGrid(new Map(), new Set(), today, 9, 0, undefined, 9);
     expect(g.columns[8][6].key).toBe('2026-09-27');
     expect(g.columns.flat().some((d) => d.today)).toBe(false);
+    // And ahead, to later planned days.
+    const next = calendarGrid(new Map(), new Set(['2027-01-27']), today, 9, 0, undefined, -9);
+    expect(next.columns[0][0].key).toBe('2026-11-30');
+    expect(next.columns[8][2]).toMatchObject({ key: '2027-01-27', planned: true, future: true });
   });
 
   it('labels the first column when the next month is far enough', () => {
