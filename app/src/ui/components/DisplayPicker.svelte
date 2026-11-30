@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  import { autoDisplay, displayOptions, type Display } from '../../lib/domain/display';
+  import { autoDisplay, displayOptions, lockedOptions, type Display, type Unlock } from '../../lib/domain/display';
   import { displayLabel, figureOf } from '../../lib/figure';
   import type { TrackerView } from '../../lib/state.svelte';
   import type { Period } from '../../lib/types';
@@ -8,13 +8,16 @@
   /**
    * What a tile shows big: one live preview per choice that makes sense for this tracker,
    * computed from its real data, with « Auto » first. A measure, once picked, also asks
-   * whether to show its last value or its total over a period.
+   * whether to show its last value or its total over a period. The choices this tracker is not
+   * offered yet come after, greyed out, with what would offer them: a tap opens that setting.
    */
   let {
     view,
     value,
     now,
     onpick,
+    onunlock,
+    canPlan = false,
   }: {
     /** The tracker as it would be saved: its own events, the fields being edited. */
     view: TrackerView;
@@ -22,11 +25,17 @@
     value: Display | null;
     now: number;
     onpick: (d: Display | null) => void;
+    /** Opens what a greyed-out choice needs. None: the greyed-out choices only say it. */
+    onunlock?: (u: Unlock) => void;
+    /** A planned event can be added from here (the tile's sheet, not the form of a new tracker). */
+    canPlan?: boolean;
   } = $props();
 
   const tr = $derived(view.tracker);
   const auto = $derived(autoDisplay(tr, view.fields, view.events.length, view.upcoming.length > 0));
   const options = $derived(displayOptions(tr, view.fields, view.upcoming.length > 0, value));
+  const locked = $derived(lockedOptions(tr, view.fields, view.upcoming.length > 0));
+  const canUnlock = (u: Unlock) => !!onunlock && (u !== 'plan' || canPlan);
   const key = (d: Display) => (d.kind === 'measure' ? `measure:${d.field}` : d.kind);
   const selected = $derived(value ? key(value) : 'auto');
 
@@ -44,6 +53,12 @@
       <span class="k">{d ? displayLabel(d, view) : t('display.auto')}</span>
       <span class="v" class:none={fig.none}>{fig.small}</span>
       <span class="s">{d ? fig.sub || ' ' : displayLabel(auto, view)}</span>
+    </button>
+  {/each}
+  {#each locked as { display, unlock } (unlock)}
+    <button type="button" class="opt locked" disabled={!canUnlock(unlock)} onclick={() => onunlock?.(unlock)}>
+      <span class="k">{displayLabel(display, view)}</span>
+      <span class="s">🔒 {t(unlock === 'plan' && !canUnlock(unlock) ? 'display.lock.planTile' : `display.lock.${unlock}`)}</span>
     </button>
   {/each}
 </div>
@@ -79,6 +94,11 @@
     content: '✓'; position: absolute; top: 7px; right: 8px; width: 20px; height: 20px; border-radius: 50%;
     display: grid; place-items: center; background: var(--accent); color: var(--accent-text); font-size: 0.7rem; font-weight: 900;
   }
+  /* Not offered yet: dashed, faded, and says what it needs. */
+  .opt.locked { border-style: dashed; background: transparent; align-content: center; }
+  .opt.locked .k { color: var(--muted); }
+  .opt.locked .k, .opt.locked .s { white-space: normal; }
+  .opt.locked:disabled { cursor: default; opacity: 0.75; }
   .k { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); padding-right: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .v { font-family: var(--font-display); font-size: 1.15rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; overflow-wrap: anywhere; }
   .v.none { color: var(--muted); font-size: 1rem; }

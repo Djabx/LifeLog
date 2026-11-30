@@ -3,7 +3,7 @@
   import { db } from '../../lib/db/client';
   import { uuidv7 } from '../../lib/db/ids';
   import { clockDuration, t } from '../../lib/i18n/index.svelte';
-  import { back, go, replace } from '../../lib/router.svelte';
+  import { back, go, hashParams, replace } from '../../lib/router.svelte';
   import { PALETTE, TEMPLATES } from '../../lib/templates';
   import EmojiPicker from '../components/EmojiPicker.svelte';
   import Fold from '../components/Fold.svelte';
@@ -86,7 +86,9 @@
   const autoTile = $derived(tileSize({ ...draft, tile: null }, preview.display));
 
   // ---------- folds: one open at a time, each closed one sums up its settings ----------
-  let open = $state<string | null>(existing ? null : 'name');
+  /** `?fold=goal`: the setting a greyed-out display choice of the tile needs (see DisplayPicker). */
+  const asked = hashParams().get('fold');
+  let open = $state<string | null>(existing ? (asked && ['type', 'fields', 'goal'].includes(asked) ? asked : null) : 'name');
   const fold = (id: string) => ({ open: open === id, ontoggle: () => (open = open === id ? null : id) });
   const sumName = $derived(name.trim() ? `${icon.trim() ? icon.trim() + ' ' : ''}${name.trim()}` : t('form.sum.unnamed'));
   const sumType = $derived(`${t(`form.polarity.${polarity}`)} · ${t(span ? 'form.kind.span' : 'form.kind.instant').toLocaleLowerCase()}`);
@@ -301,7 +303,7 @@
         <Fold id="t-display" icon="👁️" color="#f76b15" title={t('form.fold.display')} summary={sumDisplay} {...fold('display')}>
           <div class="field">
             <span>{t('display.big')}</span>
-            <DisplayPicker view={preview} value={chosen} now={clock.now} onpick={(d) => (display = d)} />
+            <DisplayPicker view={preview} value={chosen} now={clock.now} onpick={(d) => (display = d)} onunlock={(u) => (open = u === 'span' ? 'type' : u)} />
             <span class="small muted">{t('display.help')}</span>
           </div>
           <div class="field">
