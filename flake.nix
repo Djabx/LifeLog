@@ -1,5 +1,5 @@
 {
-  description = "LifeLog : les succès de ta vie, comme dans un jeu vidéo";
+  description = "LifeLog: track what matters";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 

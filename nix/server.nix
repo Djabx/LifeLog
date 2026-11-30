@@ -40,7 +40,7 @@ rustPlatform.buildRustPackage {
   passthru = { inherit app; };
 
   meta = {
-    description = "Serveur de synchronisation auto-hébergé de LifeLog";
+    description = "Self-hosted sync server for LifeLog";
     license = lib.licenses.mit;
     mainProgram = "lifelog-server";
   };

@@ -1,4 +1,4 @@
-# Module NixOS : services.lifelog
+# NixOS module: services.lifelog
 self:
 {
   config,
@@ -37,32 +37,32 @@ let
 in
 {
   options.services.lifelog = {
-    enable = mkEnableOption "LifeLog, serveur de synchronisation auto-hébergé";
+    enable = mkEnableOption "LifeLog, the self-hosted sync server";
 
     package = mkOption {
       type = types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.server;
       defaultText = lib.literalExpression "lifelog.packages.\${system}.server";
-      description = "Paquet du serveur (avec la PWA embarquée).";
+      description = "Server package (with the embedded PWA).";
     };
 
     listen = mkOption {
       type = types.str;
       default = "127.0.0.1:8080";
-      description = "Adresse d'écoute HTTP. Garder une adresse locale derrière un reverse proxy (Caddy, nginx).";
+      description = "HTTP listen address. Keep a local address behind a reverse proxy (Caddy, nginx).";
     };
 
     publicUrl = mkOption {
       type = types.str;
-      example = "https://lifelog.exemple.fr";
-      description = "URL publique, nécessaire aux passkeys et aux retours OIDC.";
+      example = "https://lifelog.example.com";
+      description = "Public URL, needed for passkeys and OIDC callbacks.";
     };
 
     timezone = mkOption {
       type = types.str;
       default = config.time.timeZone or "UTC";
       defaultText = lib.literalExpression "config.time.timeZone";
-      description = "Fuseau horaire des événements reçus par webhook sans décalage explicite.";
+      description = "Time zone for events received by webhook without an explicit UTC offset.";
     };
 
     database = {
@@ -70,42 +70,42 @@ in
         type = types.nullOr types.str;
         default = null;
         example = "postgres:///lifelog?host=/run/postgresql&user=lifelog";
-        description = "URL de la base (postgres:// ou sqlite://). Par défaut : PostgreSQL local si createLocally, sinon SQLite dans /var/lib/lifelog.";
+        description = "Database URL (postgres:// or sqlite://). Default: local PostgreSQL if createLocally, otherwise SQLite in /var/lib/lifelog.";
       };
       createLocally = mkOption {
         type = types.bool;
         default = false;
-        description = "Crée la base et le rôle « lifelog » dans services.postgresql (authentification peer).";
+        description = "Create the \"lifelog\" database and role in services.postgresql (peer authentication).";
       };
     };
 
     registration.enable = mkOption {
       type = types.bool;
       default = true;
-      description = "Autorise la création de nouveaux comptes. Les comptes existants peuvent toujours se connecter.";
+      description = "Allow creating new accounts. Existing accounts can always sign in.";
     };
 
     auth.passkey = {
       enable = mkOption {
         type = types.bool;
         default = true;
-        description = "Connexion par passkey.";
+        description = "Sign-in with a passkey.";
       };
       allowRegistration = mkOption {
         type = types.bool;
         default = true;
-        description = "Une passkey seule peut créer un compte. Sinon, elle s'ajoute depuis un compte déjà connecté.";
+        description = "A passkey alone can create an account. Otherwise, it is added from an already signed-in account.";
       };
     };
 
     auth.oidc = mkOption {
       default = { };
-      description = "Fournisseurs OpenID Connect (Google, Pocket ID, Authelia…), autant que voulu.";
+      description = "OpenID Connect providers (Google, Pocket ID, Authelia…), as many as you like.";
       example = lib.literalExpression ''
         {
           pocket-id = {
             displayName = "Pocket ID";
-            issuer = "https://id.exemple.fr";
+            issuer = "https://id.example.com";
             clientId = "lifelog";
             clientSecretFile = config.sops.secrets."lifelog/pocket-id".path;
           };
@@ -126,30 +126,30 @@ in
               displayName = mkOption {
                 type = types.str;
                 default = name;
-                description = "Nom affiché sur le bouton de connexion.";
+                description = "Name shown on the sign-in button.";
               };
               issuer = mkOption {
                 type = types.str;
-                description = "URL de l'émetteur OIDC.";
+                description = "OIDC issuer URL.";
               };
               clientId = mkOption {
                 type = types.str;
-                description = "Identifiant client.";
+                description = "Client ID.";
               };
               clientSecretFile = mkOption {
                 type = types.nullOr types.path;
                 default = null;
-                description = "Fichier contenant le secret client (sops-nix, agenix…). Chargé via LoadCredential.";
+                description = "File holding the client secret (sops-nix, agenix…). Loaded via LoadCredential.";
               };
               allowRegistration = mkOption {
                 type = types.bool;
                 default = true;
-                description = "Ce fournisseur peut créer de nouveaux comptes (si registration.enable).";
+                description = "This provider can create new accounts (if registration.enable).";
               };
               scopes = mkOption {
                 type = types.listOf types.str;
                 default = [ "openid" "email" "profile" ];
-                description = "Portées demandées.";
+                description = "Requested scopes.";
               };
             };
           }
@@ -160,13 +160,13 @@ in
     extraSettings = mkOption {
       type = types.attrs;
       default = { };
-      description = "Réglages TOML supplémentaires, fusionnés dans le fichier de configuration.";
+      description = "Extra TOML settings, merged into the configuration file.";
     };
 
     environmentFile = mkOption {
       type = types.nullOr types.path;
       default = null;
-      description = "Fichier de variables LIFELOG_* supplémentaires (secrets éventuels).";
+      description = "File with extra LIFELOG_* variables (secrets, if any).";
     };
   };
 
@@ -209,7 +209,7 @@ in
           lib.filterAttrs (_: p: p.clientSecretFile != null) cfg.auth.oidc
         );
         Restart = "on-failure";
-        # Durcissement
+        # Hardening
         ProtectSystem = "strict";
         ProtectHome = true;
         PrivateTmp = true;
