@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoDisplay, displayOptions, formatDisplay, parseDisplay, resolveDisplay, validDisplay } from './display';
+import { autoDisplay, displayOptions, lockedOptions, formatDisplay, parseDisplay, resolveDisplay, validDisplay } from './display';
 
 const t = { span: null, show_next: null, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null, display: null };
 const goal = { goal_kind: 'max' as const, goal_count: 10, goal_period: 'week' as const };
@@ -34,6 +34,14 @@ describe('display choice', () => {
     // The measure keeps its own settings once chosen.
     const chosen = parseDisplay('measure:glasses:sum:week');
     expect(displayOptions(t, f, false, chosen).map(formatDisplay)).toContain('measure:glasses:sum:week');
+  });
+
+  it('tells what would offer the other choices', () => {
+    const locked = (...a: Parameters<typeof lockedOptions>) => lockedOptions(...a).map((l) => `${l.display.kind}:${l.unlock}`);
+    expect(locked(t, [], false)).toEqual(['span:span', 'next:plan', 'measure:fields', 'goal:goal']);
+    // Nothing locked once everything is there; a span tracker never asks for « Number of times ».
+    expect(locked({ ...t, span: 1, ...goal }, f, true)).toEqual([]);
+    expect(locked({ ...t, show_next: 1 }, f, false)).toEqual(['span:span', 'goal:goal']);
   });
 
   it('falls back to the default when the choice no longer applies', () => {

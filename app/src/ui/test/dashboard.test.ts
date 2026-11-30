@@ -152,6 +152,29 @@ describe('home screen', () => {
     await waitFor(() => expect(m.router.route.name).toBe('edit'));
   });
 
+  it('shows the choices not offered yet, and opens what they need', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
+    await screen.findByRole('button', { name: '+1 Cigarette' });
+    await user.click(menu('Cigarette'));
+    await user.click(screen.getByRole('menuitem', { name: /Show on the tile/ }));
+    // A greyed-out choice opens the form on the setting it needs.
+    await user.click(screen.getByRole('button', { name: /Needs a goal/, hidden: true }));
+    await waitFor(() => expect(m.router.route.name).toBe('edit'));
+    expect(location.hash).toContain('fold=goal');
+    expect(await screen.findByRole('button', { name: /^Goal/, expanded: true })).toBeInTheDocument();
+  });
+
+  it('plans an event from a greyed-out countdown', async () => {
+    const user = userEvent.setup();
+    await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
+    await screen.findByRole('button', { name: '+1 Cigarette' });
+    await user.click(menu('Cigarette'));
+    await user.click(screen.getByRole('menuitem', { name: /Show on the tile/ }));
+    await user.click(screen.getByRole('button', { name: /Plan one/, hidden: true }));
+    expect(within(await screen.findByRole('dialog')).getByRole('heading')).toHaveTextContent('Plan');
+  });
+
   it('starts and stops a period', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Sleep', icon: '😴', polarity: 'good', display_mode: 'frequency', span: 1 }, []));

@@ -15,7 +15,8 @@ beforeEach(() => {
   vi.stubGlobal('confirm', () => true);
 });
 
-const fold = (title: string) => screen.getByRole('button', { name: new RegExp(`^${title}`) });
+/** A fold's header (the display picker also has buttons named after the folds: its greyed-out choices). */
+const fold = (title: string) => screen.getAllByRole('button', { name: new RegExp(`^${title}`) }).find((b) => b.hasAttribute('aria-expanded'))!;
 
 async function edit(arrange: (api: Api) => { id: string }) {
   let id = '';
@@ -26,6 +27,20 @@ async function edit(arrange: (api: Api) => { id: string }) {
 }
 
 describe('tracker form', () => {
+  it('opens the setting a greyed-out display choice needs', async () => {
+    const user = userEvent.setup();
+    await edit((api) => api.saveTracker(base, []));
+    await user.click(fold('Display'));
+    const picker = screen.getByRole('radiogroup', { name: 'Big on the tile' });
+    // Nothing planned can be added from the form: the choice only says where.
+    expect(within(picker).getByRole('button', { name: /Plan one from ▾/ })).toBeDisabled();
+    await user.click(within(picker).getByRole('button', { name: /Needs a measure/ }));
+    expect(fold('Measures')).toHaveAttribute('aria-expanded', 'true');
+    await user.click(fold('Display'));
+    await user.click(within(picker).getByRole('button', { name: /For a tracker over a period/ }));
+    expect(fold('Type')).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('creates a tracker from scratch', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/new');

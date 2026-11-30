@@ -8,7 +8,7 @@
   import { go } from '../../lib/router.svelte';
   import GoalBar from './GoalBar.svelte';
   import DisplayPicker from './DisplayPicker.svelte';
-  import { formatDisplay, parseDisplay, type Display } from '../../lib/domain/display';
+  import { formatDisplay, parseDisplay, type Display, type Unlock } from '../../lib/domain/display';
   import Tally from './Tally.svelte';
 
   import type { LifeEvent } from '../../lib/types';
@@ -69,6 +69,13 @@
   let sheet = $state<HTMLDialogElement>();
   /** The user's choice while it applies, null for Auto. */
   const chosen = $derived(tr.display && formatDisplay(view.display) === tr.display ? parseDisplay(tr.display) : null);
+  /** A greyed-out choice: plan an event right here, or open the setting it needs in the form. */
+  function unlock(u: Unlock) {
+    sheet?.close();
+    if (u === 'plan') onlog(view, 'plan');
+    else go(`t/${tr.id}/edit?fold=${u === 'span' ? 'type' : u}`);
+  }
+
   async function setDisplay(d: Display | null) {
     sheet?.close();
     const before = tr.display ?? null;
@@ -161,7 +168,7 @@
     <span class="grab" aria-hidden="true"></span>
     <h2 id="display-{tr.id}">{tr.icon ?? ''} {t('display.title')}</h2>
     <p class="small muted">{t('display.sheetHelp')}</p>
-    <DisplayPicker {view} value={chosen} {now} onpick={setDisplay} />
+    <DisplayPicker {view} value={chosen} {now} onpick={setDisplay} onunlock={unlock} canPlan />
     <p class="more"><a href="#/t/{tr.id}/edit" onclick={(e) => { e.preventDefault(); sheet?.close(); go(`t/${tr.id}/edit`); }}>{t('display.more')}</a></p>
   </div>
 </dialog>

@@ -71,6 +71,24 @@ export function displayOptions(t: Facts, fields: Pick<TrackerField, 'id'>[], pla
   return out;
 }
 
+/** What a tracker lacks for a choice it is not offered: periods, a goal, a measure, a planned event. */
+export type Unlock = 'span' | 'goal' | 'fields' | 'plan';
+
+/**
+ * The choices not offered to this tracker yet, with what would offer them, so that the picker
+ * can show them greyed out. Only what can be added: « Number of times » for a span tracker is
+ * left out, a span tracker counts periods.
+ */
+export function lockedOptions(t: Facts, fields: Pick<TrackerField, 'id'>[], planned: boolean): { display: Display; unlock: Unlock }[] {
+  const offered = new Set(displayOptions(t, fields, planned).map((d) => d.kind));
+  const out: { display: Display; unlock: Unlock }[] = [];
+  if (!offered.has('span')) out.push({ display: { kind: 'span' }, unlock: 'span' });
+  if (!offered.has('next')) out.push({ display: { kind: 'next' }, unlock: 'plan' });
+  if (!offered.has('measure')) out.push({ display: { kind: 'measure' }, unlock: 'fields' });
+  if (!offered.has('goal')) out.push({ display: { kind: 'goal' }, unlock: 'goal' });
+  return out;
+}
+
 /**
  * The automatic choice. It keeps what the tile showed before this choice existed: periods
  * for a span tracker, the countdown or the time since when asked for, else the measures,
