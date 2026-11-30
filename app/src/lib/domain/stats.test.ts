@@ -91,6 +91,36 @@ describe('périodes affichées', () => {
     expect(months.map((d) => d.key)[0]).toBe('2024-12');
     expect(months[1].count).toBe(1); // janvier 2025
   });
+
+  it('goes ahead to planned periods with a negative offset', async () => {
+    const { periodSeries } = await import('./stats');
+    const ev = (iso: string) => ({ id: iso, tracker_id: 't', occurred_at: iso, tz_offset: 0, measures: {}, note: '', created_at: iso, updated_at: '', device_id: '', deleted_at: null });
+    const planned = [ev('2027-03-05T19:30:00Z'), ev('2027-03-13T19:30:00Z'), ev('2027-05-21T19:30:00Z')];
+    const now = Date.parse('2026-11-30T08:00:00Z');
+    const months = periodSeries(planned as never, 'month', 12, now, 0, -1);
+    expect(months[0].key).toBe('2026-12');
+    expect(months.at(-1)?.key).toBe('2027-11');
+    expect(months.find((d) => d.key === '2027-03')?.count).toBe(2);
+    const weeks = periodSeries(planned as never, 'week', 2, now, 0, -1);
+    expect(weeks.map((d) => d.key)).toEqual(['2026-12-07', '2026-12-14']);
+    expect(periodSeries(planned as never, 'year', 2, now, 0, -1).map((d) => [d.key, d.count])).toEqual([['2027', 3], ['2028', 0]]);
+    expect(periodSeries(planned as never, 'day', 1, now, 0, -1)[0].key).toBe('2026-12-01');
+  });
+
+  it('leads with the periods ahead that hold planned events', async () => {
+    const { leadPeriods, periodSeries } = await import('./stats');
+    const ev = (iso: string) => ({ id: iso, tracker_id: 't', occurred_at: iso, tz_offset: 0, measures: {}, note: '', created_at: iso, updated_at: '', device_id: '', deleted_at: null });
+    const planned = [ev('2027-03-05T19:30:00Z'), ev('2027-05-21T19:30:00Z')] as never;
+    const now = Date.parse('2026-11-30T08:00:00Z');
+    expect(leadPeriods(planned, 'year', now, 0, 5)).toBe(1);
+    expect(leadPeriods(planned, 'month', now, 0, 6)).toBe(6);
+    expect(leadPeriods(planned, 'month', now, 0, 3)).toBe(3);
+    expect(leadPeriods([], 'week', now, 0, 6)).toBe(0);
+    const months = periodSeries(planned, 'month', 12, now, 0, 0, undefined, 6);
+    expect([months[0].key, months.at(-1)?.key]).toEqual(['2026-06', '2027-05']);
+    // One page back: the 12 months before.
+    expect(periodSeries(planned, 'month', 12, now, 0, 1, undefined, 6).at(-1)?.key).toBe('2026-05');
+  });
 });
 
 describe('mesures par période', () => {

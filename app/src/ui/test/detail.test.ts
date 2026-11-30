@@ -117,9 +117,13 @@ describe('tracker page', () => {
     expect(older).toBeEnabled();
     await user.click(older);
     await user.click(screen.getByRole('button', { name: 'Today' }));
-    expect(screen.getByRole('button', { name: 'Next period' })).toBeDisabled();
     await user.click(older);
     await user.click(screen.getByRole('button', { name: 'Next period' }));
+
+    // The race planned in 2 days shows ahead of today, as an outlined part.
+    expect(screen.getByText(/· 1 planned$/)).toBeInTheDocument();
+    expect(screen.getByTitle(/· 1 planned$/)).toHaveTextContent('+1');
+    expect(screen.getByRole('button', { name: 'Next period' })).toBeDisabled();
   });
 
   it('shows the calendar and opens a month for the details of a day', async () => {
@@ -128,14 +132,21 @@ describe('tracker page', () => {
       const t = runs(api);
       api.saveEvent({ tracker_id: t.id, occurred_at: ago(70 * DAY), note: 'old' });
       api.saveEvent({ tracker_id: t.id, occurred_at: ago(400 * DAY), note: 'last year' });
+      api.saveEvent({ tracker_id: t.id, occurred_at: ago(-70 * DAY), note: 'far' });
       return t;
     });
     await user.click(screen.getByRole('button', { name: 'Statistics' }));
     expect(screen.getByText(/^1 square = 1 day/)).toBeInTheDocument();
 
+    // The chart pages on to the far planned run, beyond the weeks it leads with.
+    const chartNext = screen.getByRole('button', { name: 'Next period' });
+    await user.click(chartNext);
+    expect(screen.getByText('0 times in this range · 1 planned')).toBeInTheDocument();
+    expect(chartNext).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+
     // Back a page to last year's runs, and forth.
     const later = screen.getByRole('button', { name: 'Later' });
-    expect(later).toBeDisabled();
     const range = screen.getByText(/ – /, { selector: 'strong' }).textContent;
     await user.click(screen.getByRole('button', { name: 'Earlier' }));
     expect(screen.getByText(/ – /, { selector: 'strong' }).textContent).not.toBe(range);
@@ -143,6 +154,15 @@ describe('tracker page', () => {
     expect(screen.getByRole('button', { name: 'Earlier' })).toBeDisabled();
     await user.click(later);
     await user.click(later);
+    expect(screen.getByText(/ – /, { selector: 'strong' }).textContent).toBe(range);
+
+    // Planned events beyond the weeks shown: on to them, then back.
+    const far = m.app.events.find((e) => e.note === 'far')!;
+    await user.click(later);
+    expect(screen.getByRole('button', { name: new RegExp(`${new Date(far.occurred_at).getFullYear()} · Planned$`) })).toBeInTheDocument();
+    expect(later).toBeDisabled();
+    expect(screen.queryByText('Today')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Earlier' }));
     expect(screen.getByText(/ – /, { selector: 'strong' }).textContent).toBe(range);
     expect(screen.getByText('Planned')).toBeInTheDocument();
     // Its colours follow the measure picked for the chart; all measures keep the count.
@@ -165,8 +185,9 @@ describe('tracker page', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
 
     // Back to older months and forth; an empty day says so.
+    // Later months hold the far planned run.
     const next = screen.getByRole('button', { name: 'Next month' });
-    expect(next).toBeDisabled();
+    expect(next).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'Previous month' }));
     expect(screen.queryByText(month)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Next month' }));

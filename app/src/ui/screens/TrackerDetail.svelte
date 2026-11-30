@@ -4,7 +4,7 @@
   import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtNumber, fmtRelative, humanDuration, locale, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
   import { figureOf } from '../../lib/figure';
-  import { evDay, eventsInRange, fieldSummaries, measureSeries, periodSeries } from '../../lib/domain/stats';
+  import { evDay, eventsInRange, fieldSummaries, leadPeriods, measureSeries, periodSeries } from '../../lib/domain/stats';
   import { dayKey, periodKey } from '../../lib/domain/time';
   import { localOffset } from '../../lib/db/store';
   import { PALETTE, unitLabel } from '../../lib/templates';
@@ -36,10 +36,18 @@
   const WINDOW: Record<ChartPeriod, number> = { day: 14, week: 12, month: 12, year: 10 };
   /** Span trackers chart hours per period; the others count events. */
   const hours = (e: LifeEvent) => durationOf(e) / 3_600_000;
+  /** Up to half the chart goes to the periods ahead that hold planned events. */
+  const lead = $derived(view ? leadPeriods(view.upcoming, chartPeriod, clock.now, localOffset(), Math.floor(WINDOW[chartPeriod] / 2)) : 0);
   const series = $derived(
-    view ? periodSeries(view.events, chartPeriod, WINDOW[chartPeriod], clock.now, localOffset(), chartOffset, view.span ? hours : undefined) : [],
+    view ? periodSeries(view.events, chartPeriod, WINDOW[chartPeriod], clock.now, localOffset(), chartOffset, view.span ? hours : undefined, lead) : [],
   );
+  /** Planned events of the same periods, drawn on top of the bars. */
+  const plannedSeries = $derived(
+    view ? periodSeries(view.upcoming, chartPeriod, WINDOW[chartPeriod], clock.now, localOffset(), chartOffset, view.span ? hours : undefined, lead) : [],
+  );
+  const bars = $derived(series.map((d, i) => ({ ...d, planned: plannedSeries[i]?.count ?? 0 })));
   const seriesTotal = $derived(series.reduce((n, d) => n + d.count, 0));
+  const plannedTotal = $derived(plannedSeries.reduce((n, d) => n + d.count, 0));
   /** A goal of a span tracker is in minutes: « 7 h ». */
   const goalAmount = (n: number) => (view?.span ? clockDuration(n * 60_000) : String(n));
 
@@ -64,7 +72,13 @@
       : [],
   );
   /** Il reste des événements avant la fenêtre affichée. */
-  const hasOlder = $derived(!!view && !!series.length && view.events.some((e) => periodKey(evDay(e), chartPeriod) < series[0].key));
+  const hasOlder = $derived(
+    chartOffset < 0 || (!!view && !!series.length && view.events.some((e) => periodKey(evDay(e), chartPeriod) < series[0].key)),
+  );
+  /** Later periods: back towards today, or ahead to the planned events. */
+  const hasNewer = $derived(
+    chartOffset > 0 || (!!view && !!series.length && view.upcoming.some((e) => periodKey(evDay(e), chartPeriod) > series[series.length - 1].key)),
+  );
   function setPeriod(p: ChartPeriod) {
     chartPeriod = p;
     chartOffset = 0;
@@ -328,16 +342,16 @@
           <button class="icon-btn" disabled={!hasOlder} onclick={() => chartOffset++} aria-label={t('detail.chart.older')} title={t('detail.chart.older')}>‹</button>
           <div class="grow range">
             <div>{rangeLabel()}</div>
-            <div class="small muted">{view.span ? t('span.total', { d: clockDuration(seriesTotal * 3_600_000) }) : t('detail.chart.total', { n: seriesTotal })}</div>
-            {#if chartOffset > 0}
+            <div class="small muted">{view.span ? t('span.total', { d: clockDuration(seriesTotal * 3_600_000) }) : t('detail.chart.total', { n: seriesTotal })}{#if plannedTotal}{' · '}{view.span ? t('span.planned', { d: clockDuration(plannedTotal * 3_600_000) }) : t('detail.chart.planned', { n: plannedTotal })}{/if}</div>
+            {#if chartOffset !== 0}
               <button class="linkish small" onclick={() => (chartOffset = 0)}>{t('detail.chart.latest')}</button>
             {/if}
           </div>
-          <button class="icon-btn" disabled={chartOffset === 0} onclick={() => chartOffset--} aria-label={t('detail.chart.newer')} title={t('detail.chart.newer')}>›</button>
+          <button class="icon-btn" disabled={!hasNewer} onclick={() => chartOffset--} aria-label={t('detail.chart.newer')} title={t('detail.chart.newer')}>›</button>
         </div>
         {#if chartShow === 'count' || !lineSeries.length}
           <BarChart
-            data={series}
+            data={bars}
             {color}
             target={view.goal?.period === chartPeriod ? (view.span ? view.goal.target / 60 : view.goal.target) : null}
             labelOf={periodLabel}
