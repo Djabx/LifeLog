@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/Djabx/LifeLog/compare/v0.8.0...v0.9.0) (2026-11-30)
+
+
+### Features
+
+* **app:** set up outgoing webhooks from a tracker's settings ([d20e0c4](https://github.com/Djabx/LifeLog/commit/d20e0c4ce42321e8f7ad0960a4da523c15ef54f8))
+* **server:** call outgoing webhooks when an entry changes ([4cf3886](https://github.com/Djabx/LifeLog/commit/4cf38868e06f0bccd29f4205665b087965d468c4))
+
 ## [0.8.0](https://github.com/Djabx/LifeLog/compare/v0.7.0...v0.8.0) (2026-11-30)
 
 
