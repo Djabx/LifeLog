@@ -216,6 +216,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0009_outhooks.sql"),
     include_str!("../migrations/postgres/0010_forges.sql"),
     include_str!("../migrations/postgres/0011_manual.sql"),
+    include_str!("../migrations/postgres/0012_caldav_accounts.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -229,6 +230,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0009_outhooks.sql"),
     include_str!("../migrations/sqlite/0010_forges.sql"),
     include_str!("../migrations/sqlite/0011_manual.sql"),
+    include_str!("../migrations/sqlite/0012_caldav_accounts.sql"),
 ];
 
 impl Db {

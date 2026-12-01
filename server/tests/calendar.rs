@@ -209,9 +209,10 @@ async fn caldav_account() {
     let account =
         |user: &str, pw: &str| json!({ "server": base, "username": user, "password": pw });
 
-    for user in ["alex", "wk"] {
-        let (s, v) = post(&c, "/api/v1/calendars/account", account(user, "app-pw")).await;
-        assert_eq!(s, StatusCode::OK, "{user}: {v}");
+    let mut ids = vec![];
+    for user in ["alex", "wk", "alex"] {
+        let (s, v) = post(&c, "/api/v1/caldav-accounts", account(user, "app-pw")).await;
+        assert_eq!(s, StatusCode::CREATED, "{user}: {v}");
         let names: Vec<_> = v["calendars"]
             .as_array()
             .unwrap()
@@ -220,20 +221,44 @@ async fn caldav_account() {
             .collect();
         assert_eq!(names, ["shared-home", "Work"], "{user}");
         assert_eq!(v["calendars"][1]["color"], "#FF0000");
+        assert!(v["account"]["password"].is_null() && v["account"]["secret"].is_null());
+        ids.push(v["account"]["id"].as_str().unwrap().to_string());
     }
+    // The same account again is the same one.
+    assert_eq!(ids[0], ids[2]);
+    let (_, v, _) = c.req("GET", "/api/v1/caldav-accounts", None, None).await;
+    assert_eq!(v["accounts"].as_array().unwrap().len(), 2);
+    assert_eq!(v["accounts"][0]["hint"], "alex · dav.example.org");
+    let alex = ids[0].clone();
 
-    let (s, v) = post(&c, "/api/v1/calendars/account", account("alex", "wrong")).await;
+    let (s, v) = post(&c, "/api/v1/caldav-accounts", account("alex", "wrong")).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert!(v["error"].as_str().unwrap().contains("accès refusé"), "{v}");
     let (s, _) = post(
         &c,
-        "/api/v1/calendars/account",
+        "/api/v1/caldav-accounts",
         json!({ "server": "https://localhost/", "username": "a", "password": "b" }),
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 
-    let source = json!({ "kind": "caldav", "server": base, "username": "alex", "password": "app-pw", "calendar": server.url("dav.example.org", "/cal/work/"), "name": "Work" });
+    // Its calendars, read again with the kept password.
+    let (s, v, _) = c
+        .req(
+            "GET",
+            &format!("/api/v1/caldav-accounts/{alex}/calendars"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["calendars"].as_array().unwrap().len(), 2);
+    let (s, _, _) = c
+        .req("GET", "/api/v1/caldav-accounts/nope/calendars", None, None)
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let source = json!({ "kind": "account", "account": alex, "calendar": server.url("dav.example.org", "/cal/work/"), "name": "Work" });
     let (s, v) = post(&c, "/api/v1/calendars/preview", json!({ "source": source })).await;
     assert_eq!(s, StatusCode::OK, "{v}");
     assert_eq!(
@@ -251,9 +276,10 @@ async fn caldav_account() {
     assert_eq!(s, StatusCode::CREATED, "{v}");
     assert_eq!(v["calendar"]["kind"], "caldav");
     assert_eq!(v["calendar"]["hint"], "alex · dav.example.org");
+    assert_eq!(v["calendar"]["account_id"], alex.as_str());
     assert_eq!(notes(&c).await, ["Review · Arena"]);
 
-    // A calendar that is gone: the error is kept on the feed.
+    // A password given with the calendar makes an account of it.
     let gone = json!({ "kind": "caldav", "server": base, "username": "alex", "password": "app-pw", "calendar": server.url("dav.example.org", "/cal/nope/") });
     let (s, v) = post(
         &c,
@@ -262,6 +288,7 @@ async fn caldav_account() {
     )
     .await;
     assert_eq!(s, StatusCode::CREATED);
+    // A calendar that is gone: the error is kept on the feed.
     assert!(
         v["calendar"]["last_error"]
             .as_str()
@@ -270,16 +297,99 @@ async fn caldav_account() {
         "{v}"
     );
     assert_eq!(v["calendar"]["name"], "Calendrier");
+    assert_eq!(v["calendar"]["account_id"], alex.as_str());
 
-    // Refused before storing: a local server.
+    // Refused before storing: a local server, an unknown account.
     let local = json!({ "kind": "caldav", "server": "https://10.0.0.2/", "username": "a", "password": "b", "calendar": server.url("dav.example.org", "/cal/work/") });
-    let (s, _) = post(
-        &c,
-        "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": local }),
-    )
-    .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let unknown = json!({ "kind": "account", "account": "nope", "calendar": server.url("dav.example.org", "/cal/work/") });
+    for source in [local, unknown] {
+        let (s, _) = post(
+            &c,
+            "/api/v1/calendars",
+            json!({ "tracker_id": "t1", "source": source }),
+        )
+        .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+    }
+
+    // Removing the account unlinks its calendars, and keeps their events.
+    let (s, _, _) = c
+        .req(
+            "DELETE",
+            &format!("/api/v1/caldav-accounts/{alex}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v, _) = c.req("GET", "/api/v1/calendars", None, None).await;
+    assert_eq!(v["calendars"], json!([]));
+    assert_eq!(notes(&c).await, ["Review · Arena"]);
+    let (s, _, _) = c
+        .req(
+            "DELETE",
+            &format!("/api/v1/caldav-accounts/{alex}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+/// Calendars linked before accounts existed get theirs, and keep being read.
+#[tokio::test]
+async fn caldav_feeds_get_an_account() {
+    use lifelog_server::calendar::{accounts, NewFeed, Source};
+    let server = calendars().await;
+    let (state, c) = signed_in(&server).await;
+    let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
+    let uid = me["user"]["id"].as_str().unwrap();
+    let source = Source::Caldav {
+        server: server.url("dav.example.org", "/"),
+        username: "alex".into(),
+        password: "app-pw".into(),
+        calendar: server.url("dav.example.org", "/cal/work/"),
+        name: Some("Work".into()),
+    };
+    let sealed = state.seal_source(&source).unwrap();
+    for name in ["Work", "Work again"] {
+        state
+            .db
+            .insert_feed(
+                uid,
+                &sealed,
+                &NewFeed {
+                    tracker_id: "t1",
+                    source: &source,
+                    hint: &source.hint(),
+                    name,
+                    include_past: true,
+                    title_filter: None,
+                },
+            )
+            .await
+            .unwrap();
+    }
+    assert_eq!(accounts::adopt(&state).await.unwrap(), 2);
+    // Done once.
+    assert_eq!(accounts::adopt(&state).await.unwrap(), 0);
+
+    let (_, v, _) = c.req("GET", "/api/v1/caldav-accounts", None, None).await;
+    let list = v["accounts"].as_array().unwrap();
+    assert_eq!(list.len(), 1, "{v}");
+    let (_, v, _) = c.req("GET", "/api/v1/calendars", None, None).await;
+    let feeds = v["calendars"].as_array().unwrap();
+    assert!(
+        feeds.iter().all(|f| f["account_id"] == list[0]["id"]),
+        "{v}"
+    );
+    assert_eq!(feeds[0]["hint"], "alex · dav.example.org");
+
+    let id = feeds[0]["id"].as_str().unwrap();
+    let (s, v) = post(&c, &format!("/api/v1/calendars/{id}/sync"), json!({})).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(v["calendar"]["last_error"].is_null(), "{v}");
+    assert_eq!(v["calendar"]["stats"]["added"], 2);
 }
 
 #[tokio::test]
@@ -287,7 +397,7 @@ async fn caldav_without_calendars() {
     let server = calendars().await;
     let (_, c) = signed_in(&server).await;
     // A server that answers but knows no principal.
-    let (s, v) = post(&c, "/api/v1/calendars/account", json!({ "server": server.url("dav.example.org", "/broken/"), "username": "alex", "password": "app-pw" })).await;
+    let (s, v) = post(&c, "/api/v1/caldav-accounts", json!({ "server": server.url("dav.example.org", "/broken/"), "username": "alex", "password": "app-pw" })).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
 }
 
@@ -298,7 +408,10 @@ async fn calendar_routes_need_a_session() {
     let mut c = Client::anonymous(&state);
     for (m, uri) in [
         ("GET", "/api/v1/calendars"),
-        ("POST", "/api/v1/calendars/account"),
+        ("GET", "/api/v1/caldav-accounts"),
+        ("POST", "/api/v1/caldav-accounts"),
+        ("GET", "/api/v1/caldav-accounts/x/calendars"),
+        ("DELETE", "/api/v1/caldav-accounts/x"),
         ("POST", "/api/v1/calendars/preview"),
     ] {
         let body = (m == "POST").then(|| json!({ "server": "", "username": "", "password": "", "source": { "kind": "link", "url": "" } }));

@@ -5,6 +5,8 @@
   import { go } from '../../lib/router.svelte';
   import { FORGE_ICONS, forgeName, type ForgeAccount, type ForgeKind, type ForgeLink } from '../../lib/forges';
   import ForgeAccountForm from './ForgeAccountForm.svelte';
+  import { caldavName, type CaldavAccount, type RemoteCalendar } from '../../lib/caldav';
+  import CaldavAccountForm from './CaldavAccountForm.svelte';
 
   /**
    * The external accounts of the user (general settings): each is set once, with its token,
@@ -12,10 +14,13 @@
    */
   let accounts = $state<ForgeAccount[]>([]);
   let links = $state<ForgeLink[]>([]);
-  let adding = $state(false);
+  let calAccounts = $state<CaldavAccount[]>([]);
+  let feeds = $state<{ id: string; tracker_id: string; account_id: string | null; name: string; last_error: string | null }[]>([]);
+  let adding = $state<'forge' | 'caldav' | null>(null);
 
   const kindLabel = (k: ForgeKind) => t(`forge.kind.${k}`);
   const nameOf = (a: ForgeAccount) => forgeName(a, kindLabel(a.kind));
+  const calName = (a: CaldavAccount) => caldavName(a, t('cal.dav.icloud'));
   const trackerName = (id: string) => app.trackers.find((x) => x.id === id)?.name ?? id;
 
   async function load() {
@@ -29,20 +34,38 @@
     } catch {
       /* offline, or a server without forge accounts */
     }
+    try {
+      const [a, f] = await Promise.all([
+        api<{ accounts: CaldavAccount[] }>('/api/v1/caldav-accounts'),
+        api<{ calendars: typeof feeds }>('/api/v1/calendars'),
+      ]);
+      calAccounts = a.accounts;
+      feeds = f.calendars;
+    } catch {
+      /* offline, or a server without CalDAV accounts */
+    }
   }
   $effect(() => void load());
 
   function created(a: ForgeAccount, repos: number) {
-    adding = false;
+    adding = null;
     toast(t('accounts.added', { name: nameOf(a), repos }), { icon: FORGE_ICONS[a.kind] });
     void load();
   }
 
-  async function remove(a: ForgeAccount, used: ForgeLink[]) {
-    const msg = used.length ? t('accounts.removeConfirmUsed', { name: nameOf(a), trackers: used.map((l) => trackerName(l.tracker_id)).join(', ') }) : t('accounts.removeConfirm', { name: nameOf(a) });
+  function calCreated(a: CaldavAccount, calendars: RemoteCalendar[]) {
+    adding = null;
+    toast(t('accounts.addedCaldav', { name: calName(a), calendars: calendars.length }), { icon: '📆' });
+    void load();
+  }
+
+  /** The trackers an account feeds, each named once. */
+  const trackersOf = (used: { tracker_id: string }[]) => [...new Set(used.map((l) => trackerName(l.tracker_id)))].join(', ');
+
+  async function remove(path: string, msg: string) {
     if (!confirm(msg)) return;
     try {
-      await api(`/api/v1/forge-accounts/${a.id}`, { method: 'DELETE' });
+      await api(path, { method: 'DELETE' });
       toast(t('accounts.removed'));
       await load();
     } catch (e) {
@@ -53,7 +76,7 @@
 
 <h3>{t('accounts.title')}</h3>
 <p class="small muted">{t('accounts.help')}</p>
-{#if accounts.length}
+{#if accounts.length || calAccounts.length}
   <ul class="list card accounts">
     {#each accounts as a (a.id)}
       {@const used = links.filter((l) => l.account_id === a.id)}
@@ -63,7 +86,7 @@
             {FORGE_ICONS[a.kind]} <strong>{nameOf(a)}</strong>
             <br /><span class="small muted">{used.length ? t('accounts.usedBy') : t('accounts.unused')}</span>
           </span>
-          <button class="btn small danger" onclick={() => remove(a, used)}>{t('accounts.remove')}</button>
+          <button class="btn small danger" onclick={() => remove(`/api/v1/forge-accounts/${a.id}`, used.length ? t('accounts.removeConfirmUsed', { name: nameOf(a), trackers: trackersOf(used) }) : t('accounts.removeConfirm', { name: nameOf(a) }))}>{t('accounts.remove')}</button>
         </div>
         {#each used as l (l.id)}
           <div class="row use">
@@ -73,14 +96,37 @@
         {/each}
       </li>
     {/each}
+    {#each calAccounts as a (a.id)}
+      {@const used = feeds.filter((f) => f.account_id === a.id)}
+      <li>
+        <div class="row">
+          <span class="grow">
+            📆 <strong>{calName(a)}</strong>
+            <br /><span class="small muted">{used.length ? t('accounts.usedBy') : t('accounts.unused')}</span>
+          </span>
+          <button class="btn small danger" onclick={() => remove(`/api/v1/caldav-accounts/${a.id}`, used.length ? t('accounts.removeConfirmCaldavUsed', { name: calName(a), trackers: trackersOf(used) }) : t('accounts.removeConfirmCaldav', { name: calName(a) }))}>{t('accounts.remove')}</button>
+        </div>
+        {#each used as f (f.id)}
+          <div class="row use">
+            <span class="grow small">{trackerName(f.tracker_id)} · {f.name}{#if f.last_error}<span class="muted"> · ⚠️ {f.last_error}</span>{/if}</span>
+            <button class="btn small" onclick={() => go(`t/${f.tracker_id}/edit?fold=calendar`)}>✏️ {t('forge.overview.open')}</button>
+          </div>
+        {/each}
+      </li>
+    {/each}
   </ul>
 {:else if !adding}
   <p class="small muted">{t('forge.overview.none')}</p>
 {/if}
-{#if adding}
-  <div class="card add"><ForgeAccountForm oncreated={created} oncancel={() => (adding = false)} /></div>
+{#if adding === 'forge'}
+  <div class="card add"><ForgeAccountForm oncreated={created} oncancel={() => (adding = null)} /></div>
+{:else if adding === 'caldav'}
+  <div class="card add"><CaldavAccountForm oncreated={calCreated} oncancel={() => (adding = null)} /></div>
 {:else}
-  <button class="btn small add-btn" onclick={() => (adding = true)}>＋ {t('accounts.addForge')}</button>
+  <div class="row add-btn">
+    <button class="btn small" onclick={() => (adding = 'caldav')}>＋ 📆 {t('accounts.addCaldav')}</button>
+    <button class="btn small" onclick={() => (adding = 'forge')}>＋ 🧑‍💻 {t('accounts.addForge')}</button>
+  </div>
 {/if}
 
 <style>
@@ -88,5 +134,5 @@
   .accounts li { padding: 10px 0; display: grid; gap: 6px; }
   .use { padding-left: 26px; }
   .add { padding: 14px 16px; margin-top: 10px; }
-  .add-btn { margin-top: 10px; }
+  .add-btn { margin-top: 10px; flex-wrap: wrap; }
 </style>
