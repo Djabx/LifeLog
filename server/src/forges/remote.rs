@@ -1,0 +1,468 @@
+//! Reading a forge's REST API: who the token belongs to, its repositories, their commits.
+//!
+//! GitHub, GitLab and Forgejo (or Gitea) each have their own API, with the same three
+//! questions. Only the default branch of each repository is read: a branch that is rebased
+//! before it is merged would otherwise count its commits twice, under two SHAs.
+
+use crate::calendar::fetch::check_url;
+use anyhow::{anyhow, bail, Context, Result};
+use chrono::{DateTime, FixedOffset, SecondsFormat, Utc};
+use reqwest::StatusCode;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use url::Url;
+
+/// Most pages read for one list (repositories, or the commits of one repository).
+const MAX_PAGES: u32 = 100;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Github,
+    Gitlab,
+    /// Forgejo, and Gitea (same API).
+    Forgejo,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Github => "github",
+            Kind::Gitlab => "gitlab",
+            Kind::Forgejo => "forgejo",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Kind> {
+        match s {
+            "github" => Some(Kind::Github),
+            "gitlab" => Some(Kind::Gitlab),
+            "forgejo" => Some(Kind::Forgejo),
+            _ => None,
+        }
+    }
+
+    /// The instance when none is given.
+    pub fn default_url(self) -> Option<&'static str> {
+        match self {
+            Kind::Github => Some("https://github.com"),
+            Kind::Gitlab => Some("https://gitlab.com"),
+            Kind::Forgejo => None,
+        }
+    }
+}
+
+/// The owner of a token.
+#[derive(Debug, Clone, Serialize)]
+pub struct Me {
+    pub login: String,
+    /// Addresses the forge knows for the account (lowercase, without duplicates).
+    pub emails: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Repo {
+    /// `owner/name`.
+    pub name: String,
+    /// What the API calls it by (GitLab: its number; elsewhere `owner/name`).
+    pub key: String,
+    pub branch: String,
+    /// Last push (or activity): a repository untouched since the last reading is skipped.
+    pub active_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Commit {
+    pub sha: String,
+    pub repo: String,
+    /// First line of the message.
+    pub title: String,
+    pub email: String,
+    pub at: DateTime<FixedOffset>,
+    pub url: Option<String>,
+}
+
+/// A forge account, ready to be asked.
+pub struct Remote<'a> {
+    pub http: &'a reqwest::Client,
+    pub kind: Kind,
+    /// Root of the API (`https://api.github.com`, `https://gitlab.com/api/v4`…).
+    pub api: Url,
+    pub token: &'a str,
+}
+
+/// The instance address as typed (`git.example.org`, `https://git.example.org/`), cleaned up.
+pub fn instance(kind: Kind, raw: &str) -> Result<Url> {
+    let raw = raw.trim();
+    let raw = if raw.is_empty() {
+        kind.default_url()
+            .ok_or_else(|| anyhow!("indique l'adresse de l'instance"))?
+            .to_string()
+    } else if raw.contains("://") {
+        raw.to_string()
+    } else {
+        format!("https://{raw}")
+    };
+    let mut url = check_url(&raw)?;
+    url.set_query(None);
+    url.set_fragment(None);
+    let path = url.path().trim_end_matches('/').to_string();
+    url.set_path(&path);
+    Ok(url)
+}
+
+/// Root of the API of an instance.
+pub fn api_root(kind: Kind, base: &Url) -> Result<Url> {
+    let host = base.host_str().unwrap_or_default();
+    let base = base.as_str().trim_end_matches('/');
+    let root = match kind {
+        Kind::Github if host == "github.com" || host == "www.github.com" => {
+            "https://api.github.com".to_string()
+        }
+        // GitHub Enterprise Server.
+        Kind::Github => format!("{base}/api/v3"),
+        Kind::Gitlab => format!("{base}/api/v4"),
+        Kind::Forgejo => format!("{base}/api/v1"),
+    };
+    Ok(Url::parse(root.trim_end_matches('/'))?)
+}
+
+fn iso(t: DateTime<Utc>) -> String {
+    t.to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+fn date(v: &Value) -> Option<DateTime<FixedOffset>> {
+    DateTime::parse_from_rfc3339(v.as_str()?).ok()
+}
+
+fn text(v: &Value) -> Option<String> {
+    v.as_str().map(str::to_string)
+}
+
+/// The first line of a commit message, at most 200 characters.
+pub fn title(message: &str) -> String {
+    let line = message.lines().next().unwrap_or("").trim();
+    let mut s: String = line.chars().take(200).collect();
+    if line.chars().count() > 200 {
+        s.push('…');
+    }
+    s
+}
+
+/// A network error without its URL (paths name private repositories).
+fn hide(e: reqwest::Error) -> anyhow::Error {
+    let why = if e.is_timeout() {
+        "délai dépassé"
+    } else if e.is_connect() {
+        "connexion impossible"
+    } else {
+        "erreur réseau"
+    };
+    anyhow!("forge injoignable ({why})")
+}
+
+impl Remote<'_> {
+    fn url(&self, path: &str, query: &[(&str, String)]) -> Url {
+        let mut url = self.api.clone();
+        url.set_path(&format!("{}{path}", self.api.path().trim_end_matches('/')));
+        if !query.is_empty() {
+            url.query_pairs_mut().extend_pairs(query);
+        }
+        url
+    }
+
+    /// GET a JSON document. `Ok(None)` for answers that mean "nothing here" (an empty
+    /// repository, or a page the token may not see).
+    async fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Option<Value>> {
+        let url = self.url(path, query);
+        let req = self.http.get(url).header("Accept", "application/json");
+        let req = match self.kind {
+            Kind::Github => req
+                .bearer_auth(self.token)
+                .header("X-GitHub-Api-Version", "2022-11-28"),
+            Kind::Gitlab => req.header("PRIVATE-TOKEN", self.token),
+            Kind::Forgejo => req.header("Authorization", format!("token {}", self.token)),
+        };
+        let res = req.send().await.map_err(hide)?;
+        let status = res.status();
+        tracing::debug!("forge {} {path} -> {status}", self.kind.as_str());
+        match status {
+            s if s.is_success() => {
+                let v: Value = res.json().await.context("réponse de la forge illisible")?;
+                Ok(Some(v))
+            }
+            StatusCode::UNAUTHORIZED => bail!("jeton refusé : vérifie-le ou crées-en un nouveau"),
+            StatusCode::CONFLICT | StatusCode::NOT_FOUND => Ok(None),
+            StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS
+                if res
+                    .headers()
+                    .get("x-ratelimit-remaining")
+                    .is_some_and(|v| v == "0") =>
+            {
+                bail!("limite de requêtes de la forge atteinte, nouvel essai plus tard")
+            }
+            StatusCode::FORBIDDEN => Ok(None),
+            s => bail!("la forge a répondu {}", s.as_u16()),
+        }
+    }
+
+    /// Every page of a list, until `keep` says to stop or a short page ends it.
+    async fn pages(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        mut keep: impl FnMut(&Value) -> bool,
+    ) -> Result<Vec<Value>> {
+        let per_page = if self.kind == Kind::Forgejo { 50 } else { 100 };
+        let size_key = if self.kind == Kind::Forgejo {
+            "limit"
+        } else {
+            "per_page"
+        };
+        let mut out = Vec::new();
+        for page in 1..=MAX_PAGES {
+            let mut q = query.to_vec();
+            q.push((size_key, per_page.to_string()));
+            q.push(("page", page.to_string()));
+            let Some(Value::Array(items)) = self.get(path, &q).await? else {
+                break;
+            };
+            let n = items.len();
+            let mut more = true;
+            for it in items {
+                if keep(&it) {
+                    out.push(it);
+                } else {
+                    more = false;
+                }
+            }
+            if !more || n < per_page {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    /// Who the token belongs to, and the addresses the forge knows for them.
+    pub async fn me(&self) -> Result<Me> {
+        let user = self
+            .get("/user", &[])
+            .await?
+            .ok_or_else(|| anyhow!("jeton refusé : il ne donne pas accès au compte"))?;
+        let login_key = if self.kind == Kind::Gitlab {
+            "username"
+        } else {
+            "login"
+        };
+        let login = text(&user[login_key])
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| anyhow!("réponse de la forge illisible"))?;
+        let mut emails: Vec<String> = ["email", "commit_email", "public_email"]
+            .iter()
+            .filter_map(|k| text(&user[*k]))
+            .collect();
+        // Needs a scope some tokens do not have: then the profile's address is all we know.
+        if let Some(Value::Array(list)) = self.get("/user/emails", &[]).await.ok().flatten() {
+            emails.extend(list.iter().filter_map(|e| text(&e["email"])));
+        }
+        if self.kind == Kind::Github {
+            // Commits made from the web interface, or with the address kept private.
+            if let Some(id) = user["id"].as_i64() {
+                emails.push(format!("{id}+{login}@users.noreply.github.com"));
+            }
+            emails.push(format!("{login}@users.noreply.github.com"));
+        }
+        Ok(Me {
+            login,
+            emails: clean_emails(emails),
+        })
+    }
+
+    /// The repositories of the account (owned, or where it takes part), active since `since`.
+    pub async fn repos(&self, since: Option<DateTime<Utc>>) -> Result<Vec<Repo>> {
+        let recent = |t: Option<DateTime<Utc>>| match (since, t) {
+            (Some(s), Some(t)) => t >= s,
+            _ => true,
+        };
+        let items = match self.kind {
+            Kind::Github => {
+                // Most recently pushed first: the list stops at the first one too old.
+                self.pages(
+                    "/user/repos",
+                    &[("sort", "pushed".into()), ("direction", "desc".into())],
+                    |r| recent(date(&r["pushed_at"]).map(|t| t.to_utc())),
+                )
+                .await?
+            }
+            Kind::Gitlab => {
+                self.pages(
+                    "/projects",
+                    &[
+                        ("membership", "true".into()),
+                        ("simple", "true".into()),
+                        ("order_by", "last_activity_at".into()),
+                        ("sort", "desc".into()),
+                    ],
+                    |r| recent(date(&r["last_activity_at"]).map(|t| t.to_utc())),
+                )
+                .await?
+            }
+            Kind::Forgejo => self.pages("/user/repos", &[], |_| true).await?,
+        };
+        let mut out = Vec::new();
+        for r in items {
+            let (name, key, active) = match self.kind {
+                Kind::Gitlab => (
+                    text(&r["path_with_namespace"]),
+                    r["id"].as_i64().map(|i| i.to_string()),
+                    &r["last_activity_at"],
+                ),
+                Kind::Github => (
+                    text(&r["full_name"]),
+                    text(&r["full_name"]),
+                    &r["pushed_at"],
+                ),
+                Kind::Forgejo => (
+                    text(&r["full_name"]),
+                    text(&r["full_name"]),
+                    &r["updated_at"],
+                ),
+            };
+            let (Some(name), Some(key), Some(branch)) = (name, key, text(&r["default_branch"]))
+            else {
+                continue; // an empty repository has no branch yet
+            };
+            if r["empty"].as_bool() == Some(true) {
+                continue;
+            }
+            let active_at = date(active).map(|t| t.to_utc());
+            if !recent(active_at) {
+                continue;
+            }
+            out.push(Repo {
+                name,
+                key,
+                branch,
+                active_at,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Commits of the default branch committed since `since` (all of them without it).
+    pub async fn commits(&self, repo: &Repo, since: Option<DateTime<Utc>>) -> Result<Vec<Commit>> {
+        let mut q = Vec::new();
+        if let Some(s) = since {
+            q.push(("since", iso(s)));
+        }
+        let items = match self.kind {
+            Kind::Gitlab => {
+                q.push(("ref_name", repo.branch.clone()));
+                let path = format!("/projects/{}/repository/commits", repo.key);
+                self.pages(&path, &q, |_| true).await?
+            }
+            Kind::Github | Kind::Forgejo => {
+                q.push(("sha", repo.branch.clone()));
+                if self.kind == Kind::Forgejo {
+                    for k in ["stat", "verification", "files"] {
+                        q.push((k, "false".into()));
+                    }
+                }
+                let path = format!("/repos/{}/commits", repo.key);
+                self.pages(&path, &q, |_| true).await?
+            }
+        };
+        Ok(items
+            .iter()
+            .filter_map(|c| {
+                let (sha, message, email, at, url) = match self.kind {
+                    Kind::Gitlab => (
+                        text(&c["id"])?,
+                        text(&c["message"]).or_else(|| text(&c["title"]))?,
+                        text(&c["author_email"])?,
+                        date(&c["authored_date"])?,
+                        text(&c["web_url"]),
+                    ),
+                    Kind::Github | Kind::Forgejo => (
+                        text(&c["sha"])?,
+                        text(&c["commit"]["message"])?,
+                        text(&c["commit"]["author"]["email"])?,
+                        date(&c["commit"]["author"]["date"])?,
+                        text(&c["html_url"]),
+                    ),
+                };
+                Some(Commit {
+                    sha: sha.to_lowercase(),
+                    repo: repo.name.clone(),
+                    title: title(&message),
+                    email: email.trim().to_lowercase(),
+                    at,
+                    url,
+                })
+            })
+            .collect())
+    }
+}
+
+/// Addresses as compared: trimmed, lowercase, each once, in their first order.
+pub fn clean_emails(list: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for e in list {
+        let e = e.trim().to_lowercase();
+        if e.contains('@') && !out.contains(&e) {
+            out.push(e);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instances() {
+        let gh = instance(Kind::Github, "").unwrap();
+        assert_eq!(gh.as_str(), "https://github.com/");
+        assert_eq!(
+            api_root(Kind::Github, &gh).unwrap().as_str(),
+            "https://api.github.com/"
+        );
+        let fj = instance(Kind::Forgejo, " git.example.org/ ").unwrap();
+        assert_eq!(
+            api_root(Kind::Forgejo, &fj).unwrap().as_str(),
+            "https://git.example.org/api/v1"
+        );
+        let gl = instance(Kind::Gitlab, "https://example.org/gitlab/?x=1").unwrap();
+        assert_eq!(
+            api_root(Kind::Gitlab, &gl).unwrap().as_str(),
+            "https://example.org/gitlab/api/v4"
+        );
+        let ghe = instance(Kind::Github, "https://ghe.example.org").unwrap();
+        assert_eq!(
+            api_root(Kind::Github, &ghe).unwrap().as_str(),
+            "https://ghe.example.org/api/v3"
+        );
+        assert!(instance(Kind::Forgejo, "").is_err());
+        assert!(instance(Kind::Forgejo, "http://git.example.org").is_err());
+        assert!(instance(Kind::Forgejo, "192.168.1.2").is_err());
+        assert_eq!(Kind::parse("gitlab"), Some(Kind::Gitlab));
+        assert_eq!(Kind::parse("svn"), None);
+    }
+
+    #[test]
+    fn titles_and_emails() {
+        assert_eq!(title("fix: things\n\nlong body"), "fix: things");
+        assert_eq!(title(""), "");
+        assert_eq!(title(&"a".repeat(250)).chars().count(), 201);
+        assert_eq!(
+            clean_emails(vec![
+                " A@B.org ".into(),
+                "a@b.org".into(),
+                "nope".into(),
+                "c@d.org".into()
+            ]),
+            vec!["a@b.org", "c@d.org"]
+        );
+    }
+}

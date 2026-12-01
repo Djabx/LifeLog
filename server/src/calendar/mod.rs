@@ -405,7 +405,7 @@ pub async fn run(state: AppState) {
 }
 
 impl AppState {
-    fn secrets(&self) -> Result<&secret::SecretBox> {
+    pub(crate) fn secrets(&self) -> Result<&secret::SecretBox> {
         self.secrets
             .as_ref()
             .ok_or_else(|| anyhow!("clé secrète du serveur indisponible (voir les logs)"))

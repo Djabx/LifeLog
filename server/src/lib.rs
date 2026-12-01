@@ -7,6 +7,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod export;
+pub mod forges;
 pub mod hlc;
 pub mod outhooks;
 
@@ -39,6 +40,8 @@ pub struct Inner {
     pub http: reqwest::Client,
     /// Client for the outgoing webhooks (no redirects, short timeout).
     pub hooks_http: reqwest::Client,
+    /// Forge accounts being read right now (one reading at a time per account).
+    pub forges_running: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 impl std::ops::Deref for AppState {
@@ -75,6 +78,7 @@ impl AppState {
             secrets,
             http,
             hooks_http: outhooks::send::client(),
+            forges_running: Default::default(),
             config,
         })))
     }
@@ -123,6 +127,16 @@ pub fn router(state: AppState) -> Router {
         .route("/calendars/preview", post(calendar::routes::preview))
         .route("/calendars/{id}", delete(calendar::routes::remove))
         .route("/calendars/{id}/sync", post(calendar::routes::sync_now))
+        .route(
+            "/forges",
+            get(forges::routes::list).post(forges::routes::create),
+        )
+        .route("/forges/check", post(forges::routes::check))
+        .route(
+            "/forges/{id}",
+            patch(forges::routes::update).delete(forges::routes::remove),
+        )
+        .route("/forges/{id}/sync", post(forges::routes::sync_now))
         .route(
             "/outhooks",
             get(outhooks::routes::list).post(outhooks::routes::create),

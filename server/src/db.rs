@@ -213,6 +213,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0007_display.sql"),
     include_str!("../migrations/postgres/0008_calendar.sql"),
     include_str!("../migrations/postgres/0009_outhooks.sql"),
+    include_str!("../migrations/postgres/0010_forges.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -224,6 +225,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0007_display.sql"),
     include_str!("../migrations/sqlite/0008_calendar.sql"),
     include_str!("../migrations/sqlite/0009_outhooks.sql"),
+    include_str!("../migrations/sqlite/0010_forges.sql"),
 ];
 
 impl Db {
@@ -403,6 +405,7 @@ impl Db {
                 // Its calendars and webhooks go with it: nothing of it is left behind.
                 for child in [
                     "calendar_feed",
+                    "forge_account",
                     "api_token",
                     "out_hook",
                     "event",
