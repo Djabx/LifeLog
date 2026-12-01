@@ -51,7 +51,7 @@ pub struct Provider {
 fn pem() -> &'static str {
     static PEM: OnceLock<String> = OnceLock::new();
     PEM.get_or_init(|| {
-        let key = rsa::RsaPrivateKey::new(&mut rand08::thread_rng(), 2048).unwrap();
+        let key = rsa::PrivateKey::new(&mut rand::rng(), 2048).unwrap();
         key.to_pkcs1_pem(Default::default()).unwrap().to_string()
     })
 }
