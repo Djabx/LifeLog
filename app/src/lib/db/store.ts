@@ -141,6 +141,7 @@ export class Store {
       show_next: input.show_next === undefined ? (existing?.show_next ?? null) : input.show_next ? 1 : null,
       span: input.span === undefined ? (existing?.span ?? null) : input.span ? 1 : null,
       display: input.display === undefined ? (existing?.display ?? null) : validDisplay(input.display),
+      manual: input.manual === undefined ? (existing?.manual ?? null) : input.manual === 0 ? 0 : null,
       created_at: existing?.created_at ?? nowIso(),
       updated_at: stamp,
       deleted_at: null,
@@ -191,6 +192,13 @@ export class Store {
     if (!t) return;
     const d = validDisplay(display);
     this.upsert('tracker', { ...t, ...displayFlags(d, t.display_mode), display: d, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+  }
+
+  /** Whether entries are also typed by hand (the +1 button), next to external data. */
+  setManual(id: string, manual: boolean): void {
+    const t = this.getTracker(id);
+    if (!t || (t.manual !== 0) === manual) return;
+    this.upsert('tracker', { ...t, manual: manual ? null : 0, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
   }
 
   /** Suppression logique du compteur et de ses événements. */
@@ -709,6 +717,7 @@ function sanitize(table: SyncTable, raw: Row): Row | null {
   if (table === 'event' && row.ended_at !== null && (typeof row.ended_at !== 'string' || Number.isNaN(Date.parse(row.ended_at)))) row.ended_at = null;
   if (table === 'tracker' && row.show_next !== null && row.show_next !== 0 && row.show_next !== 1) row.show_next = null;
   if (table === 'tracker') row.display = validDisplay(row.display);
+  if (table === 'tracker' && row.manual !== null && row.manual !== 0 && row.manual !== 1) row.manual = null;
   if (table === 'tracker_field' && row.sort_order === null) row.sort_order = 0;
   if (table === 'event' && row.measures !== null) {
     try {

@@ -54,6 +54,7 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
             ("show_next", OptInt),
             ("span", OptInt),
             ("display", OptText),
+            ("manual", OptInt),
             ("created_at", Text),
             ("updated_at", Text),
             ("deleted_at", OptText),
@@ -214,6 +215,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0008_calendar.sql"),
     include_str!("../migrations/postgres/0009_outhooks.sql"),
     include_str!("../migrations/postgres/0010_forges.sql"),
+    include_str!("../migrations/postgres/0011_manual.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -226,6 +228,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0008_calendar.sql"),
     include_str!("../migrations/sqlite/0009_outhooks.sql"),
     include_str!("../migrations/sqlite/0010_forges.sql"),
+    include_str!("../migrations/sqlite/0011_manual.sql"),
 ];
 
 impl Db {

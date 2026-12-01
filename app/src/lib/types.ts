@@ -36,6 +36,8 @@ export interface Tracker extends SyncMeta {
   span?: number | null;
   /** What the tile shows big: null = automatic. See `domain/display.ts`. */
   display?: string | null;
+  /** Entries also typed by hand (the +1 button): null or 1 = yes, 0 = no (fed by external data). */
+  manual?: number | null;
 }
 
 export interface TrackerField extends SyncMeta {
@@ -84,7 +86,7 @@ export interface MergeSummary {
 
 export type TrackerInput = Pick<
   Tracker,
-  'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span' | 'display'
+  'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span' | 'display' | 'manual'
 > & { id?: string };
 
 export type FieldInput = { id?: string; name: string; unit: string | null };

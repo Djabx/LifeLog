@@ -393,6 +393,28 @@ impl Db {
         Ok(())
     }
 
+    /// The kind of external data already feeding a tracker, if any: `calendar` or `forge`.
+    /// A tracker takes one kind only (several accounts or calendars of it are fine).
+    pub async fn source_kind(
+        &self,
+        user_id: &str,
+        tracker_id: &str,
+    ) -> Result<Option<&'static str>> {
+        for (table, kind) in [("calendar_feed", "calendar"), ("forge_account", "forge")] {
+            let found = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "SELECT id FROM {table} WHERE user_id = $1 AND tracker_id = $2 LIMIT 1"
+            )))
+            .bind(user_id)
+            .bind(tracker_id)
+            .fetch_optional(&self.pool)
+            .await?;
+            if found.is_some() {
+                return Ok(Some(kind));
+            }
+        }
+        Ok(None)
+    }
+
     /// Ids of a tracker's entries, trashed ones included, and of the entries deleted for good.
     pub async fn event_ids(&self, user_id: &str, tracker_id: &str) -> Result<HashSet<String>> {
         let rows = sqlx::query("SELECT id FROM event WHERE user_id = $1 AND tracker_id = $2 UNION SELECT id FROM purge WHERE user_id = $3 AND tbl = 'event'")

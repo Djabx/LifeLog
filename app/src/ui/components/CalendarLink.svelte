@@ -11,7 +11,7 @@
    * Calendars that feed a tracker: a public link or a CalDAV account read by the server
    * (server mode), or an .ics file imported on this device (always).
    */
-  let { tracker, onfeeds }: { tracker: Tracker; onfeeds?: (names: string[]) => void } = $props();
+  let { tracker, onfeeds, onlinked }: { tracker: Tracker; onfeeds?: (names: string[]) => void; onlinked?: () => void } = $props();
 
   interface Feed {
     id: string;
@@ -165,6 +165,7 @@
       await syncNow();
       doing = '';
       toast(t('cal.linkedToast', { name: name ?? '' }), { icon: '📆' });
+      onlinked?.();
       url = '';
       password = '';
       preview = null;
@@ -224,6 +225,7 @@
       const items = await calendarItems(tracker.id, file.cal, { includePast, titleFilter: filter });
       const s = await db.write('importCalendar', tracker.id, file.name, items);
       toast(t('cal.imported', { added: s.added, updated: s.updated, removed: s.removed }), { icon: '📆' });
+      onlinked?.();
       file = null;
       preview = null;
     });

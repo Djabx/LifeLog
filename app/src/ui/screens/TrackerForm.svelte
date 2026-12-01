@@ -138,6 +138,21 @@
     const forges = forgeNames.length ? t('sources.sum.commits', { names: forgeNames.join(', ') }) : '';
     return [cal, forges].filter(Boolean).join(' · ') || t('sources.sum.none');
   });
+  /** The kind of external data feeding the tracker: one kind only, locked once something is linked. */
+  type SourceKind = 'none' | 'calendar' | 'forges';
+  const lockedKind = $derived<SourceKind | null>(forgeNames.length ? 'forges' : sumCalendar !== t('cal.sum.none') ? 'calendar' : null);
+  let pickedKind = $state<SourceKind>(asked === 'forges' || asked === 'calendar' ? asked : 'none');
+  const sourceKind = $derived(lockedKind ?? pickedKind);
+  /** Entries also typed by hand (the +1 button). */
+  // svelte-ignore state_referenced_locally
+  let manual = $state(existing?.manual !== 0);
+  /** Something was just linked: the +1 button goes, as the data now comes from outside. */
+  function linked() {
+    if (!manual || !existing) return;
+    manual = false;
+    void db.write('setManual', existing.id, false);
+    toast(t('sources.manualOff'), { icon: '✋' });
+  }
   let hookNames = $state<string[]>([]);
   let outNames = $state<string[]>([]);
   const sumHooks = $derived(
@@ -178,6 +193,7 @@
           tile,
           show_next: draft.show_next,
           display: formatDisplay(chosen),
+          manual: manual ? null : 0,
           goal_period: draft.goal_period,
         },
         $state.snapshot(fields).map((f) => ({ id: f.id, name: f.name, unit: f.unit || null })),
@@ -339,17 +355,28 @@
         </Fold>
 
         <Fold id="t-sources" icon="📥" color="#0090ff" title={t('sources.fold')} summary={sumSources} {...fold('sources')}>
-          <h4 class="sub">📆 {t('sources.calendar')}</h4>
           {#if existing}
-            <CalendarLink bind:this={calLink} tracker={existing} onfeeds={(names) => (linkedFeeds = names)} />
+            <p class="small muted intro">{t('sources.intro')}</p>
+            <div class="segmented" role="group" aria-label={t('sources.kind')}>
+              {#each [['none', '∅', 'sources.none'], ['calendar', '📆', 'sources.calendar'], ['forges', '🧑‍💻', 'sources.commits']] as const as [k, ico, label] (k)}
+                <button type="button" aria-pressed={sourceKind === k} disabled={!!lockedKind && lockedKind !== k} onclick={() => (pickedKind = k)}>{ico} {t(label)}</button>
+              {/each}
+            </div>
+            {#if lockedKind}<p class="small muted">{t('sources.locked')}</p>{/if}
+            <div class="source" hidden={sourceKind !== 'calendar'}>
+              <CalendarLink bind:this={calLink} tracker={existing} onfeeds={(names) => (linkedFeeds = names)} onlinked={linked} />
+            </div>
+            <div class="source" hidden={sourceKind !== 'forges'}>
+              <TrackerForges tracker={existing} onnames={(names) => (forgeNames = names)} onlinked={linked} />
+            </div>
+            {#if sourceKind !== 'none' || !manual}
+              <label class="toggle manual">
+                <span>{t('sources.manual')}<br /><span class="small muted">{t('sources.manualHelp')}</span></span>
+                <input type="checkbox" bind:checked={manual} />
+              </label>
+            {/if}
           {:else}
-            <p class="small muted">{t('cal.saveFirst')}</p>
-          {/if}
-          <h4 class="sub">🧑‍💻 {t('forge.fold')}</h4>
-          {#if existing}
-            <TrackerForges tracker={existing} onnames={(names) => (forgeNames = names)} />
-          {:else}
-            <p class="small muted">{t('forge.saveFirst')}</p>
+            <p class="small muted">{t('sources.saveFirst')}</p>
           {/if}
         </Fold>
 
@@ -417,6 +444,12 @@
   .sub ~ .sub { margin-top: 24px; }
   .sub + :global(p) { margin-top: 0; }
   .folds { display: grid; gap: 12px; }
+  .intro { margin: 0 0 10px; }
+  .manual { display: flex; align-items: center; gap: 12px; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 12px; margin-top: 16px; }
+  .manual input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+  .source { margin-top: 14px; }
+  .source[hidden] { display: none; }
+  .segmented + p.small { margin: 6px 0 0; }
   .folds .field:first-child { margin-top: 0; }
   .preview { display: grid; gap: 6px; margin-bottom: 16px; }
   .preview .label { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }

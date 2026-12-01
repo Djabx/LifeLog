@@ -307,6 +307,34 @@ describe('Store', () => {
     expect(a.getTracker(t.id)!.show_next).toBeNull();
   });
 
+  it('keeps or drops typing by hand, and syncs it', async () => {
+    const a = await newStore();
+    const input = { name: 'Commits', icon: null, color: null, polarity: 'good' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const t = a.saveTracker(input);
+    expect(a.getTracker(t.id)!.manual).toBeNull();
+    a.setManual(t.id, false);
+    expect(a.getTracker(t.id)!.manual).toBe(0);
+    const stamp = a.getTracker(t.id)!.updated_at;
+    a.setManual(t.id, false);
+    expect(a.getTracker(t.id)!.updated_at).toBe(stamp);
+    a.saveTracker({ ...input, id: t.id });
+    expect(a.getTracker(t.id)!.manual).toBe(0);
+    const b = await newStore();
+    b.merge(a.snapshot());
+    expect(b.getTracker(t.id)!.manual).toBe(0);
+    a.saveTracker({ ...input, id: t.id, manual: 1 });
+    expect(a.getTracker(t.id)!.manual).toBeNull();
+    a.setManual(t.id, false);
+    a.setManual(t.id, true);
+    expect(a.getTracker(t.id)!.manual).toBeNull();
+    a.setManual('nope', true);
+    const snap = a.snapshot();
+    snap.tracker[0].manual = 7;
+    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    b.merge(snap);
+    expect(b.getTracker(t.id)!.manual).toBeNull();
+  });
+
   it('saves and syncs what the tile shows, and rejects unknown choices', async () => {
     const a = await newStore();
     const input = { name: 'Bière', icon: null, color: null, polarity: 'bad' as const, display_mode: 'abstinence' as const, goal_kind: null, goal_count: null, goal_period: null };
