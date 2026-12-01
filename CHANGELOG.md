@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.10.0](https://github.com/Djabx/LifeLog/compare/v0.9.0...v0.10.0) (2026-12-01)
+
+
+### Features
+
+* **app:** link forge accounts from a tracker's External data fold ([6794184](https://github.com/Djabx/LifeLog/commit/6794184a43c821af3214268aa0169f0807b644c3))
+* keep CalDAV accounts in external accounts ([6b17232](https://github.com/Djabx/LifeLog/commit/6b17232c1a9431274f1eeb505c564b986200990e))
+* one kind of external data per tracker, typing by hand optional ([375e580](https://github.com/Djabx/LifeLog/commit/375e58083aa93a4d710fc37dbc888237ec59e858))
+* **server:** turn commits from linked forge accounts into entries ([265d17a](https://github.com/Djabx/LifeLog/commit/265d17ac4a5b63c7b3397ff0f176e9051240f934))
+* set forge accounts once in the settings, then pick them per tracker ([c41add7](https://github.com/Djabx/LifeLog/commit/c41add7304b9de7620572293211b17886321b9c5))
+
 ## [0.9.0](https://github.com/Djabx/LifeLog/compare/v0.8.0...v0.9.0) (2026-11-30)
 
 
