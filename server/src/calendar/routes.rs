@@ -29,12 +29,24 @@ pub struct AccountBody {
     password: String,
 }
 
-/// POST /api/v1/calendars/account — the calendars of a CalDAV account, to pick one.
-pub async fn account(
+/// GET /api/v1/caldav-accounts
+pub async fn accounts(
+    State(state): State<AppState>,
+    jar: CookieJar,
+) -> Result<Json<Value>, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    Ok(Json(
+        json!({ "accounts": state.db.caldav_accounts(&uid).await? }),
+    ))
+}
+
+/// POST /api/v1/caldav-accounts — keeps a CalDAV account once it answers, with its
+/// calendars to pick one.
+pub async fn add_account(
     State(state): State<AppState>,
     jar: CookieJar,
     Json(b): Json<AccountBody>,
-) -> Result<Json<Value>, AppError> {
+) -> Result<(StatusCode, Json<Value>), AppError> {
     let uid = require_user(&state, &jar).await?;
     if !state.rate_limit.check(&format!("caldav:{uid}")) {
         return Err(AppError::TooManyRequests);
@@ -49,7 +61,59 @@ pub async fn account(
         bad(e)
     })?;
     tracing::info!("CalDAV account: {} calendars", calendars.len());
+    let sealed = state
+        .secrets()
+        .map_err(bad)?
+        .seal(acc.password)
+        .map_err(bad)?;
+    let account = state
+        .db
+        .save_caldav_account(&uid, acc.server, acc.username, &sealed)
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "account": account, "calendars": calendars })),
+    ))
+}
+
+/// GET /api/v1/caldav-accounts/{id}/calendars — the calendars of an account, to pick one.
+pub async fn account_calendars(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    if !state.rate_limit.check(&format!("caldav:{uid}")) {
+        return Err(AppError::TooManyRequests);
+    }
+    let a = state
+        .db
+        .caldav_account(&uid, &id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let password = state.secrets().map_err(bad)?.open(&a.secret).map_err(bad)?;
+    let acc = fetch::Account {
+        server: &a.server,
+        username: &a.username,
+        password: &password,
+    };
+    let calendars = fetch::list(&state.http, &acc).await.map_err(bad)?;
     Ok(Json(json!({ "calendars": calendars })))
+}
+
+/// DELETE /api/v1/caldav-accounts/{id} — forgets it and unlinks its calendars. The events
+/// already brought stay.
+pub async fn remove_account(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    if state.db.delete_caldav_account(&uid, &id).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(AppError::NotFound)
+    }
 }
 
 #[derive(Deserialize)]
@@ -79,7 +143,7 @@ pub async fn preview(
     if !state.rate_limit.check(&format!("caldav:{uid}")) {
         return Err(AppError::TooManyRequests);
     }
-    let (name, events) = b.source.read(&state).await.map_err(bad)?;
+    let (name, events) = b.source.read(&state, &uid).await.map_err(bad)?;
     let mut events: Vec<_> = select(events, None, b.title_filter.as_deref())
         .into_iter()
         .filter(|e| !e.cancelled)
@@ -150,7 +214,14 @@ pub async fn create(
             fetch::check_url(server).map_err(bad)?;
             fetch::check_url(calendar).map_err(bad)?;
         }
+        Source::Account { calendar, .. } => drop(fetch::check_url(calendar).map_err(bad)?),
     }
+    // A password given here makes (or updates) an account of the general settings.
+    let source = state
+        .caldav_account_for(&uid, &b.source)
+        .await
+        .map_err(bad)?;
+    let hint = source.resolve(&state, &uid).await.map_err(bad)?.hint();
     let name = b
         .name
         .as_deref()
@@ -163,7 +234,7 @@ pub async fn create(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let sealed = state.seal_source(&b.source).map_err(bad)?;
+    let sealed = state.seal_source(&source).map_err(bad)?;
     let feed = state
         .db
         .insert_feed(
@@ -171,7 +242,8 @@ pub async fn create(
             &sealed,
             &NewFeed {
                 tracker_id: &b.tracker_id,
-                source: &b.source,
+                source: &source,
+                hint: &hint,
                 name: &name,
                 include_past: b.include_past,
                 title_filter: filter,

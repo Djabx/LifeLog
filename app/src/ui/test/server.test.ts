@@ -236,16 +236,29 @@ describe('linked calendars', () => {
   }
   let feeds: Feed[];
   let linked: unknown[];
+  let calAdded: unknown[];
+  let calAccounts: { id: string; server: string; username: string; hint: string; created_at: string }[];
+  const twoCalendars = [{ url: 'https://dav/1', name: 'Home', color: '#f00' }, { url: 'https://dav/2', name: 'Work', color: null }];
   const preview = { name: 'Gigs', total: 3, upcoming: 1, past: 2, first_at: '2025-01-01T20:00:00Z', next: [{ title: 'Big show', location: 'Arena', start: '2027-01-01T20:00:00Z', end: null, all_day: false }, { title: 'Festival', location: null, start: '2027-02-01', end: null, all_day: true }] };
 
   beforeEach(() => {
     feeds = [];
     linked = [];
+    calAccounts = [];
+    calAdded = [];
     server.handlers.push(({ url, method, body }) => {
       const p = url.pathname;
       if (p === '/api/v1/calendars' && method === 'GET') return json({ calendars: feeds });
       if (p === '/api/v1/calendars/preview') return json(preview);
-      if (p === '/api/v1/calendars/account') return json({ calendars: (body as { username: string }).username === 'one' ? [{ url: 'https://dav/1', name: 'Only', color: null }] : [{ url: 'https://dav/1', name: 'Home', color: '#f00' }, { url: 'https://dav/2', name: 'Work', color: null }] });
+      if (p === '/api/v1/caldav-accounts' && method === 'GET') return json({ accounts: calAccounts });
+      if (p === '/api/v1/caldav-accounts') {
+        const b = body as { server: string; username: string };
+        calAdded.push(b);
+        const account = { id: `c${calAccounts.length}`, server: b.server, username: b.username, hint: `${b.username} · dav`, created_at: '' };
+        calAccounts.push(account);
+        return json({ account, calendars: b.username === 'one' ? [{ url: 'https://dav/1', name: 'Only', color: null }] : twoCalendars }, 201);
+      }
+      if (/\/api\/v1\/caldav-accounts\/c\d+\/calendars/.test(p)) return json({ calendars: twoCalendars });
       if (p === '/api/v1/calendars' && method === 'POST') {
         const b = body as { tracker_id: string; name: string; source: { kind: 'link' | 'caldav' } };
         linked.push(b);
@@ -296,22 +309,25 @@ describe('linked calendars', () => {
     expect(await screen.findByText('Calendar unlinked')).toBeInTheDocument();
   });
 
-  it('links a CalDAV calendar picked from the account', async () => {
+  it('adds a CalDAV account and links one of its calendars', async () => {
     const user = userEvent.setup();
     await openCalendar();
     await user.click(screen.getByRole('button', { name: '🔒 Account (CalDAV)' }));
+    expect(screen.getByText(/it is kept in Settings/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Other/ }));
     await user.type(screen.getByRole('textbox', { name: 'CalDAV server address' }), 'https://cloud.example.org/dav');
     await user.click(screen.getByRole('button', { name: 'iCloud' }));
     await user.type(screen.getByRole('textbox', { name: 'Apple Account' }), 'me@icloud.com');
     await user.type(screen.getByLabelText('App-specific password'), 'abcd-efgh');
-    await user.click(screen.getByRole('button', { name: 'Show my calendars' }));
+    await user.click(screen.getByRole('button', { name: 'Add the account' }));
+    expect(await screen.findByText('Account iCloud · me@icloud.com added: 2 calendars')).toBeInTheDocument();
+    expect(calAdded).toEqual([{ server: 'https://caldav.icloud.com/', username: 'me@icloud.com', password: 'abcd-efgh' }]);
     await user.click(await screen.findByRole('button', { name: 'Work' }));
     expect(await screen.findByText(/Calendar “Gigs” found/)).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: /Also import past events/ }));
     await user.click(screen.getByRole('button', { name: 'Link the calendar' }));
     await waitFor(() => expect(linked).toHaveLength(1));
-    expect(linked[0]).toMatchObject({ name: 'Work', include_past: false, source: { kind: 'caldav', server: 'https://caldav.icloud.com/', username: 'me@icloud.com', password: 'abcd-efgh', calendar: 'https://dav/2', name: 'Work' } });
+    expect(linked[0]).toMatchObject({ name: 'Work', include_past: false, source: { kind: 'account', account: 'c0', calendar: 'https://dav/2', name: 'Work' } });
   });
 
   it('picks the only calendar of an account by itself', async () => {
@@ -320,8 +336,39 @@ describe('linked calendars', () => {
     await user.click(screen.getByRole('button', { name: '🔒 Account (CalDAV)' }));
     await user.type(screen.getByRole('textbox', { name: 'Apple Account' }), 'one');
     await user.type(screen.getByLabelText('App-specific password'), 'pw');
-    await user.click(screen.getByRole('button', { name: 'Show my calendars' }));
+    await user.click(screen.getByRole('button', { name: 'Add the account' }));
     expect(await screen.findByText(/Calendar “Gigs” found/)).toBeInTheDocument();
+  });
+
+  it('reuses an account of the settings', async () => {
+    const user = userEvent.setup();
+    calAccounts = [{ id: 'c0', server: 'https://caldav.icloud.com/', username: 'me@icloud.com', hint: 'me@icloud.com · caldav.icloud.com', created_at: '' }];
+    await openCalendar();
+    // The only account: its calendars come right away.
+    await user.click(screen.getByRole('button', { name: '🔒 Account (CalDAV)' }));
+    expect(await screen.findByRole('button', { name: 'iCloud · me@icloud.com' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(await screen.findByRole('button', { name: 'Home' }));
+    expect(await screen.findByText(/Calendar “Gigs” found/)).toBeInTheDocument();
+    // Another one can be added, or not.
+    await user.click(screen.getByRole('button', { name: '＋ New account' }));
+    expect(screen.getByText(/The new account joins/)).toBeInTheDocument();
+    await user.click(within(document.querySelector('.cal') as HTMLElement).getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'iCloud · me@icloud.com' }));
+    await user.click(await screen.findByRole('button', { name: 'Home' }));
+    await user.click(await screen.findByRole('button', { name: 'Link the calendar' }));
+    await waitFor(() => expect(linked).toHaveLength(1));
+    expect(linked[0]).toMatchObject({ source: { kind: 'account', account: 'c0', calendar: 'https://dav/1' } });
+  });
+
+  it('shows why an account is refused', async () => {
+    const user = userEvent.setup();
+    server.handlers.unshift(({ url, method }) => (url.pathname === '/api/v1/caldav-accounts' && method === 'POST' ? json({ error: 'accès refusé' }, 400) : undefined));
+    await openCalendar();
+    await user.click(screen.getByRole('button', { name: '🔒 Account (CalDAV)' }));
+    await user.type(screen.getByRole('textbox', { name: 'Apple Account' }), 'me');
+    await user.type(screen.getByLabelText('App-specific password'), 'bad');
+    await user.click(screen.getByRole('button', { name: 'Add the account' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('accès refusé');
   });
 
   it('links a checked calendar when the form is saved', async () => {
@@ -343,6 +390,44 @@ describe('linked calendars', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('calendar unreachable');
     expect(m.router.route.name).toBe('edit');
+  });
+
+  it('lists CalDAV accounts in the settings, with the calendars they feed', async () => {
+    const user = userEvent.setup();
+    let id = '';
+    calAccounts = [{ id: 'c0', server: 'https://caldav.icloud.com/', username: 'me@icloud.com', hint: 'me@icloud.com · caldav.icloud.com', created_at: '' }];
+    server.handlers.unshift(({ url, method }) => {
+      if (url.pathname === '/api/v1/caldav-accounts/c0' && method === 'DELETE') {
+        calAccounts = [];
+        feeds = [];
+        return json(null, 204);
+      }
+    });
+    const m = await loadApp('#/settings', (api) => {
+      id = api.saveTracker({ ...base }, []).id;
+      feeds = [{ id: 'f0', tracker_id: id, kind: 'caldav', account_id: 'c0', name: 'Home', hint: 'h', last_sync_at: null, last_error: null, stats: null } as Feed];
+    });
+    await waitFor(() => expect(m.sync.user).not.toBeNull());
+    await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
+    const row = (await screen.findByText('iCloud · me@icloud.com')).closest('li') as HTMLElement;
+    expect(within(row).getByText(/Shows · Home/)).toBeInTheDocument();
+
+    const confirmSpy = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirmSpy);
+    await user.click(within(row).getByRole('button', { name: 'Remove' }));
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('The password is forgotten and these trackers stop following its calendars: Shows'));
+    await waitFor(() => expect(screen.queryByText('iCloud · me@icloud.com')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: '＋ 📆 Add a calendar account' }));
+    await user.click(screen.getByRole('button', { name: /^Other/ }));
+    await user.type(screen.getByRole('textbox', { name: 'CalDAV server address' }), 'https://cloud.example.org/dav');
+    await user.type(screen.getByRole('textbox', { name: 'Username' }), 'alex');
+    await user.type(screen.getByLabelText('Password'), 'pw');
+    await user.click(screen.getByRole('button', { name: 'Add the account' }));
+    expect(await screen.findByText('Account alex · dav added: 2 calendars')).toBeInTheDocument();
+    expect(await screen.findByText('alex · dav')).toBeInTheDocument();
+    expect(screen.getByText('Feeds no tracker yet')).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it('shows a feed error', async () => {
@@ -894,7 +979,7 @@ describe('forge accounts', () => {
     await waitFor(() => expect(screen.queryByText('GitHub · alex')).not.toBeInTheDocument());
 
     // Add one from the settings.
-    await user.click(screen.getByRole('button', { name: '＋ Add a forge account' }));
+    await user.click(screen.getByRole('button', { name: '＋ 🧑‍💻 Add a forge account' }));
     await user.type(screen.getByLabelText('Access token (read-only)'), 'gh-token');
     await user.click(screen.getByRole('button', { name: 'Add the account' }));
     expect(await screen.findByText(/Account GitHub · alex added/)).toBeInTheDocument();
@@ -909,8 +994,8 @@ describe('forge accounts', () => {
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
     expect(await screen.findByText('No account yet.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '＋ Add a forge account' }));
+    await user.click(screen.getByRole('button', { name: '＋ 🧑‍💻 Add a forge account' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: '＋ Add a forge account' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '＋ 🧑‍💻 Add a forge account' })).toBeInTheDocument();
   });
 });

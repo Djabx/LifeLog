@@ -6,10 +6,13 @@
   import { api, syncNow } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
   import type { Tracker } from '../../lib/types';
+  import { caldavName, type CaldavAccount, type RemoteCalendar } from '../../lib/caldav';
+  import CaldavAccountForm from './CaldavAccountForm.svelte';
 
   /**
-   * Calendars that feed a tracker: a public link or a CalDAV account read by the server
-   * (server mode), or an .ics file imported on this device (always).
+   * Calendars that feed a tracker: a public link or a calendar of a CalDAV account (set in
+   * the general settings, or added here) read by the server (server mode), or an .ics file
+   * imported on this device (always).
    */
   let { tracker, onfeeds, onlinked }: { tracker: Tracker; onfeeds?: (names: string[]) => void; onlinked?: () => void } = $props();
 
@@ -19,6 +22,7 @@
     kind: 'link' | 'caldav';
     name: string;
     hint: string;
+    account_id: string | null;
     last_sync_at: string | null;
     last_error: string | null;
     stats: { upcoming: number; past: number } | null;
@@ -38,13 +42,7 @@
     first_at: string | null;
     next: Brief[];
   }
-  interface Remote {
-    url: string;
-    name: string;
-    color: string | null;
-  }
-
-  const ICLOUD = 'https://caldav.icloud.com/';
+  type Remote = RemoteCalendar;
   const server = $derived(sync.mode === 'server' && !!sync.user);
 
   let feeds = $state<Feed[]>([]);
@@ -55,10 +53,10 @@
 
   let url = $state('');
   let showHelp = $state(false);
-  let service = $state<'icloud' | 'other'>('icloud');
-  let davServer = $state('');
-  let username = $state('');
-  let password = $state('');
+  let accounts = $state<CaldavAccount[]>([]);
+  let accountId = $state<string | null>(null);
+  /** Adding a new CalDAV account, inline. */
+  let newAccount = $state(false);
   let remotes = $state<Remote[] | null>(null);
   let chosen = $state<Remote | null>(null);
   let includePast = $state(true);
@@ -73,9 +71,19 @@
     }
   });
 
+  const accountName = (a: CaldavAccount) => caldavName(a, t('cal.dav.icloud'));
+
   async function loadFeeds() {
     try {
-      const r = await api<{ calendars: Feed[] }>('/api/v1/calendars');
+      const [r, a] = await Promise.all([
+        api<{ calendars: Feed[] }>('/api/v1/calendars'),
+        api<{ accounts: CaldavAccount[] }>('/api/v1/caldav-accounts').catch(() => ({ accounts: [] as CaldavAccount[] })),
+      ]);
+      accounts = a.accounts;
+      if (accountId && !accounts.some((x) => x.id === accountId)) {
+        accountId = null;
+        remotes = null;
+      }
       feeds = r.calendars.filter((f) => f.tracker_id === tracker.id);
       adding = feeds.length === 0;
       onfeeds?.(feeds.map((f) => f.name));
@@ -91,14 +99,7 @@
 
   function sourceBody() {
     if (source === 'link') return { kind: 'link', url: url.trim() };
-    return {
-      kind: 'caldav',
-      server: service === 'icloud' ? ICLOUD : davServer.trim(),
-      username: username.trim(),
-      password: password.trim(),
-      calendar: chosen?.url ?? '',
-      name: chosen?.name ?? null,
-    };
+    return { kind: 'account', account: accountId, calendar: chosen?.url ?? '', name: chosen?.name ?? null };
   }
 
   async function run(fn: () => Promise<void>) {
@@ -114,19 +115,40 @@
     }
   }
 
-  const connect = () =>
+  function pickSource(s: typeof source) {
+    source = s;
+    reset();
+    // A single account: its calendars right away.
+    if (s === 'caldav' && !accountId && accounts.length === 1) void chooseAccount(accounts[0]);
+  }
+
+  function showCalendars(list: Remote[]) {
+    remotes = list;
+    // A single calendar: no choice to make.
+    if (list.length === 1) pick(list[0]);
+  }
+
+  /** Picks one of the stored accounts, and lists its calendars. */
+  const chooseAccount = (a: CaldavAccount) =>
     run(async () => {
+      accountId = a.id;
+      newAccount = false;
       remotes = null;
       chosen = null;
       preview = null;
-      const r = await api<{ calendars: Remote[] }>('/api/v1/calendars/account', {
-        method: 'POST',
-        json: { server: service === 'icloud' ? ICLOUD : davServer.trim(), username: username.trim(), password: password.trim() },
-      });
-      remotes = r.calendars;
-      // A single calendar: no choice to make.
-      if (r.calendars.length === 1) pick(r.calendars[0]);
+      const r = await api<{ calendars: Remote[] }>(`/api/v1/caldav-accounts/${a.id}/calendars`);
+      showCalendars(r.calendars);
     });
+
+  function accountAdded(a: CaldavAccount, list: Remote[]) {
+    newAccount = false;
+    toast(t('accounts.addedCaldav', { name: accountName(a), calendars: list.length }), { icon: '📆' });
+    accounts = [...accounts.filter((x) => x.id !== a.id), a];
+    accountId = a.id;
+    chosen = null;
+    preview = null;
+    showCalendars(list);
+  }
 
   /** What is running, shown under the form (reading a calendar can take a few seconds). */
   let doing = $state('');
@@ -167,8 +189,8 @@
       toast(t('cal.linkedToast', { name: name ?? '' }), { icon: '📆' });
       onlinked?.();
       url = '';
-      password = '';
       preview = null;
+      chosen = null;
       remotes = null;
       await loadFeeds();
     });
@@ -277,7 +299,7 @@
   {:else}
     <div class="segmented" role="group">
       {#each ['link', 'caldav', 'file'] as const as s (s)}
-        <button type="button" aria-pressed={source === s} onclick={() => { source = s; reset(); }}>{t(`cal.src.${s}`)}</button>
+        <button type="button" aria-pressed={source === s} onclick={() => pickSource(s)}>{t(`cal.src.${s}`)}</button>
       {/each}
     </div>
 
@@ -299,24 +321,22 @@
         <p class="banner warn small">{t('cal.link.privacy')}</p>
       {/if}
     {:else if source === 'caldav'}
-      <div class="field">
-        <span>{t('cal.dav.service')}</span>
-        <div class="segmented">
-          <button type="button" aria-pressed={service === 'icloud'} onclick={() => (service = 'icloud')}>{t('cal.dav.icloud')}</button>
-          <button type="button" aria-pressed={service === 'other'} onclick={() => (service = 'other')}>{t('cal.dav.other')}</button>
+      {#if newAccount || !accounts.length}
+        <p class="small muted">{t(accounts.length ? 'cal.dav.newAccountHelp' : 'cal.dav.firstAccountHelp')}</p>
+        <CaldavAccountForm oncreated={accountAdded} oncancel={accounts.length ? () => (newAccount = false) : undefined} />
+      {:else}
+        <div class="field">
+          <span>{t('cal.dav.account')}</span>
+          <div class="segmented" role="group" aria-label={t('cal.dav.account')}>
+            {#each accounts as a (a.id)}
+              <button type="button" aria-pressed={accountId === a.id} onclick={() => chooseAccount(a)}>{accountName(a)}</button>
+            {/each}
+            <button type="button" onclick={() => (newAccount = true)}>＋ {t('forge.newAccount')}</button>
+          </div>
         </div>
-      </div>
-      {#if service === 'other'}
-        <label class="field"><span>{t('cal.dav.server')}</span><input type="text" class="mono" bind:value={davServer} placeholder="https://cloud.example.org/remote.php/dav" autocomplete="off" spellcheck="false" /></label>
       {/if}
-      <label class="field"><span>{t(service === 'icloud' ? 'cal.dav.userIcloud' : 'cal.dav.user')}</span><input type="text" bind:value={username} autocomplete="off" spellcheck="false" /></label>
-      <label class="field"><span>{t(service === 'icloud' ? 'cal.dav.passwordIcloud' : 'cal.dav.password')}</span><input type="password" bind:value={password} autocomplete="new-password" /></label>
-      {#if service === 'icloud'}
-        <p class="small"><a href="https://account.apple.com/account/manage" target="_blank" rel="noreferrer">{t('cal.dav.appPassword')}</a></p>
-      {/if}
-      <p class="banner warn small">{t('cal.dav.privacy')}</p>
-      {#if remotes === null}
-        <div class="row end"><button type="button" class="btn primary" disabled={busy || !username.trim() || !password.trim()} onclick={connect}>{t('cal.dav.connect')}</button></div>
+      {#if newAccount || remotes === null}
+        <!-- an account to pick or add first -->
       {:else if remotes.length === 0}
         <p class="small muted">{t('cal.dav.none')}</p>
       {:else}

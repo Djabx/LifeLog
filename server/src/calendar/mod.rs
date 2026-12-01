@@ -9,6 +9,7 @@
 //! edited it. Measures and a note written in LifeLog stay. A future event that leaves the
 //! calendar, or is cancelled, goes to the trash; a past one stays, since it happened.
 
+pub mod accounts;
 pub mod fetch;
 pub mod ics;
 pub mod routes;
@@ -16,7 +17,7 @@ pub mod secret;
 
 use crate::db::{now, ChangeSet, Db, Row};
 use crate::AppState;
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use chrono::{DateTime, SecondsFormat, Utc};
 use ics::CalEvent;
 use serde::{Deserialize, Serialize};
@@ -66,18 +67,58 @@ pub enum Source {
         #[serde(default)]
         name: Option<String>,
     },
+    /// A calendar of a CalDAV account set in the general settings (see [`accounts`]).
+    Account {
+        account: String,
+        /// URL of the chosen calendar.
+        calendar: String,
+        #[serde(default)]
+        name: Option<String>,
+    },
 }
 
 impl Source {
     fn kind(&self) -> &'static str {
         match self {
             Source::Link { .. } => "link",
-            Source::Caldav { .. } => "caldav",
+            Source::Caldav { .. } | Source::Account { .. } => "caldav",
         }
     }
 
+    /// The CalDAV account the calendar is read with.
+    pub fn account_id(&self) -> Option<&str> {
+        match self {
+            Source::Account { account, .. } => Some(account),
+            _ => None,
+        }
+    }
+
+    /// The source with its account filled in: what can be read.
+    pub async fn resolve(&self, state: &AppState, user_id: &str) -> Result<Source> {
+        let Source::Account {
+            account,
+            calendar,
+            name,
+        } = self
+        else {
+            return Ok(self.clone());
+        };
+        let acc = state
+            .db
+            .caldav_account(user_id, account)
+            .await?
+            .ok_or_else(|| anyhow!("compte CalDAV supprimé"))?;
+        Ok(Source::Caldav {
+            password: state.secrets()?.open(&acc.secret)?,
+            server: acc.server,
+            username: acc.username,
+            calendar: calendar.clone(),
+            name: name.clone(),
+        })
+    }
+
     /// What the app shows of the source: never the full link nor the password.
-    fn hint(&self) -> String {
+    pub fn hint(&self) -> String {
         match self {
             Source::Link { url } => fetch::check_url(url)
                 .ok()
@@ -92,13 +133,21 @@ impl Source {
                     .unwrap_or_default();
                 format!("{username} · {host}")
             }
+            Source::Account { .. } => "…".into(),
         }
     }
 
     /// Downloads the calendar: its name (if it gives one) and its events.
-    pub async fn read(&self, state: &AppState) -> Result<(Option<String>, Vec<CalEvent>)> {
+    pub async fn read(
+        &self,
+        state: &AppState,
+        user_id: &str,
+    ) -> Result<(Option<String>, Vec<CalEvent>)> {
         let started = std::time::Instant::now();
-        let result = self.read_inner(state).await;
+        let result = match self.resolve(state, user_id).await {
+            Ok(s) => s.read_inner(state).await,
+            Err(e) => Err(e),
+        };
         match &result {
             Ok((_, events)) => tracing::info!(
                 "calendar ({}) read: {} events in {} ms",
@@ -142,6 +191,7 @@ impl Source {
                     .collect();
                 Ok((name.clone(), events))
             }
+            Source::Account { .. } => bail!("compte CalDAV non résolu"),
         }
     }
 }
@@ -154,6 +204,8 @@ pub struct Feed {
     pub kind: String,
     pub name: String,
     pub hint: String,
+    /// The CalDAV account it is read with.
+    pub account_id: Option<String>,
     pub include_past: bool,
     pub title_filter: Option<String>,
     pub created_at: String,
@@ -349,7 +401,7 @@ pub async fn sync(state: &AppState, feed: &Feed) -> Result<Stats> {
             anyhow::bail!("le compteur n'existe plus");
         }
         let source = state.open_source(&feed.secret)?;
-        let (_, events) = source.read(state).await?;
+        let (_, events) = source.read(state, &feed.user_id).await?;
         let since = (!feed.include_past)
             .then(|| DateTime::parse_from_rfc3339(&feed.created_at).ok())
             .flatten()
@@ -411,7 +463,7 @@ impl AppState {
             .ok_or_else(|| anyhow!("clé secrète du serveur indisponible (voir les logs)"))
     }
 
-    fn open_source(&self, sealed: &str) -> Result<Source> {
+    pub(crate) fn open_source(&self, sealed: &str) -> Result<Source> {
         let plain = self.secrets()?.open(sealed)?;
         serde_json::from_str(&plain).context("secret du calendrier illisible")
     }
@@ -424,6 +476,8 @@ impl AppState {
 pub struct NewFeed<'a> {
     pub tracker_id: &'a str,
     pub source: &'a Source,
+    /// What the app shows of the source (see [`Source::hint`]).
+    pub hint: &'a str,
     pub name: &'a str,
     pub include_past: bool,
     pub title_filter: Option<&'a str>,
@@ -437,6 +491,7 @@ fn feed_from(r: &sqlx::any::AnyRow) -> Result<Feed> {
         kind: r.try_get("kind")?,
         name: r.try_get("name")?,
         hint: r.try_get("hint")?,
+        account_id: r.try_get("account_id")?,
         secret: r.try_get("secret")?,
         include_past: r.try_get::<i64, _>("include_past")? != 0,
         title_filter: r.try_get("title_filter")?,
@@ -449,22 +504,23 @@ fn feed_from(r: &sqlx::any::AnyRow) -> Result<Feed> {
     })
 }
 
-const FEED_COLUMNS: &str = "id, user_id, tracker_id, kind, name, hint, secret, CAST(include_past AS BIGINT) AS include_past, title_filter, created_at, last_sync_at, last_error, stats";
+const FEED_COLUMNS: &str = "id, user_id, tracker_id, kind, name, hint, account_id, secret, CAST(include_past AS BIGINT) AS include_past, title_filter, created_at, last_sync_at, last_error, stats";
 
 impl Db {
     pub async fn insert_feed(&self, user_id: &str, sealed: &str, f: &NewFeed<'_>) -> Result<Feed> {
         let id = uuid::Uuid::now_v7().to_string();
-        sqlx::query("INSERT INTO calendar_feed (id, user_id, tracker_id, kind, name, hint, secret, include_past, title_filter, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)")
+        sqlx::query("INSERT INTO calendar_feed (id, user_id, tracker_id, kind, name, hint, secret, include_past, title_filter, created_at, account_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)")
             .bind(&id)
             .bind(user_id)
             .bind(f.tracker_id)
             .bind(f.source.kind())
             .bind(f.name)
-            .bind(f.source.hint())
+            .bind(f.hint)
             .bind(sealed)
             .bind(i64::from(f.include_past))
             .bind(f.title_filter)
             .bind(now())
+            .bind(f.source.account_id())
             .execute(&self.pool)
             .await?;
         self.feed(user_id, &id)

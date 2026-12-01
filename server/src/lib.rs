@@ -67,7 +67,7 @@ impl AppState {
                 None
             }
         };
-        Ok(Self(Arc::new(Inner {
+        let state = Self(Arc::new(Inner {
             db,
             hlc: hlc::Hlc::new(),
             webauthn,
@@ -80,7 +80,13 @@ impl AppState {
             hooks_http: outhooks::send::client(),
             forges_running: Default::default(),
             config,
-        })))
+        }));
+        if state.secrets.is_some() {
+            if let Err(e) = calendar::accounts::adopt(&state).await {
+                tracing::warn!("CalDAV accounts: {e:#}");
+            }
+        }
+        Ok(state)
     }
 }
 
@@ -123,7 +129,18 @@ pub fn router(state: AppState) -> Router {
             "/calendars",
             get(calendar::routes::list).post(calendar::routes::create),
         )
-        .route("/calendars/account", post(calendar::routes::account))
+        .route(
+            "/caldav-accounts",
+            get(calendar::routes::accounts).post(calendar::routes::add_account),
+        )
+        .route(
+            "/caldav-accounts/{id}",
+            delete(calendar::routes::remove_account),
+        )
+        .route(
+            "/caldav-accounts/{id}/calendars",
+            get(calendar::routes::account_calendars),
+        )
         .route("/calendars/preview", post(calendar::routes::preview))
         .route("/calendars/{id}", delete(calendar::routes::remove))
         .route("/calendars/{id}/sync", post(calendar::routes::sync_now))
