@@ -1,5 +1,6 @@
 <script lang="ts">
   import { readSource } from '../../lib/io/ics';
+  import { readCommitSource } from '../../lib/forges';
   import { app, clock, viewOf } from '../../lib/state.svelte';
   import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtNumber, fmtRelative, humanDuration, locale, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
@@ -256,7 +257,7 @@
           {#each history.slice(0, shown) as e (e.id)}
             <li>
               <button class="ev" onclick={() => (editing = e)}>
-                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}{#if e.source}{' '}<span class="badge cal" title={t('cal.badgeTitle', { name: readSource(e.source)?.cal ?? '' })}>📆</span>{/if}</span>
+                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}{#if readSource(e.source)}{' '}<span class="badge cal" title={t('cal.badgeTitle', { name: readSource(e.source)?.cal ?? '' })}>📆</span>{:else if readCommitSource(e.source)}{' '}<span class="badge cal" title={t('forge.badgeTitle', { repo: readCommitSource(e.source)?.repo ?? '' })}>🧑‍💻</span>{/if}</span>
                 {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
                 {#if e.note}<span class="small muted">{e.note}</span>{/if}
               </button>

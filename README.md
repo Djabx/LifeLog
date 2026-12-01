@@ -44,7 +44,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 - **Planned events** and countdowns, with measures to fill in afterwards.
 - **Goals**: at most or at least N per day, week or month.
 - **Stats**: streaks, records, charts, a calendar heatmap, averages over any period, and milestones reached ("1 year without", "100 times").
-- **Linked calendars**: an iCloud or CalDAV calendar, or an `.ics` file, feeds a tracker (concerts, shows).
+- **External data**: an iCloud or CalDAV calendar, or an `.ics` file, feeds a tracker (concerts, shows); so do your commits on GitHub, GitLab and Forgejo/Gitea (server mode).
 - **Export and import**: SQLite, JSON and CSV export; SQLite and JSON import, merged without duplicates.
 - **Trash** with real, permanent erasure: nothing is kept behind your back.
 - **Server mode**: multiple accounts, passkeys and OIDC, automatic sync, API tokens, incoming webhooks (iOS Shortcuts, Home Assistant, `curl`…) and outgoing webhooks (n8n, Home Assistant, Discord, Slack, ntfy).
@@ -65,7 +65,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 | **Where** | The PWA on [GitHub Pages](https://djabx.github.io/LifeLog/) | Your own LifeLog server, which serves its own PWA |
 | **Account** | None | Passkey or SSO, several users per server |
 | **Data** | On your device, export a backup now and then | Synced across your devices |
-| **Extras** | Calendar from an `.ics` file | Webhooks, API tokens, live calendar links |
+| **Extras** | Calendar from an `.ics` file | Webhooks, API tokens, live calendar links, commits from forges |
 
 Switch from one to the other by exporting and importing your data (Settings → Data).
 
@@ -169,6 +169,15 @@ A tracker's settings (✏️ → Webhooks → Send) also list addresses the serv
 - **Discord**, **Slack / Mattermost**, **ntfy**: a readable message, "🏃 Course · nouvelle saisie · 30/11 18:05".
 
 A call that fails is tried again for about a day (1 min, 5 min, 30 min, 2 h, 12 h, 12 h), then the webhook turns off until you turn it back on. Addresses on the local network are allowed; set `webhooks.local_targets = false` on a server shared with people you don't trust.
+
+## Commits from forges
+
+A tracker's settings (✏️ → External data → Commits) link GitHub, GitLab or Forgejo/Gitea accounts, on any instance. Each commit you author on the default branch of your repositories becomes an entry, with the note `repository : commit title`.
+
+- Give a **read-only token**: a fine-grained GitHub token with *Contents: read* (and *Email addresses: read* to find your addresses), a GitLab token with `read_api`, or a Forgejo token with `read:repository` and `read:user`. It is encrypted with the server key and never sent back to the app.
+- Only commits whose author address is one of yours count; the addresses come from the account and can be edited.
+- Pick where the history starts (all of it, a date, or now). The server reads each account every 30 minutes, or on demand.
+- A commit present on two forges (a mirror) counts once, and a commit entry you trash or delete for good is not brought back.
 
 ## Development
 
