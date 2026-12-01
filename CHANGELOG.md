@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/Djabx/LifeLog/compare/v0.10.0...v0.10.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **nix:** link the server against the system SQLite ([c5fd042](https://github.com/Djabx/LifeLog/commit/c5fd042f4ccb751c59c7b49b922f13bcda40f42f))
+
 ## [0.10.0](https://github.com/Djabx/LifeLog/compare/v0.9.0...v0.10.0) (2026-12-01)
 
 
