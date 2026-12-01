@@ -8,6 +8,7 @@
   import { PLANNED_SLACK, needsCompletion } from '../../lib/domain/planned';
   import DateTimeInput from './DateTimeInput.svelte';
   import { readSource } from '../../lib/io/ics';
+  import { readCommitSource, shortSha } from '../../lib/forges';
 
   let {
     tracker,
@@ -33,6 +34,9 @@
   /** An event a calendar brought: its date belongs to the calendar. */
   // svelte-ignore state_referenced_locally
   const source = readSource(event?.source);
+  /** An entry a forge account brought: where its commit is. */
+  // svelte-ignore state_referenced_locally
+  const commit = readCommitSource(event?.source);
 
   /** A measure is a number (comma or dot). Required once the event happened, optional while it is planned. */
   const NUMBER = '\\s*-?\\d+([.,]\\d+)?\\s*';
@@ -180,6 +184,9 @@
     <h2 id="event-title" style="margin-top:0">
       {#if completing}✍️ {t('todo.title')}{:else}{tracker.icon ?? ''} {event ? t('event.title') : planned ? t('up.planTitle') : t('event.newTitle')}{/if} · {tracker.name}
     </h2>
+    {#if commit}
+      <p class="banner small from">🧑‍💻 {t('forge.from', { sha: shortSha(commit.sha), repo: commit.repo })}{#if commit.url}{' '}<a href={commit.url} target="_blank" rel="noreferrer">{t('forge.open')}</a>{/if}</p>
+    {/if}
     {#if source && event}
       <p class="banner small from">📆 {t('cal.from', { name: source.cal })}</p>
       <div class="field">

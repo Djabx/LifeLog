@@ -7,6 +7,7 @@
   import SignIn from './SignIn.svelte';
   import { go } from '../../lib/router.svelte';
   import { formatKey, hookHealth, type OutHook } from '../../lib/outhooks';
+  import { FORGE_ICONS, forgeName, type ForgeAccount } from '../../lib/forges';
 
   interface TokenInfo {
     id: string;
@@ -23,6 +24,7 @@
   let newScope = $state<TokenInfo['scope']>('events:write');
   let created = $state<{ secret: string; webhook_url: string | null } | null>(null);
   let outHooks = $state<OutHook[]>([]);
+  let forges = $state<ForgeAccount[]>([]);
 
   async function run(fn: () => Promise<unknown>) {
     busy = true;
@@ -47,6 +49,11 @@
       outHooks = (await api<{ hooks: OutHook[] }>('/api/v1/outhooks')).hooks;
     } catch {
       /* hors ligne, ou serveur sans webhooks sortants */
+    }
+    try {
+      forges = (await api<{ forges: ForgeAccount[] }>('/api/v1/forges')).forges;
+    } catch {
+      /* hors ligne, ou serveur sans comptes de forge */
     }
   }
   $effect(() => {
@@ -154,6 +161,24 @@
     </ul>
   {:else}
     <p class="small muted">{t('out.overview.none')}</p>
+  {/if}
+
+  <h3>{t('forge.overview')}</h3>
+  <p class="small muted">{t('forge.overview.help')}</p>
+  {#if forges.length}
+    <ul class="list card" style="padding:0 16px">
+      {#each forges as f (f.id)}
+        <li class="row" style="padding:8px 0">
+          <span class="grow">
+            {FORGE_ICONS[f.kind]} <strong>{forgeName(f, t(`forge.kind.${f.kind}`))}</strong> · {trackerName(f.tracker_id)}<br />
+            <span class="small muted">{#if f.last_error}⚠️ {f.last_error}{:else if f.last_sync_at}{t('forge.lastSync', { when: fmtRelative(Date.parse(f.last_sync_at), clock.now) })}{:else}{t('forge.neverSynced')}{/if}</span>
+          </span>
+          <button class="btn small" onclick={() => go(`t/${f.tracker_id}/edit?fold=forges`)}>✏️ {t('forge.overview.open')}</button>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p class="small muted">{t('forge.overview.none')}</p>
   {/if}
 
   <h3>{t('sync.tokens')}</h3>

@@ -79,7 +79,7 @@ describe('tracker form', () => {
     await user.click(screen.getByRole('button', { name: 'Off' }));
     expect(fold('Trophies')).toHaveTextContent('Off');
 
-    await user.click(fold('Linked calendar'));
+    await user.click(fold('External data'));
     expect(screen.getByText(/Save the tracker first, then come back here to link a calendar/)).toBeInTheDocument();
     await user.click(fold('Webhook'));
     expect(screen.getByText(/Save the tracker first, then come back here to create a webhook/)).toBeInTheDocument();
@@ -206,7 +206,7 @@ describe('tracker form', () => {
   it('imports an .ics file into the tracker', async () => {
     const user = userEvent.setup();
     const m = await edit((api) => api.saveTracker({ ...base, name: 'Shows' }, []));
-    await user.click(fold('Linked calendar'));
+    await user.click(fold('External data'));
     const soon = new Date(Date.now() + 5 * 86_400_000).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
     const ics = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Gigs', 'BEGIN:VEVENT', 'UID:1', `DTSTART:${soon}`, 'SUMMARY:Big show', 'LOCATION:Arena', 'END:VEVENT', 'BEGIN:VEVENT', 'UID:2', 'DTSTART:20200101T200000Z', 'SUMMARY:Old show', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     const input = document.querySelector<HTMLInputElement>('.cal input[type=file]')!;
@@ -225,7 +225,7 @@ describe('tracker form', () => {
   it('refuses an empty .ics file', async () => {
     const user = userEvent.setup();
     await edit((api) => api.saveTracker({ ...base }, []));
-    await user.click(fold('Linked calendar'));
+    await user.click(fold('External data'));
     const input = document.querySelector<HTMLInputElement>('.cal input[type=file]')!;
     await user.upload(input, new File(['BEGIN:VCALENDAR\r\nEND:VCALENDAR'], 'empty.ics'));
     expect(await screen.findByRole('alert')).toHaveTextContent('No calendar found on this account.');
@@ -234,19 +234,19 @@ describe('tracker form', () => {
   it('imports a calendar file picked but not imported when saving', async () => {
     const user = userEvent.setup();
     const m = await edit((api) => api.saveTracker({ ...base }, []));
-    await user.click(fold('Linked calendar'));
+    await user.click(fold('External data'));
     const ics = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:9', 'DTSTART:20250101T200000Z', 'SUMMARY:Gig', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     await user.upload(document.querySelector<HTMLInputElement>('.cal input[type=file]')!, new File([ics], 'cal.ics'));
     await screen.findByText(/found/);
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.app.events).toHaveLength(1));
-    expect(fold('Linked calendar')).toHaveTextContent('cal');
+    expect(fold('External data')).toHaveTextContent('cal');
   });
 
   it('says that linking a calendar needs a server', async () => {
     const user = userEvent.setup();
     await edit((api) => api.saveTracker({ ...base }, []));
-    await user.click(fold('Linked calendar'));
+    await user.click(fold('External data'));
     await user.click(screen.getByRole('button', { name: '🔗 Public link' }));
     expect(screen.getByText(/Automatic sync goes through your LifeLog server/)).toBeInTheDocument();
     within(document.body);

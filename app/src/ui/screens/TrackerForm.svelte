@@ -15,6 +15,7 @@
   import CalendarLink from '../components/CalendarLink.svelte';
   import TrackerWebhooks from '../components/TrackerWebhooks.svelte';
   import TrackerOutHooks from '../components/TrackerOutHooks.svelte';
+  import TrackerForges from '../components/TrackerForges.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { readSource } from '../../lib/io/ics';
@@ -88,9 +89,10 @@
   const autoTile = $derived(tileSize({ ...draft, tile: null }, preview.display));
 
   // ---------- folds: one open at a time, each closed one sums up its settings ----------
-  /** `?fold=goal`: the setting a greyed-out display choice of the tile needs (see DisplayPicker); `?fold=webhook` from the outgoing webhooks overview. */
+  /** `?fold=goal`: the setting a greyed-out display choice of the tile needs (see DisplayPicker); `?fold=webhook` from the outgoing webhooks overview, `?fold=forges` from the forge accounts one. */
   const asked = hashParams().get('fold');
-  let open = $state<string | null>(existing ? (asked && ['type', 'fields', 'goal', 'webhook'].includes(asked) ? asked : null) : 'name');
+  const askedFold = asked === 'forges' || asked === 'calendar' ? 'sources' : asked;
+  let open = $state<string | null>(existing ? (askedFold && ['type', 'fields', 'goal', 'webhook', 'sources'].includes(askedFold) ? askedFold : null) : 'name');
   const fold = (id: string) => ({ open: open === id, ontoggle: () => (open = open === id ? null : id) });
   const sumName = $derived(name.trim() ? `${icon.trim() ? icon.trim() + ' ' : ''}${name.trim()}` : t('form.sum.unnamed'));
   const sumType = $derived(`${t(`form.polarity.${polarity}`)} · ${t(span ? 'form.kind.span' : 'form.kind.instant').toLocaleLowerCase()}`);
@@ -129,6 +131,13 @@
     return names.size ? [...names].join(', ') : t('cal.sum.none');
   });
 
+  let forgeNames = $state<string[]>([]);
+  /** External data: the calendars and forge accounts that feed the tracker. */
+  const sumSources = $derived.by(() => {
+    const cal = sumCalendar === t('cal.sum.none') ? '' : t('sources.sum.calendar', { names: sumCalendar });
+    const forges = forgeNames.length ? t('sources.sum.commits', { names: forgeNames.join(', ') }) : '';
+    return [cal, forges].filter(Boolean).join(' · ') || t('sources.sum.none');
+  });
   let hookNames = $state<string[]>([]);
   let outNames = $state<string[]>([]);
   const sumHooks = $derived(
@@ -329,11 +338,18 @@
           </div>
         </Fold>
 
-        <Fold id="t-calendar" icon="📆" color="#0090ff" title={t('cal.fold')} summary={sumCalendar} {...fold('calendar')}>
+        <Fold id="t-sources" icon="📥" color="#0090ff" title={t('sources.fold')} summary={sumSources} {...fold('sources')}>
+          <h4 class="sub">📆 {t('sources.calendar')}</h4>
           {#if existing}
             <CalendarLink bind:this={calLink} tracker={existing} onfeeds={(names) => (linkedFeeds = names)} />
           {:else}
             <p class="small muted">{t('cal.saveFirst')}</p>
+          {/if}
+          <h4 class="sub">🧑‍💻 {t('forge.fold')}</h4>
+          {#if existing}
+            <TrackerForges tracker={existing} onnames={(names) => (forgeNames = names)} />
+          {:else}
+            <p class="small muted">{t('forge.saveFirst')}</p>
           {/if}
         </Fold>
 
