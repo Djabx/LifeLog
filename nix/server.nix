@@ -3,6 +3,8 @@
   lib,
   rustPlatform,
   makeWrapper,
+  pkg-config,
+  sqlite,
   app,
 }:
 
@@ -28,7 +30,14 @@ rustPlatform.buildRustPackage {
   # les relancer ici recompilerait tout le projet une seconde fois.
   doCheck = false;
 
-  nativeBuildInputs = [ makeWrapper ];
+  # libsqlite3-sys n'embarque plus SQLite : il se lie à la bibliothèque du
+  # système (sans elle : « cannot find -lsqlite3 » avec nixpkgs 26.11).
+  nativeBuildInputs = [
+    makeWrapper
+    pkg-config
+  ];
+
+  buildInputs = [ sqlite ];
 
   postInstall = ''
     mkdir -p $out/share/lifelog
