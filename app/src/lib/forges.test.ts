@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { dayStart, defaultInstance, forgeName, host, normalizeInstance, readCommitSource, shortSha, startOfYear, tokenPage, trackerForges, type ForgeAccount } from './forges';
+import { dayStart, defaultInstance, forgeName, host, normalizeInstance, readCommitSource, shortSha, startOfYear, tokenPage, trackerForges, type ForgeLink } from './forges';
 
-const acc = (over: Partial<ForgeAccount>): ForgeAccount => ({
-  id: 'a', tracker_id: 't1', kind: 'github', base_url: 'https://github.com', login: 'alex', emails: [], since: null,
+const acc = (over: Partial<ForgeLink>): ForgeLink => ({
+  id: 'a', tracker_id: 't1', account_id: 'x', kind: 'github', base_url: 'https://github.com', login: 'alex', emails: [], since: null,
   created_at: '', last_sync_at: null, last_error: null, stats: null, syncing: false, ...over,
 });
 

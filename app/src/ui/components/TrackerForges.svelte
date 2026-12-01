@@ -4,64 +4,59 @@
   import { api, syncNow } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
   import type { Tracker } from '../../lib/types';
-  import {
-    dayStart,
-    defaultInstance,
-    FORGE_ICONS,
-    FORGE_KINDS,
-    forgeName,
-    host,
-    normalizeInstance,
-    startOfYear,
-    tokenPage,
-    trackerForges,
-    type ForgeAccount,
-    type ForgeCheck,
-    type ForgeKind,
-  } from '../../lib/forges';
+  import { dayStart, FORGE_ICONS, forgeName, startOfYear, trackerForges, type ForgeAccount, type ForgeKind, type ForgeLink } from '../../lib/forges';
+  import ForgeAccountForm from './ForgeAccountForm.svelte';
 
   /**
-   * Forge accounts (GitHub, GitLab, Forgejo) linked to one tracker (server mode): the server
-   * reads them with a read-only token and turns each of the user's commits into an entry.
+   * Forge accounts feeding one tracker (server mode): pick one of the accounts set in the
+   * general settings (or add one here), the author addresses that count and where the
+   * history starts. The server then turns each of the user's commits into an entry.
    */
   let { tracker, onnames, onlinked }: { tracker: Tracker; onnames?: (names: string[]) => void; onlinked?: () => void } = $props();
 
   const server = $derived(sync.mode === 'server' && !!sync.user);
+  let links = $state<ForgeLink[]>([]);
   let accounts = $state<ForgeAccount[]>([]);
   let adding = $state(true);
+  /** Adding a new forge account, inline. */
+  let newAccount = $state(false);
   let busy = $state(false);
   let error = $state('');
-  let doing = $state('');
 
-  let kind = $state<ForgeKind>('github');
-  let instance = $state(defaultInstance('github'));
-  let token = $state('');
-  let checked = $state<ForgeCheck | null>(null);
+  let accountId = $state<string | null>(null);
   let emails = $state<{ email: string; on: boolean }[]>([]);
   let extra = $state('');
   let history = $state<'all' | 'since' | 'now'>('since');
   // svelte-ignore state_referenced_locally
   let sinceDay = $state(startOfYear(clock.now));
-  /** The account whose addresses are being changed. */
+  /** The link whose addresses are being changed. */
   let editing = $state<string | null>(null);
   let editEmails = $state('');
 
   const kindLabel = (k: ForgeKind) => t(`forge.kind.${k}`);
-  const nameOf = (a: ForgeAccount) => forgeName(a, kindLabel(a.kind));
+  const nameOf = (a: Pick<ForgeAccount, 'kind' | 'base_url' | 'login'>) => forgeName(a, kindLabel(a.kind));
+  /** Accounts not feeding this tracker yet. */
+  const free = $derived(accounts.filter((a) => !links.some((l) => l.account_id === a.id)));
 
   let poll: ReturnType<typeof setTimeout> | undefined;
   async function load() {
     clearTimeout(poll);
     try {
-      const all = (await api<{ forges: ForgeAccount[] }>('/api/v1/forges')).forges;
-      const mine = trackerForges(all, tracker.id);
+      const [l, a] = await Promise.all([
+        api<{ forges: ForgeLink[] }>('/api/v1/forges'),
+        api<{ accounts: ForgeAccount[] }>('/api/v1/forge-accounts'),
+      ]);
+      const mine = trackerForges(l.forges, tracker.id);
       // A reading just ended: its entries are on the server, bring them here.
-      if (accounts.some((a) => a.syncing && mine.find((b) => b.id === a.id && !b.syncing))) void syncNow();
-      accounts = mine;
-      if (!accounts.length) adding = true;
-      onnames?.(accounts.map(nameOf));
+      if (links.some((x) => x.syncing && mine.find((y) => y.id === x.id && !y.syncing))) void syncNow();
+      links = mine;
+      accounts = a.accounts;
+      if (!links.length) adding = true;
+      if (accountId && !free.some((x) => x.id === accountId)) accountId = null;
+      if (!accountId && free.length === 1) choose(free[0]);
+      onnames?.(links.map(nameOf));
       // A first reading can take a few minutes: follow it.
-      if (accounts.some((a) => a.syncing)) poll = setTimeout(() => void load(), 3000);
+      if (links.some((x) => x.syncing)) poll = setTimeout(() => void load(), 3000);
     } catch {
       /* offline */
     }
@@ -74,15 +69,17 @@
     return () => clearTimeout(poll);
   });
 
-  function pickKind(k: ForgeKind) {
-    kind = k;
-    instance = defaultInstance(k);
-    reset();
+  function choose(a: ForgeAccount) {
+    accountId = a.id;
+    emails = a.emails.map((email) => ({ email, on: true }));
+    error = '';
   }
 
-  function reset() {
-    checked = null;
-    error = '';
+  function created(a: ForgeAccount, repos: number) {
+    newAccount = false;
+    toast(t('accounts.added', { name: nameOf(a), repos }), { icon: FORGE_ICONS[a.kind] });
+    accounts = [...accounts.filter((x) => x.id !== a.id), a];
+    choose(a);
   }
 
   async function run(fn: () => Promise<void>) {
@@ -94,19 +91,8 @@
       error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
-      doing = '';
     }
   }
-
-  const tokenUrl = $derived(tokenPage(kind, instance));
-  const body = () => ({ kind, url: normalizeInstance(instance), token: token.trim() });
-
-  const check = () =>
-    run(async () => {
-      doing = t('forge.checking');
-      checked = await api<ForgeCheck>('/api/v1/forges/check', { method: 'POST', json: body() });
-      emails = checked.emails.map((email) => ({ email, on: true }));
-    });
 
   function addEmail() {
     const e = extra.trim().toLowerCase();
@@ -118,46 +104,44 @@
 
   const link = () =>
     run(async () => {
-      doing = t('forge.linking');
       // The server only knows trackers it has received.
       await syncNow();
       const since = history === 'all' ? null : history === 'now' ? new Date().toISOString() : dayStart(sinceDay);
-      const r = await api<{ forge: ForgeAccount }>('/api/v1/forges', {
+      const r = await api<{ forge: ForgeLink }>('/api/v1/forges', {
         method: 'POST',
-        json: { tracker_id: tracker.id, ...body(), emails: chosen, since },
+        json: { tracker_id: tracker.id, account_id: accountId, emails: chosen, since },
       });
       toast(t('forge.linkedToast', { name: nameOf(r.forge) }), { icon: FORGE_ICONS[r.forge.kind] });
-      token = '';
-      checked = null;
+      accountId = null;
       emails = [];
       adding = false;
       onlinked?.();
       await load();
     });
 
-  const syncAccount = (a: ForgeAccount) =>
+  const syncLink = (l: ForgeLink) =>
     run(async () => {
-      await api(`/api/v1/forges/${a.id}/sync`, { method: 'POST' });
+      await api(`/api/v1/forges/${l.id}/sync`, { method: 'POST' });
       await load();
     });
 
-  function openEmails(a: ForgeAccount) {
-    editing = editing === a.id ? null : a.id;
-    editEmails = a.emails.join('\n');
+  function openEmails(l: ForgeLink) {
+    editing = editing === l.id ? null : l.id;
+    editEmails = l.emails.join('\n');
   }
 
-  const saveEmails = (a: ForgeAccount) =>
+  const saveEmails = (l: ForgeLink) =>
     run(async () => {
       const list = editEmails.split(/[\s,;]+/).filter(Boolean);
-      await api(`/api/v1/forges/${a.id}`, { method: 'PATCH', json: { emails: list } });
+      await api(`/api/v1/forges/${l.id}`, { method: 'PATCH', json: { emails: list } });
       editing = null;
       await load();
     });
 
-  const unlink = (a: ForgeAccount) =>
+  const unlink = (l: ForgeLink) =>
     run(async () => {
-      if (!confirm(t('forge.unlinkConfirm', { name: nameOf(a) }))) return;
-      await api(`/api/v1/forges/${a.id}`, { method: 'DELETE' });
+      if (!confirm(t('forge.unlinkConfirm', { name: nameOf(l) }))) return;
+      await api(`/api/v1/forges/${l.id}`, { method: 'DELETE' });
       toast(t('forge.unlinked'));
       await load();
     });
@@ -169,61 +153,54 @@
   {#if !server}
     <p class="banner small">{t('forge.needServer')}</p>
   {:else}
-    {#each accounts as a (a.id)}
+    {#each links as l (l.id)}
       <div class="account">
         <div class="head">
-          <span class="icon" aria-hidden="true">{FORGE_ICONS[a.kind]}</span>
-          <b>{nameOf(a)}</b> <span class="pill">{kindLabel(a.kind)}</span>
+          <span class="icon" aria-hidden="true">{FORGE_ICONS[l.kind]}</span>
+          <b>{nameOf(l)}</b> <span class="pill">{kindLabel(l.kind)}</span>
         </div>
-        <div class="small muted">{a.since ? t('forge.sinceDate', { date: fmtDate(a.since) }) : t('forge.allHistory')} · {a.emails.join(', ')}</div>
-        {#if a.last_error}<div class="banner warn small">{a.last_error}</div>{/if}
+        <div class="small muted">{l.since ? t('forge.sinceDate', { date: fmtDate(l.since) }) : t('forge.allHistory')} · {l.emails.join(', ')}</div>
+        {#if l.last_error}<div class="banner warn small">{l.last_error}</div>{/if}
         <div class="small muted" role="status">
-          {#if a.syncing}
+          {#if l.syncing}
             {t('forge.reading')}
           {:else}
-            {a.last_sync_at ? t('forge.lastSync', { when: fmtRelative(Date.parse(a.last_sync_at), clock.now) }) : t('forge.neverSynced')}
-            {#if a.stats}· {t('forge.stats', { repos: a.stats.repos, mine: a.stats.mine, added: a.stats.added })}{/if}
+            {l.last_sync_at ? t('forge.lastSync', { when: fmtRelative(Date.parse(l.last_sync_at), clock.now) }) : t('forge.neverSynced')}
+            {#if l.stats}· {t('forge.stats', { repos: l.stats.repos, mine: l.stats.mine, added: l.stats.added })}{/if}
           {/if}
         </div>
-        {#if editing === a.id}
+        {#if editing === l.id}
           <label class="field">
             <span>{t('forge.emails')}</span>
             <textarea rows="3" class="mono" bind:value={editEmails} spellcheck="false"></textarea>
           </label>
-          <div class="row end"><button type="button" class="btn small primary" disabled={busy || !editEmails.trim()} onclick={() => saveEmails(a)}>{t('forge.saveEmails')}</button></div>
+          <div class="row end"><button type="button" class="btn small primary" disabled={busy || !editEmails.trim()} onclick={() => saveEmails(l)}>{t('forge.saveEmails')}</button></div>
         {/if}
         <div class="row">
-          <button type="button" class="btn small" disabled={busy || a.syncing} onclick={() => syncAccount(a)}>{t('forge.syncNow')}</button>
-          <button type="button" class="btn small" aria-expanded={editing === a.id} onclick={() => openEmails(a)}>✉️ {t('forge.editEmails')}</button>
-          <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(a)}>{t('forge.unlink')}</button>
+          <button type="button" class="btn small" disabled={busy || l.syncing} onclick={() => syncLink(l)}>{t('forge.syncNow')}</button>
+          <button type="button" class="btn small" aria-expanded={editing === l.id} onclick={() => openEmails(l)}>✉️ {t('forge.editEmails')}</button>
+          <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(l)}>{t('forge.unlink')}</button>
         </div>
       </div>
     {/each}
 
     {#if !adding}
       <button type="button" class="btn small" onclick={() => (adding = true)}>＋ {t('forge.another')}</button>
+    {:else if newAccount || !free.length}
+      <p class="small muted">{t(accounts.length ? 'forge.newAccountHelp' : 'forge.firstAccountHelp')}</p>
+      <ForgeAccountForm oncreated={created} oncancel={free.length ? () => (newAccount = false) : undefined} />
     {:else}
-      <div class="segmented" role="group">
-        {#each FORGE_KINDS as k (k)}
-          <button type="button" aria-pressed={kind === k} onclick={() => pickKind(k)}>{FORGE_ICONS[k]} {kindLabel(k)}</button>
-        {/each}
+      <div class="field">
+        <span>{t('forge.pickAccount')}</span>
+        <div class="segmented" role="group" aria-label={t('forge.pickAccount')}>
+          {#each free as a (a.id)}
+            <button type="button" aria-pressed={accountId === a.id} onclick={() => choose(a)}>{FORGE_ICONS[a.kind]} {nameOf(a)}</button>
+          {/each}
+          <button type="button" onclick={() => (newAccount = true)}>＋ {t('forge.newAccount')}</button>
+        </div>
       </div>
-      <label class="field">
-        <span>{t('forge.instance')}</span>
-        <input type="text" class="mono" bind:value={instance} oninput={reset} placeholder={kind === 'forgejo' ? 'git.example.org' : defaultInstance(kind)} autocomplete="off" spellcheck="false" />
-      </label>
-      <label class="field">
-        <span>{t('forge.token')}</span>
-        <input type="password" class="mono" bind:value={token} oninput={reset} autocomplete="off" spellcheck="false" />
-      </label>
-      {#if tokenUrl}
-        <p class="small"><a href={tokenUrl} target="_blank" rel="noreferrer">{t('forge.tokenLink', { host: host(normalizeInstance(instance || defaultInstance(kind))) })}</a></p>
-      {/if}
-      <p class="small muted">{t(`forge.tokenHelp.${kind}`)}</p>
-      <p class="banner warn small">{t('forge.privacy')}</p>
 
-      {#if checked}
-        <div class="banner small">{t('forge.found', { login: checked.login, repos: checked.repos })}</div>
+      {#if accountId}
         <div class="field">
           <span>{t('forge.emails')}</span>
           <span class="small muted">{t('forge.emailsHelp')}</span>
@@ -247,18 +224,12 @@
           {/if}
         </div>
         <p class="small muted">{t('forge.notePreview')}</p>
-      {/if}
-
-      {#if doing}<p class="small muted doing" role="status">⏳ {doing}</p>{/if}
-      {#if error}<p class="banner warn small" role="alert">{error}</p>{/if}
-
-      <div class="row end">
-        {#if checked}
+        {#if busy}<p class="small muted" role="status">⏳ {t('forge.linking')}</p>{/if}
+        {#if error}<p class="banner warn small" role="alert">{error}</p>{/if}
+        <div class="row end">
           <button type="button" class="btn primary" disabled={busy || !chosen.length || (history === 'since' && !dayStart(sinceDay))} onclick={link}>{t('forge.link')}</button>
-        {:else}
-          <button type="button" class="btn primary" disabled={busy || !token.trim() || (kind === 'forgejo' && !instance.trim())} onclick={check}>{t('forge.check')}</button>
-        {/if}
-      </div>
+        </div>
+      {/if}
     {/if}
   {/if}
 </div>
@@ -275,6 +246,6 @@
   .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
   .banner { margin: 0; }
   .end { justify-content: flex-end; }
-  .doing { margin: 0; }
   .row { flex-wrap: wrap; }
+  p { margin: 0; }
 </style>

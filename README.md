@@ -172,12 +172,12 @@ A call that fails is tried again for about a day (1 min, 5 min, 30 min, 2 h, 12 
 
 ## Commits from forges
 
-A tracker's settings (✏️ → External data → Commits) link GitHub, GitLab or Forgejo/Gitea accounts, on any instance. Each commit you author on the default branch of your repositories becomes an entry, with the note `repository : commit title`.
+Add your forge accounts once, under Settings → Account → External accounts: GitHub, GitLab or Forgejo/Gitea, on any instance. Then a tracker's settings (✏️ → External data → Commits) pick the accounts that feed it. Each commit you author on the default branch of your repositories becomes an entry, with the note `repository : commit title`.
 
-- Give a **read-only token**: a fine-grained GitHub token with *Contents: read* (and *Email addresses: read* to find your addresses), a GitLab token with `read_api`, or a Forgejo token with `read:repository` and `read:user`. It is encrypted with the server key and never sent back to the app.
-- Only commits whose author address is one of yours count; the addresses come from the account and can be edited.
-- Pick where the history starts (all of it, a date, or now). The server reads each account every 30 minutes, or on demand.
+- Give a **read-only token**: a fine-grained GitHub token with *Contents: read* (and *Email addresses: read* to find your addresses), a GitLab token with `read_api`, or a Forgejo token with `read:repository` and `read:user`. It is encrypted with the server key and never sent back to the app. One account can feed several trackers.
+- Only commits whose author address is one of yours count; each tracker picks the addresses, and where its history starts (all of it, a date, or now). The server reads every 30 minutes, or on demand.
 - A commit present on two forges (a mirror) counts once, and a commit entry you trash or delete for good is not brought back.
+- A tracker takes one kind of external data (a calendar, or commits). Linking one turns off typing by hand (the +1 button); turn it back on in the same place to also note what the source does not know.
 
 ## Development
 
