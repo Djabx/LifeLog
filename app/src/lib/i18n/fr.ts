@@ -676,7 +676,7 @@ export const fr = {
   'forge.instance': "Adresse de l'instance",
   'forge.token': "Jeton d'accès (lecture seule)",
   'forge.tokenLink': "🔑 Créer un jeton sur {host}",
-  'forge.tokenHelp.github': "Jeton « fine-grained » : accès à tous les dépôts (ou ceux à compter), permission Contents en lecture seule. Ajoute Email addresses en lecture pour trouver tes adresses.",
+  'forge.tokenHelp.github': "Jeton « fine-grained » : choisis « All repositories » (ou « Only select repositories ») : avec « Public repositories », aucune permission n'est proposée. Puis « Add permissions » : dans les permissions de dépôt, « Contents » (accès « Read-only »). Ajoute aussi « Email addresses » (permissions de compte, « Read-only ») pour trouver tes adresses.",
   'forge.tokenHelp.gitlab': "Portée read_api, avec une date d'expiration lointaine.",
   'forge.tokenHelp.forgejo': "Paramètres → Applications → Générer un jeton : read:repository et read:user suffisent.",
   'forge.privacy': "🔒 Le jeton reste chiffré sur ton serveur et n'est jamais renvoyé à l'app. Le serveur ne lit que la liste de tes dépôts et leurs commits.",

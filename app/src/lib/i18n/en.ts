@@ -678,7 +678,7 @@ export const en: Record<Key, string> = {
   'forge.instance': "Instance address",
   'forge.token': "Access token (read-only)",
   'forge.tokenLink': "🔑 Create a token on {host}",
-  'forge.tokenHelp.github': "Fine-grained token: access to all repositories (or the ones to count), Contents read-only. Add Email addresses read-only to find your addresses.",
+  'forge.tokenHelp.github': "Fine-grained token: pick “All repositories” (or “Only select repositories”): with “Public repositories”, GitHub offers no permissions. Then “Add permissions”: in the repository permissions, “Contents” (access “Read-only”). Also add “Email addresses” (account permissions, “Read-only”) to find your addresses.",
   'forge.tokenHelp.gitlab': "Scope read_api, with a distant expiry date.",
   'forge.tokenHelp.forgejo': "Settings → Applications → Generate token: read:repository and read:user are enough.",
   'forge.privacy': "🔒 The token stays encrypted on your server and is never sent back to the app. The server only reads the list of your repositories and their commits.",
