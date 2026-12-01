@@ -533,3 +533,32 @@ async fn forge_routes_need_a_session() {
         );
     }
 }
+
+#[tokio::test]
+async fn one_kind_of_external_data_per_tracker() {
+    let server = forges().await;
+    let (_, c) = signed_in(&server).await;
+    let (_, v) = post(&c, "/api/v1/forges", forgejo_body(&server, "t1")).await;
+    settled(&c, v["forge"]["id"].as_str().unwrap()).await;
+    let source = json!({ "kind": "link", "url": "https://cal.example.org/pub/gigs.ics" });
+    let (s, v) = post(
+        &c,
+        "/api/v1/calendars",
+        json!({ "tracker_id": "t1", "source": source }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert!(v["error"].as_str().unwrap().contains("commits"), "{v}");
+
+    // The other way round: a calendar first, then no forge account.
+    let (s, v) = post(
+        &c,
+        "/api/v1/calendars",
+        json!({ "tracker_id": "t2", "source": source }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let (s, v) = post(&c, "/api/v1/forges", forgejo_body(&server, "t2")).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert!(v["error"].as_str().unwrap().contains("calendrier"), "{v}");
+}

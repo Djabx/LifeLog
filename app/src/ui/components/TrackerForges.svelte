@@ -24,7 +24,7 @@
    * Forge accounts (GitHub, GitLab, Forgejo) linked to one tracker (server mode): the server
    * reads them with a read-only token and turns each of the user's commits into an entry.
    */
-  let { tracker, onnames }: { tracker: Tracker; onnames?: (names: string[]) => void } = $props();
+  let { tracker, onnames, onlinked }: { tracker: Tracker; onnames?: (names: string[]) => void; onlinked?: () => void } = $props();
 
   const server = $derived(sync.mode === 'server' && !!sync.user);
   let accounts = $state<ForgeAccount[]>([]);
@@ -131,6 +131,7 @@
       checked = null;
       emails = [];
       adding = false;
+      onlinked?.();
       await load();
     });
 

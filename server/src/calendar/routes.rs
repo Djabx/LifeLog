@@ -136,6 +136,11 @@ pub async fn create(
             "compteur inconnu (synchronise d'abord)".into(),
         ));
     }
+    if state.db.source_kind(&uid, &b.tracker_id).await? == Some("forge") {
+        return Err(AppError::BadRequest(
+            "ce compteur suit déjà des commits : délie d'abord ses comptes".into(),
+        ));
+    }
     // Checked now, so a typo shows up here rather than at the first read.
     match &b.source {
         Source::Link { url } => drop(fetch::check_url(url).map_err(bad)?),

@@ -137,6 +137,11 @@ pub async fn create(
             "compteur inconnu (synchronise d'abord)".into(),
         ));
     }
+    if state.db.source_kind(&uid, &b.tracker_id).await? == Some("calendar") {
+        return Err(AppError::BadRequest(
+            "ce compteur suit déjà un calendrier : délie-le d'abord".into(),
+        ));
+    }
     let since = checked_since(b.since.as_deref())?;
     let (kind, url, me, _) = ask(&state, &b.forge).await?;
     let mut emails = clean_emails(b.emails);

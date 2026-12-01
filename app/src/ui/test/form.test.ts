@@ -80,7 +80,7 @@ describe('tracker form', () => {
     expect(fold('Trophies')).toHaveTextContent('Off');
 
     await user.click(fold('External data'));
-    expect(screen.getByText(/Save the tracker first, then come back here to link a calendar/)).toBeInTheDocument();
+    expect(screen.getByText(/Save the tracker first, then come back here to link a source/)).toBeInTheDocument();
     await user.click(fold('Webhook'));
     expect(screen.getByText(/Save the tracker first, then come back here to create a webhook/)).toBeInTheDocument();
 
@@ -207,6 +207,7 @@ describe('tracker form', () => {
     const user = userEvent.setup();
     const m = await edit((api) => api.saveTracker({ ...base, name: 'Shows' }, []));
     await user.click(fold('External data'));
+    await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
     const soon = new Date(Date.now() + 5 * 86_400_000).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
     const ics = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Gigs', 'BEGIN:VEVENT', 'UID:1', `DTSTART:${soon}`, 'SUMMARY:Big show', 'LOCATION:Arena', 'END:VEVENT', 'BEGIN:VEVENT', 'UID:2', 'DTSTART:20200101T200000Z', 'SUMMARY:Old show', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     const input = document.querySelector<HTMLInputElement>('.cal input[type=file]')!;
@@ -226,6 +227,7 @@ describe('tracker form', () => {
     const user = userEvent.setup();
     await edit((api) => api.saveTracker({ ...base }, []));
     await user.click(fold('External data'));
+    await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
     const input = document.querySelector<HTMLInputElement>('.cal input[type=file]')!;
     await user.upload(input, new File(['BEGIN:VCALENDAR\r\nEND:VCALENDAR'], 'empty.ics'));
     expect(await screen.findByRole('alert')).toHaveTextContent('No calendar found on this account.');
@@ -235,6 +237,7 @@ describe('tracker form', () => {
     const user = userEvent.setup();
     const m = await edit((api) => api.saveTracker({ ...base }, []));
     await user.click(fold('External data'));
+    await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
     const ics = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:9', 'DTSTART:20250101T200000Z', 'SUMMARY:Gig', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     await user.upload(document.querySelector<HTMLInputElement>('.cal input[type=file]')!, new File([ics], 'cal.ics'));
     await screen.findByText(/found/);
@@ -247,6 +250,7 @@ describe('tracker form', () => {
     const user = userEvent.setup();
     await edit((api) => api.saveTracker({ ...base }, []));
     await user.click(fold('External data'));
+    await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
     await user.click(screen.getByRole('button', { name: '🔗 Public link' }));
     expect(screen.getByText(/Automatic sync goes through your LifeLog server/)).toBeInTheDocument();
     within(document.body);
@@ -288,6 +292,47 @@ describe("tracker's own trash", () => {
     await user.click(fold('Trash'));
     await user.click(screen.getByRole('button', { name: /Empty trash/ }));
     expect(m.app.deletedEvents).toHaveLength(1);
+  });
+
+  it('takes one kind of external data, and drops the +1 once something is linked', async () => {
+    const user = userEvent.setup();
+    const m = await edit((api) => api.saveTracker({ ...base, name: 'Shows' }, []));
+    await user.click(fold('External data'));
+    expect(screen.queryByRole('checkbox', { name: /Typing by hand too/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '🧑‍💻 Commits' }));
+    expect(screen.getByText(/Commits go through the server/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
+    const ics = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:9', 'DTSTART:20250101T200000Z', 'SUMMARY:Gig', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    await user.upload(document.querySelector<HTMLInputElement>('.cal input[type=file]')!, new File([ics], 'cal.ics'));
+    await user.click(await screen.findByRole('button', { name: 'Import' }));
+    expect(await screen.findByText(/Typing by hand turned off/)).toBeInTheDocument();
+    await waitFor(() => expect(m.app.trackers[0].manual).toBe(0));
+    // The kind is now set: the others wait until the calendar is gone.
+    expect(screen.getByRole('button', { name: '🧑‍💻 Commits' })).toBeDisabled();
+    expect(screen.getByText(/unlink this one's sources first/)).toBeInTheDocument();
+    const manual = screen.getByRole('checkbox', { name: /Typing by hand too/ });
+    expect(manual).not.toBeChecked();
+    await user.click(manual);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.trackers[0].manual).toBeNull());
+  });
+
+  it('hides the +1 of a tracker fed from outside, on its tile and its page', async () => {
+    const user = userEvent.setup();
+    let id = '';
+    const m = await loadApp('#/', (api) => {
+      id = api.saveTracker({ ...base, name: 'Commits' }, []).id;
+      api.setManual(id, false);
+    });
+    expect(await screen.findByRole('button', { name: 'More options for Commits' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+1 Commits' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More options for Commits' }));
+    expect(screen.queryByRole('menuitem', { name: /Earlier/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Show on the tile/ })).toBeInTheDocument();
+    goTo(`#/t/${id}`);
+    await screen.findByRole('button', { name: 'Edit' });
+    expect(screen.queryByRole('button', { name: '+1' })).not.toBeInTheDocument();
+    expect(m.app.trackers[0].manual).toBe(0);
   });
 });
 

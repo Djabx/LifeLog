@@ -143,6 +143,10 @@
       {#if size !== 'small'}<span class="until">{t('todo.chip')}</span>{/if}{#if size !== 'small'}<span class="when"> · {fmtRelative(Date.parse(todo.occurred_at), now)}</span>{/if}
     </button>
   {/if}
+  {#if tr.manual === 0}
+    <!-- Fed by external data: no typing by hand, only the display choice. -->
+    <span class="split"><button class="log more alone" onclick={openMenu} aria-label={t('menu.more', { name: tr.name })} aria-haspopup="menu">▾</button></span>
+  {:else}
   <span class="split">
     {#if sp}
       <button class="log" onclick={log} aria-label="{running ? t('span.stop') : t('span.start')} · {tr.name}">{running ? '⏹' : '▶'}{#if size !== 'small'}{' '}{running ? t('span.stop') : t('span.start')}{/if}</button>
@@ -151,14 +155,17 @@
     {/if}
     <button class="log more" onclick={openMenu} aria-label={t('menu.more', { name: tr.name })} aria-haspopup="menu">▾</button>
   </span>
+  {/if}
 </article>
 
 <dialog bind:this={menu} class="menu" style:left="{menuAt.left}px" style:top="{menuAt.top}px" onclick={(e) => { if (e.target === menu) menu?.close(); }}>
   <div role="menu" aria-label={tr.name}>
+    {#if tr.manual !== 0}
     <button role="menuitem" onclick={() => pick('now')}><span aria-hidden="true">{sp ? (running ? '⏹' : '▶') : '⚡'}</span><span>{sp ? (running ? t('span.stop') : t('span.start')) : t('menu.now')}<small>{sp ? t('menu.now') : t('menu.nowHelp')}</small></span></button>
     <button role="menuitem" onclick={() => pick('done')}><span aria-hidden="true">🕘</span><span>{t('menu.earlier')}<small>{t('menu.earlierHelp')}</small></span></button>
     <button role="menuitem" onclick={() => pick('plan')}><span aria-hidden="true">📅</span><span>{t('menu.plan')}<small>{t('menu.planHelp')}</small></span></button>
     <hr />
+    {/if}
     <button role="menuitem" onclick={() => pick('display')}><span aria-hidden="true">👁️</span><span>{t('menu.display')}<small>{t('menu.displayHelp')}</small></span></button>
   </div>
 </dialog>
@@ -233,6 +240,9 @@
   .split .log:first-child { border-radius: 999px 0 0 999px; padding-right: 12px; }
   .split .log.more { min-width: 0; padding: 0 12px 0 9px; border-radius: 0 999px 999px 0; border-left: 1px solid rgb(255 255 255 / 0.35); font-size: 0.85rem; }
   .small .split .log.more { min-width: 0; padding: 0 9px 0 7px; }
+  /* Fed from outside: only the menu, as a quiet round button. */
+  .split .log.more.alone { border-radius: 999px; border-left: 0; padding: 0; width: 40px; opacity: 0.75; }
+  .small .split .log.more.alone { padding: 0; width: 34px; }
   .todo {
     display: flex; align-items: center; gap: 6px; min-width: 0; justify-self: start; max-width: 100%; cursor: pointer; color: inherit; font: inherit;
     padding: 3px 10px 3px 8px; border-radius: 999px; font-size: 0.8rem; white-space: nowrap;

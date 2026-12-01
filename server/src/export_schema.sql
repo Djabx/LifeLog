@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS tracker (
   span         INTEGER,
   -- What the tile shows big: NULL = automatic. See app/src/lib/domain/display.ts.
   display      TEXT,
+  -- Entries also typed by hand (+1): NULL or 1 = yes, 0 = no (external data only).
+  manual       INTEGER,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   deleted_at   TEXT,

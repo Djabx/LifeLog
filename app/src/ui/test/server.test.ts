@@ -269,6 +269,7 @@ describe('linked calendars', () => {
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     goTo(`#/t/${id}/edit`);
     await userEvent.setup().click(await screen.findByRole('button', { name: /^External data/ }));
+    await userEvent.setup().click(screen.getByRole('button', { name: '📆 Calendar' }));
     return { ...m, id };
   }
 
@@ -352,6 +353,7 @@ describe('linked calendars', () => {
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     goTo(`#/t/${id}/edit`);
     await userEvent.setup().click(await screen.findByRole('button', { name: /^External data/ }));
+    await userEvent.setup().click(screen.getByRole('button', { name: '📆 Calendar' }));
     expect(screen.getByText('Wrong password')).toBeInTheDocument();
     expect(screen.getByText(/Read/)).toBeInTheDocument();
     within(document.body);

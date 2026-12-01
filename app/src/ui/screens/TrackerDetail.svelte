@@ -205,10 +205,12 @@
         <div class="big" class:lapsed={fig.lapsed}>{fig.big}</div>
         {#if fig.sub}<div class="muted" class:lapsed={fig.lapsed}>{fig.sub}</div>{/if}
       {/if}
+      {#if tracker.manual !== 0}
       <div class="hero-actions">
         <button class="btn primary log" onclick={quickLog}>{#if view.span}{view.running ? '⏹' : '▶'} {view.running ? t('span.stop') : t('span.start')}{:else}{t('dash.log')}{/if}</button>
         <button class="btn plan" onclick={plan}>📅 {t('up.plan')}</button>
       </div>
+      {/if}
     </section>
 
     <div class="segmented tabs">
