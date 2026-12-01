@@ -12,11 +12,11 @@ importers:
         specifier: 3.54.1-build1
         version: 3.54.1-build1
       emoji-picker-element:
-        specifier: 1.29.1
-        version: 1.29.1
+        specifier: 1.30.0
+        version: 1.30.0
       emoji-picker-element-data:
-        specifier: 1.8.0
-        version: 1.8.0
+        specifier: 1.9.0
+        version: 1.9.0
     devDependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: 7.3.2
@@ -1266,11 +1266,11 @@ packages:
   electron-to-chromium@1.5.494:
     resolution: {integrity: sha512-Tph7ohL4Xc0ft3DXElYEIVTmPI3H0MtPCTdgtz5AwWGZG6q+vMiT3IzJ3RJX/HJQ8pYzeimQyvi6SsBTOS0nyQ==}
 
-  emoji-picker-element-data@1.8.0:
-    resolution: {integrity: sha512-VfRuRJNEDLS1JKlNS4olaqhjX5S1nnZ+ZHG73b/dV8QeZyi0yPruTPEE72EmF6XO3k/9hj3lybMIYMOYXb/57A==}
+  emoji-picker-element-data@1.9.0:
+    resolution: {integrity: sha512-Ak1z+4cCnaQWzsO/LyYcT5Xvylu/gpS2qoIZM1sTrdpFHKlLABJyEEkBXUNnWgB/YO8XZigQUJYWCjb61Kdxgg==}
 
-  emoji-picker-element@1.29.1:
-    resolution: {integrity: sha512-TOiHzu9Dqib3x4MwcAi3wi3RdyT4SoeB4b15AvH1ks4SBwTl7DeebhZ0d3x6dNi4XfNU7IGRZ7NBQllj0RqwrQ==}
+  emoji-picker-element@1.30.0:
+    resolution: {integrity: sha512-np3TpZdaUds3k+mb+uPssnqifDjOSo9ZMzFl/xqLif4qPEZXCgtzuz2AmgP1KBmptOAmxUURJnzK/l14qHuF4A==}
 
   entities@9.0.0:
     resolution: {integrity: sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==}
@@ -3613,9 +3613,9 @@ snapshots:
 
   electron-to-chromium@1.5.494: {}
 
-  emoji-picker-element-data@1.8.0: {}
+  emoji-picker-element-data@1.9.0: {}
 
-  emoji-picker-element@1.29.1: {}
+  emoji-picker-element@1.30.0: {}
 
   entities@9.0.0: {}
 
