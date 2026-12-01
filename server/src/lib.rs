@@ -131,7 +131,14 @@ pub fn router(state: AppState) -> Router {
             "/forges",
             get(forges::routes::list).post(forges::routes::create),
         )
-        .route("/forges/check", post(forges::routes::check))
+        .route(
+            "/forge-accounts",
+            get(forges::routes::accounts).post(forges::routes::add_account),
+        )
+        .route(
+            "/forge-accounts/{id}",
+            delete(forges::routes::remove_account),
+        )
         .route(
             "/forges/{id}",
             patch(forges::routes::update).delete(forges::routes::remove),

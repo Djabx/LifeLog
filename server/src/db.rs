@@ -408,7 +408,7 @@ impl Db {
                 // Its calendars and webhooks go with it: nothing of it is left behind.
                 for child in [
                     "calendar_feed",
-                    "forge_account",
+                    "forge_link",
                     "api_token",
                     "out_hook",
                     "event",

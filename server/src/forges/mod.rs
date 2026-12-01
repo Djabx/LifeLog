@@ -1,6 +1,8 @@
-//! Forge accounts linked to a tracker: each commit of the user becomes an entry.
+//! Forge accounts, and the trackers they feed: each commit of the user becomes an entry.
 //!
-//! The server reads each linked account (GitHub, GitLab, Forgejo/Gitea) every [`INTERVAL`]
+//! A user adds each forge account once (GitHub, GitLab, Forgejo/Gitea, with a read-only
+//! token), in the general settings. A tracker then links one or more of them, each with
+//! its own author addresses and start date. The server reads each link every [`INTERVAL`]
 //! with a read-only token, and writes one entry per commit through the normal merge, so they
 //! reach every device on the next sync. Only commits whose author address is one of the
 //! account's count, and only on the default branch of each repository.
@@ -46,14 +48,28 @@ fn iso(t: DateTime<Utc>) -> String {
     t.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
-/// A linked account, as the app sees it. The token never leaves the server.
+/// A forge account of a user, as the app sees it. The token never leaves the server.
 #[derive(Debug, Clone, Serialize)]
-pub struct Account {
+pub struct ForgeAccount {
     pub id: String,
-    pub tracker_id: String,
     pub kind: String,
     pub base_url: String,
     pub login: String,
+    /// Addresses the forge knows for the account.
+    pub emails: Vec<String>,
+    pub created_at: String,
+}
+
+/// A forge account feeding a tracker, as the app sees it (with its account's name).
+#[derive(Debug, Clone, Serialize)]
+pub struct Link {
+    pub id: String,
+    pub tracker_id: String,
+    pub account_id: String,
+    pub kind: String,
+    pub base_url: String,
+    pub login: String,
+    /// Author addresses that count.
     pub emails: Vec<String>,
     pub since: Option<String>,
     pub created_at: String,
@@ -68,7 +84,7 @@ pub struct Account {
     resume_at: Option<String>,
 }
 
-impl Account {
+impl Link {
     fn kind(&self) -> Result<Kind> {
         Kind::parse(&self.kind).ok_or_else(|| anyhow!("forge inconnue"))
     }
@@ -147,8 +163,8 @@ pub fn plan(
     out
 }
 
-/// Reads the account's new commits and adds them to its tracker.
-async fn read(state: &AppState, acc: &Account, started: DateTime<Utc>) -> Result<Stats> {
+/// Reads the new commits of a link's account and adds them to its tracker.
+async fn read(state: &AppState, acc: &Link, started: DateTime<Utc>) -> Result<Stats> {
     if !state
         .db
         .tracker_exists(&acc.user_id, &acc.tracker_id)
@@ -205,8 +221,8 @@ async fn read(state: &AppState, acc: &Account, started: DateTime<Utc>) -> Result
     Ok(stats)
 }
 
-/// Reads a linked account, unless a reading of it is already running.
-pub async fn sync(state: &AppState, acc: &Account) -> Result<Option<Stats>> {
+/// Reads a link, unless a reading of it is already running.
+pub async fn sync(state: &AppState, acc: &Link) -> Result<Option<Stats>> {
     if !state.forges_running.lock().unwrap().insert(acc.id.clone()) {
         return Ok(None);
     }
@@ -222,21 +238,21 @@ pub async fn sync(state: &AppState, acc: &Account) -> Result<Option<Stats>> {
     };
     state
         .db
-        .forge_synced(&acc.id, error.as_deref(), stats.as_ref(), resume.as_deref())
+        .forge_link_synced(&acc.id, error.as_deref(), stats.as_ref(), resume.as_deref())
         .await?;
     result.map(Some)
 }
 
-/// Whether a reading of this account is running.
+/// Whether a reading of this link is running.
 pub fn running(state: &AppState, id: &str) -> bool {
     state.forges_running.lock().unwrap().contains(id)
 }
 
-/// Reads every linked account, forever.
+/// Reads every link, forever.
 pub async fn run(state: AppState) {
     tokio::time::sleep(Duration::from_secs(90)).await;
     loop {
-        match state.db.all_forges().await {
+        match state.db.all_forge_links().await {
             Ok(list) => {
                 for a in list {
                     let _ = sync(&state, &a).await;
@@ -248,26 +264,32 @@ pub async fn run(state: AppState) {
     }
 }
 
-pub struct NewAccount<'a> {
-    pub tracker_id: &'a str,
-    pub kind: Kind,
-    pub base_url: &'a str,
-    pub login: &'a str,
-    pub emails: &'a [String],
-    pub since: Option<&'a str>,
+fn emails_of(r: &sqlx::any::AnyRow) -> Result<Vec<String>> {
+    serde_json::from_str(&r.try_get::<String, _>("emails")?).context("adresses illisibles")
 }
 
-fn account_from(r: &sqlx::any::AnyRow) -> Result<Account> {
-    Ok(Account {
+fn account_from(r: &sqlx::any::AnyRow) -> Result<ForgeAccount> {
+    Ok(ForgeAccount {
+        id: r.try_get("id")?,
+        kind: r.try_get("kind")?,
+        base_url: r.try_get("base_url")?,
+        login: r.try_get("login")?,
+        emails: emails_of(r)?,
+        created_at: r.try_get("created_at")?,
+    })
+}
+
+fn link_from(r: &sqlx::any::AnyRow) -> Result<Link> {
+    Ok(Link {
         id: r.try_get("id")?,
         user_id: r.try_get("user_id")?,
         tracker_id: r.try_get("tracker_id")?,
+        account_id: r.try_get("account_id")?,
         kind: r.try_get("kind")?,
         base_url: r.try_get("base_url")?,
         login: r.try_get("login")?,
         secret: r.try_get("secret")?,
-        emails: serde_json::from_str(&r.try_get::<String, _>("emails")?)
-            .context("adresses illisibles")?,
+        emails: emails_of(r)?,
         since: r.try_get("since")?,
         resume_at: r.try_get("resume_at")?,
         created_at: r.try_get("created_at")?,
@@ -279,37 +301,68 @@ fn account_from(r: &sqlx::any::AnyRow) -> Result<Account> {
     })
 }
 
-const COLUMNS: &str = "id, user_id, tracker_id, kind, base_url, login, secret, emails, since, resume_at, created_at, last_sync_at, last_error, stats";
+const ACCOUNT_COLUMNS: &str = "id, kind, base_url, login, emails, created_at";
+const LINK_SELECT: &str = "SELECT l.id, l.user_id, l.tracker_id, l.account_id, a.kind, a.base_url, a.login, a.secret, l.emails, l.since, l.resume_at, l.created_at, l.last_sync_at, l.last_error, l.stats FROM forge_link l JOIN forge_account a ON a.id = l.account_id";
+
+pub struct NewAccount<'a> {
+    pub kind: Kind,
+    pub base_url: &'a str,
+    pub login: &'a str,
+    pub emails: &'a [String],
+}
 
 impl Db {
-    pub async fn insert_forge(
+    /// Adds an account, or gives a new token to the same one (same forge and login).
+    pub async fn save_forge_account(
         &self,
         user_id: &str,
         sealed: &str,
         a: &NewAccount<'_>,
-    ) -> Result<Account> {
-        let id = uuid::Uuid::now_v7().to_string();
-        sqlx::query("INSERT INTO forge_account (id, user_id, tracker_id, kind, base_url, login, secret, emails, since, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)")
-            .bind(&id)
-            .bind(user_id)
-            .bind(a.tracker_id)
-            .bind(a.kind.as_str())
-            .bind(a.base_url)
-            .bind(a.login)
-            .bind(sealed)
-            .bind(serde_json::to_string(a.emails)?)
-            .bind(a.since)
-            .bind(now())
-            .execute(&self.pool)
-            .await?;
-        self.forge(user_id, &id)
+    ) -> Result<ForgeAccount> {
+        let same = sqlx::query(
+            "SELECT id FROM forge_account WHERE user_id = $1 AND kind = $2 AND base_url = $3 AND login = $4",
+        )
+        .bind(user_id)
+        .bind(a.kind.as_str())
+        .bind(a.base_url)
+        .bind(a.login)
+        .fetch_optional(&self.pool)
+        .await?;
+        let id = match same {
+            Some(r) => {
+                let id: String = r.try_get("id")?;
+                sqlx::query("UPDATE forge_account SET secret = $1, emails = $2 WHERE id = $3")
+                    .bind(sealed)
+                    .bind(serde_json::to_string(a.emails)?)
+                    .bind(&id)
+                    .execute(&self.pool)
+                    .await?;
+                id
+            }
+            None => {
+                let id = uuid::Uuid::now_v7().to_string();
+                sqlx::query("INSERT INTO forge_account (id, user_id, kind, base_url, login, secret, emails, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)")
+                    .bind(&id)
+                    .bind(user_id)
+                    .bind(a.kind.as_str())
+                    .bind(a.base_url)
+                    .bind(a.login)
+                    .bind(sealed)
+                    .bind(serde_json::to_string(a.emails)?)
+                    .bind(now())
+                    .execute(&self.pool)
+                    .await?;
+                id
+            }
+        };
+        self.forge_account(user_id, &id)
             .await?
-            .ok_or_else(|| anyhow!("forge not saved"))
+            .ok_or_else(|| anyhow!("forge account not saved"))
     }
 
-    pub async fn forge(&self, user_id: &str, id: &str) -> Result<Option<Account>> {
+    pub async fn forge_account(&self, user_id: &str, id: &str) -> Result<Option<ForgeAccount>> {
         sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM forge_account WHERE user_id = $1 AND id = $2"
+            "SELECT {ACCOUNT_COLUMNS} FROM forge_account WHERE user_id = $1 AND id = $2"
         )))
         .bind(user_id)
         .bind(id)
@@ -320,9 +373,9 @@ impl Db {
         .transpose()
     }
 
-    pub async fn forges_of(&self, user_id: &str) -> Result<Vec<Account>> {
+    pub async fn forge_accounts_of(&self, user_id: &str) -> Result<Vec<ForgeAccount>> {
         sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM forge_account WHERE user_id = $1 ORDER BY created_at"
+            "SELECT {ACCOUNT_COLUMNS} FROM forge_account WHERE user_id = $1 ORDER BY created_at"
         )))
         .bind(user_id)
         .fetch_all(&self.pool)
@@ -332,37 +385,13 @@ impl Db {
         .collect()
     }
 
-    pub async fn all_forges(&self) -> Result<Vec<Account>> {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM forge_account ORDER BY created_at"
-        )))
-        .fetch_all(&self.pool)
-        .await?
-        .iter()
-        .map(account_from)
-        .collect()
-    }
-
-    pub async fn set_forge_emails(
-        &self,
-        user_id: &str,
-        id: &str,
-        emails: &[String],
-    ) -> Result<bool> {
-        // New addresses may match older commits: the next reading starts over from `since`.
-        Ok(sqlx::query(
-            "UPDATE forge_account SET emails = $1, resume_at = NULL WHERE user_id = $2 AND id = $3",
-        )
-        .bind(serde_json::to_string(emails)?)
-        .bind(user_id)
-        .bind(id)
-        .execute(&self.pool)
-        .await?
-        .rows_affected()
-            > 0)
-    }
-
-    pub async fn delete_forge(&self, user_id: &str, id: &str) -> Result<bool> {
+    /// Removes an account and every link to it. The entries already added stay.
+    pub async fn delete_forge_account(&self, user_id: &str, id: &str) -> Result<bool> {
+        sqlx::query("DELETE FROM forge_link WHERE user_id = $1 AND account_id = $2")
+            .bind(user_id)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
         Ok(
             sqlx::query("DELETE FROM forge_account WHERE user_id = $1 AND id = $2")
                 .bind(user_id)
@@ -374,7 +403,98 @@ impl Db {
         )
     }
 
-    pub async fn forge_synced(
+    pub async fn insert_forge_link(
+        &self,
+        user_id: &str,
+        tracker_id: &str,
+        account_id: &str,
+        emails: &[String],
+        since: Option<&str>,
+    ) -> Result<Link> {
+        let id = uuid::Uuid::now_v7().to_string();
+        sqlx::query("INSERT INTO forge_link (id, user_id, tracker_id, account_id, emails, since, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)")
+            .bind(&id)
+            .bind(user_id)
+            .bind(tracker_id)
+            .bind(account_id)
+            .bind(serde_json::to_string(emails)?)
+            .bind(since)
+            .bind(now())
+            .execute(&self.pool)
+            .await?;
+        self.forge_link(user_id, &id)
+            .await?
+            .ok_or_else(|| anyhow!("forge link not saved"))
+    }
+
+    pub async fn forge_link(&self, user_id: &str, id: &str) -> Result<Option<Link>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{LINK_SELECT} WHERE l.user_id = $1 AND l.id = $2"
+        )))
+        .bind(user_id)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .as_ref()
+        .map(link_from)
+        .transpose()
+    }
+
+    pub async fn forge_links_of(&self, user_id: &str) -> Result<Vec<Link>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{LINK_SELECT} WHERE l.user_id = $1 ORDER BY l.created_at"
+        )))
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(link_from)
+        .collect()
+    }
+
+    pub async fn all_forge_links(&self) -> Result<Vec<Link>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{LINK_SELECT} ORDER BY l.created_at"
+        )))
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(link_from)
+        .collect()
+    }
+
+    pub async fn set_forge_link_emails(
+        &self,
+        user_id: &str,
+        id: &str,
+        emails: &[String],
+    ) -> Result<bool> {
+        // New addresses may match older commits: the next reading starts over from `since`.
+        Ok(sqlx::query(
+            "UPDATE forge_link SET emails = $1, resume_at = NULL WHERE user_id = $2 AND id = $3",
+        )
+        .bind(serde_json::to_string(emails)?)
+        .bind(user_id)
+        .bind(id)
+        .execute(&self.pool)
+        .await?
+        .rows_affected()
+            > 0)
+    }
+
+    pub async fn delete_forge_link(&self, user_id: &str, id: &str) -> Result<bool> {
+        Ok(
+            sqlx::query("DELETE FROM forge_link WHERE user_id = $1 AND id = $2")
+                .bind(user_id)
+                .bind(id)
+                .execute(&self.pool)
+                .await?
+                .rows_affected()
+                > 0,
+        )
+    }
+
+    pub async fn forge_link_synced(
         &self,
         id: &str,
         error: Option<&str>,
@@ -382,7 +502,7 @@ impl Db {
         resume_at: Option<&str>,
     ) -> Result<()> {
         // A failed reading keeps the last good figures and starts again from the same point.
-        sqlx::query("UPDATE forge_account SET last_sync_at = $1, last_error = $2, stats = COALESCE($3, stats), resume_at = COALESCE($4, resume_at) WHERE id = $5")
+        sqlx::query("UPDATE forge_link SET last_sync_at = $1, last_error = $2, stats = COALESCE($3, stats), resume_at = COALESCE($4, resume_at) WHERE id = $5")
             .bind(now())
             .bind(error)
             .bind(stats.map(Value::to_string))
@@ -400,7 +520,7 @@ impl Db {
         user_id: &str,
         tracker_id: &str,
     ) -> Result<Option<&'static str>> {
-        for (table, kind) in [("calendar_feed", "calendar"), ("forge_account", "forge")] {
+        for (table, kind) in [("calendar_feed", "calendar"), ("forge_link", "forge")] {
             let found = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "SELECT id FROM {table} WHERE user_id = $1 AND tracker_id = $2 LIMIT 1"
             )))

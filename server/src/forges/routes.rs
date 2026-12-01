@@ -1,7 +1,8 @@
-//! HTTP routes for linked forge accounts (signed-in user only, never with an API token).
+//! HTTP routes for forge accounts and their links to trackers (signed-in user only, never
+//! with an API token).
 
 use super::remote::{self, clean_emails, Kind, Remote};
-use super::{running, sync, Account, NewAccount};
+use super::{running, sync, Link, NewAccount};
 use crate::auth::require_user;
 use crate::error::AppError;
 use crate::AppState;
@@ -17,44 +18,30 @@ fn bad(e: anyhow::Error) -> AppError {
     AppError::BadRequest(format!("{e:#}"))
 }
 
-/// What the app shows of an account: the row, and whether it is being read.
-fn view(state: &AppState, a: &Account) -> Value {
-    let mut v = json!(a);
-    v["syncing"] = json!(running(state, &a.id));
-    v
+async fn limited(state: &AppState, jar: &CookieJar) -> Result<String, AppError> {
+    let uid = require_user(state, jar).await?;
+    if !state.rate_limit.check(&format!("forge:{uid}")) {
+        return Err(AppError::TooManyRequests);
+    }
+    Ok(uid)
 }
 
-/// GET /api/v1/forges
-pub async fn list(State(state): State<AppState>, jar: CookieJar) -> Result<Json<Value>, AppError> {
-    let uid = require_user(&state, &jar).await?;
-    let all: Vec<Value> = state
-        .db
-        .forges_of(&uid)
-        .await?
-        .iter()
-        .map(|a| view(&state, a))
-        .collect();
-    Ok(Json(json!({ "forges": all })))
-}
+// ---------- accounts (general settings) ----------
 
 #[derive(Deserialize)]
-pub struct CheckBody {
+pub struct TokenBody {
     kind: String,
     #[serde(default)]
     url: String,
     token: String,
 }
 
-fn kind_of(s: &str) -> Result<Kind, AppError> {
-    Kind::parse(s).ok_or_else(|| AppError::BadRequest("forge inconnue".into()))
-}
-
 /// Checks a token: who it belongs to, their addresses, and how many repositories it sees.
 async fn ask(
     state: &AppState,
-    b: &CheckBody,
+    b: &TokenBody,
 ) -> Result<(Kind, String, remote::Me, usize), AppError> {
-    let kind = kind_of(&b.kind)?;
+    let kind = Kind::parse(&b.kind).ok_or_else(|| AppError::BadRequest("forge inconnue".into()))?;
     let token = b.token.trim();
     if token.is_empty() {
         return Err(AppError::BadRequest("jeton manquant".into()));
@@ -76,27 +63,100 @@ async fn ask(
     ))
 }
 
-/// POST /api/v1/forges/check — who the token belongs to, before linking.
-pub async fn check(
+/// GET /api/v1/forge-accounts
+pub async fn accounts(
     State(state): State<AppState>,
     jar: CookieJar,
-    Json(b): Json<CheckBody>,
 ) -> Result<Json<Value>, AppError> {
     let uid = require_user(&state, &jar).await?;
-    if !state.rate_limit.check(&format!("forge:{uid}")) {
-        return Err(AppError::TooManyRequests);
-    }
-    let (_, url, me, repos) = ask(&state, &b).await?;
     Ok(Json(
-        json!({ "url": url, "login": me.login, "emails": me.emails, "repos": repos }),
+        json!({ "accounts": state.db.forge_accounts_of(&uid).await? }),
     ))
+}
+
+/// POST /api/v1/forge-accounts — checks the token and keeps the account (the same forge
+/// and login again only gets the new token).
+pub async fn add_account(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Json(b): Json<TokenBody>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    let uid = limited(&state, &jar).await?;
+    let (kind, url, me, repos) = ask(&state, &b).await?;
+    let sealed = state
+        .secrets()
+        .and_then(|s| s.seal(b.token.trim()))
+        .map_err(bad)?;
+    let acc = state
+        .db
+        .save_forge_account(
+            &uid,
+            &sealed,
+            &NewAccount {
+                kind,
+                base_url: &url,
+                login: &me.login,
+                emails: &me.emails,
+            },
+        )
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "account": acc, "repos": repos })),
+    ))
+}
+
+/// DELETE /api/v1/forge-accounts/{id} — forgets the token and unlinks every tracker.
+pub async fn remove_account(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    if state.db.delete_forge_account(&uid, &id).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(AppError::NotFound)
+    }
+}
+
+// ---------- links (tracker settings) ----------
+
+/// What the app shows of a link: the row, and whether it is being read.
+fn view(state: &AppState, l: &Link) -> Value {
+    let mut v = json!(l);
+    v["syncing"] = json!(running(state, &l.id));
+    v
+}
+
+/// Reads a link in the background: a first reading can take a few minutes.
+fn spawn_sync(state: &AppState, l: &Link) -> Value {
+    let task = (state.clone(), l.clone());
+    tokio::spawn(async move {
+        let _ = sync(&task.0, &task.1).await;
+    });
+    let mut v = view(state, l);
+    v["syncing"] = json!(true);
+    v
+}
+
+/// GET /api/v1/forges
+pub async fn list(State(state): State<AppState>, jar: CookieJar) -> Result<Json<Value>, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    let all: Vec<Value> = state
+        .db
+        .forge_links_of(&uid)
+        .await?
+        .iter()
+        .map(|l| view(&state, l))
+        .collect();
+    Ok(Json(json!({ "forges": all })))
 }
 
 #[derive(Deserialize)]
 pub struct CreateBody {
     tracker_id: String,
-    #[serde(flatten)]
-    forge: CheckBody,
+    account_id: String,
     /// Author addresses that count; the account's own when empty.
     #[serde(default)]
     emails: Vec<String>,
@@ -114,24 +174,13 @@ fn checked_since(since: Option<&str>) -> Result<Option<String>, AppError> {
     }
 }
 
-/// Reads an account in the background: a first reading can take a few minutes.
-fn spawn_sync(state: &AppState, a: Account) {
-    let state = state.clone();
-    tokio::spawn(async move {
-        let _ = sync(&state, &a).await;
-    });
-}
-
 /// POST /api/v1/forges — links an account to a tracker, and starts reading it.
 pub async fn create(
     State(state): State<AppState>,
     jar: CookieJar,
     Json(b): Json<CreateBody>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let uid = require_user(&state, &jar).await?;
-    if !state.rate_limit.check(&format!("forge:{uid}")) {
-        return Err(AppError::TooManyRequests);
-    }
+    let uid = limited(&state, &jar).await?;
     if !state.db.tracker_exists(&uid, &b.tracker_id).await? {
         return Err(AppError::BadRequest(
             "compteur inconnu (synchronise d'abord)".into(),
@@ -143,39 +192,28 @@ pub async fn create(
         ));
     }
     let since = checked_since(b.since.as_deref())?;
-    let (kind, url, me, _) = ask(&state, &b.forge).await?;
+    let acc = state
+        .db
+        .forge_account(&uid, &b.account_id)
+        .await?
+        .ok_or_else(|| AppError::BadRequest("compte de forge inconnu".into()))?;
     let mut emails = clean_emails(b.emails);
     if emails.is_empty() {
-        emails = me.emails;
+        emails = acc.emails;
     }
     if emails.is_empty() {
         return Err(AppError::BadRequest(
             "aucune adresse e-mail : indique celles de tes commits".into(),
         ));
     }
-    let sealed = state
-        .secrets()
-        .and_then(|s| s.seal(b.forge.token.trim()))
-        .map_err(bad)?;
-    let acc = state
+    let link = state
         .db
-        .insert_forge(
-            &uid,
-            &sealed,
-            &NewAccount {
-                tracker_id: &b.tracker_id,
-                kind,
-                base_url: &url,
-                login: &me.login,
-                emails: &emails,
-                since: since.as_deref(),
-            },
-        )
+        .insert_forge_link(&uid, &b.tracker_id, &acc.id, &emails, since.as_deref())
         .await?;
-    spawn_sync(&state, acc.clone());
-    let mut v = view(&state, &acc);
-    v["syncing"] = json!(true);
-    Ok((StatusCode::CREATED, Json(json!({ "forge": v }))))
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "forge": spawn_sync(&state, &link) })),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -195,14 +233,15 @@ pub async fn update(
     if emails.is_empty() {
         return Err(AppError::BadRequest("indique au moins une adresse".into()));
     }
-    if !state.db.set_forge_emails(&uid, &id, &emails).await? {
+    if !state.db.set_forge_link_emails(&uid, &id, &emails).await? {
         return Err(AppError::NotFound);
     }
-    let acc = state.db.forge(&uid, &id).await?.ok_or(AppError::NotFound)?;
-    spawn_sync(&state, acc.clone());
-    let mut v = view(&state, &acc);
-    v["syncing"] = json!(true);
-    Ok(Json(json!({ "forge": v })))
+    let link = state
+        .db
+        .forge_link(&uid, &id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(json!({ "forge": spawn_sync(&state, &link) })))
 }
 
 /// POST /api/v1/forges/{id}/sync — reads it now, in the background.
@@ -211,25 +250,26 @@ pub async fn sync_now(
     jar: CookieJar,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let uid = require_user(&state, &jar).await?;
-    if !state.rate_limit.check(&format!("forge:{uid}")) {
-        return Err(AppError::TooManyRequests);
-    }
-    let acc = state.db.forge(&uid, &id).await?.ok_or(AppError::NotFound)?;
-    spawn_sync(&state, acc.clone());
-    let mut v = view(&state, &acc);
-    v["syncing"] = json!(true);
-    Ok((StatusCode::ACCEPTED, Json(json!({ "forge": v }))))
+    let uid = limited(&state, &jar).await?;
+    let link = state
+        .db
+        .forge_link(&uid, &id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(json!({ "forge": spawn_sync(&state, &link) })),
+    ))
 }
 
-/// DELETE /api/v1/forges/{id} — unlinks it, and forgets its token. The entries stay.
+/// DELETE /api/v1/forges/{id} — unlinks the account from the tracker. The entries stay.
 pub async fn remove(
     State(state): State<AppState>,
     jar: CookieJar,
     Path(id): Path<String>,
 ) -> Result<StatusCode, AppError> {
     let uid = require_user(&state, &jar).await?;
-    if state.db.delete_forge(&uid, &id).await? {
+    if state.db.delete_forge_link(&uid, &id).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::NotFound)

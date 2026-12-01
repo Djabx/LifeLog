@@ -1,11 +1,28 @@
-/** Forge accounts linked to a tracker: the server turns each commit into an entry (server mode). */
+/**
+ * Forge accounts (set once in the general settings) and their links to trackers: the server
+ * turns each commit of the user into an entry (server mode).
+ */
 
 export type ForgeKind = 'github' | 'gitlab' | 'forgejo';
 export const FORGE_KINDS: ForgeKind[] = ['github', 'gitlab', 'forgejo'];
 
+/** A forge account of the user, with a token kept on the server. */
 export interface ForgeAccount {
   id: string;
+  kind: ForgeKind;
+  /** The instance, e.g. https://github.com or https://git.example.org. */
+  base_url: string;
+  login: string;
+  /** Addresses the forge knows for the account. */
+  emails: string[];
+  created_at: string;
+}
+
+/** A forge account feeding a tracker. */
+export interface ForgeLink {
+  id: string;
   tracker_id: string;
+  account_id: string;
   kind: ForgeKind;
   /** The instance, e.g. https://github.com or https://git.example.org. */
   base_url: string;
@@ -20,14 +37,6 @@ export interface ForgeAccount {
   stats: { repos: number; mine: number; added: number } | null;
   /** A reading is running on the server. */
   syncing: boolean;
-}
-
-/** What the server learns from a token, before linking. */
-export interface ForgeCheck {
-  url: string;
-  login: string;
-  emails: string[];
-  repos: number;
 }
 
 /** Where a commit entry comes from (its `source`). */
@@ -87,8 +96,8 @@ export function tokenPage(kind: ForgeKind, instance: string): string | null {
   }
 }
 
-/** The linked accounts of one tracker. */
-export function trackerForges(all: ForgeAccount[], trackerId: string): ForgeAccount[] {
+/** The links of one tracker. */
+export function trackerForges(all: ForgeLink[], trackerId: string): ForgeLink[] {
   return all.filter((a) => a.tracker_id === trackerId);
 }
 

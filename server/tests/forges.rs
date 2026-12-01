@@ -49,7 +49,7 @@ fn page(req: &Request, items: Vec<Value>, date: impl Fn(&Value) -> &str) -> Resp
     Json(items).into_response()
 }
 
-async fn forgejo(req: Request) -> Response {
+async fn forgejo_api(req: Request) -> Response {
     if header(&req, "authorization") != "token fj-token" {
         return StatusCode::UNAUTHORIZED.into_response();
     }
@@ -181,7 +181,7 @@ async fn github(req: Request) -> Response {
 async fn forges() -> Server {
     let app = Router::new().fallback(any(|req: Request| async move {
         match header(&req, "host").split(':').next().unwrap_or("") {
-            "git.example.org" => forgejo(req).await,
+            "git.example.org" => forgejo_api(req).await,
             "lab.example.org" => gitlab(req).await,
             "ghe.example.org" => github(req).await,
             _ => StatusCode::NOT_FOUND.into_response(),
@@ -245,8 +245,27 @@ async fn entries(c: &Client, tracker: &str) -> Vec<(String, String, i64)> {
     out
 }
 
-fn forgejo_body(server: &Server, tracker: &str) -> Value {
-    json!({ "tracker_id": tracker, "kind": "forgejo", "url": server.url("git.example.org", "/"), "token": " fj-token " })
+fn forgejo(server: &Server) -> Value {
+    json!({ "kind": "forgejo", "url": server.url("git.example.org", "/"), "token": " fj-token " })
+}
+
+/// Adds an account in the general settings, and returns it.
+async fn account(c: &Client, body: Value) -> Value {
+    let (s, v) = post(c, "/api/v1/forge-accounts", body).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    v["account"].clone()
+}
+
+/// Links an account to a tracker, and returns the link once read.
+async fn link(c: &Client, tracker: &str, account: &Value, extra: Value) -> Value {
+    let mut body = json!({ "tracker_id": tracker, "account_id": account["id"] });
+    for (k, v) in extra.as_object().unwrap() {
+        body[k] = v.clone();
+    }
+    let (s, v) = post(c, "/api/v1/forges", body).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v["forge"]["syncing"], true);
+    settled(c, v["forge"]["id"].as_str().unwrap()).await
 }
 
 #[tokio::test]
@@ -254,26 +273,27 @@ async fn forgejo_account() {
     let server = forges().await;
     let (_, c) = signed_in(&server).await;
 
-    let (s, v) = post(&c, "/api/v1/forges/check", forgejo_body(&server, "t1")).await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v["login"], "alex");
+    let (s, v) = post(&c, "/api/v1/forge-accounts", forgejo(&server)).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v["repos"], 1);
+    let acc = &v["account"];
+    assert_eq!(acc["login"], "alex");
     assert_eq!(
-        v["emails"],
+        acc["emails"],
         json!(["alex@example.org", "alex@work.example"])
     );
-    assert_eq!(v["repos"], 1);
-    assert_eq!(v["url"], server.url("git.example.org", ""));
+    assert_eq!(acc["base_url"], server.url("git.example.org", ""));
+    assert!(acc.get("secret").is_none(), "the token stays on the server");
+    // The same account again only gets the new token.
+    let again = account(&c, forgejo(&server)).await;
+    assert_eq!(again["id"], acc["id"]);
+    let (_, v, _) = c.req("GET", "/api/v1/forge-accounts", None, None).await;
+    assert_eq!(v["accounts"].as_array().unwrap().len(), 1);
 
-    let (s, v) = post(&c, "/api/v1/forges", forgejo_body(&server, "t1")).await;
-    assert_eq!(s, StatusCode::CREATED, "{v}");
-    assert_eq!(v["forge"]["syncing"], true);
-    assert!(
-        v["forge"].get("secret").is_none(),
-        "the token stays on the server"
-    );
-    let id = v["forge"]["id"].as_str().unwrap().to_string();
-    let a = settled(&c, &id).await;
+    let a = link(&c, "t1", acc, json!({})).await;
     assert!(a["last_error"].is_null(), "{a}");
+    assert_eq!(a["login"], "alex");
+    assert_eq!(a["kind"], "forgejo");
     assert_eq!(a["stats"], json!({ "repos": 1, "mine": 2, "added": 2 }));
     assert_eq!(
         entries(&c, "t1").await,
@@ -290,6 +310,7 @@ async fn forgejo_account() {
             ),
         ]
     );
+    let id = a["id"].as_str().unwrap().to_string();
 
     // Read again: nothing new.
     let (s, _) = post(&c, &format!("/api/v1/forges/{id}/sync"), json!({})).await;
@@ -297,7 +318,7 @@ async fn forgejo_account() {
     let a = settled(&c, &id).await;
     assert_eq!(a["stats"]["added"], 0);
 
-    // Fewer addresses: nothing is removed, and the account keeps them.
+    // Fewer addresses: nothing is removed, and the link keeps them.
     let (s, v, _) = c
         .req(
             "PATCH",
@@ -329,7 +350,7 @@ async fn forgejo_account() {
         .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 
-    // Unlinked: the entries stay.
+    // Unlinked: the entries stay, and so does the account.
     let (s, _, _) = c
         .req("DELETE", &format!("/api/v1/forges/{id}"), None, None)
         .await;
@@ -341,20 +362,49 @@ async fn forgejo_account() {
     let (s, _) = post(&c, &format!("/api/v1/forges/{id}/sync"), json!({})).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     assert_eq!(entries(&c, "t1").await.len(), 2);
+
+    // Removing the account unlinks every tracker it feeds.
+    link(&c, "t1", acc, json!({})).await;
+    link(&c, "t2", acc, json!({})).await;
+    let acc_id = acc["id"].as_str().unwrap();
+    let (s, _, _) = c
+        .req(
+            "DELETE",
+            &format!("/api/v1/forge-accounts/{acc_id}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v, _) = c.req("GET", "/api/v1/forges", None, None).await;
+    assert_eq!(v["forges"], json!([]));
+    let (s, _, _) = c
+        .req(
+            "DELETE",
+            &format!("/api/v1/forge-accounts/{acc_id}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert_eq!(entries(&c, "t2").await.len(), 2);
 }
 
 #[tokio::test]
 async fn several_forges_count_a_commit_once() {
     let server = forges().await;
     let (_, c) = signed_in(&server).await;
-    let (_, v) = post(&c, "/api/v1/forges", forgejo_body(&server, "t1")).await;
-    settled(&c, v["forge"]["id"].as_str().unwrap()).await;
+    let fj = account(&c, forgejo(&server)).await;
+    link(&c, "t1", &fj, json!({})).await;
 
     // GitHub keeps the address private: only its own ones are known.
-    let gh = json!({ "kind": "github", "url": "ghe.example.org", "token": "gh-token" });
-    let (_, v) = post(&c, "/api/v1/forges/check", gh).await;
+    let gh = account(
+        &c,
+        json!({ "kind": "github", "url": "ghe.example.org", "token": "gh-token" }),
+    )
+    .await;
     assert_eq!(
-        v["emails"],
+        gh["emails"],
         json!([
             "7+alex@users.noreply.github.com",
             "alex@users.noreply.github.com"
@@ -362,15 +412,14 @@ async fn several_forges_count_a_commit_once() {
     );
 
     // GitHub Enterprise, from a date: the old repository is not read.
-    let (s, v) = post(
+    let a = link(
         &c,
-        "/api/v1/forges",
-        json!({ "tracker_id": "t1", "kind": "github", "url": "ghe.example.org", "token": "gh-token", "since": "2026-11-01T00:00:00+01:00", "emails": ["alex@example.org", "7+alex@users.noreply.github.com"] }),
+        "t1",
+        &gh,
+        json!({ "since": "2026-11-01T00:00:00+01:00", "emails": ["alex@example.org", "7+alex@users.noreply.github.com"] }),
     )
     .await;
-    assert_eq!(s, StatusCode::CREATED, "{v}");
-    assert_eq!(v["forge"]["since"], "2026-10-31T23:00:00+00:00");
-    let a = settled(&c, v["forge"]["id"].as_str().unwrap()).await;
+    assert_eq!(a["since"], "2026-10-31T23:00:00+00:00");
     assert_eq!(
         a["stats"],
         json!({ "repos": 1, "mine": 2, "added": 1 }),
@@ -378,14 +427,12 @@ async fn several_forges_count_a_commit_once() {
     );
 
     // GitLab, with its own repository and dates.
-    let (s, v) = post(
+    let gl = account(
         &c,
-        "/api/v1/forges",
-        json!({ "tracker_id": "t1", "kind": "gitlab", "url": server.url("lab.example.org", ""), "token": "gl-token", "emails": ["alex@example.org"] }),
+        json!({ "kind": "gitlab", "url": server.url("lab.example.org", ""), "token": "gl-token" }),
     )
     .await;
-    assert_eq!(s, StatusCode::CREATED, "{v}");
-    let a = settled(&c, v["forge"]["id"].as_str().unwrap()).await;
+    let a = link(&c, "t1", &gl, json!({})).await;
     assert_eq!(a["stats"]["added"], 1, "{a}");
 
     let notes: Vec<String> = entries(&c, "t1").await.into_iter().map(|e| e.0).collect();
@@ -405,8 +452,7 @@ async fn several_forges_count_a_commit_once() {
         .unwrap();
     assert_eq!((lab.1.as_str(), lab.2), ("2026-11-28T10:00:00.000Z", 120));
     // Another tracker counts the same commits separately.
-    let (_, v) = post(&c, "/api/v1/forges", forgejo_body(&server, "t2")).await;
-    settled(&c, v["forge"]["id"].as_str().unwrap()).await;
+    link(&c, "t2", &fj, json!({})).await;
     assert_eq!(entries(&c, "t2").await.len(), 2);
 }
 
@@ -414,9 +460,11 @@ async fn several_forges_count_a_commit_once() {
 async fn trashed_commits_stay_out() {
     let server = forges().await;
     let (_, c) = signed_in(&server).await;
-    let (_, v) = post(&c, "/api/v1/forges", forgejo_body(&server, "t1")).await;
-    let id = v["forge"]["id"].as_str().unwrap().to_string();
-    settled(&c, &id).await;
+    let fj = account(&c, forgejo(&server)).await;
+    let id = link(&c, "t1", &fj, json!({})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
     let mut ev = v["changes"]["event"][0].clone();
     ev["deleted_at"] = json!("2026-12-01T00:00:00.000Z");
@@ -480,33 +528,41 @@ async fn forge_errors() {
             "injoignable",
         ),
     ] {
-        let (s, v) = post(&c, "/api/v1/forges/check", body.clone()).await;
+        let (s, v) = post(&c, "/api/v1/forge-accounts", body.clone()).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{body}");
         assert!(v["error"].as_str().unwrap().contains(why), "{body}: {v}");
     }
-    let mut b = forgejo_body(&server, "nope");
-    let (s, v) = post(&c, "/api/v1/forges", b.clone()).await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    assert!(v["error"].as_str().unwrap().contains("compteur inconnu"));
-    b["tracker_id"] = json!("t1");
-    b["since"] = json!("yesterday");
-    let (s, v) = post(&c, "/api/v1/forges", b).await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    assert!(v["error"].as_str().unwrap().contains("date"));
+    let acc = account(&c, forgejo(&server)).await;
+    for (body, why) in [
+        (
+            json!({ "tracker_id": "nope", "account_id": acc["id"] }),
+            "compteur inconnu",
+        ),
+        (
+            json!({ "tracker_id": "t1", "account_id": "nope" }),
+            "compte de forge inconnu",
+        ),
+        (
+            json!({ "tracker_id": "t1", "account_id": acc["id"], "since": "yesterday" }),
+            "date",
+        ),
+    ] {
+        let (s, v) = post(&c, "/api/v1/forges", body.clone()).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{body}");
+        assert!(v["error"].as_str().unwrap().contains(why), "{body}: {v}");
+    }
 }
 
 #[tokio::test]
 async fn a_failed_reading_is_shown() {
     let server = forges().await;
     let (_, c) = signed_in(&server).await;
-    let (s, v) = post(
+    let gh = account(
         &c,
-        "/api/v1/forges",
-        json!({ "tracker_id": "t1", "kind": "github", "url": "ghe.example.org", "token": "gh-limited" }),
+        json!({ "kind": "github", "url": "ghe.example.org", "token": "gh-limited" }),
     )
     .await;
-    assert_eq!(s, StatusCode::CREATED, "{v}");
-    let a = settled(&c, v["forge"]["id"].as_str().unwrap()).await;
+    let a = link(&c, "t1", &gh, json!({ "emails": ["alex@example.org"] })).await;
     assert!(a["last_error"].as_str().unwrap().contains("limite"), "{a}");
     assert!(a["stats"].is_null());
     assert!(entries(&c, "t1").await.is_empty());
@@ -518,14 +574,16 @@ async fn forge_routes_need_a_session() {
     let (state, _) = signed_in(&server).await;
     let mut c = Client::anonymous(&state);
     for (m, uri) in [
+        ("GET", "/api/v1/forge-accounts"),
+        ("POST", "/api/v1/forge-accounts"),
+        ("DELETE", "/api/v1/forge-accounts/x"),
         ("GET", "/api/v1/forges"),
-        ("POST", "/api/v1/forges/check"),
         ("POST", "/api/v1/forges"),
+        ("PATCH", "/api/v1/forges/x"),
         ("POST", "/api/v1/forges/x/sync"),
         ("DELETE", "/api/v1/forges/x"),
     ] {
-        let body = (m == "POST")
-            .then(|| json!({ "tracker_id": "t1", "kind": "forgejo", "url": "", "token": "" }));
+        let body = (m == "POST" || m == "PATCH").then(|| json!({ "tracker_id": "t1", "account_id": "a", "kind": "forgejo", "url": "", "token": "", "emails": [] }));
         assert_eq!(
             c.send(m, uri, body).await.status,
             StatusCode::UNAUTHORIZED,
@@ -538,8 +596,8 @@ async fn forge_routes_need_a_session() {
 async fn one_kind_of_external_data_per_tracker() {
     let server = forges().await;
     let (_, c) = signed_in(&server).await;
-    let (_, v) = post(&c, "/api/v1/forges", forgejo_body(&server, "t1")).await;
-    settled(&c, v["forge"]["id"].as_str().unwrap()).await;
+    let fj = account(&c, forgejo(&server)).await;
+    link(&c, "t1", &fj, json!({})).await;
     let source = json!({ "kind": "link", "url": "https://cal.example.org/pub/gigs.ics" });
     let (s, v) = post(
         &c,
@@ -558,7 +616,12 @@ async fn one_kind_of_external_data_per_tracker() {
     )
     .await;
     assert_eq!(s, StatusCode::CREATED, "{v}");
-    let (s, v) = post(&c, "/api/v1/forges", forgejo_body(&server, "t2")).await;
+    let (s, v) = post(
+        &c,
+        "/api/v1/forges",
+        json!({ "tracker_id": "t2", "account_id": fj["id"] }),
+    )
+    .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert!(v["error"].as_str().unwrap().contains("calendrier"), "{v}");
 }
