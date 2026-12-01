@@ -55,7 +55,7 @@ impl SecretBox {
             .map_err(|e| anyhow!("random generator: {e}"))?;
         let ct = self
             .0
-            .encrypt(XNonce::from_slice(&nonce), plain.as_bytes())
+            .encrypt(&XNonce::from(nonce), plain.as_bytes())
             .map_err(|_| anyhow!("encryption failed"))?;
         let mut out = nonce.to_vec();
         out.extend(ct);
@@ -68,9 +68,10 @@ impl SecretBox {
             anyhow::bail!("secret: too short");
         }
         let (nonce, ct) = raw.split_at(24);
+        let nonce = XNonce::try_from(nonce).context("secret: invalid nonce")?;
         let plain = self
             .0
-            .decrypt(XNonce::from_slice(nonce), ct)
+            .decrypt(&nonce, ct)
             .map_err(|_| anyhow!("secret: cannot decrypt (was the server key changed?)"))?;
         Ok(String::from_utf8(plain)?)
     }
