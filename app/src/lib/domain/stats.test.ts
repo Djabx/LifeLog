@@ -84,6 +84,8 @@ describe('goal lapsed', () => {
     expect(goalStatus(t, events, created + 10 * DAY, 60)!.lapsed).toBe(true);
     // Done yesterday: on track.
     expect(goalStatus(t, events, created + 2 * DAY, 60)!.lapsed).toBe(false);
+    // Missed, but done again today: back on track right away.
+    expect(goalStatus(t, [...events, ev(created + 10 * DAY)], created + 10 * DAY + 3_600_000, 60)!.lapsed).toBe(false);
     // Created today: no finished period yet.
     expect(goalStatus(t, [], created + 3_600_000, 60)!.lapsed).toBe(false);
   });
