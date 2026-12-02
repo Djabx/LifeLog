@@ -205,7 +205,8 @@
   const unlink = (f: Feed) =>
     run(async () => {
       if (!confirm(t('cal.unlinkConfirm', { name: f.name }))) return;
-      await api(`/api/v1/calendars/${f.id}`, { method: 'DELETE' });
+      const trash = confirm(t('origin.trashAsk', { name: f.name }));
+      await api(`/api/v1/calendars/${f.id}${trash ? '?entries=trash' : ''}`, { method: 'DELETE' });
       toast(t('cal.unlinked'));
       await loadFeeds();
     });

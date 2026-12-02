@@ -1,6 +1,7 @@
 <script lang="ts">
   import { readSource } from '../../lib/io/ics';
-  import { readCommitSource } from '../../lib/forges';
+  import { readCommitSource, type ForgeKind } from '../../lib/forges';
+  import { HAND, originOf, type Origin } from '../../lib/origin';
   import { app, clock, viewOf } from '../../lib/state.svelte';
   import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtNumber, fmtRelative, humanDuration, locale, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
@@ -28,6 +29,25 @@
   const view = $derived(tracker ? viewOf(tracker, clock.now) : null);
   const color = $derived(tracker?.color ?? 'var(--accent)');
 
+  /** Origins seen in the entries (by hand, a forge account, a calendar), when there are several. */
+  const origins = $derived.by(() => {
+    const seen = new Map<string, Origin & { n: number }>();
+    for (const e of [...(view?.events ?? []), ...(view?.upcoming ?? [])]) {
+      const o = originOf(e, (k: ForgeKind) => t(`forge.kind.${k}`));
+      const known = seen.get(o.key);
+      if (known) known.n++;
+      else seen.set(o.key, { ...o, label: o.key === HAND.key ? t('origin.hand') : o.label || t('origin.forge'), n: 1 });
+    }
+    return seen.size > 1 ? [...seen.values()].sort((a, b) => b.n - a.n) : [];
+  });
+  /** Origins switched off in the statistics. */
+  let hiddenOrigins = $state<string[]>([]);
+  const fromShown = (e: LifeEvent) => !hiddenOrigins.includes(originOf(e, (k: ForgeKind) => t(`forge.kind.${k}`)).key);
+  const toggleOrigin = (key: string) => (hiddenOrigins = hiddenOrigins.includes(key) ? hiddenOrigins.filter((k) => k !== key) : [...hiddenOrigins, key]);
+
+  /** What the statistics tab shows: the same view, without the origins switched off. */
+  const sv = $derived((tracker && hiddenOrigins.length ? viewOf(tracker, clock.now, undefined, fromShown) : view) as NonNullable<typeof view>);
+
   let chartPeriod = $state<ChartPeriod>('week');
   /** Nombre de fenêtres remontées dans le passé (0 = jusqu'à la période en cours). */
   let chartOffset = $state(0);
@@ -38,24 +58,24 @@
   /** Span trackers chart hours per period; the others count events. */
   const hours = (e: LifeEvent) => durationOf(e) / 3_600_000;
   /** Up to half the chart goes to the periods ahead that hold planned events. */
-  const lead = $derived(view ? leadPeriods(view.upcoming, chartPeriod, clock.now, localOffset(), Math.floor(WINDOW[chartPeriod] / 2)) : 0);
+  const lead = $derived(sv ? leadPeriods(sv.upcoming, chartPeriod, clock.now, localOffset(), Math.floor(WINDOW[chartPeriod] / 2)) : 0);
   const series = $derived(
-    view ? periodSeries(view.events, chartPeriod, WINDOW[chartPeriod], clock.now, localOffset(), chartOffset, view.span ? hours : undefined, lead) : [],
+    sv ? periodSeries(sv.events, chartPeriod, WINDOW[chartPeriod], clock.now, localOffset(), chartOffset, sv.span ? hours : undefined, lead) : [],
   );
   /** Planned events of the same periods, drawn on top of the bars. */
   const plannedSeries = $derived(
-    view ? periodSeries(view.upcoming, chartPeriod, WINDOW[chartPeriod], clock.now, localOffset(), chartOffset, view.span ? hours : undefined, lead) : [],
+    sv ? periodSeries(sv.upcoming, chartPeriod, WINDOW[chartPeriod], clock.now, localOffset(), chartOffset, sv.span ? hours : undefined, lead) : [],
   );
   const bars = $derived(series.map((d, i) => ({ ...d, planned: plannedSeries[i]?.count ?? 0 })));
   const seriesTotal = $derived(series.reduce((n, d) => n + d.count, 0));
   const plannedTotal = $derived(plannedSeries.reduce((n, d) => n + d.count, 0));
   /** A goal of a span tracker is in minutes: « 7 h ». */
-  const goalAmount = (n: number) => (view?.span ? clockDuration(n * 60_000) : String(n));
+  const goalAmount = (n: number) => (sv?.span ? clockDuration(n * 60_000) : String(n));
 
   /** Ce que montre le graphique : le nombre d'événements, une mesure, ou toutes les mesures. */
   let chartShow = $state<'count' | 'all' | string>('count');
   const shownFields = $derived(
-    !view ? [] : chartShow === 'all' ? view.fields : view.fields.filter((f) => f.id === chartShow),
+    !sv ? [] : chartShow === 'all' ? sv.fields : sv.fields.filter((f) => f.id === chartShow),
   );
   /** Couleurs des courbes : celle du compteur d'abord, puis la palette. */
   const lineColors = $derived([tracker?.color ?? PALETTE[0], ...PALETTE.filter((c) => c !== tracker?.color)]);
@@ -63,22 +83,22 @@
     shownFields.map((f, i) => ({
       name: f.name + (f.unit ? ` (${unitLabel(f.unit)})` : ''),
       color: lineColors[i % lineColors.length],
-      points: measureSeries(view?.events ?? [], f.id, chartPeriod, series.map((d) => d.key)),
+      points: measureSeries(sv?.events ?? [], f.id, chartPeriod, series.map((d) => d.key)),
     })),
   );
   /** Moyenne, min, max et total de chaque mesure sur la plage affichée. */
   const rangeSummaries = $derived(
-    view && series.length
-      ? fieldSummaries(view.fields, eventsInRange(view.events, chartPeriod, series[0].key, series[series.length - 1].key))
+    sv && series.length
+      ? fieldSummaries(sv.fields, eventsInRange(sv.events, chartPeriod, series[0].key, series[series.length - 1].key))
       : [],
   );
   /** Il reste des événements avant la fenêtre affichée. */
   const hasOlder = $derived(
-    chartOffset < 0 || (!!view && !!series.length && view.events.some((e) => periodKey(evDay(e), chartPeriod) < series[0].key)),
+    chartOffset < 0 || (!!sv && !!series.length && sv.events.some((e) => periodKey(evDay(e), chartPeriod) < series[0].key)),
   );
   /** Later periods: back towards today, or ahead to the planned events. */
   const hasNewer = $derived(
-    chartOffset > 0 || (!!view && !!series.length && view.upcoming.some((e) => periodKey(evDay(e), chartPeriod) > series[series.length - 1].key)),
+    chartOffset > 0 || (!!sv && !!series.length && sv.upcoming.some((e) => periodKey(evDay(e), chartPeriod) > series[series.length - 1].key)),
   );
   function setPeriod(p: ChartPeriod) {
     chartPeriod = p;
@@ -97,11 +117,11 @@
     return `${fmt(first, { day: 'numeric', month: 'short' })} – ${fmt(end, { day: 'numeric', month: 'short', year: 'numeric' })}`;
   }
   /** The calendar follows the measure picked for the chart; « all measures » keeps the count. */
-  const calField = $derived(view?.fields.find((f) => f.id === chartShow) ?? null);
+  const calField = $derived(sv?.fields.find((f) => f.id === chartShow) ?? null);
   const calWeight = $derived.by(() => {
     const f = calField;
     if (f) return (e: LifeEvent) => e.measures?.[f.id] ?? 0;
-    return view?.span ? hours : undefined;
+    return sv?.span ? hours : undefined;
   });
 
   /** One line about an event in the calendar's day list: when, how long, its measures and note. */
@@ -272,50 +292,57 @@
       {/if}
     </section>
     {:else if tab === 'stats'}
+    {#if origins.length}
+      <div class="origins" role="group" aria-label={t('origin.filter')}>
+        {#each origins as o (o.key)}
+          <button class="origin" class:off={hiddenOrigins.includes(o.key)} aria-pressed={!hiddenOrigins.includes(o.key)} onclick={() => toggleOrigin(o.key)}>{o.icon} {o.label} <span class="muted">{o.n}</span></button>
+        {/each}
+      </div>
+    {/if}
 
-    {#if view.span}
-      {#if view.span.recent.length}
+    {#if sv.span}
+      {#if sv.span.recent.length}
         <section class="section">
-          <h2>{t('span.recent', { n: view.span.recent.length })}</h2>
-          <div class="card"><SpanBars bars={view.span.recent} {color} onpick={(b) => (editing = b.event)} /></div>
+          <h2>{t('span.recent', { n: sv.span.recent.length })}</h2>
+          <div class="card"><SpanBars bars={sv.span.recent} {color} onpick={(b) => (editing = b.event)} /></div>
         </section>
       {/if}
       <section class="section">
         <div class="stats-grid">
-          <div class="stat"><div class="label">{t('span.avgLen')}</div><div class="value">{view.span.avgMs !== null ? clockDuration(view.span.avgMs) : '–'}</div></div>
-          <div class="stat"><div class="label">{t('span.longest')}</div><div class="value">{view.span.longestMs ? clockDuration(view.span.longestMs) : '–'}</div></div>
-          <div class="stat"><div class="label">{t('span.avgStart')}</div><div class="value">{view.span.avgStart !== null ? fmtMinuteOfDay(view.span.avgStart) : '–'}</div></div>
-          <div class="stat"><div class="label">{t('span.avgEnd')}</div><div class="value">{view.span.avgEnd !== null ? fmtMinuteOfDay(view.span.avgEnd) : '–'}</div></div>
-          <div class="stat"><div class="label">{t('detail.total')}</div><div class="value">{view.stats.count}</div></div>
-          <div class="stat"><div class="label">{t('detail.streak')}</div><div class="value">{t('detail.days', { n: view.stats.currentStreak })}</div></div>
+          <div class="stat"><div class="label">{t('span.avgLen')}</div><div class="value">{sv.span.avgMs !== null ? clockDuration(sv.span.avgMs) : '–'}</div></div>
+          <div class="stat"><div class="label">{t('span.longest')}</div><div class="value">{sv.span.longestMs ? clockDuration(sv.span.longestMs) : '–'}</div></div>
+          <div class="stat"><div class="label">{t('span.avgStart')}</div><div class="value">{sv.span.avgStart !== null ? fmtMinuteOfDay(sv.span.avgStart) : '–'}</div></div>
+          <div class="stat"><div class="label">{t('span.avgEnd')}</div><div class="value">{sv.span.avgEnd !== null ? fmtMinuteOfDay(sv.span.avgEnd) : '–'}</div></div>
+          <div class="stat"><div class="label">{t('detail.total')}</div><div class="value">{sv.stats.count}</div></div>
+          <div class="stat"><div class="label">{t('detail.streak')}</div><div class="value">{t('detail.days', { n: sv.stats.currentStreak })}</div></div>
         </div>
       </section>
     {:else}
     <section class="section">
       <div class="stats-grid">
-        {#if tracker.display_mode === 'abstinence' && view.stats.longestGap}
+        {#if tracker.display_mode === 'abstinence' && sv.stats.longestGap}
           <div class="stat">
             <div class="label">{t('detail.record')}</div>
-            <div class="value">{humanDuration(view.stats.longestGap.from, view.stats.longestGap.to)}</div>
+            <div class="value">{humanDuration(sv.stats.longestGap.from, sv.stats.longestGap.to)}</div>
           </div>
         {/if}
-        <div class="stat"><div class="label">{t('detail.total')}</div><div class="value">{view.stats.count}</div></div>
-        <div class="stat"><div class="label">{t('detail.thisWeek')}</div><div class="value">{view.stats.thisWeek}</div></div>
-        <div class="stat"><div class="label">{t('detail.thisMonth')}</div><div class="value">{view.stats.thisMonth}</div></div>
-        <div class="stat"><div class="label">{t('detail.thisYear')}</div><div class="value">{view.stats.thisYear}</div></div>
-        <div class="stat"><div class="label">{t('detail.streak')}</div><div class="value">{t('detail.days', { n: view.stats.currentStreak })}</div></div>
-        <div class="stat"><div class="label">{t('detail.bestStreak')}</div><div class="value">{t('detail.days', { n: view.stats.longestStreak })}</div></div>
+        <div class="stat"><div class="label">{t('detail.total')}</div><div class="value">{sv.stats.count}</div></div>
+        <div class="stat"><div class="label">{t('detail.thisWeek')}</div><div class="value">{sv.stats.thisWeek}</div></div>
+        <div class="stat"><div class="label">{t('detail.thisMonth')}</div><div class="value">{sv.stats.thisMonth}</div></div>
+        <div class="stat"><div class="label">{t('detail.thisYear')}</div><div class="value">{sv.stats.thisYear}</div></div>
+        <div class="stat"><div class="label">{t('detail.streak')}</div><div class="value">{t('detail.days', { n: sv.stats.currentStreak })}</div></div>
+        <div class="stat"><div class="label">{t('detail.bestStreak')}</div><div class="value">{t('detail.days', { n: sv.stats.longestStreak })}</div></div>
       </div>
     </section>
     {/if}
 
-    {#if view.goal}
+    {#if sv.goal}
       <section class="section">
         <h2>{t('detail.goal')}</h2>
         <div class="card">
-          <strong>{t(view.goal.kind === 'max' ? 'detail.goal.max' : 'detail.goal.min', { n: goalAmount(view.goal.target), period: t(`period.${view.goal.period}`) })}</strong>
-          <GoalBar goal={view.goal} />
-          <p class="small muted" style="margin:8px 0 0">{t('detail.goal.streak', { n: view.goal.streak, best: view.goal.bestStreak })}</p>
+          <strong>{t(sv.goal.kind === 'max' ? 'detail.goal.max' : 'detail.goal.min', { n: goalAmount(sv.goal.target), period: t(`period.${sv.goal.period}`) })}</strong>
+          <GoalBar goal={sv.goal} />
+          <p class="small muted" style="margin:8px 0 0">{t('detail.goal.streak', { n: sv.goal.streak, best: sv.goal.bestStreak })}</p>
         </div>
       </section>
     {/if}
@@ -329,13 +356,13 @@
           {/each}
         </div>
       </div>
-      {#if view.fields.length}
+      {#if sv.fields.length}
         <div class="segmented show" role="group" aria-label={t('detail.chart.show')}>
           <button aria-pressed={chartShow === 'count'} onclick={() => (chartShow = 'count')}>{t('detail.chart.count')}</button>
-          {#each view.fields as f (f.id)}
+          {#each sv.fields as f (f.id)}
             <button aria-pressed={chartShow === f.id} onclick={() => (chartShow = f.id)}>{f.name}</button>
           {/each}
-          {#if view.fields.length > 1}
+          {#if sv.fields.length > 1}
             <button aria-pressed={chartShow === 'all'} onclick={() => (chartShow = 'all')}>{t('detail.chart.allMeasures')}</button>
           {/if}
         </div>
@@ -345,7 +372,7 @@
           <button class="icon-btn" disabled={!hasOlder} onclick={() => chartOffset++} aria-label={t('detail.chart.older')} title={t('detail.chart.older')}>‹</button>
           <div class="grow range">
             <div>{rangeLabel()}</div>
-            <div class="small muted">{view.span ? t('span.total', { d: clockDuration(seriesTotal * 3_600_000) }) : t('detail.chart.total', { n: seriesTotal })}{#if plannedTotal}{' · '}{view.span ? t('span.planned', { d: clockDuration(plannedTotal * 3_600_000) }) : t('detail.chart.planned', { n: plannedTotal })}{/if}</div>
+            <div class="small muted">{sv.span ? t('span.total', { d: clockDuration(seriesTotal * 3_600_000) }) : t('detail.chart.total', { n: seriesTotal })}{#if plannedTotal}{' · '}{sv.span ? t('span.planned', { d: clockDuration(plannedTotal * 3_600_000) }) : t('detail.chart.planned', { n: plannedTotal })}{/if}</div>
             {#if chartOffset !== 0}
               <button class="linkish small" onclick={() => (chartOffset = 0)}>{t('detail.chart.latest')}</button>
             {/if}
@@ -356,9 +383,9 @@
           <BarChart
             data={bars}
             {color}
-            target={view.goal?.period === chartPeriod ? (view.span ? view.goal.target / 60 : view.goal.target) : null}
+            target={sv.goal?.period === chartPeriod ? (sv.span ? sv.goal.target / 60 : sv.goal.target) : null}
             labelOf={periodLabel}
-            fmt={view.span ? (n) => fmtNumber(n, n < 10 ? 1 : 0) : String}
+            fmt={sv.span ? (n) => fmtNumber(n, n < 10 ? 1 : 0) : String}
           />
         {:else}
           <LineChart series={lineSeries} labelOf={periodLabel} fmt={(n) => fmtNumber(n, 1)} />
@@ -397,13 +424,13 @@
       <h2>{t('detail.calendar')}</h2>
       <div class="card">
         <StatsCalendar
-          events={view.events}
-          upcoming={view.upcoming}
+          events={sv.events}
+          upcoming={sv.upcoming}
           todayKey={dayKey(clock.now, localOffset())}
           {color}
           weight={calWeight}
           measure={calField ? calField.name + (calField.unit ? ` (${unitLabel(calField.unit)})` : '') : null}
-          span={!!view.span && !calField}
+          span={!!sv.span && !calField}
           describe={eventLine}
           onpick={(e) => (editing = e)}
         />
@@ -436,6 +463,9 @@
 {/if}
 
 <style>
+  .origins { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .origin { border: 1px solid var(--border, currentColor); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 0.85rem; background: var(--surface); color: inherit; cursor: pointer; }
+  .origin.off { opacity: 0.45; text-decoration: line-through; }
   .h2 { font-size: 1.05rem; font-weight: 700; }
   .hero { display: grid; gap: 4px; padding: 18px; border-radius: var(--radius); background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
   .lapsed { color: var(--bad); }

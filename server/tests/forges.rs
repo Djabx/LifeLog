@@ -354,7 +354,7 @@ async fn forgejo_account() {
     let (s, _, _) = c
         .req("DELETE", &format!("/api/v1/forges/{id}"), None, None)
         .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(s, StatusCode::OK);
     let (s, _, _) = c
         .req("DELETE", &format!("/api/v1/forges/{id}"), None, None)
         .await;
@@ -375,7 +375,7 @@ async fn forgejo_account() {
             None,
         )
         .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(s, StatusCode::OK);
     let (_, v, _) = c.req("GET", "/api/v1/forges", None, None).await;
     assert_eq!(v["forges"], json!([]));
     let (s, _, _) = c
@@ -388,6 +388,57 @@ async fn forgejo_account() {
         .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     assert_eq!(entries(&c, "t2").await.len(), 2);
+}
+
+#[tokio::test]
+async fn removing_can_trash_what_came_from_it() {
+    let server = forges().await;
+    let (_, c) = signed_in(&server).await;
+    let fj = account(&c, forgejo(&server)).await;
+    let id = link(&c, "t1", &fj, json!({})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    link(&c, "t2", &fj, json!({})).await;
+    assert_eq!(entries(&c, "t1").await.len(), 2);
+    assert_eq!(entries(&c, "t2").await.len(), 2);
+
+    // Every entry says which account it came from.
+    let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+    let src: Value =
+        serde_json::from_str(v["changes"]["event"][0]["source"].as_str().unwrap()).unwrap();
+    assert_eq!(src["forge"], fj["id"]);
+    assert_eq!(src["kind"], "forgejo");
+    assert!(src["host"].as_str().unwrap().starts_with("git.example.org"));
+    assert!(src["login"].is_string());
+
+    // Unlinking a tracker trashes its entries only.
+    let (s, v, _) = c
+        .req(
+            "DELETE",
+            &format!("/api/v1/forges/{id}?entries=trash"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["trashed"], 2);
+    assert_eq!(entries(&c, "t1").await.len(), 0);
+    assert_eq!(entries(&c, "t2").await.len(), 2);
+
+    // Removing the account trashes the rest.
+    let acc_id = fj["id"].as_str().unwrap();
+    let (s, v, _) = c
+        .req(
+            "DELETE",
+            &format!("/api/v1/forge-accounts/{acc_id}?entries=trash"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["trashed"], 2);
+    assert_eq!(entries(&c, "t2").await.len(), 0);
 }
 
 #[tokio::test]

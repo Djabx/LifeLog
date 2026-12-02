@@ -55,13 +55,13 @@ export interface TrackerView {
  * Calcule la vue d'un compteur à un instant donné. `ownFields`: the measures to use instead
  * of the saved ones (the tracker form previews unsaved changes).
  */
-export function viewOf(tracker: Tracker, now: number, ownFields?: TrackerField[]): TrackerView {
+export function viewOf(tracker: Tracker, now: number, ownFields?: TrackerField[], keep?: (e: LifeEvent) => boolean): TrackerView {
   const events: LifeEvent[] = [];
   const upcoming: LifeEvent[] = [];
   const spans = isSpan(tracker);
   let running: LifeEvent | null = null;
   for (const e of app.events) {
-    if (e.tracker_id !== tracker.id) continue;
+    if (e.tracker_id !== tracker.id || (keep && !keep(e))) continue;
     if (Date.parse(e.occurred_at) > now) upcoming.push(e);
     // A period without an end is still running: it counts once it ends.
     else if (spans && !e.ended_at) {

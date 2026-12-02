@@ -4,7 +4,8 @@ use super::{fetch, ics, select, sync, Feed, NewFeed, Source};
 use crate::auth::require_user;
 use crate::error::AppError;
 use crate::AppState;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
+use crate::forges::routes::Removal;
 use axum::http::StatusCode;
 use axum::Json;
 use axum_extra::extract::CookieJar;
@@ -102,18 +103,37 @@ pub async fn account_calendars(
 }
 
 /// DELETE /api/v1/caldav-accounts/{id} — forgets it and unlinks its calendars. The events
-/// already brought stay.
+/// already brought stay, unless `?entries=trash`.
 pub async fn remove_account(
     State(state): State<AppState>,
     jar: CookieJar,
     Path(id): Path<String>,
-) -> Result<StatusCode, AppError> {
+    Query(q): Query<Removal>,
+) -> Result<Json<Value>, AppError> {
     let uid = require_user(&state, &jar).await?;
-    if state.db.delete_caldav_account(&uid, &id).await? {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(AppError::NotFound)
+    let feeds: Vec<String> = state
+        .db
+        .feeds_of(&uid)
+        .await?
+        .into_iter()
+        .filter(|f| f.account_id.as_deref() == Some(id.as_str()))
+        .map(|f| f.id)
+        .collect();
+    if !state.db.delete_caldav_account(&uid, &id).await? {
+        return Err(AppError::NotFound);
     }
+    let trashed = if q.trash() {
+        state
+            .trash_sourced(&uid, None, |s| {
+                s.get("feed")
+                    .and_then(Value::as_str)
+                    .is_some_and(|f| feeds.iter().any(|x| x == f))
+            })
+            .await?
+    } else {
+        0
+    };
+    Ok(Json(json!({ "trashed": trashed })))
 }
 
 #[derive(Deserialize)]
@@ -268,16 +288,26 @@ pub async fn sync_now(
     synced(&state, &uid, &feed).await
 }
 
-/// DELETE /api/v1/calendars/{id} — unlinks it. The events already brought stay.
+/// DELETE /api/v1/calendars/{id} — unlinks it. The events already brought stay, unless
+/// `?entries=trash`.
 pub async fn remove(
     State(state): State<AppState>,
     jar: CookieJar,
     Path(id): Path<String>,
-) -> Result<StatusCode, AppError> {
+    Query(q): Query<Removal>,
+) -> Result<Json<Value>, AppError> {
     let uid = require_user(&state, &jar).await?;
-    if state.db.delete_feed(&uid, &id).await? {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(AppError::NotFound)
+    if !state.db.delete_feed(&uid, &id).await? {
+        return Err(AppError::NotFound);
     }
+    let trashed = if q.trash() {
+        state
+            .trash_sourced(&uid, None, |s| {
+                s.get("feed").and_then(Value::as_str) == Some(id.as_str())
+            })
+            .await?
+    } else {
+        0
+    };
+    Ok(Json(json!({ "trashed": trashed })))
 }

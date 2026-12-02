@@ -104,19 +104,31 @@ fn parse_utc(s: Option<&str>) -> Option<DateTime<Utc>> {
 }
 
 /// What the entry's `source` says: where the commit is, and the note LifeLog wrote.
-fn source_json(account_id: &str, c: &Commit, note: &str) -> String {
-    json!({ "forge": account_id, "repo": c.repo, "sha": c.sha, "url": c.url, "note": note })
+/// `kind`, `host` and `login` say which account it is, even once the account is gone.
+fn source_json(acc: &Link, c: &Commit, note: &str) -> String {
+    json!({
+        "forge": acc.account_id, "kind": acc.kind, "host": host_of(&acc.base_url), "login": acc.login,
+        "repo": c.repo, "sha": c.sha, "url": c.url, "note": note,
+    })
+    .to_string()
+}
+
+fn host_of(base_url: &str) -> String {
+    base_url
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
         .to_string()
 }
 
 /// The entries to add for these commits (the ones already there, even trashed, are skipped).
 pub fn plan(
     state: &AppState,
-    tracker_id: &str,
-    account_id: &str,
+    acc: &Link,
     commits: &[Commit],
     known: &HashSet<String>,
 ) -> ChangeSet {
+    let tracker_id = acc.tracker_id.as_str();
     let mut out = ChangeSet::default();
     let mut seen = HashSet::new();
     let now_s = iso(Utc::now());
@@ -153,7 +165,7 @@ pub fn plan(
         row.insert("measures".into(), Value::Null);
         row.insert("note".into(), json!(note));
         row.insert("ended_at".into(), Value::Null);
-        row.insert("source".into(), json!(source_json(account_id, c, &note)));
+        row.insert("source".into(), json!(source_json(acc, c, &note)));
         row.insert("created_at".into(), json!(now_s));
         row.insert("updated_at".into(), json!(state.hlc.now()));
         row.insert("deleted_at".into(), Value::Null);
@@ -201,7 +213,7 @@ async fn read(state: &AppState, acc: &Link, started: DateTime<Utc>) -> Result<St
     }
     stats.mine = mine.len() as u32;
     let known = state.db.event_ids(&acc.user_id, &acc.tracker_id).await?;
-    let changes = plan(state, &acc.tracker_id, &acc.id, &mine, &known);
+    let changes = plan(state, acc, &mine, &known);
     stats.added = changes.event.len() as u32;
     if !changes.is_empty() {
         // The first reading brings the past: it calls no webhook.
@@ -219,6 +231,38 @@ async fn read(state: &AppState, acc: &Link, started: DateTime<Utc>) -> Result<St
         (Utc::now() - started).num_milliseconds()
     );
     Ok(stats)
+}
+
+/// The `source` of an entry, as JSON.
+pub(crate) fn source_of(row: &Row) -> Option<Value> {
+    serde_json::from_str(row.get("source")?.as_str()?).ok()
+}
+
+impl AppState {
+    /// Moves to the trash the live entries whose `source` matches (all the trackers, or one).
+    /// No webhook is called. Returns how many went.
+    pub async fn trash_sourced(
+        &self,
+        user_id: &str,
+        tracker_id: Option<&str>,
+        from: impl Fn(&Value) -> bool,
+    ) -> Result<usize> {
+        let now_s = iso(Utc::now());
+        let mut out = ChangeSet::default();
+        for mut row in self.db.sourced_events(user_id, tracker_id).await? {
+            if source_of(&row).is_some_and(|s| from(&s)) {
+                row.insert("deleted_at".into(), json!(now_s));
+                row.insert("updated_at".into(), json!(self.hlc.now()));
+                row.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
+                out.event.push(row);
+            }
+        }
+        let n = out.event.len();
+        if n > 0 {
+            self.db.apply_with(user_id, &out, false).await?;
+        }
+        Ok(n)
+    }
 }
 
 /// Reads a link, unless a reading of it is already running.
@@ -536,6 +580,20 @@ impl Db {
     }
 
     /// Ids of a tracker's entries, trashed ones included, and of the entries deleted for good.
+    /// Live entries that came from outside (a forge or a calendar), of one tracker or of all.
+    pub async fn sourced_events(&self, user_id: &str, tracker_id: Option<&str>) -> Result<Vec<Row>> {
+        let mut sql = "SELECT * FROM event WHERE user_id = $1 AND source IS NOT NULL AND deleted_at IS NULL".to_string();
+        if tracker_id.is_some() {
+            sql.push_str(" AND tracker_id = $2");
+        }
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user_id);
+        if let Some(t) = tracker_id {
+            q = q.bind(t);
+        }
+        let rows = q.fetch_all(&self.pool).await?;
+        rows.iter().map(|r| crate::db::decode("event", r)).collect()
+    }
+
     pub async fn event_ids(&self, user_id: &str, tracker_id: &str) -> Result<HashSet<String>> {
         let rows = sqlx::query("SELECT id FROM event WHERE user_id = $1 AND tracker_id = $2 UNION SELECT id FROM purge WHERE user_id = $3 AND tbl = 'event'")
             .bind(user_id)

@@ -850,6 +850,6 @@ async fn calendar_routes() {
         let (s, _, _) = c
             .req("DELETE", &format!("/api/v1/calendars/{id}"), None, None)
             .await;
-        assert_eq!(s, StatusCode::NO_CONTENT, "{url}");
+        assert_eq!(s, StatusCode::OK, "{url}");
     }
 }

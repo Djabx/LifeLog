@@ -62,10 +62,12 @@
   /** The trackers an account feeds, each named once. */
   const trackersOf = (used: { tracker_id: string }[]) => [...new Set(used.map((l) => trackerName(l.tracker_id)))].join(', ');
 
-  async function remove(path: string, msg: string) {
+  /** Asks twice: remove the account, then what to do with the entries it brought. */
+  async function remove(path: string, msg: string, name: string) {
     if (!confirm(msg)) return;
+    const trash = confirm(t('origin.trashAsk', { name }));
     try {
-      await api(path, { method: 'DELETE' });
+      await api(trash ? `${path}?entries=trash` : path, { method: 'DELETE' });
       toast(t('accounts.removed'));
       await load();
     } catch (e) {
@@ -86,7 +88,7 @@
             {FORGE_ICONS[a.kind]} <strong>{nameOf(a)}</strong>
             <br /><span class="small muted">{used.length ? t('accounts.usedBy') : t('accounts.unused')}</span>
           </span>
-          <button class="btn small danger" onclick={() => remove(`/api/v1/forge-accounts/${a.id}`, used.length ? t('accounts.removeConfirmUsed', { name: nameOf(a), trackers: trackersOf(used) }) : t('accounts.removeConfirm', { name: nameOf(a) }))}>{t('accounts.remove')}</button>
+          <button class="btn small danger" onclick={() => remove(`/api/v1/forge-accounts/${a.id}`, used.length ? t('accounts.removeConfirmUsed', { name: nameOf(a), trackers: trackersOf(used) }) : t('accounts.removeConfirm', { name: nameOf(a) }), nameOf(a))}>{t('accounts.remove')}</button>
         </div>
         {#each used as l (l.id)}
           <div class="row use">
@@ -104,7 +106,7 @@
             📆 <strong>{calName(a)}</strong>
             <br /><span class="small muted">{used.length ? t('accounts.usedBy') : t('accounts.unused')}</span>
           </span>
-          <button class="btn small danger" onclick={() => remove(`/api/v1/caldav-accounts/${a.id}`, used.length ? t('accounts.removeConfirmCaldavUsed', { name: calName(a), trackers: trackersOf(used) }) : t('accounts.removeConfirmCaldav', { name: calName(a) }))}>{t('accounts.remove')}</button>
+          <button class="btn small danger" onclick={() => remove(`/api/v1/caldav-accounts/${a.id}`, used.length ? t('accounts.removeConfirmCaldavUsed', { name: calName(a), trackers: trackersOf(used) }) : t('accounts.removeConfirmCaldav', { name: calName(a) }), calName(a))}>{t('accounts.remove')}</button>
         </div>
         {#each used as f (f.id)}
           <div class="row use">

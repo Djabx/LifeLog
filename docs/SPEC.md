@@ -317,9 +317,9 @@ JSON HTTP API, versioned under `/api/v1`. Authentication described in 5.5.
 | `POST` | `/api/v1/trackers/{id}/events` | Adds an event (optional body: `occurred_at`, `ended_at` for a period, `measures`, `note`, `action`: `start`, `stop` or `toggle` for span trackers, also as `?action=`). For scripts. |
 | `GET` `POST` | `/api/v1/calendars` | Linked calendars (without their secrets); link a calendar to a tracker, read right away (8.3) |
 | `GET` `POST` | `/api/v1/caldav-accounts` | CalDAV accounts of the user (without their passwords); add one once it answers, with its calendars |
-| `GET` `DELETE` | `/api/v1/caldav-accounts/{id}/calendars`, `/api/v1/caldav-accounts/{id}` | Calendars of an account, to pick one; forget it and unlink its calendars (the events stay) |
+| `GET` `DELETE` | `/api/v1/caldav-accounts/{id}/calendars`, `/api/v1/caldav-accounts/{id}` | Calendars of an account, to pick one; forget it and unlink its calendars (the events stay, or go to the trash with `?entries=trash`) |
 | `POST` | `/api/v1/calendars/preview` | Preview of a calendar before linking it |
-| `POST` `DELETE` | `/api/v1/calendars/{id}/sync`, `/api/v1/calendars/{id}` | Re-read now; unlink (the events stay) |
+| `POST` `DELETE` | `/api/v1/calendars/{id}/sync`, `/api/v1/calendars/{id}` | Re-read now; unlink (the events stay, or go to the trash with `?entries=trash`) |
 | `GET` `POST` | `/api/v1/outhooks` | Outgoing webhooks (without their secrets); add one (5.6) |
 | `PATCH` `DELETE` | `/api/v1/outhooks/{id}` | Change (pause with `enabled: false`), delete with its history |
 | `POST` `GET` | `/api/v1/outhooks/{id}/test`, `/api/v1/outhooks/{id}/deliveries` | Call now with a sample; the latest attempts |
@@ -550,9 +550,11 @@ A calendar feeds a tracker: each calendar event becomes a LifeLog event, planned
 
 **Secrets.** The link (which grants access to the calendar) and the CalDAV credentials are encrypted (XChaCha20-Poly1305) with a key kept outside the database (`LIFELOG_SECRET_KEY_FILE`, created on first start; by default next to a SQLite database). The app only sees a hint ("p52-caldav.icloud.com/…"). Network errors never contain the URL. The server only reads public `https://` (or `webcal://`) addresses: no `http`, no local address, so that a link can't be used to probe the server's network. Erasing a tracker for good erases its linked calendars (table `calendar_feed`, never synced nor exported).
 
-**CalDAV accounts.** A CalDAV account is added once, in the general settings (Settings › Account › External accounts) or while linking a calendar: the server lists its calendars to check it, then keeps it (table `caldav_account`, password encrypted, never synced nor exported). Each of its calendars can then feed a tracker; the same server and user name again only update the password. Removing the account unlinks its calendars (their events stay). Calendars linked before accounts existed get theirs when the server starts.
+**CalDAV accounts.** A CalDAV account is added once, in the general settings (Settings › Account › External accounts) or while linking a calendar: the server lists its calendars to check it, then keeps it (table `caldav_account`, password encrypted, never synced nor exported). Each of its calendars can then feed a tracker; the same server and user name again only update the password. Removing the account unlinks its calendars; the app then asks whether their events stay or go to the trash. Calendars linked before accounts existed get theirs when the server starts.
 
 **iCloud.** Link: Calendar app › Calendars › ⓘ › Public Calendar › Share Link (only the creator of a shared calendar can make it public). CalDAV: server `https://caldav.icloud.com/`, Apple ID and app-specific password; also works for a calendar shared with you. Apple doesn't allow limiting that password to one calendar: it opens the whole iCloud account to the server.
+
+**Origin of an entry.** Every entry brought from outside says where it comes from in `event.source`: a commit carries its forge account (`forge` id, `kind`, `host`, `login`, so the label survives the account), a calendar event its linked calendar (`feed`, `cal`). Unlinking a tracker, removing a forge or CalDAV account, or unlinking a calendar keeps the entries by default; `DELETE …?entries=trash` also moves to the trash (recoverable, no webhook) the entries that came from it, and the app asks. In a tracker with several origins (by hand, GitHub, GitLab, a calendar…), the statistics tab (charts, figures, goal and calendar) shows one chip per origin to switch it on or off.
 
 ## 9. Delivery plan
 

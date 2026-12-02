@@ -321,7 +321,7 @@ async fn caldav_account() {
             None,
         )
         .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(s, StatusCode::OK);
     let (_, v, _) = c.req("GET", "/api/v1/calendars", None, None).await;
     assert_eq!(v["calendars"], json!([]));
     assert_eq!(notes(&c).await, ["Review · Arena"]);

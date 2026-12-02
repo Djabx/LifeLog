@@ -141,7 +141,8 @@
   const unlink = (l: ForgeLink) =>
     run(async () => {
       if (!confirm(t('forge.unlinkConfirm', { name: nameOf(l) }))) return;
-      await api(`/api/v1/forges/${l.id}`, { method: 'DELETE' });
+      const trash = confirm(t('origin.trashAsk', { name: nameOf(l) }));
+      await api(`/api/v1/forges/${l.id}${trash ? '?entries=trash' : ''}`, { method: 'DELETE' });
       toast(t('forge.unlinked'));
       await load();
     });

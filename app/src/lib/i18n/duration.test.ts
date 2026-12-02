@@ -39,7 +39,9 @@ describe('humanDuration (en)', () => {
     try {
       const start = new Date(2026, 9, 24, 8, 0).getTime();
       expect(humanDuration(start, new Date(2026, 10, 27, 11, 17).getTime())).toBe('1 month and 3 days');
-      expect(humanDuration(start, new Date(2026, 9, 25, 11, 17).getTime())).toBe('1 day and 3 hours');
+      // A day in June: October's 25th is 25 hours long where the clocks go back.
+      const june = new Date(2026, 5, 24, 8, 0).getTime();
+      expect(humanDuration(june, new Date(2026, 5, 25, 11, 17).getTime())).toBe('1 day and 3 hours');
     } finally {
       i18n.lang = 'fr';
     }

@@ -6,7 +6,7 @@ use super::{running, sync, Link, NewAccount};
 use crate::auth::require_user;
 use crate::error::AppError;
 use crate::AppState;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use axum_extra::extract::CookieJar;
@@ -106,18 +106,42 @@ pub async fn add_account(
     ))
 }
 
+/// What a removal asks: `?entries=trash` also moves to the trash what came from it,
+/// otherwise the entries stay.
+#[derive(Deserialize, Default)]
+pub struct Removal {
+    #[serde(default)]
+    pub entries: Option<String>,
+}
+
+impl Removal {
+    pub fn trash(&self) -> bool {
+        self.entries.as_deref() == Some("trash")
+    }
+}
+
 /// DELETE /api/v1/forge-accounts/{id} — forgets the token and unlinks every tracker.
+/// The entries stay, unless `?entries=trash`.
 pub async fn remove_account(
     State(state): State<AppState>,
     jar: CookieJar,
     Path(id): Path<String>,
-) -> Result<StatusCode, AppError> {
+    Query(q): Query<Removal>,
+) -> Result<Json<Value>, AppError> {
     let uid = require_user(&state, &jar).await?;
-    if state.db.delete_forge_account(&uid, &id).await? {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(AppError::NotFound)
+    if !state.db.delete_forge_account(&uid, &id).await? {
+        return Err(AppError::NotFound);
     }
+    let trashed = if q.trash() {
+        state
+            .trash_sourced(&uid, None, |s| {
+                s.get("forge").and_then(Value::as_str) == Some(id.as_str())
+            })
+            .await?
+    } else {
+        0
+    };
+    Ok(Json(json!({ "trashed": trashed })))
 }
 
 // ---------- links (tracker settings) ----------
@@ -262,16 +286,29 @@ pub async fn sync_now(
     ))
 }
 
-/// DELETE /api/v1/forges/{id} — unlinks the account from the tracker. The entries stay.
+/// DELETE /api/v1/forges/{id} — unlinks the account from the tracker. The entries stay,
+/// unless `?entries=trash`: then the ones this account brought to the tracker go to the trash.
 pub async fn remove(
     State(state): State<AppState>,
     jar: CookieJar,
     Path(id): Path<String>,
-) -> Result<StatusCode, AppError> {
+    Query(q): Query<Removal>,
+) -> Result<Json<Value>, AppError> {
     let uid = require_user(&state, &jar).await?;
-    if state.db.delete_forge_link(&uid, &id).await? {
-        Ok(StatusCode::NO_CONTENT)
+    let link = state
+        .db
+        .forge_link(&uid, &id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    state.db.delete_forge_link(&uid, &id).await?;
+    let trashed = if q.trash() {
+        state
+            .trash_sourced(&uid, Some(&link.tracker_id), |s| {
+                s.get("forge").and_then(Value::as_str) == Some(link.account_id.as_str())
+            })
+            .await?
     } else {
-        Err(AppError::NotFound)
-    }
+        0
+    };
+    Ok(Json(json!({ "trashed": trashed })))
 }

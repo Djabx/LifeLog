@@ -1,0 +1,45 @@
+/**
+ * Where an entry comes from: typed by hand, read from a forge account (GitHub, GitLab…), or
+ * brought by a calendar. Each origin has a stable key, so the calendar view can filter on it.
+ */
+import { FORGE_ICONS, host, type ForgeKind } from './forges';
+import { readSource } from './io/ics';
+import type { LifeEvent } from './types';
+
+export interface Origin {
+  /** Same key for every entry of the same origin. */
+  key: string;
+  icon: string;
+  /** « GitHub · alex », « Perso » or « Saisie à la main »: kind is translated by the caller. */
+  label: string;
+}
+
+export const HAND: Origin = { key: 'hand', icon: '✍️', label: '' };
+
+const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
+
+/** `kindLabel` turns `github` into « GitHub ». */
+export function originOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string): Origin {
+  if (!e.source) return HAND;
+  let s: Record<string, unknown>;
+  try {
+    s = JSON.parse(e.source);
+  } catch {
+    return HAND;
+  }
+  if (!s || typeof s !== 'object') return HAND;
+  if (typeof s.sha === 'string' && typeof s.forge === 'string') {
+    const kind = typeof s.kind === 'string' && KINDS.has(s.kind) ? (s.kind as ForgeKind) : null;
+    const h = typeof s.host === 'string' ? s.host : '';
+    const where = kind ? (h === host(kind === 'github' ? 'github.com' : kind === 'gitlab' ? 'gitlab.com' : '') ? kindLabel(kind) : h || kindLabel(kind)) : '';
+    const login = typeof s.login === 'string' ? s.login : '';
+    return {
+      key: `forge:${s.forge}`,
+      icon: kind ? FORGE_ICONS[kind] : '🧑‍💻',
+      label: [where, login].filter(Boolean).join(' · '),
+    };
+  }
+  const cal = readSource(e.source);
+  if (cal) return { key: `cal:${cal.feed ?? cal.cal}`, icon: '📆', label: cal.cal };
+  return HAND;
+}
