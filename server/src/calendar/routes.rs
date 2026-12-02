@@ -3,9 +3,9 @@
 use super::{fetch, ics, select, sync, Feed, NewFeed, Source};
 use crate::auth::require_user;
 use crate::error::AppError;
+use crate::forges::routes::Removal;
 use crate::AppState;
 use axum::extract::{Path, Query, State};
-use crate::forges::routes::Removal;
 use axum::http::StatusCode;
 use axum::Json;
 use axum_extra::extract::CookieJar;

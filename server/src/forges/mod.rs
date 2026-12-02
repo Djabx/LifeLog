@@ -581,8 +581,14 @@ impl Db {
 
     /// Ids of a tracker's entries, trashed ones included, and of the entries deleted for good.
     /// Live entries that came from outside (a forge or a calendar), of one tracker or of all.
-    pub async fn sourced_events(&self, user_id: &str, tracker_id: Option<&str>) -> Result<Vec<Row>> {
-        let mut sql = "SELECT * FROM event WHERE user_id = $1 AND source IS NOT NULL AND deleted_at IS NULL".to_string();
+    pub async fn sourced_events(
+        &self,
+        user_id: &str,
+        tracker_id: Option<&str>,
+    ) -> Result<Vec<Row>> {
+        let mut sql =
+            "SELECT * FROM event WHERE user_id = $1 AND source IS NOT NULL AND deleted_at IS NULL"
+                .to_string();
         if tracker_id.is_some() {
             sql.push_str(" AND tracker_id = $2");
         }
