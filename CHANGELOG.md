@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.0](https://github.com/Djabx/LifeLog/compare/v0.10.1...v0.11.0) (2026-12-02)
+
+
+### Features
+
+* choose what happens to entries when removing an external source, filter stats by origin ([23eb67b](https://github.com/Djabx/LifeLog/commit/23eb67b3c5e6419c00130ac54ffbee3864abf2f8))
+
+
+### Bug Fixes
+
+* **goal:** clear « à reprendre » as soon as the goal is met again ([2a6b248](https://github.com/Djabx/LifeLog/commit/2a6b2489e97b932bc0d700cf21beaa1f47199e8b))
+
 ## [0.10.1](https://github.com/Djabx/LifeLog/compare/v0.10.0...v0.10.1) (2026-12-01)
 
 
