@@ -1,2 +1,5 @@
 # Ne pas installer de version publiée depuis moins d'un jour (protection chaîne d'approvisionnement).
 minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - '@sveltejs/vite-plugin-svelte@7.3.3'
+  - svelte@5.60.0
