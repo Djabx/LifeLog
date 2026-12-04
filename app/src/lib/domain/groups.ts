@@ -29,3 +29,15 @@ export function splitHome<T>(items: readonly T[], pinnedOf: (x: T) => boolean, g
   const pinned = items.filter(pinnedOf);
   return pinned.length ? { tiles: pinned, rows: items.filter((x) => !pinnedOf(x)) } : { tiles: [...items], rows: [] };
 }
+
+const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/** Trackers whose name or group contains every word of the query, ignoring case and accents. */
+export function searchTrackers<T extends Pick<Tracker, 'name' | 'grp'>>(items: readonly T[], query: string): T[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return [...items];
+  return items.filter((x) => {
+    const hay = fold(`${x.name} ${x.grp ?? ''}`);
+    return words.every((w) => hay.includes(w));
+  });
+}
