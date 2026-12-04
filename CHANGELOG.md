@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/Djabx/LifeLog/compare/v0.11.1...v0.12.0) (2026-12-04)
+
+
+### Features
+
+* name and icon per external source, purge and reimport ([a805729](https://github.com/Djabx/LifeLog/commit/a805729f609f12e228d25aa97d1a21b04e44222a))
+
 ## [0.11.1](https://github.com/Djabx/LifeLog/compare/v0.11.0...v0.11.1) (2026-12-04)
 
 
