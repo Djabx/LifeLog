@@ -28,3 +28,10 @@ describe('originOf', () => {
     expect(originOf({ source: null }, kind)?.key).toBe('hand');
   });
 });
+
+describe('originOf, Apple Health', () => {
+  it('tells entries that come from the Health app, not mistaken for a calendar', () => {
+    const o = originOf({ source: JSON.stringify({ health: 'bp', uid: 'u', h: 'x' }) }, kind);
+    expect(o).toEqual({ key: 'health', icon: '❤️', label: 'Apple Health' });
+  });
+});

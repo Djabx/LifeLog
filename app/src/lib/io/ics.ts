@@ -41,7 +41,7 @@ export function readSource(raw: string | null | undefined): EventSource | null {
   if (!raw) return null;
   try {
     const s = JSON.parse(raw);
-    return s && typeof s === 'object' && typeof s.uid === 'string' ? (s as EventSource) : null;
+    return s && typeof s === 'object' && typeof s.uid === 'string' && typeof s.health !== 'string' ? (s as EventSource) : null;
   } catch {
     return null;
   }
