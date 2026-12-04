@@ -22,6 +22,40 @@ afterEach(() => {
 const menu = (name: string) => screen.getByRole('button', { name: `More options for ${name}` });
 
 describe('home screen', () => {
+  it('filters the tiles by group chip, and remembers the choice', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    // jsdom has no Web Animations (the tiles glide into place when the filter changes).
+    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
+    const user = userEvent.setup();
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
+      void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral', grp: 'Health' }, []);
+      void api.saveTracker({ ...base, name: 'Weight', polarity: 'neutral', grp: 'Health' }, []);
+    });
+    const health = await screen.findByRole('button', { name: /^Health/ });
+    expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Cigarette')).toBeInTheDocument();
+    await user.click(health);
+    expect(screen.queryByText('Cigarette')).not.toBeInTheDocument();
+    expect(screen.getByText('Steps')).toBeInTheDocument();
+    expect(localStorage.getItem('lifelog.homeGroup')).toBe('Health');
+    await user.click(screen.getByRole('button', { name: /^All/ }));
+    expect(screen.getByText('Cigarette')).toBeInTheDocument();
+    expect(localStorage.getItem('lifelog.homeGroup')).toBeNull();
+  });
+
+  it('shows no chips without groups, and no menu on tiles fed by external data', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
+      void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral', manual: 0 }, []);
+    });
+    await screen.findByText('Steps');
+    expect(screen.queryByRole('navigation', { name: 'Group' })).not.toBeInTheDocument();
+    expect(menu('Cigarette')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More options for Steps' })).not.toBeInTheDocument();
+  });
+
   it('welcomes a new user with the examples', async () => {
     const user = userEvent.setup();
     const m = await loadApp();

@@ -144,8 +144,7 @@
     </button>
   {/if}
   {#if tr.manual === 0}
-    <!-- Fed by external data: no typing by hand, only the display choice. -->
-    <span class="split"><button class="log more alone" onclick={openMenu} aria-label={t('menu.more', { name: tr.name })} aria-haspopup="menu">▾</button></span>
+    <!-- Fed by external data: nothing to press (the display choice is in the tracker's settings). -->
   {:else}
   <span class="split">
     {#if sp}
@@ -241,8 +240,6 @@
   .split .log.more { min-width: 0; padding: 0 12px 0 9px; border-radius: 0 999px 999px 0; border-left: 1px solid rgb(255 255 255 / 0.35); font-size: 0.85rem; }
   .small .split .log.more { min-width: 0; padding: 0 9px 0 7px; }
   /* Fed from outside: only the menu, as a quiet round button. */
-  .split .log.more.alone { border-radius: 999px; border-left: 0; padding: 0; width: 40px; opacity: 0.75; }
-  .small .split .log.more.alone { padding: 0; width: 34px; }
   .todo {
     display: flex; align-items: center; gap: 6px; min-width: 0; justify-self: start; max-width: 100%; cursor: pointer; color: inherit; font: inherit;
     padding: 3px 10px 3px 8px; border-radius: 999px; font-size: 0.8rem; white-space: nowrap;

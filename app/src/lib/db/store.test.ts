@@ -335,6 +335,27 @@ describe('Store', () => {
     expect(b.getTracker(t.id)!.manual).toBeNull();
   });
 
+  it('keeps a tracker group, trims it, and syncs it', async () => {
+    const a = await newStore();
+    const input = { name: 'Pas', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const t = a.saveTracker(input);
+    expect(a.getTracker(t.id)!.grp).toBeNull();
+    a.saveTracker({ ...input, id: t.id, grp: '  Apple Health ' });
+    expect(a.getTracker(t.id)!.grp).toBe('Apple Health');
+    a.saveTracker({ ...input, id: t.id });
+    expect(a.getTracker(t.id)!.grp).toBe('Apple Health');
+    const b = await newStore();
+    b.merge(a.snapshot());
+    expect(b.getTracker(t.id)!.grp).toBe('Apple Health');
+    a.saveTracker({ ...input, id: t.id, grp: '   ' });
+    expect(a.getTracker(t.id)!.grp).toBeNull();
+    const snap = a.snapshot();
+    (snap.tracker[0] as unknown as Record<string, unknown>).grp = 42;
+    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    b.merge(snap);
+    expect(b.getTracker(t.id)!.grp).toBeNull();
+  });
+
   it('saves and syncs what the tile shows, and rejects unknown choices', async () => {
     const a = await newStore();
     const input = { name: 'Bière', icon: null, color: null, polarity: 'bad' as const, display_mode: 'abstinence' as const, goal_kind: null, goal_count: null, goal_period: null };

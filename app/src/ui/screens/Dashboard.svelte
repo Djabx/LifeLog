@@ -11,6 +11,7 @@
   import SyncBadge from '../components/SyncBadge.svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
+  import { groupNames, inGroup } from '../../lib/domain/groups';
   import { tileSize } from '../../lib/domain/tile';
   import { moveTo, slotAt, type Slot } from '../../lib/domain/reorder';
   import { haptic, prefersReducedMotion } from '../../lib/haptics';
@@ -25,6 +26,18 @@
   const views = $derived(
     lifted || settling ? liveOrder.map((id) => allViews.find((v) => v.tracker.id === id)).filter((v) => v !== undefined) : allViews,
   );
+  const GROUP_KEY = 'lifelog.homeGroup';
+  /** The group chip selected on the home screen (null = all), remembered on this device. */
+  let chosenGroup = $state<string | null>(typeof localStorage === 'undefined' ? null : localStorage.getItem(GROUP_KEY));
+  const groups = $derived(groupNames(app.trackers));
+  /** A group that no longer exists falls back to "all". */
+  const group = $derived(chosenGroup !== null && groups.includes(chosenGroup) ? chosenGroup : null);
+  const shown = $derived(inGroup(views.map((v) => v.tracker), group).map((tr) => tr.id));
+  const visible = $derived(views.filter((v) => shown.includes(v.tracker.id)));
+  function pickGroup(g: string | null) {
+    chosenGroup = g;
+    try { if (g === null) localStorage.removeItem(GROUP_KEY); else localStorage.setItem(GROUP_KEY, g); } catch { /* private mode */ }
+  }
   let logging = $state<{ view: TrackerView; mode?: 'done' | 'plan' | 'stop'; event?: LifeEvent } | null>(null);
 
   // ---------- réorganisation ----------
@@ -264,6 +277,14 @@
     </ol>
     <div class="row" style="margin-top:12px"><button class="btn primary" onclick={finishReorder}>{t('dash.reorder.done')}</button></div>
   {:else}
+    {#if groups.length}
+      <nav class="chips" aria-label={t('form.group')}>
+        <button class="chip" class:on={group === null} aria-pressed={group === null} onclick={() => pickGroup(null)}>{t('dash.all')} <small>{views.length}</small></button>
+        {#each groups as g (g)}
+          <button class="chip" class:on={group === g} aria-pressed={group === g} onclick={() => pickGroup(g)}>{g} <small>{inGroup(allViews.map((v) => v.tracker), g).length}</small></button>
+        {/each}
+      </nav>
+    {/if}
     <!-- svelte-ignore a11y_no_static_element_interactions (le clavier passe par ↕️ Réorganiser) -->
     <div
       class="grid"
@@ -276,7 +297,7 @@
       oncontextmenu={(e) => { if (press || lifted) e.preventDefault(); }}
       onclickcapture={(e) => { if (swallowClick) { e.preventDefault(); e.stopPropagation(); } }}
     >
-      {#each views as v (v.tracker.id)}
+      {#each visible as v (v.tracker.id)}
         <div
           class="cell {tileSize(v.tracker, v.display)}"
           class:placeholder={lifted === v.tracker.id}
@@ -321,6 +342,11 @@
   .grid { position: relative; display: grid; gap: 12px; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: row dense; }
   @media (min-width: 760px) { .grid { grid-template-columns: repeat(12, minmax(0, 1fr)); } }
   .grid.dragging { touch-action: none; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px; scrollbar-width: none; }
+  .chip { flex: none; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 7px 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .chip small { color: var(--muted); font-weight: 600; margin-left: 2px; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .chip.on small { color: inherit; opacity: 0.8; }
   /* Tailles des tuiles : 6 colonnes (12 sur grand écran). */
   .cell { grid-column: span 3; display: grid; min-width: 0; }
   .cell.small { grid-column: span 2; }

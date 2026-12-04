@@ -157,7 +157,7 @@
         let trackerId = rule.tracker;
         let fieldMap = rule.fields;
         if (!trackerId) {
-          const spec = newTracker(ty.key, label(ty.key), (id, f) => (id === 'value' ? label(ty.key) : slotName(id, f)));
+          const spec = newTracker(ty.key, label(ty.key), (id, f) => (id === 'value' ? label(ty.key) : slotName(id, f)), t('health.group'));
           const saved = await db.write('saveTracker', spec.tracker, spec.fields);
           trackerId = saved.id;
           const created = await db.call('listFields', saved.id);

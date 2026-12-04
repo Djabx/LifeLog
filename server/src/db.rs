@@ -55,6 +55,7 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
             ("span", OptInt),
             ("display", OptText),
             ("manual", OptInt),
+            ("grp", OptText),
             ("created_at", Text),
             ("updated_at", Text),
             ("deleted_at", OptText),
@@ -219,6 +220,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0012_caldav_accounts.sql"),
     include_str!("../migrations/postgres/0013_source_names.sql"),
     include_str!("../migrations/postgres/0014_source_epoch.sql"),
+    include_str!("../migrations/postgres/0015_group.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -235,6 +237,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0012_caldav_accounts.sql"),
     include_str!("../migrations/sqlite/0013_source_names.sql"),
     include_str!("../migrations/sqlite/0014_source_epoch.sql"),
+    include_str!("../migrations/sqlite/0015_group.sql"),
 ];
 
 impl Db {
