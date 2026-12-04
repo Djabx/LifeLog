@@ -744,6 +744,8 @@ export const en: Record<Key, string> = {
   'health.from': 'From',
   'health.to': 'to',
   'health.choose': 'What do you want to import?',
+  'health.selectAll': 'Select all',
+  'health.selectNone': 'Select none',
   'health.dest': 'Destination tracker',
   'health.dest.new': 'New tracker',
   'health.field.none': 'Don\'t keep',

@@ -742,6 +742,8 @@ export const fr = {
   'health.from': 'Du',
   'health.to': 'au',
   'health.choose': 'Que veux-tu importer ?',
+  'health.selectAll': 'Tout sélectionner',
+  'health.selectNone': 'Ne rien sélectionner',
   'health.dest': 'Compteur de destination',
   'health.dest.new': 'Nouveau compteur',
   'health.field.none': 'Ne pas garder',

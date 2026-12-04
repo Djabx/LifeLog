@@ -101,6 +101,10 @@
     else toast(err instanceof Error ? err.message : String(err), {}, 8000);
   }
 
+  function setAll(on: boolean) {
+    for (const ty of scan?.types ?? []) selected[ty.key] = on;
+  }
+
   const chosen = $derived(scan ? scan.types.filter((ty) => selected[ty.key]) : []);
 
   async function preview() {
@@ -218,6 +222,10 @@
       <label class="small">{t('health.to')} <input type="date" bind:value={to} /></label>
     </div>
     <h3>{t('health.choose')}</h3>
+    <div class="row all">
+      <button class="btn small" onclick={() => setAll(true)}>{t('health.selectAll')}</button>
+      <button class="btn small" onclick={() => setAll(false)}>{t('health.selectNone')}</button>
+    </div>
     <ul class="types">
       {#each scan.types as ty (ty.key)}
         <li class="card type">
@@ -328,6 +336,7 @@
   .field { display: grid; gap: 2px; }
   .dates { gap: 16px; flex-wrap: wrap; margin-top: 8px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .all { gap: 8px; margin-bottom: 8px; }
   .actions { justify-content: flex-end; margin-top: 12px; }
   .plus { color: var(--good); font-weight: 700; }
   .sample { color: var(--muted); }
