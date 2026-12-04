@@ -40,6 +40,8 @@ export interface Tracker extends SyncMeta {
   manual?: number | null;
   /** Free-text group (chip on the home screen), e.g. the import source. null = none. */
   grp?: string | null;
+  /** Pinned on the home screen: shown as a tile while the rest becomes a compact list. 1 = yes. */
+  pinned?: number | null;
 }
 
 export interface TrackerField extends SyncMeta {
@@ -88,7 +90,7 @@ export interface MergeSummary {
 
 export type TrackerInput = Pick<
   Tracker,
-  'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span' | 'display' | 'manual' | 'grp'
+  'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span' | 'display' | 'manual' | 'grp' | 'pinned'
 > & { id?: string };
 
 export type FieldInput = { id?: string; name: string; unit: string | null };

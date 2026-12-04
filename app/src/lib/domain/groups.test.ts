@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupNames, inGroup } from './groups';
+import { defaultMode, groupNames, inGroup, splitHome } from './groups';
 
 const trs = [{ grp: null }, { grp: 'Santé' }, { grp: 'Sport' }, { grp: 'Santé' }];
 
@@ -12,5 +12,17 @@ describe('groups', () => {
     expect(inGroup(trs, 'Santé')).toHaveLength(2);
     expect(inGroup(trs, null)).toHaveLength(4);
     expect(inGroup(trs, 'Nope')).toEqual([]);
+  });
+  it('uses a list by default only for groups with nothing to press', () => {
+    expect(defaultMode([{ manual: 0 }, { manual: 0 }])).toBe('list');
+    expect(defaultMode([{ manual: 0 }, { manual: null }])).toBe('tiles');
+    expect(defaultMode([])).toBe('tiles');
+  });
+  it('splits tiles and rows', () => {
+    const xs = [{ pinned: 1 }, { pinned: null }, { pinned: 1 }];
+    expect(splitHome(xs, (x) => x.pinned === 1, null, 'tiles')).toEqual({ tiles: [xs[0], xs[2]], rows: [xs[1]] });
+    expect(splitHome([xs[1]], (x) => x.pinned === 1, null, 'tiles')).toEqual({ tiles: [xs[1]], rows: [] });
+    expect(splitHome(xs, (x) => x.pinned === 1, 'G', 'list')).toEqual({ tiles: [], rows: xs });
+    expect(splitHome(xs, (x) => x.pinned === 1, 'G', 'tiles')).toEqual({ tiles: xs, rows: [] });
   });
 });

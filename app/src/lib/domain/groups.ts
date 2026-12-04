@@ -11,3 +11,21 @@ export function groupNames(trackers: readonly Pick<Tracker, 'grp'>[]): string[] 
 export function inGroup<T extends Pick<Tracker, 'grp'>>(trackers: readonly T[], group: string | null): T[] {
   return group === null ? [...trackers] : trackers.filter((tr) => tr.grp === group);
 }
+
+export type HomeMode = 'tiles' | 'list';
+
+/** A group fed only by external data (nothing to press) reads better as a list; the rest stays tiles. */
+export function defaultMode(trackers: readonly Pick<Tracker, 'manual'>[]): HomeMode {
+  return trackers.length > 0 && trackers.every((tr) => tr.manual === 0) ? 'list' : 'tiles';
+}
+
+/**
+ * Which trackers are shown as tiles and which as compact rows.
+ * A group chip follows its mode. On "All", pinned trackers are tiles and the rest is a list,
+ * as soon as something is pinned; with no pin, everything stays a tile.
+ */
+export function splitHome<T>(items: readonly T[], pinnedOf: (x: T) => boolean, group: string | null, mode: HomeMode): { tiles: T[]; rows: T[] } {
+  if (group !== null) return mode === 'list' ? { tiles: [], rows: [...items] } : { tiles: [...items], rows: [] };
+  const pinned = items.filter(pinnedOf);
+  return pinned.length ? { tiles: pinned, rows: items.filter((x) => !pinnedOf(x)) } : { tiles: [...items], rows: [] };
+}

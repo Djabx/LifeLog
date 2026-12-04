@@ -2,16 +2,18 @@
   import Welcome from '../components/Welcome.svelte';
   import { memoryWarning } from '../../lib/storage';
   import { sync } from '../../lib/sync/sync.svelte';
-  import { app, clock, viewOf, type TrackerView } from '../../lib/state.svelte';
+  import { app, clock, toast, viewOf, type TrackerView } from '../../lib/state.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { go } from '../../lib/router.svelte';
   import { db } from '../../lib/db/client';
+  import GroupDialog from '../components/GroupDialog.svelte';
+  import CompactRow from '../components/CompactRow.svelte';
   import TrackerCard from '../components/TrackerCard.svelte';
   import EventDialog from '../components/EventDialog.svelte';
   import SyncBadge from '../components/SyncBadge.svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
-  import { groupNames, inGroup } from '../../lib/domain/groups';
+  import { defaultMode, groupNames, inGroup, splitHome, type HomeMode } from '../../lib/domain/groups';
   import { tileSize } from '../../lib/domain/tile';
   import { moveTo, slotAt, type Slot } from '../../lib/domain/reorder';
   import { haptic, prefersReducedMotion } from '../../lib/haptics';
@@ -34,6 +36,44 @@
   const group = $derived(chosenGroup !== null && groups.includes(chosenGroup) ? chosenGroup : null);
   const shown = $derived(inGroup(views.map((v) => v.tracker), group).map((tr) => tr.id));
   const visible = $derived(views.filter((v) => shown.includes(v.tracker.id)));
+  const MODE_KEY = 'lifelog.homeModes';
+  /** Tiles or list, per group chip (remembered on this device). Missing: a default by group. */
+  let modes = $state<Record<string, HomeMode>>(readModes());
+  function readModes(): Record<string, HomeMode> {
+    try { return JSON.parse(localStorage.getItem(MODE_KEY) ?? '{}') as Record<string, HomeMode>; } catch { return {}; }
+  }
+  const mode = $derived<HomeMode>(group === null ? 'tiles' : (modes[group] ?? defaultMode(inGroup(app.trackers, group))));
+  function pickMode(m: HomeMode) {
+    if (group === null) return;
+    modes = { ...modes, [group]: m };
+    try { localStorage.setItem(MODE_KEY, JSON.stringify(modes)); } catch { /* private mode */ }
+  }
+  // ---------- selecting several rows to send them to the trash ----------
+  let selecting = $state(false);
+  let picked = $state<string[]>([]);
+  function toggle(id: string) { picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]; }
+  function stopSelecting() { selecting = false; picked = []; }
+  let grouping = $state(false);
+  async function assignGroup(grp: string | null) {
+    const ids = $state.snapshot(picked);
+    const before = await db.write('setGroup', ids, grp);
+    stopSelecting();
+    if (!before.length) return;
+    toast(t('dash.group.done', { n: before.length }), {
+      icon: '📁',
+      action: { label: t('common.undo'), run: () => void Promise.all([...new Set(before.map((b) => b.grp))].map((g) => db.write('setGroup', before.filter((b) => b.grp === g).map((b) => b.id), g))) },
+    });
+  }
+  async function trashPicked() {
+    const ids = $state.snapshot(picked);
+    if (!ids.length || !confirm(t('dash.select.confirm', { n: ids.length }))) return;
+    for (const id of ids) await db.write('deleteTracker', id);
+    stopSelecting();
+    toast(t('dash.select.done', { n: ids.length }), { icon: '🗑️', action: { label: t('common.undo'), run: () => void Promise.all(ids.map((id) => db.write('restoreTracker', id))) } });
+  }
+  const layout = $derived(splitHome(visible, (v) => v.tracker.pinned === 1, group, mode));
+  const tileViews = $derived(layout.tiles);
+  const rowViews = $derived(layout.rows);
   function pickGroup(g: string | null) {
     chosenGroup = g;
     try { if (g === null) localStorage.removeItem(GROUP_KEY); else localStorage.setItem(GROUP_KEY, g); } catch { /* private mode */ }
@@ -284,6 +324,12 @@
           <button class="chip" class:on={group === g} aria-pressed={group === g} onclick={() => pickGroup(g)}>{g} <small>{inGroup(allViews.map((v) => v.tracker), g).length}</small></button>
         {/each}
       </nav>
+      {#if group !== null}
+        <div class="seg" role="group" aria-label={t('dash.mode')}>
+          <button aria-pressed={mode === 'tiles'} onclick={() => pickMode('tiles')}>▦ {t('dash.mode.tiles')}</button>
+          <button aria-pressed={mode === 'list'} onclick={() => pickMode('list')}>☰ {t('dash.mode.list')}</button>
+        </div>
+      {/if}
     {/if}
     <!-- svelte-ignore a11y_no_static_element_interactions (le clavier passe par ↕️ Réorganiser) -->
     <div
@@ -297,7 +343,7 @@
       oncontextmenu={(e) => { if (press || lifted) e.preventDefault(); }}
       onclickcapture={(e) => { if (swallowClick) { e.preventDefault(); e.stopPropagation(); } }}
     >
-      {#each visible as v (v.tracker.id)}
+      {#each tileViews as v (v.tracker.id)}
         <div
           class="cell {tileSize(v.tracker, v.display)}"
           class:placeholder={lifted === v.tracker.id}
@@ -310,6 +356,22 @@
         </div>
       {/each}
     </div>
+    {#if rowViews.length}
+      <section class="list" aria-label={t('dash.list')}>
+        <div class="lh">
+          <h2 class="lab">{#if group === null}{t('dash.rest')} {/if}<small>{rowViews.length}</small></h2>
+          {#if selecting}
+            <button class="link" onclick={() => (picked = picked.length === rowViews.length ? [] : rowViews.map((v) => v.tracker.id))}>{picked.length === rowViews.length ? t('dash.select.none') : t('dash.select.all')}</button>
+            <button class="link" onclick={stopSelecting}>{t('common.cancel')}</button>
+          {:else}
+            <button class="link" onclick={() => (selecting = true)}>{t('dash.select')}</button>
+          {/if}
+        </div>
+        {#each rowViews as v (v.tracker.id)}
+          <CompactRow view={v} now={clock.now} {selecting} selected={picked.includes(v.tracker.id)} ontoggle={() => toggle(v.tracker.id)} onlog={(view, m, event) => (logging = { view, mode: m, event })} />
+        {/each}
+      </section>
+    {/if}
     {#if ghost && liftedView}
       <div
         class="ghost"
@@ -327,8 +389,18 @@
   {/if}
 </div>
 
-{#if !reordering}
+{#if selecting}
+  <div class="actionbar" role="toolbar" aria-label={t('dash.select')}>
+    <span>{t('dash.select.count', { n: picked.length })}</span>
+    <button class="btn" disabled={!picked.length} onclick={() => (grouping = true)}>📁 {t('dash.group.button')}</button>
+    <button class="btn danger" disabled={!picked.length} onclick={trashPicked}>🗑️ {t('dash.select.trash')}</button>
+  </div>
+{:else if !reordering}
 {#if views.length}<button class="fab btn primary" onclick={() => go('new')}>＋ {t('dash.new')}</button>{/if}
+{/if}
+
+{#if grouping}
+  <GroupDialog groups={groups} count={picked.length} onpick={assignGroup} onclose={() => (grouping = false)} />
 {/if}
 
 {#if logging}
@@ -346,6 +418,21 @@
   .chip { flex: none; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 7px 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
   .chip small { color: var(--muted); font-weight: 600; margin-left: 2px; }
   .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .seg { display: flex; background: var(--surface-2); border-radius: 999px; padding: 3px; margin-bottom: 12px; }
+  .seg button { flex: 1; border: 0; background: none; border-radius: 999px; padding: 6px; font-weight: 700; cursor: pointer; color: var(--muted); }
+  .seg button[aria-pressed='true'] { background: var(--surface); color: var(--text); }
+  .list { background: var(--surface); border-radius: var(--radius-sm); margin: 12px 0; overflow: hidden; }
+  .lh { display: flex; align-items: center; gap: 12px; padding: 10px 14px 6px; }
+  .lh .lab { flex: 1; padding: 0; }
+  .link { border: 0; background: none; color: var(--accent); font-weight: 700; cursor: pointer; padding: 0; }
+  .actionbar span { white-space: nowrap; }
+  .actionbar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 18px; border-radius: 999px; background: var(--surface); box-shadow: 0 6px 24px rgb(20 10 60 / 0.25); font-weight: 700; }
+  .actionbar .btn { border-radius: 999px; min-height: 42px; padding: 0 14px; font-weight: 800; cursor: pointer; }
+  .actionbar .btn:disabled { opacity: 0.4; }
+  .actionbar .danger { background: var(--bad); color: #fff; border: 0; border-radius: 999px; min-height: 42px; padding: 0 18px; font-weight: 800; cursor: pointer; }
+  .actionbar .danger:disabled { opacity: 0.4; }
+  .list .lab { margin: 0; padding: 10px 14px 6px; font-size: 0.85rem; color: var(--muted); font-weight: 800; }
+  .list :global(.row:first-of-type) { border-top: 0; }
   .chip.on small { color: inherit; opacity: 0.8; }
   /* Tailles des tuiles : 6 colonnes (12 sur grand écran). */
   .cell { grid-column: span 3; display: grid; min-width: 0; }

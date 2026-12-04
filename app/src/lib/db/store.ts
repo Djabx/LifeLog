@@ -143,6 +143,7 @@ export class Store {
       span: input.span === undefined ? (existing?.span ?? null) : input.span ? 1 : null,
       display: input.display === undefined ? (existing?.display ?? null) : validDisplay(input.display),
       manual: input.manual === undefined ? (existing?.manual ?? null) : input.manual === 0 ? 0 : null,
+      pinned: input.pinned === undefined ? (existing?.pinned ?? null) : input.pinned ? 1 : null,
       grp: input.grp === undefined ? (existing?.grp ?? null) : input.grp?.trim().slice(0, 40) || null,
       created_at: existing?.created_at ?? nowIso(),
       updated_at: stamp,
@@ -194,6 +195,19 @@ export class Store {
     if (!t) return;
     const d = validDisplay(display);
     this.upsert('tracker', { ...t, ...displayFlags(d, t.display_mode), display: d, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+  }
+
+  /** Puts several trackers in a group at once (null: out of any group). Returns what changed, to undo it. */
+  setGroup(ids: string[], grp: string | null): { id: string; grp: string | null }[] {
+    const name = grp?.trim().slice(0, 40) || null;
+    const before: { id: string; grp: string | null }[] = [];
+    for (const id of ids) {
+      const t = this.getTracker(id);
+      if (!t || (t.grp ?? null) === name) continue;
+      before.push({ id, grp: t.grp ?? null });
+      this.upsert('tracker', { ...t, grp: name, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+    }
+    return before;
   }
 
   /** Whether entries are also typed by hand (the +1 button), next to external data. */
@@ -773,6 +787,7 @@ function sanitize(table: SyncTable, raw: Row): Row | null {
   if (table === 'tracker' && row.show_next !== null && row.show_next !== 0 && row.show_next !== 1) row.show_next = null;
   if (table === 'tracker') row.display = validDisplay(row.display);
   if (table === 'tracker' && row.grp !== null && (typeof row.grp !== 'string' || !row.grp.trim())) row.grp = null;
+  if (table === 'tracker' && row.pinned !== null && row.pinned !== 1) row.pinned = null;
   if (table === 'tracker' && row.manual !== null && row.manual !== 0 && row.manual !== 1) row.manual = null;
   if (table === 'tracker_field' && row.sort_order === null) row.sort_order = 0;
   if (table === 'event' && row.measures !== null) {
