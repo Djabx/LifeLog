@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.0](https://github.com/Djabx/LifeLog/compare/v0.12.0...v0.13.0) (2026-12-04)
+
+
+### Features
+
+* **app:** import an Apple Health export ([68aa5ac](https://github.com/Djabx/LifeLog/commit/68aa5ac25b049962ccdf401b50b03a26379be219))
+* **app:** select all or none of the Apple Health types ([ae2759f](https://github.com/Djabx/LifeLog/commit/ae2759fb088c7b73325bc14f66ea3a40c71f8109))
+
 ## [0.12.0](https://github.com/Djabx/LifeLog/compare/v0.11.1...v0.12.0) (2026-12-04)
 
 
