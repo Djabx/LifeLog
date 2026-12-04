@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/Djabx/LifeLog/compare/v0.11.0...v0.11.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **nix:** update pnpmDeps hash ([3f4c38d](https://github.com/Djabx/LifeLog/commit/3f4c38dcc6e1ff900a8df04851c0b379cd64e78b))
+
 ## [0.11.0](https://github.com/Djabx/LifeLog/compare/v0.10.1...v0.11.0) (2026-12-02)
 
 
