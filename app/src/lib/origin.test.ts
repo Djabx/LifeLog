@@ -12,6 +12,16 @@ describe('originOf', () => {
   it('still tells entries read before sources named their account', () => {
     expect(originOf(commit({}), kind)).toEqual({ key: 'forge:a1', icon: '🧑‍💻', label: '' });
   });
+  it('prefers the name and icon the user chose for a source', () => {
+    const look = (key: string) => (key === 'forge:a1' ? { icon: '🏡', label: 'Maison' } : key === 'cal:f1' ? { icon: '🎸', label: 'Concerts' } : undefined);
+    expect(originOf(commit({ kind: 'github', host: 'github.com', login: 'alex' }), kind, look)).toEqual({ key: 'forge:a1', icon: '🏡', label: 'Maison' });
+    expect(originOf(commit({}), kind, look)).toEqual({ key: 'forge:a1', icon: '🏡', label: 'Maison' });
+    const cal = (feed: string) => ({ source: JSON.stringify({ feed, cal: 'Perso', uid: 'u', note: null }) });
+    expect(originOf(cal('f1'), kind, look)).toEqual({ key: 'cal:f1', icon: '🎸', label: 'Concerts' });
+    // A source the user did not name keeps its own look, and typing by hand has none to change.
+    expect(originOf(cal('f2'), kind, look)).toEqual({ key: 'cal:f2', icon: '📆', label: 'Perso' });
+    expect(originOf({ source: null }, kind, () => ({ icon: 'x', label: 'y' })).key).toBe('hand');
+  });
   it('tells calendars and hand-typed entries', () => {
     const cal = { source: JSON.stringify({ feed: 'f1', cal: 'Perso', uid: 'u', note: null }) };
     expect(originOf(cal, kind)).toEqual({ key: 'cal:f1', icon: '📆', label: 'Perso' });

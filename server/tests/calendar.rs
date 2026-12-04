@@ -180,6 +180,158 @@ async fn published_link() {
 }
 
 #[tokio::test]
+async fn a_calendar_has_a_name_and_an_icon() {
+    let server = calendars().await;
+    let (_, c) = signed_in(&server).await;
+    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
+    let (_, v) = post(
+        &c,
+        "/api/v1/calendars",
+        json!({ "tracker_id": "t1", "source": source, "name": "Gigs" }),
+    )
+    .await;
+    let feed = &v["calendar"];
+    assert!(feed["icon"].is_null());
+    let uri = format!("/api/v1/calendars/{}", feed["id"].as_str().unwrap());
+
+    let (s, v, _) = c
+        .req(
+            "PATCH",
+            &uri,
+            Some(json!({ "name": " Concerts ", "icon": "🎸" })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(
+        (v["calendar"]["name"].clone(), v["calendar"]["icon"].clone()),
+        (json!("Concerts"), json!("🎸"))
+    );
+    // No name: kept. No icon: the default again.
+    let (_, v, _) = c.req("PATCH", &uri, Some(json!({})), None).await;
+    assert_eq!(v["calendar"]["name"], "Concerts");
+    assert!(v["calendar"]["icon"].is_null());
+    let (s, _, _) = c
+        .req("PATCH", "/api/v1/calendars/nope", Some(json!({})), None)
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_reimport_rebuilds_what_the_calendar_brought() {
+    let server = calendars().await;
+    let (state, c) = signed_in(&server).await;
+    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
+    let (_, v) = post(
+        &c,
+        "/api/v1/calendars",
+        json!({ "tracker_id": "t1", "source": source, "name": "Gigs" }),
+    )
+    .await;
+    let feed = v["calendar"]["id"].as_str().unwrap().to_string();
+    assert_eq!(notes(&c).await.len(), 3);
+
+    // The user trashes everything it brought, and an entry stays that the calendar lost.
+    let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
+    let uid = me["user"]["id"].as_str().unwrap();
+    assert_eq!(
+        state
+            .trash_sourced(uid, Some("t1"), |_| true)
+            .await
+            .unwrap(),
+        3
+    );
+    let mut gone = event("gone", "t1", "1795600000001-0000-dev1");
+    gone["note"] = json!("Cancelled show");
+    gone["source"] = json!(json!({ "feed": feed, "cal": "Gigs", "uid": "gone" }).to_string());
+    let mut by_hand = event("by-hand", "t1", "1795600000002-0000-dev1");
+    by_hand["note"] = json!("Typed");
+    let push = json!({ "changes": { "event": [gone, by_hand] } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    assert_eq!(notes(&c).await, ["Cancelled show", "Typed"]);
+
+    // A normal reading leaves the trash alone.
+    let (_, v) = post(&c, &format!("/api/v1/calendars/{feed}/sync"), json!({})).await;
+    assert_eq!(v["calendar"]["stats"]["added"], 0);
+    assert_eq!(notes(&c).await, ["Cancelled show", "Typed"]);
+
+    // A reimport brings it back, erases what the calendar lost, and keeps what was typed.
+    let (s, v) = post(&c, &format!("/api/v1/calendars/{feed}/reimport"), json!({})).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert!(v["calendar"]["last_error"].is_null(), "{v}");
+    let n = notes(&c).await;
+    assert_eq!(n.len(), 4, "{n:?}");
+    assert!(n.contains(&"Typed".to_string()) && !n.contains(&"Cancelled show".to_string()));
+    let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+    let purged: Vec<_> = v["changes"]["purge"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].clone())
+        .collect();
+    assert_eq!(purged, [json!("gone")]);
+
+    // Again: nothing to change.
+    let (_, v) = post(&c, &format!("/api/v1/calendars/{feed}/reimport"), json!({})).await;
+    assert_eq!(notes(&c).await.len(), 4);
+    assert_eq!(v["calendar"]["stats"]["added"], 0);
+    let (s, _) = post(&c, "/api/v1/calendars/nope/reimport", json!({})).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn erased_events_are_remembered_until_a_reimport() {
+    let server = calendars().await;
+    let (_, c) = signed_in(&server).await;
+    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
+    let (_, v) = post(
+        &c,
+        "/api/v1/calendars",
+        json!({ "tracker_id": "t1", "source": source, "name": "Gigs" }),
+    )
+    .await;
+    let feed = v["calendar"]["id"].as_str().unwrap().to_string();
+    let (_, all, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+    let big = all["changes"]["event"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["note"].as_str().unwrap().starts_with("Big show"))
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // The user erases it for good: the calendar remembers, and says so.
+    let purge = json!({ "changes": { "purge": [{ "id": big, "tbl": "event", "updated_at": "1795600000001-0000-dev1", "device_id": "dev1" }] } });
+    c.req("POST", "/api/v1/changes", Some(purge), None).await;
+    let (_, v) = post(&c, &format!("/api/v1/calendars/{feed}/sync"), json!({})).await;
+    assert_eq!(v["calendar"]["stats"]["erased"], 1, "{v}");
+    assert_eq!(v["calendar"]["stats"]["added"], 0);
+    assert_eq!(notes(&c).await.len(), 2);
+
+    // A reimport forgets it: back once, under another id.
+    let (_, v) = post(&c, &format!("/api/v1/calendars/{feed}/reimport"), json!({})).await;
+    assert_eq!(v["calendar"]["stats"]["erased"], 0, "{v}");
+    assert_eq!(notes(&c).await.len(), 3);
+    let (_, all, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+    assert!(all["changes"]["event"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|e| e["id"] != big.as_str()));
+    let (_, v) = post(&c, &format!("/api/v1/calendars/{feed}/sync"), json!({})).await;
+    assert_eq!(
+        (
+            v["calendar"]["stats"]["added"].clone(),
+            v["calendar"]["stats"]["erased"].clone()
+        ),
+        (json!(0), json!(0))
+    );
+    assert_eq!(notes(&c).await.len(), 3);
+}
+
+#[tokio::test]
 async fn link_errors() {
     let server = calendars().await;
     let (_, c) = signed_in(&server).await;
@@ -413,8 +565,10 @@ async fn calendar_routes_need_a_session() {
         ("GET", "/api/v1/caldav-accounts/x/calendars"),
         ("DELETE", "/api/v1/caldav-accounts/x"),
         ("POST", "/api/v1/calendars/preview"),
+        ("PATCH", "/api/v1/calendars/x"),
+        ("POST", "/api/v1/calendars/x/reimport"),
     ] {
-        let body = (m == "POST").then(|| json!({ "server": "", "username": "", "password": "", "source": { "kind": "link", "url": "" } }));
+        let body = (m == "POST" || m == "PATCH").then(|| json!({ "server": "", "username": "", "password": "", "source": { "kind": "link", "url": "" } }));
         assert_eq!(
             c.send(m, uri, body).await.status,
             StatusCode::UNAUTHORIZED,

@@ -294,7 +294,10 @@ async fn forgejo_account() {
     assert!(a["last_error"].is_null(), "{a}");
     assert_eq!(a["login"], "alex");
     assert_eq!(a["kind"], "forgejo");
-    assert_eq!(a["stats"], json!({ "repos": 1, "mine": 2, "added": 2 }));
+    assert_eq!(
+        a["stats"],
+        json!({ "repos": 1, "mine": 2, "added": 2, "erased": 0 })
+    );
     assert_eq!(
         entries(&c, "t1").await,
         vec![
@@ -473,7 +476,7 @@ async fn several_forges_count_a_commit_once() {
     assert_eq!(a["since"], "2026-10-31T23:00:00+00:00");
     assert_eq!(
         a["stats"],
-        json!({ "repos": 1, "mine": 2, "added": 1 }),
+        json!({ "repos": 1, "mine": 2, "added": 1, "erased": 0 }),
         "{a}"
     );
 
@@ -632,6 +635,8 @@ async fn forge_routes_need_a_session() {
         ("POST", "/api/v1/forges"),
         ("PATCH", "/api/v1/forges/x"),
         ("POST", "/api/v1/forges/x/sync"),
+        ("POST", "/api/v1/forges/x/reimport"),
+        ("PATCH", "/api/v1/forge-accounts/x"),
         ("DELETE", "/api/v1/forges/x"),
     ] {
         let body = (m == "POST" || m == "PATCH").then(|| json!({ "tracker_id": "t1", "account_id": "a", "kind": "forgejo", "url": "", "token": "", "emails": [] }));
@@ -675,4 +680,239 @@ async fn one_kind_of_external_data_per_tracker() {
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert!(v["error"].as_str().unwrap().contains("calendrier"), "{v}");
+}
+
+/// Waits for the reading after `since` (the link's last reading time before) to end.
+async fn read_after(c: &Client, id: &str, since: &Value) -> Value {
+    for _ in 0..200 {
+        let a = settled(c, id).await;
+        if a["last_sync_at"] != *since {
+            return a;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the link was never read again");
+}
+
+/// The raw entries of a tracker, as the app pulls them (live and trashed), and the erased ids.
+async fn raw(c: &Client, tracker: &str) -> (Vec<Value>, Vec<String>) {
+    let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+    let events = v["changes"]["event"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["tracker_id"] == tracker)
+        .cloned()
+        .collect();
+    let purged = v["changes"]["purge"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|p| p["id"].as_str().unwrap().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    (events, purged)
+}
+
+#[tokio::test]
+async fn an_account_has_a_name_and_an_icon() {
+    let server = forges().await;
+    let (_, c) = signed_in(&server).await;
+    let fj = account(&c, forgejo(&server)).await;
+    assert!(fj["name"].is_null() && fj["icon"].is_null());
+    let uri = format!("/api/v1/forge-accounts/{}", fj["id"].as_str().unwrap());
+
+    let (s, v, _) = c
+        .req(
+            "PATCH",
+            &uri,
+            Some(json!({ "name": "  Perso  ", "icon": "🍵" })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["account"]["name"], "Perso");
+    assert_eq!(v["account"]["icon"], "🍵");
+    // The links carry them too.
+    let l = link(&c, "t1", &fj, json!({})).await;
+    assert_eq!(
+        (l["name"].clone(), l["icon"].clone()),
+        (json!("Perso"), json!("🍵"))
+    );
+    let (_, v, _) = c.req("GET", "/api/v1/forge-accounts", None, None).await;
+    assert_eq!(v["accounts"][0]["name"], "Perso");
+
+    // Empty goes back to the defaults.
+    let (s, v, _) = c
+        .req(
+            "PATCH",
+            &uri,
+            Some(json!({ "name": " ", "icon": null })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(v["account"]["name"].is_null() && v["account"]["icon"].is_null());
+    let (s, _, _) = c
+        .req(
+            "PATCH",
+            "/api/v1/forge-accounts/nope",
+            Some(json!({})),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_reimport_rebuilds_what_the_account_brought() {
+    let server = forges().await;
+    let (state, c) = signed_in(&server).await;
+    let fj = account(&c, forgejo(&server)).await;
+    let l = link(&c, "t1", &fj, json!({})).await;
+    let id = l["id"].as_str().unwrap().to_string();
+    let (events, _) = raw(&c, "t1").await;
+    assert_eq!(events.len(), 2);
+    let two = events
+        .iter()
+        .find(|e| e["note"] == "alex/app : fix: two")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // The user trashes everything, and one entry is typed by hand.
+    let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
+    let uid = me["user"]["id"].as_str().unwrap();
+    assert_eq!(
+        state
+            .trash_sourced(uid, Some("t1"), |_| true)
+            .await
+            .unwrap(),
+        2
+    );
+    let push =
+        json!({ "changes": { "event": [event("by-hand", "t1", "1795600000001-0000-dev1")] } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    assert_eq!(entries(&c, "t1").await.len(), 1);
+
+    // Fewer addresses: "fix: two" is no longer the user's.
+    let (s, _, _) = c
+        .req(
+            "PATCH",
+            &format!("/api/v1/forges/{id}"),
+            Some(json!({ "emails": ["alex@example.org"] })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    // Changing the addresses reads the account again, which leaves everything as it is.
+    let p = read_after(&c, &id, &l["last_sync_at"]).await;
+    assert_eq!(entries(&c, "t1").await.len(), 1);
+    let (s, v) = post(&c, &format!("/api/v1/forges/{id}/reimport"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{v}");
+    assert_eq!(v["forge"]["syncing"], true);
+    let a = read_after(&c, &id, &p["last_sync_at"]).await;
+    assert!(a["last_error"].is_null(), "{a}");
+
+    // The trashed one is back, the one that no longer matches is erased for good, and what
+    // was typed by hand stays.
+    let notes: Vec<_> = entries(&c, "t1").await.into_iter().map(|e| e.0).collect();
+    assert_eq!(notes, ["alex/app : feat: one", "test"]);
+    let (events, purged) = raw(&c, "t1").await;
+    assert!(events.iter().all(|e| e["id"] != two.as_str()));
+    assert!(purged.contains(&two));
+    let back = events
+        .iter()
+        .find(|e| e["note"] == "alex/app : feat: one")
+        .unwrap();
+    assert!(back["deleted_at"].is_null());
+    let src: Value = serde_json::from_str(back["source"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        (src["kind"].clone(), src["login"].clone()),
+        (json!("forgejo"), json!("alex"))
+    );
+
+    // The commit erased for good does not come back with the next reading.
+    let (s, _) = post(&c, &format!("/api/v1/forges/{id}/sync"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    let a2 = read_after(&c, &id, &a["last_sync_at"]).await;
+    assert_eq!(a2["stats"]["added"], 0);
+    assert_eq!(entries(&c, "t1").await.len(), 2);
+
+    // Unknown link.
+    let (s, _) = post(&c, "/api/v1/forges/nope/reimport", json!({})).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn erased_commits_are_remembered_until_a_reimport() {
+    let server = forges().await;
+    let (_, c) = signed_in(&server).await;
+    let fj = account(&c, forgejo(&server)).await;
+    let l = link(&c, "t1", &fj, json!({})).await;
+    let id = l["id"].as_str().unwrap().to_string();
+    let (events, _) = raw(&c, "t1").await;
+    let two = events
+        .iter()
+        .find(|e| e["note"] == "alex/app : fix: two")
+        .unwrap();
+    let two_id = two["id"].as_str().unwrap().to_string();
+
+    // The user erases an entry for good (a device sends it as a purge).
+    let purge = json!({ "changes": { "purge": [{ "id": two_id, "tbl": "event", "updated_at": "1795600000001-0000-dev1", "device_id": "dev1" }] } });
+    c.req("POST", "/api/v1/changes", Some(purge), None).await;
+    assert_eq!(entries(&c, "t1").await.len(), 1);
+
+    // The next readings remember it: the commit stays out, and the link says how many.
+    let (s, _) = post(&c, &format!("/api/v1/forges/{id}/sync"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    let a = read_after(&c, &id, &l["last_sync_at"]).await;
+    assert_eq!(
+        a["stats"]["erased"], 0,
+        "a normal reading only looks at what is new"
+    );
+    // A reading from the start of the history sees them (here: the addresses changed).
+    let (s, _, _) = c
+        .req(
+            "PATCH",
+            &format!("/api/v1/forges/{id}"),
+            Some(json!({ "emails": ["alex@example.org", "alex@work.example"] })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    let a = read_after(&c, &id, &a["last_sync_at"]).await;
+    assert_eq!(a["stats"]["erased"], 1, "{a}");
+    assert_eq!(a["stats"]["added"], 0);
+    assert_eq!(entries(&c, "t1").await.len(), 1);
+    // The figure stays while the readings only look at what is new.
+    let (s, _) = post(&c, &format!("/api/v1/forges/{id}/sync"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    let a = read_after(&c, &id, &a["last_sync_at"]).await;
+    assert_eq!(a["stats"]["erased"], 1, "{a}");
+
+    // A reimport forgets it: the commit comes back, under another id, once.
+    let (s, _) = post(&c, &format!("/api/v1/forges/{id}/reimport"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    let b = read_after(&c, &id, &a["last_sync_at"]).await;
+    assert!(b["last_error"].is_null(), "{b}");
+    let notes: Vec<_> = entries(&c, "t1").await.into_iter().map(|e| e.0).collect();
+    assert_eq!(notes, ["alex/app : feat: one", "alex/app : fix: two"]);
+    let (events, _) = raw(&c, "t1").await;
+    assert!(
+        events.iter().all(|e| e["id"] != two_id.as_str()),
+        "a new id, the old one stays erased"
+    );
+
+    // Read again: nothing is added twice, and nothing is remembered as erased.
+    let (s, _) = post(&c, &format!("/api/v1/forges/{id}/sync"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    let d = read_after(&c, &id, &b["last_sync_at"]).await;
+    assert_eq!(
+        (d["stats"]["added"].clone(), d["stats"]["erased"].clone()),
+        (json!(0), json!(0))
+    );
+    assert_eq!(entries(&c, "t1").await.len(), 2);
 }

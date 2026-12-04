@@ -230,11 +230,14 @@ describe('linked calendars', () => {
     kind: 'link' | 'caldav';
     name: string;
     hint: string;
+    icon?: string | null;
     last_sync_at: string | null;
     last_error: string | null;
-    stats: { upcoming: number; past: number } | null;
+    stats: { upcoming: number; past: number; erased?: number } | null;
   }
   let feeds: Feed[];
+  let looks: unknown[];
+  let reimported: string[];
   let linked: unknown[];
   let calAdded: unknown[];
   let calAccounts: { id: string; server: string; username: string; hint: string; created_at: string }[];
@@ -246,6 +249,8 @@ describe('linked calendars', () => {
     linked = [];
     calAccounts = [];
     calAdded = [];
+    looks = [];
+    reimported = [];
     server.handlers.push(({ url, method, body }) => {
       const p = url.pathname;
       if (p === '/api/v1/calendars' && method === 'GET') return json({ calendars: feeds });
@@ -263,6 +268,16 @@ describe('linked calendars', () => {
         const b = body as { tracker_id: string; name: string; source: { kind: 'link' | 'caldav' } };
         linked.push(b);
         feeds.push({ id: `f${feeds.length}`, tracker_id: b.tracker_id, kind: b.source.kind, name: b.name, hint: 'hint', last_sync_at: null, last_error: null, stats: null });
+        return json({ ok: true });
+      }
+      if (method === 'PATCH' && /\/api\/v1\/calendars\/f\d+$/.test(p)) {
+        const b = body as { name: string | null; icon: string | null };
+        looks.push(b);
+        feeds = feeds.map((f) => ({ ...f, name: b.name ?? f.name, icon: b.icon }));
+        return json({ calendar: feeds[0] });
+      }
+      if (/\/api\/v1\/calendars\/f\d+\/reimport/.test(p)) {
+        reimported.push(p);
         return json({ ok: true });
       }
       if (/\/api\/v1\/calendars\/f\d+\/sync/.test(p)) {
@@ -427,6 +442,42 @@ describe('linked calendars', () => {
     expect(await screen.findByText('Account alex · dav added: 2 calendars')).toBeInTheDocument();
     expect(await screen.findByText('alex · dav')).toBeInTheDocument();
     expect(screen.getByText('Feeds no tracker yet')).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('names a calendar, gives it an icon, and reimports it', async () => {
+    const user = userEvent.setup();
+    feeds = [{ id: 'f0', tracker_id: '', kind: 'link', name: 'Gigs', hint: 'p01.icloud.com/…', last_sync_at: '2026-11-28T10:00:00Z', last_error: null, stats: { upcoming: 1, past: 4, erased: 2 } }];
+    let id = '';
+    const m = await loadApp('#/', (api) => void (id = api.saveTracker({ ...base }, []).id));
+    feeds[0].tracker_id = id;
+    await waitFor(() => expect(m.sync.user).not.toBeNull());
+    goTo(`#/t/${id}/edit`);
+    await user.click(await screen.findByRole('button', { name: /^External data/ }));
+    await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
+    expect(await screen.findByText(/2 events erased for good, which the server remembers/)).toBeInTheDocument();
+
+    await user.click(await screen.findByRole('button', { name: /Name and icon/ }));
+    const look = within(document.querySelector('.look') as HTMLElement);
+    const name = look.getByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'Concerts');
+    await user.type(look.getByRole('textbox', { name: 'Icon' }), '🎸');
+    await user.click(look.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Source updated')).toBeInTheDocument();
+    expect(looks).toEqual([{ name: 'Concerts', icon: '🎸' }]);
+    expect(await screen.findByText('Concerts')).toBeInTheDocument();
+    expect(screen.getAllByText('🎸').length).toBeGreaterThan(0);
+
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    await user.click(screen.getByRole('button', { name: /Purge and reimport/ }));
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('Purge and reimport Concerts?'));
+    expect(reimported).toEqual([]);
+    vi.stubGlobal('confirm', () => true);
+    await user.click(screen.getByRole('button', { name: /Purge and reimport/ }));
+    expect(await screen.findByText('Concerts reimported')).toBeInTheDocument();
+    expect(reimported).toEqual(['/api/v1/calendars/f0/reimport']);
     vi.unstubAllGlobals();
   });
 
@@ -773,16 +824,16 @@ describe('outgoing webhooks', () => {
 
 describe('forge accounts', () => {
   type Link = Record<string, unknown> & { id: string; tracker_id: string; account_id: string; syncing: boolean };
-  type Acc = { id: string; kind: string; base_url: string; login: string; emails: string[]; created_at: string };
+  type Acc = { id: string; kind: string; base_url: string; login: string; emails: string[]; name: string | null; icon: string | null; created_at: string };
   let accs: Acc[];
   let links: Link[];
   let sent: { method: string; path: string; body: Record<string, unknown> }[];
-  const fj: Acc = { id: 'a0', kind: 'forgejo', base_url: 'https://git.example.org', login: 'alex', emails: ['alex@example.org', 'alex@work.example'], created_at: '2026-12-01T06:00:00Z' };
-  const gh: Acc = { id: 'a1', kind: 'github', base_url: 'https://github.com', login: 'alex', emails: ['alex@example.org'], created_at: '2026-12-01T06:00:00Z' };
+  const fj: Acc = { id: 'a0', kind: 'forgejo', base_url: 'https://git.example.org', login: 'alex', emails: ['alex@example.org', 'alex@work.example'], name: null, icon: null, created_at: '2026-12-01T06:00:00Z' };
+  const gh: Acc = { id: 'a1', kind: 'github', base_url: 'https://github.com', login: 'alex', emails: ['alex@example.org'], name: null, icon: null, created_at: '2026-12-01T06:00:00Z' };
   const link = (over: Partial<Link> & { id: string; tracker_id: string; account_id: string }): Link => {
     const a = [fj, gh].find((x) => x.id === over.account_id)!;
     return {
-      kind: a.kind, base_url: a.base_url, login: a.login, emails: ['alex@example.org'], since: '2026-01-01T00:00:00Z',
+      kind: a.kind, base_url: a.base_url, login: a.login, name: null, icon: null, emails: ['alex@example.org'], since: '2026-01-01T00:00:00Z',
       created_at: '2026-12-01T06:00:00Z', last_sync_at: null, last_error: null, stats: null, syncing: false, ...over,
     };
   };
@@ -803,6 +854,13 @@ describe('forge accounts', () => {
         accs = [...accs.filter((x) => x.id !== a.id), a];
         return json({ account: a, repos: 4 }, 201);
       }
+      if (p.startsWith('/api/v1/forge-accounts/') && method === 'PATCH') {
+        const id = p.split('/')[4];
+        const b = body as { name: string | null; icon: string | null };
+        accs = accs.map((a) => (a.id === id ? { ...a, name: b.name, icon: b.icon } : a));
+        links = links.map((l) => (l.account_id === id ? { ...l, name: b.name, icon: b.icon } : l));
+        return json({ account: accs.find((a) => a.id === id) });
+      }
       if (p.startsWith('/api/v1/forge-accounts/') && method === 'DELETE') {
         const id = p.split('/')[4];
         accs = accs.filter((a) => a.id !== id);
@@ -822,7 +880,7 @@ describe('forge accounts', () => {
         return json({ forge: l }, 201);
       }
       const id = p.split('/')[4];
-      if (p.endsWith('/sync')) {
+      if (p.endsWith('/sync') || p.endsWith('/reimport')) {
         links = links.map((a) => (a.id === id ? { ...a, syncing: true } : a));
         return json({ forge: links.find((a) => a.id === id) }, 202);
       }
@@ -924,6 +982,56 @@ describe('forge accounts', () => {
     expect(await forge().findByRole('button', { name: 'Link the account' })).toBeInTheDocument();
   });
 
+  it('names a forge account, gives it an icon, and reimports it', async () => {
+    const user = userEvent.setup();
+    accs = [gh];
+    await openForges((id) => (links = [link({ id: 'f0', tracker_id: id, account_id: 'a1', last_sync_at: '2026-12-01T05:00:00Z', stats: { repos: 2, mine: 5, added: 1, erased: 3 } })]));
+    expect(await screen.findByText('GitHub · alex')).toBeInTheDocument();
+    // The commits the user erased for good are not forgotten silently.
+    expect(forge().getByText(/3 commits erased for good, which the server remembers/)).toBeInTheDocument();
+
+    await user.click(forge().getByRole('button', { name: /Name and icon/ }));
+    expect(forge().getByRole('textbox', { name: 'Name' })).toHaveAttribute('placeholder', 'GitHub · alex');
+    await user.type(forge().getByRole('textbox', { name: 'Name' }), 'Perso');
+    await user.type(forge().getByRole('textbox', { name: 'Icon' }), '🎸');
+    await user.click(forge().getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent.at(-1)).toEqual({ method: 'PATCH', path: '/api/v1/forge-accounts/a1', body: { name: 'Perso', icon: '🎸' } }));
+    expect(await screen.findByText('Source updated')).toBeInTheDocument();
+    expect(await forge().findByText('Perso')).toBeInTheDocument();
+
+    // Reimporting asks first.
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    await user.click(forge().getByRole('button', { name: /Purge and reimport/ }));
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('The server also forgets the commits you erased for good'));
+    expect(sent.some((r) => r.path.endsWith('/reimport'))).toBe(false);
+    vi.stubGlobal('confirm', () => true);
+    await user.click(forge().getByRole('button', { name: /Purge and reimport/ }));
+    await waitFor(() => expect(sent.at(-1)).toEqual({ method: 'POST', path: '/api/v1/forges/f0/reimport', body: {} }));
+    expect(await screen.findByText('Reimporting Perso')).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the name and icon of the source in the journal and the entry', async () => {
+    const user = userEvent.setup();
+    let id = '';
+    accs = [{ ...fj, name: 'Maison', icon: '🏡' }];
+    const note = 'alex/app : feat: one';
+    const source = JSON.stringify({ forge: 'a0', kind: 'forgejo', host: 'git.example.org', login: 'alex', repo: 'alex/app', sha: 'abcdef1234567', url: null, note });
+    const m = await loadApp('#/', (api) => {
+      id = api.saveTracker({ ...base, name: 'Commits' }, []).id;
+      server.seed({ event: [{ id: '0190a0c0-0000-8000-8000-000000000002', tracker_id: id, occurred_at: '2026-11-30T09:00:00.000Z', tz_offset: 60, measures: null, note, ended_at: null, source, created_at: '2026-12-01T06:00:00.000Z', updated_at: '1895600000000-0000-server', deleted_at: null, device_id: 'server' }] });
+    });
+    await waitFor(() => expect(m.sync.user).not.toBeNull());
+    goTo(`#/t/${id}`);
+    const badge = await screen.findByTitle('Maison', {}, { timeout: 5000 });
+    expect(badge).toHaveTextContent('🏡');
+    await user.click(badge.closest('button')!);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Maison')).toBeInTheDocument();
+    expect(within(dialog).getByText(/🏡/)).toBeInTheDocument();
+  });
+
   it('shows a reading error, and offers another account', async () => {
     const user = userEvent.setup();
     accs = [fj];
@@ -945,7 +1053,7 @@ describe('forge accounts', () => {
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     goTo(`#/t/${id}`);
-    const badge = await screen.findByTitle('Commit in alex/app', {}, { timeout: 5000 });
+    const badge = await screen.findByTitle('Forge', {}, { timeout: 5000 });
     await user.click(badge.closest('button')!);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/Commit abcdef1 in alex\/app/)).toBeInTheDocument();
@@ -984,7 +1092,14 @@ describe('forge accounts', () => {
     await user.click(screen.getByRole('button', { name: 'Add the account' }));
     expect(await screen.findByText(/Account GitHub · alex added/)).toBeInTheDocument();
 
-    await user.click(within(screen.getByText('git.example.org · alex').closest('li') as HTMLElement).getByRole('button', { name: /Settings/ }));
+    // Name it from the settings.
+    const named = screen.getByText('git.example.org · alex').closest('li') as HTMLElement;
+    await user.click(within(named).getByRole('button', { name: /Name and icon/ }));
+    await user.type(within(named).getByRole('textbox', { name: 'Name' }), 'Forgejo maison');
+    await user.click(within(named).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Forgejo maison')).toBeInTheDocument();
+    expect(sent.at(-1)).toEqual({ method: 'PATCH', path: '/api/v1/forge-accounts/a0', body: { name: 'Forgejo maison', icon: null } });
+    await user.click(within(screen.getByText('Forgejo maison').closest('li') as HTMLElement).getByRole('button', { name: /Settings/ }));
     await waitFor(() => expect(location.hash).toBe(`#/t/${id}/edit?fold=forges`));
   });
 

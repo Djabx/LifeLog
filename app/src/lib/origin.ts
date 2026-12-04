@@ -18,8 +18,17 @@ export const HAND: Origin = { key: 'hand', icon: '✍️', label: '' };
 
 const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
 
-/** `kindLabel` turns `github` into « GitHub ». */
-export function originOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string): Origin {
+/**
+ * `kindLabel` turns `github` into « GitHub ». `look` gives the name and icon the user chose
+ * for a source (by its key), which win over the ones read from the entry.
+ */
+export function originOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string, look?: (key: string) => { icon: string; label: string } | undefined): Origin {
+  const o = read(e, kindLabel);
+  const chosen = o.key === HAND.key ? undefined : look?.(o.key);
+  return chosen ? { key: o.key, ...chosen } : o;
+}
+
+function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string): Origin {
   if (!e.source) return HAND;
   let s: Record<string, unknown>;
   try {

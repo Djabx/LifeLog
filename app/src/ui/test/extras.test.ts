@@ -76,7 +76,7 @@ describe('entry dialog for periods', () => {
       api.importCalendar(t.id, 'Gigs', [{ id: '0190a0c0-0000-7000-8000-000000000001', uid: 'u1', start: ago(2 * DAY), end: ago(2 * DAY - 2 * HOUR), tz_offset: 60, note: 'Show', cancelled: false }]);
       return t;
     });
-    const ev = screen.getAllByTitle('From the calendar “Gigs”')[0].closest('button')!;
+    const ev = screen.getAllByTitle('Gigs')[0].closest('button')!;
     await user.click(ev);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/From the calendar “Gigs”/)).toBeInTheDocument();

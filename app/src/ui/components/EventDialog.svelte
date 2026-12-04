@@ -8,7 +8,9 @@
   import { PLANNED_SLACK, needsCompletion } from '../../lib/domain/planned';
   import DateTimeInput from './DateTimeInput.svelte';
   import { readSource } from '../../lib/io/ics';
-  import { readCommitSource, shortSha } from '../../lib/forges';
+  import { readCommitSource, shortSha, type ForgeKind } from '../../lib/forges';
+  import { originOf } from '../../lib/origin';
+  import { lookOf } from '../../lib/sources.svelte';
 
   let {
     tracker,
@@ -37,6 +39,9 @@
   /** An entry a forge account brought: where its commit is. */
   // svelte-ignore state_referenced_locally
   const commit = readCommitSource(event?.source);
+  /** The source's name and icon, as the user set them. */
+  // svelte-ignore state_referenced_locally
+  const origin = originOf({ source: event?.source ?? null }, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf);
 
   /** A measure is a number (comma or dot). Required once the event happened, optional while it is planned. */
   const NUMBER = '\\s*-?\\d+([.,]\\d+)?\\s*';
@@ -185,10 +190,10 @@
       {#if completing}✍️ {t('todo.title')}{:else}{tracker.icon ?? ''} {event ? t('event.title') : planned ? t('up.planTitle') : t('event.newTitle')}{/if} · {tracker.name}
     </h2>
     {#if commit}
-      <p class="banner small from">🧑‍💻 {t('forge.from', { sha: shortSha(commit.sha), repo: commit.repo })}{#if commit.url}{' '}<a href={commit.url} target="_blank" rel="noreferrer">{t('forge.open')}</a>{/if}</p>
+      <p class="banner small from">{origin.icon} {#if origin.label}<b>{origin.label}</b>{' · '}{/if}{t('forge.from', { sha: shortSha(commit.sha), repo: commit.repo })}{#if commit.url}{' '}<a href={commit.url} target="_blank" rel="noreferrer">{t('forge.open')}</a>{/if}</p>
     {/if}
     {#if source && event}
-      <p class="banner small from">📆 {t('cal.from', { name: source.cal })}</p>
+      <p class="banner small from">{origin.icon} {t('cal.from', { name: origin.label || source.cal })}</p>
       <div class="field">
         <span>{t('event.when')}</span>
         <div class="ro">{fmtDateTime(event.occurred_at)}{#if event.ended_at} – {fmtDateTime(event.ended_at)}{/if}</div>

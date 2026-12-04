@@ -3,10 +3,12 @@
   import { app, toast } from '../../lib/state.svelte';
   import { api } from '../../lib/sync/client';
   import { go } from '../../lib/router.svelte';
-  import { FORGE_ICONS, forgeName, type ForgeAccount, type ForgeKind, type ForgeLink } from '../../lib/forges';
+  import { FORGE_ICONS, forgeDefaultName, forgeIcon, forgeName, type ForgeAccount, type ForgeKind, type ForgeLink } from '../../lib/forges';
   import ForgeAccountForm from './ForgeAccountForm.svelte';
   import { caldavName, type CaldavAccount, type RemoteCalendar } from '../../lib/caldav';
   import CaldavAccountForm from './CaldavAccountForm.svelte';
+  import SourceLookForm from './SourceLookForm.svelte';
+  import { loadSources } from '../../lib/sources.svelte';
 
   /**
    * The external accounts of the user (general settings): each is set once, with its token,
@@ -21,6 +23,14 @@
   const kindLabel = (k: ForgeKind) => t(`forge.kind.${k}`);
   const nameOf = (a: ForgeAccount) => forgeName(a, kindLabel(a.kind));
   const calName = (a: CaldavAccount) => caldavName(a, t('cal.dav.icloud'));
+  /** The forge account whose name and icon are being changed. */
+  let looking = $state<string | null>(null);
+  async function saveLook(a: ForgeAccount, name: string, icon: string) {
+    await api(`/api/v1/forge-accounts/${a.id}`, { method: 'PATCH', json: { name: name || null, icon: icon || null } });
+    looking = null;
+    toast(t('look.saved'), { icon: icon || FORGE_ICONS[a.kind] });
+    await Promise.all([load(), loadSources()]);
+  }
   const trackerName = (id: string) => app.trackers.find((x) => x.id === id)?.name ?? id;
 
   async function load() {
@@ -83,12 +93,9 @@
     {#each accounts as a (a.id)}
       {@const used = links.filter((l) => l.account_id === a.id)}
       <li>
-        <div class="row">
-          <span class="grow">
-            {FORGE_ICONS[a.kind]} <strong>{nameOf(a)}</strong>
-            <br /><span class="small muted">{used.length ? t('accounts.usedBy') : t('accounts.unused')}</span>
-          </span>
-          <button class="btn small danger" onclick={() => remove(`/api/v1/forge-accounts/${a.id}`, used.length ? t('accounts.removeConfirmUsed', { name: nameOf(a), trackers: trackersOf(used) }) : t('accounts.removeConfirm', { name: nameOf(a) }), nameOf(a))}>{t('accounts.remove')}</button>
+        <div>
+          {forgeIcon(a)} <strong>{nameOf(a)}</strong>
+          <br /><span class="small muted">{used.length ? t('accounts.usedBy') : t('accounts.unused')}</span>
         </div>
         {#each used as l (l.id)}
           <div class="row use">
@@ -96,6 +103,13 @@
             <button class="btn small" onclick={() => go(`t/${l.tracker_id}/edit?fold=forges`)}>✏️ {t('forge.overview.open')}</button>
           </div>
         {/each}
+        {#if looking === a.id}
+          <SourceLookForm name={a.name} icon={a.icon} defaultName={forgeDefaultName(a, kindLabel(a.kind))} defaultIcon={FORGE_ICONS[a.kind]} onsave={(n, i) => saveLook(a, n, i)} oncancel={() => (looking = null)} />
+        {/if}
+        <div class="row acts">
+          <button class="btn small" aria-expanded={looking === a.id} onclick={() => (looking = looking === a.id ? null : a.id)}>🎨 {t('look.edit')}</button>
+          <button class="btn small danger" onclick={() => remove(`/api/v1/forge-accounts/${a.id}`, used.length ? t('accounts.removeConfirmUsed', { name: nameOf(a), trackers: trackersOf(used) }) : t('accounts.removeConfirm', { name: nameOf(a) }), nameOf(a))}>{t('accounts.remove')}</button>
+        </div>
       </li>
     {/each}
     {#each calAccounts as a (a.id)}
@@ -135,6 +149,7 @@
   .accounts { padding: 0 16px; }
   .accounts li { padding: 10px 0; display: grid; gap: 6px; }
   .use { padding-left: 26px; }
+  .accounts .row { flex-wrap: wrap; }
   .add { padding: 14px 16px; margin-top: 10px; }
   .add-btn { margin-top: 10px; flex-wrap: wrap; }
 </style>

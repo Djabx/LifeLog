@@ -35,8 +35,20 @@ const OVERLAP: chrono::TimeDelta = chrono::TimeDelta::days(2);
 
 /// Id of the entry made from a commit.
 pub fn event_id(tracker_id: &str, sha: &str) -> String {
-    let d =
-        Sha256::digest(format!("lifelog-commit\n{tracker_id}\n{}", sha.to_lowercase()).as_bytes());
+    event_id_at(tracker_id, sha, 0)
+}
+
+/// [`event_id`] for a source at this epoch: a source that forgets what it once brought
+/// moves to the next epoch, so what the user erased for good can be added again.
+pub fn event_id_at(tracker_id: &str, sha: &str, epoch: i64) -> String {
+    let at = if epoch > 0 {
+        format!("\n{epoch}")
+    } else {
+        String::new()
+    };
+    let d = Sha256::digest(
+        format!("lifelog-commit\n{tracker_id}\n{}{at}", sha.to_lowercase()).as_bytes(),
+    );
     let mut b = [0u8; 16];
     b.copy_from_slice(&d[..16]);
     b[6] = (b[6] & 0x0f) | 0x80; // UUID version 8 (custom)
@@ -57,6 +69,10 @@ pub struct ForgeAccount {
     pub login: String,
     /// Addresses the forge knows for the account.
     pub emails: Vec<String>,
+    /// The name the user gave it, shown instead of « GitHub · alex ».
+    pub name: Option<String>,
+    /// The icon the user gave it, shown on its entries.
+    pub icon: Option<String>,
     pub created_at: String,
 }
 
@@ -69,6 +85,9 @@ pub struct Link {
     pub kind: String,
     pub base_url: String,
     pub login: String,
+    /// Name and icon of the account.
+    pub name: Option<String>,
+    pub icon: Option<String>,
     /// Author addresses that count.
     pub emails: Vec<String>,
     pub since: Option<String>,
@@ -78,6 +97,8 @@ pub struct Link {
     pub stats: Option<Value>,
     #[serde(skip)]
     pub(crate) user_id: String,
+    #[serde(skip)]
+    epoch: i64,
     #[serde(skip)]
     secret: String,
     #[serde(skip)]
@@ -97,6 +118,8 @@ pub struct Stats {
     /// Commits of the user seen this time.
     pub mine: u32,
     pub added: u32,
+    /// Commits of the user that were erased for good, and stay out.
+    pub erased: u32,
 }
 
 fn parse_utc(s: Option<&str>) -> Option<DateTime<Utc>> {
@@ -121,62 +144,154 @@ fn host_of(base_url: &str) -> String {
         .to_string()
 }
 
-/// The entries to add for these commits (the ones already there, even trashed, are skipped).
+/// The entry of a commit, as freshly read.
+fn commit_row(state: &AppState, acc: &Link, c: &Commit, id: &str, now_s: &str) -> Row {
+    let tracker_id = acc.tracker_id.as_str();
+    let at = c.at.to_utc();
+    // GitHub gives every date in UTC: then the server's zone says the local time.
+    let offset = if c.at.offset().local_minus_utc() != 0 {
+        i64::from(c.at.offset().local_minus_utc() / 60)
+    } else {
+        i64::from(
+            state
+                .config
+                .timezone
+                .offset_from_utc_datetime(&at.naive_utc())
+                .fix()
+                .local_minus_utc()
+                / 60,
+        )
+    };
+    let note = if c.title.is_empty() {
+        c.repo.clone()
+    } else {
+        format!("{} : {}", c.repo, c.title)
+    };
+    let mut row = Row::new();
+    row.insert("id".into(), json!(id));
+    row.insert("tracker_id".into(), json!(tracker_id));
+    row.insert("occurred_at".into(), json!(iso(at)));
+    row.insert("tz_offset".into(), json!(offset));
+    row.insert("measures".into(), Value::Null);
+    row.insert("note".into(), json!(note));
+    row.insert("ended_at".into(), Value::Null);
+    row.insert("source".into(), json!(source_json(acc, c, &note)));
+    row.insert("created_at".into(), json!(now_s));
+    row.insert("updated_at".into(), json!(state.hlc.now()));
+    row.insert("deleted_at".into(), Value::Null);
+    row.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
+    row
+}
+
+/// The commits already there as entries (even trashed), by their hash.
+fn by_sha(rows: Vec<Row>) -> std::collections::HashMap<String, Row> {
+    rows.into_iter()
+        .filter_map(|r| {
+            let sha = source_of(&r)?.get("sha")?.as_str()?.to_lowercase();
+            Some((sha, r))
+        })
+        .collect()
+}
+
+/// The entries to add for these commits. The ones already there (even trashed, even brought
+/// by another account) are skipped, and so are the ones erased for good. Returns the entries
+/// and how many commits were skipped for that last reason.
 pub fn plan(
     state: &AppState,
     acc: &Link,
     commits: &[Commit],
-    known: &HashSet<String>,
-) -> ChangeSet {
-    let tracker_id = acc.tracker_id.as_str();
+    existing: &std::collections::HashMap<String, Row>,
+    purged: &HashSet<String>,
+) -> (ChangeSet, u32) {
     let mut out = ChangeSet::default();
     let mut seen = HashSet::new();
+    let mut erased = 0;
     let now_s = iso(Utc::now());
     for c in commits {
-        let id = event_id(tracker_id, &c.sha);
-        if known.contains(&id) || !seen.insert(id.clone()) {
+        let sha = c.sha.to_lowercase();
+        if existing.contains_key(&sha) || !seen.insert(sha.clone()) {
             continue;
         }
-        let at = c.at.to_utc();
-        // GitHub gives every date in UTC: then the server's zone says the local time.
-        let offset = if c.at.offset().local_minus_utc() != 0 {
-            i64::from(c.at.offset().local_minus_utc() / 60)
-        } else {
-            i64::from(
-                state
-                    .config
-                    .timezone
-                    .offset_from_utc_datetime(&at.naive_utc())
-                    .fix()
-                    .local_minus_utc()
-                    / 60,
-            )
-        };
-        let note = if c.title.is_empty() {
-            c.repo.clone()
-        } else {
-            format!("{} : {}", c.repo, c.title)
-        };
-        let mut row = Row::new();
-        row.insert("id".into(), json!(id));
-        row.insert("tracker_id".into(), json!(tracker_id));
-        row.insert("occurred_at".into(), json!(iso(at)));
-        row.insert("tz_offset".into(), json!(offset));
-        row.insert("measures".into(), Value::Null);
-        row.insert("note".into(), json!(note));
-        row.insert("ended_at".into(), Value::Null);
-        row.insert("source".into(), json!(source_json(acc, c, &note)));
-        row.insert("created_at".into(), json!(now_s));
-        row.insert("updated_at".into(), json!(state.hlc.now()));
-        row.insert("deleted_at".into(), Value::Null);
-        row.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
-        out.event.push(row);
+        let id = event_id_at(&acc.tracker_id, &sha, acc.epoch);
+        if purged.contains(&id) {
+            erased += 1;
+            continue;
+        }
+        out.event.push(commit_row(state, acc, c, &id, &now_s));
     }
-    out
+    (out, erased)
+}
+
+/// What a reimport does with the entries already there: each commit read again is put back
+/// as freshly imported (restored from the trash, rewritten, added when missing), and the
+/// account's entries that are no longer among them are erased for good.
+/// The link has just moved to a new epoch: what was erased for good before can come back.
+fn reset_plan(
+    state: &AppState,
+    acc: &Link,
+    commits: &[Commit],
+    existing: &std::collections::HashMap<String, Row>,
+) -> (ChangeSet, Stats) {
+    let now_s = iso(Utc::now());
+    let mut out = ChangeSet::default();
+    let mut stats = Stats::default();
+    let mut seen = HashSet::new();
+    for c in commits {
+        let sha = c.sha.to_lowercase();
+        if !seen.insert(sha.clone()) {
+            continue;
+        }
+        let Some(old) = existing.get(&sha) else {
+            let id = event_id_at(&acc.tracker_id, &sha, acc.epoch);
+            out.event.push(commit_row(state, acc, c, &id, &now_s));
+            stats.added += 1;
+            continue;
+        };
+        let id = old.get("id").and_then(Value::as_str).unwrap_or_default();
+        let mut row = commit_row(state, acc, c, id, &now_s);
+        if let Some(created) = old.get("created_at") {
+            row.insert("created_at".into(), created.clone());
+        }
+        let same = [
+            "note",
+            "source",
+            "tz_offset",
+            "measures",
+            "deleted_at",
+            "ended_at",
+        ]
+        .iter()
+        .all(|k| old.get(*k).unwrap_or(&Value::Null) == row.get(*k).unwrap_or(&Value::Null))
+            && parse_utc(old.get("occurred_at").and_then(Value::as_str))
+                == parse_utc(row.get("occurred_at").and_then(Value::as_str));
+        if !same {
+            out.event.push(row);
+            stats.added += 1;
+        }
+    }
+    for (sha, row) in existing {
+        let ours = source_of(row)
+            .and_then(|s| s.get("forge").and_then(Value::as_str).map(str::to_string))
+            .is_some_and(|f| f == acc.account_id);
+        if let (true, false, Some(id)) = (
+            ours,
+            seen.contains(sha),
+            row.get("id").and_then(Value::as_str),
+        ) {
+            let mut p = Row::new();
+            p.insert("id".into(), json!(id));
+            p.insert("tbl".into(), json!("event"));
+            p.insert("updated_at".into(), json!(state.hlc.now()));
+            p.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
+            out.purge.push(p);
+        }
+    }
+    (out, stats)
 }
 
 /// Reads the new commits of a link's account and adds them to its tracker.
-async fn read(state: &AppState, acc: &Link, started: DateTime<Utc>) -> Result<Stats> {
+/// With `reset`, reads the whole history again and rebuilds the account's entries.
+async fn read(state: &AppState, acc: &Link, started: DateTime<Utc>, reset: bool) -> Result<Stats> {
     if !state
         .db
         .tracker_exists(&acc.user_id, &acc.tracker_id)
@@ -194,7 +309,7 @@ async fn read(state: &AppState, acc: &Link, started: DateTime<Utc>) -> Result<St
         token: &token,
     };
     let floor = parse_utc(acc.since.as_deref());
-    let from = match parse_utc(acc.resume_at.as_deref()) {
+    let from = match parse_utc(acc.resume_at.as_deref()).filter(|_| !reset) {
         Some(t) => Some(floor.map_or(t - OVERLAP, |f| f.max(t - OVERLAP))),
         None => floor,
     };
@@ -212,9 +327,33 @@ async fn read(state: &AppState, acc: &Link, started: DateTime<Utc>) -> Result<St
         }));
     }
     stats.mine = mine.len() as u32;
-    let known = state.db.event_ids(&acc.user_id, &acc.tracker_id).await?;
-    let changes = plan(state, acc, &mine, &known);
-    stats.added = changes.event.len() as u32;
+    // Only a reading of the whole history can tell how many commits are remembered as erased:
+    // a short one keeps the last figure.
+    let full = reset || parse_utc(acc.resume_at.as_deref()).is_none();
+    let existing = by_sha(
+        state
+            .db
+            .calendar_events(&acc.user_id, &acc.tracker_id)
+            .await?,
+    );
+    let changes = if reset {
+        let (changes, s) = reset_plan(state, acc, &mine, &existing);
+        stats.added = s.added;
+        changes
+    } else {
+        let purged = state.db.purged_event_ids(&acc.user_id).await?;
+        let (changes, erased) = plan(state, acc, &mine, &existing, &purged);
+        stats.added = changes.event.len() as u32;
+        stats.erased = if full {
+            erased
+        } else {
+            acc.stats
+                .as_ref()
+                .and_then(|s| s["erased"].as_u64())
+                .unwrap_or(0) as u32
+        };
+        changes
+    };
     if !changes.is_empty() {
         // The first reading brings the past: it calls no webhook.
         state
@@ -267,11 +406,16 @@ impl AppState {
 
 /// Reads a link, unless a reading of it is already running.
 pub async fn sync(state: &AppState, acc: &Link) -> Result<Option<Stats>> {
+    sync_with(state, acc, false).await
+}
+
+/// [`sync`], or with `reset` a reimport (see [`reset_plan`]).
+pub async fn sync_with(state: &AppState, acc: &Link, reset: bool) -> Result<Option<Stats>> {
     if !state.forges_running.lock().unwrap().insert(acc.id.clone()) {
         return Ok(None);
     }
     let started = Utc::now();
-    let result = read(state, acc, started).await;
+    let result = read(state, acc, started, reset).await;
     state.forges_running.lock().unwrap().remove(&acc.id);
     let (error, stats, resume) = match &result {
         Ok(s) => (None, Some(json!(s)), Some(iso(started))),
@@ -319,6 +463,8 @@ fn account_from(r: &sqlx::any::AnyRow) -> Result<ForgeAccount> {
         base_url: r.try_get("base_url")?,
         login: r.try_get("login")?,
         emails: emails_of(r)?,
+        name: r.try_get("name")?,
+        icon: r.try_get("icon")?,
         created_at: r.try_get("created_at")?,
     })
 }
@@ -327,11 +473,14 @@ fn link_from(r: &sqlx::any::AnyRow) -> Result<Link> {
     Ok(Link {
         id: r.try_get("id")?,
         user_id: r.try_get("user_id")?,
+        epoch: r.try_get("epoch")?,
         tracker_id: r.try_get("tracker_id")?,
         account_id: r.try_get("account_id")?,
         kind: r.try_get("kind")?,
         base_url: r.try_get("base_url")?,
         login: r.try_get("login")?,
+        name: r.try_get("name")?,
+        icon: r.try_get("icon")?,
         secret: r.try_get("secret")?,
         emails: emails_of(r)?,
         since: r.try_get("since")?,
@@ -345,8 +494,8 @@ fn link_from(r: &sqlx::any::AnyRow) -> Result<Link> {
     })
 }
 
-const ACCOUNT_COLUMNS: &str = "id, kind, base_url, login, emails, created_at";
-const LINK_SELECT: &str = "SELECT l.id, l.user_id, l.tracker_id, l.account_id, a.kind, a.base_url, a.login, a.secret, l.emails, l.since, l.resume_at, l.created_at, l.last_sync_at, l.last_error, l.stats FROM forge_link l JOIN forge_account a ON a.id = l.account_id";
+const ACCOUNT_COLUMNS: &str = "id, kind, base_url, login, emails, name, icon, created_at";
+const LINK_SELECT: &str = "SELECT l.id, l.user_id, l.tracker_id, l.account_id, a.kind, a.base_url, a.login, a.name, a.icon, a.secret, CAST(COALESCE(l.epoch, 0) AS BIGINT) AS epoch, l.emails, l.since, l.resume_at, l.created_at, l.last_sync_at, l.last_error, l.stats FROM forge_link l JOIN forge_account a ON a.id = l.account_id";
 
 pub struct NewAccount<'a> {
     pub kind: Kind,
@@ -415,6 +564,27 @@ impl Db {
         .as_ref()
         .map(account_from)
         .transpose()
+    }
+
+    /// Gives an account its name and icon (empty or none: back to the default).
+    pub async fn set_forge_account_look(
+        &self,
+        user_id: &str,
+        id: &str,
+        name: Option<&str>,
+        icon: Option<&str>,
+    ) -> Result<bool> {
+        Ok(sqlx::query(
+            "UPDATE forge_account SET name = $1, icon = $2 WHERE user_id = $3 AND id = $4",
+        )
+        .bind(name)
+        .bind(icon)
+        .bind(user_id)
+        .bind(id)
+        .execute(&self.pool)
+        .await?
+        .rows_affected()
+            > 0)
     }
 
     pub async fn forge_accounts_of(&self, user_id: &str) -> Result<Vec<ForgeAccount>> {
@@ -600,16 +770,27 @@ impl Db {
         rows.iter().map(|r| crate::db::decode("event", r)).collect()
     }
 
-    pub async fn event_ids(&self, user_id: &str, tracker_id: &str) -> Result<HashSet<String>> {
-        let rows = sqlx::query("SELECT id FROM event WHERE user_id = $1 AND tracker_id = $2 UNION SELECT id FROM purge WHERE user_id = $3 AND tbl = 'event'")
-            .bind(user_id)
-            .bind(tracker_id)
+    /// The entries the user erased for good (the ids the server remembers).
+    pub async fn purged_event_ids(&self, user_id: &str) -> Result<HashSet<String>> {
+        let rows = sqlx::query("SELECT id FROM purge WHERE user_id = $1 AND tbl = 'event'")
             .bind(user_id)
             .fetch_all(&self.pool)
             .await?;
         rows.iter()
             .map(|r| Ok(r.try_get::<String, _>("id")?))
             .collect()
+    }
+
+    /// Moves a link to the next epoch: what it brought and was erased for good can come back.
+    pub async fn bump_forge_epoch(&self, user_id: &str, id: &str) -> Result<()> {
+        sqlx::query(
+            "UPDATE forge_link SET epoch = COALESCE(epoch, 0) + 1 WHERE user_id = $1 AND id = $2",
+        )
+        .bind(user_id)
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 }
 
@@ -622,6 +803,13 @@ mod tests {
         let a = event_id("t1", "ABCdef0123");
         assert_eq!(a, event_id("t1", "abcdef0123"));
         assert_ne!(a, event_id("t2", "abcdef0123"));
+        // A new epoch is another id, epoch 0 is the original one.
+        assert_eq!(a, event_id_at("t1", "abcdef0123", 0));
+        assert_ne!(a, event_id_at("t1", "abcdef0123", 1));
+        assert_ne!(
+            event_id_at("t1", "abcdef0123", 2),
+            event_id_at("t1", "abcdef0123", 1)
+        );
         assert_eq!(&a[14..15], "8");
     }
 }

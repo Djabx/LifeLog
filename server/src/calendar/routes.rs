@@ -1,6 +1,6 @@
 //! HTTP routes for linked calendars (signed-in user only, never with an API token).
 
-use super::{fetch, ics, select, sync, Feed, NewFeed, Source};
+use super::{fetch, ics, select, sync_with, Feed, NewFeed, Source};
 use crate::auth::require_user;
 use crate::error::AppError;
 use crate::forges::routes::Removal;
@@ -197,9 +197,14 @@ fn yes() -> bool {
     true
 }
 
-async fn synced(state: &AppState, uid: &str, feed: &Feed) -> Result<Json<Value>, AppError> {
+async fn synced(
+    state: &AppState,
+    uid: &str,
+    feed: &Feed,
+    reset: bool,
+) -> Result<Json<Value>, AppError> {
     // A failed read is kept on the calendar (last_error) and shown by the app.
-    let _ = sync(state, feed).await;
+    let _ = sync_with(state, feed, reset).await;
     let fresh = state
         .db
         .feed(uid, &feed.id)
@@ -270,7 +275,7 @@ pub async fn create(
             },
         )
         .await?;
-    let res = synced(&state, &uid, &feed).await?;
+    let res = synced(&state, &uid, &feed, false).await?;
     Ok((StatusCode::CREATED, res))
 }
 
@@ -285,7 +290,46 @@ pub async fn sync_now(
         return Err(AppError::TooManyRequests);
     }
     let feed = state.db.feed(&uid, &id).await?.ok_or(AppError::NotFound)?;
-    synced(&state, &uid, &feed).await
+    synced(&state, &uid, &feed, false).await
+}
+
+/// POST /api/v1/calendars/{id}/reimport — reads it again and rebuilds its entries: they are
+/// put back as freshly read (the trashed ones come back, what the user changed in them is
+/// lost) and the ones the calendar no longer has are erased for good.
+pub async fn reimport(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    if !state.rate_limit.check(&format!("caldav:{uid}")) {
+        return Err(AppError::TooManyRequests);
+    }
+    state.db.feed(&uid, &id).await?.ok_or(AppError::NotFound)?;
+    // What this calendar brought and was erased for good is forgotten: it can come back.
+    state.db.bump_feed_epoch(&uid, &id).await?;
+    let feed = state.db.feed(&uid, &id).await?.ok_or(AppError::NotFound)?;
+    synced(&state, &uid, &feed, true).await
+}
+
+/// PATCH /api/v1/calendars/{id} — its name and icon (no name: kept, no icon: the default).
+pub async fn update(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(id): Path<String>,
+    Json(b): Json<crate::look::Look>,
+) -> Result<Json<Value>, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    let (name, icon) = (b.name(), b.icon());
+    if !state
+        .db
+        .set_feed_look(&uid, &id, name.as_deref(), icon.as_deref())
+        .await?
+    {
+        return Err(AppError::NotFound);
+    }
+    let feed = state.db.feed(&uid, &id).await?.ok_or(AppError::NotFound)?;
+    Ok(Json(json!({ "calendar": feed })))
 }
 
 /// DELETE /api/v1/calendars/{id} — unlinks it. The events already brought stay, unless

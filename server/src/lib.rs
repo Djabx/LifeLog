@@ -9,6 +9,7 @@ pub mod error;
 pub mod export;
 pub mod forges;
 pub mod hlc;
+pub mod look;
 pub mod outhooks;
 
 use axum::extract::Request;
@@ -142,8 +143,12 @@ pub fn router(state: AppState) -> Router {
             get(calendar::routes::account_calendars),
         )
         .route("/calendars/preview", post(calendar::routes::preview))
-        .route("/calendars/{id}", delete(calendar::routes::remove))
+        .route(
+            "/calendars/{id}",
+            patch(calendar::routes::update).delete(calendar::routes::remove),
+        )
         .route("/calendars/{id}/sync", post(calendar::routes::sync_now))
+        .route("/calendars/{id}/reimport", post(calendar::routes::reimport))
         .route(
             "/forges",
             get(forges::routes::list).post(forges::routes::create),
@@ -154,13 +159,14 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/forge-accounts/{id}",
-            delete(forges::routes::remove_account),
+            patch(forges::routes::update_account).delete(forges::routes::remove_account),
         )
         .route(
             "/forges/{id}",
             patch(forges::routes::update).delete(forges::routes::remove),
         )
         .route("/forges/{id}/sync", post(forges::routes::sync_now))
+        .route("/forges/{id}/reimport", post(forges::routes::reimport))
         .route(
             "/outhooks",
             get(outhooks::routes::list).post(outhooks::routes::create),

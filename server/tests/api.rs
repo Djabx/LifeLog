@@ -711,6 +711,8 @@ async fn calendar_events_follow_the_calendar() {
                     "Nos spectacles",
                     &events,
                     Utc::now(),
+                    false,
+                    0,
                 )
                 .await
                 .unwrap();
