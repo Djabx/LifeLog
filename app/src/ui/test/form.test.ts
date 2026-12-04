@@ -46,6 +46,7 @@ describe('tracker form', () => {
     const m = await loadApp('#/new');
     await screen.findByRole('heading', { name: 'New tracker' });
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Push-ups');
+    await user.type(screen.getByRole('combobox', { name: /Group/ }), ' Sport ');
     const icon = screen.getByRole('textbox', { name: 'Icon' });
     await user.clear(icon);
     await user.type(icon, '💪');
@@ -87,7 +88,7 @@ describe('tracker form', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.router.route.name).toBe('tracker'));
     const [tr] = m.app.trackers;
-    expect(tr).toMatchObject({ name: 'Push-ups', icon: '💪', color: '#e5484d', polarity: 'good', goal_kind: 'min', goal_count: 5, goal_period: 'day', achievements: 0, tile: null });
+    expect(tr).toMatchObject({ name: 'Push-ups', icon: '💪', color: '#e5484d', polarity: 'good', goal_kind: 'min', goal_count: 5, goal_period: 'day', achievements: 0, tile: null, grp: 'Sport' });
     expect(m.app.fields.map((f) => [f.name, f.unit])).toEqual([['Reps', '{rep}']]);
   });
 
@@ -318,17 +319,15 @@ describe("tracker's own trash", () => {
   });
 
   it('hides the +1 of a tracker fed from outside, on its tile and its page', async () => {
-    const user = userEvent.setup();
     let id = '';
     const m = await loadApp('#/', (api) => {
       id = api.saveTracker({ ...base, name: 'Commits' }, []).id;
       api.setManual(id, false);
     });
-    expect(await screen.findByRole('button', { name: 'More options for Commits' })).toBeInTheDocument();
+    expect(await screen.findByText('Commits')).toBeInTheDocument();
+    // Nothing to press on the tile: no +1 and no menu.
     expect(screen.queryByRole('button', { name: '+1 Commits' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'More options for Commits' }));
-    expect(screen.queryByRole('menuitem', { name: /Earlier/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Show on the tile/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More options for Commits' })).not.toBeInTheDocument();
     goTo(`#/t/${id}`);
     await screen.findByRole('button', { name: 'Edit' });
     expect(screen.queryByRole('button', { name: '+1' })).not.toBeInTheDocument();

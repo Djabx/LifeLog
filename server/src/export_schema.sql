@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS tracker (
   display      TEXT,
   -- Entries also typed by hand (+1): NULL or 1 = yes, 0 = no (external data only).
   manual       INTEGER,
+  -- Free-text group shown as a chip on the home screen (e.g. "Apple Health"). NULL = none.
+  grp          TEXT,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   deleted_at   TEXT,

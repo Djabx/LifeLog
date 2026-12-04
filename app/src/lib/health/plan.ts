@@ -54,7 +54,7 @@ export function matchFields(key: string, fields: TrackerField[]): Record<string,
 }
 
 /** The tracker to create for a type, with its measures. */
-export function newTracker(key: string, name: string, slotName: (id: string, fallback: string) => string = (_, f) => f): { tracker: TrackerInput; fields: FieldInput[] } {
+export function newTracker(key: string, name: string, slotName: (id: string, fallback: string) => string = (_, f) => f, group: string | null = null): { tracker: TrackerInput; fields: FieldInput[] } {
   const span = kindOfKey(key) === 'sleep';
   const tracker: TrackerInput = {
     name,
@@ -71,6 +71,7 @@ export function newTracker(key: string, name: string, slotName: (id: string, fal
     span: span ? 1 : null,
     display: null,
     manual: 0,
+    grp: group,
   };
   return { tracker, fields: slotsOf(key).map((s) => ({ name: slotName(s.id, s.name), unit: s.unit })) };
 }

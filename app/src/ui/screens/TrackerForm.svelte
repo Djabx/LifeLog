@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app, clock, viewOf } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
+  import { groupNames } from '../../lib/domain/groups';
   import { uuidv7 } from '../../lib/db/ids';
   import { clockDuration, t } from '../../lib/i18n/index.svelte';
   import { back, go, hashParams, replace } from '../../lib/router.svelte';
@@ -145,6 +146,7 @@
   const sourceKind = $derived(lockedKind ?? pickedKind);
   /** Entries also typed by hand (the +1 button). */
   // svelte-ignore state_referenced_locally
+  let group = $state(existing?.grp ?? '');
   let manual = $state(existing?.manual !== 0);
   /** Something was just linked: the +1 button goes, as the data now comes from outside. */
   function linked() {
@@ -194,6 +196,7 @@
           show_next: draft.show_next,
           display: formatDisplay(chosen),
           manual: manual ? null : 0,
+          grp: group,
           goal_period: draft.goal_period,
         },
         $state.snapshot(fields).map((f) => ({ id: f.id, name: f.name, unit: f.unit || null })),
@@ -258,6 +261,12 @@
           <label class="field">
             <span>{t('form.name')}</span>
             <input type="text" bind:value={name} required maxlength="80" placeholder={t('form.namePlaceholder')} />
+          </label>
+          <label class="field">
+            <span>{t('form.group')}</span>
+            <input type="text" bind:value={group} maxlength="40" list="groups" placeholder={t('form.groupPlaceholder')} />
+            <datalist id="groups">{#each groupNames(app.trackers) as g (g)}<option value={g}></option>{/each}</datalist>
+            <span class="small muted">{t('form.groupHelp')}</span>
           </label>
           <div class="field">
             <span>{t('form.icon')}</span>

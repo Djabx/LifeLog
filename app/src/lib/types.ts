@@ -38,6 +38,8 @@ export interface Tracker extends SyncMeta {
   display?: string | null;
   /** Entries also typed by hand (the +1 button): null or 1 = yes, 0 = no (fed by external data). */
   manual?: number | null;
+  /** Free-text group (chip on the home screen), e.g. the import source. null = none. */
+  grp?: string | null;
 }
 
 export interface TrackerField extends SyncMeta {
@@ -86,7 +88,7 @@ export interface MergeSummary {
 
 export type TrackerInput = Pick<
   Tracker,
-  'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span' | 'display' | 'manual'
+  'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span' | 'display' | 'manual' | 'grp'
 > & { id?: string };
 
 export type FieldInput = { id?: string; name: string; unit: string | null };

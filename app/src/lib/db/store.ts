@@ -143,6 +143,7 @@ export class Store {
       span: input.span === undefined ? (existing?.span ?? null) : input.span ? 1 : null,
       display: input.display === undefined ? (existing?.display ?? null) : validDisplay(input.display),
       manual: input.manual === undefined ? (existing?.manual ?? null) : input.manual === 0 ? 0 : null,
+      grp: input.grp === undefined ? (existing?.grp ?? null) : input.grp?.trim().slice(0, 40) || null,
       created_at: existing?.created_at ?? nowIso(),
       updated_at: stamp,
       deleted_at: null,
@@ -771,6 +772,7 @@ function sanitize(table: SyncTable, raw: Row): Row | null {
   if (table === 'event' && row.ended_at !== null && (typeof row.ended_at !== 'string' || Number.isNaN(Date.parse(row.ended_at)))) row.ended_at = null;
   if (table === 'tracker' && row.show_next !== null && row.show_next !== 0 && row.show_next !== 1) row.show_next = null;
   if (table === 'tracker') row.display = validDisplay(row.display);
+  if (table === 'tracker' && row.grp !== null && (typeof row.grp !== 'string' || !row.grp.trim())) row.grp = null;
   if (table === 'tracker' && row.manual !== null && row.manual !== 0 && row.manual !== 1) row.manual = null;
   if (table === 'tracker_field' && row.sort_order === null) row.sort_order = 0;
   if (table === 'event' && row.measures !== null) {
