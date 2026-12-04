@@ -1,25 +1,43 @@
-# Quand une PR Renovate modifie app/pnpm-lock.yaml, le hash des dépendances
-# dans nix/app.nix devient faux. Ce workflow le recalcule et le pousse sur la branche.
+# Le hash des dépendances pnpm dans nix/app.nix doit suivre app/pnpm-lock.yaml.
+# - Sur une PR Renovate : recalcule le hash et le pousse sur la branche.
+# - Sur main : le hash calculé sur la branche peut ne plus être valable une fois
+#   la PR mergée (autre base, autre nixpkgs). On le recalcule donc après chaque
+#   changement et, s'il est faux, on ouvre une PR de correction.
 name: Hash pnpm pour Nix
 
 on:
   pull_request:
     paths: [app/pnpm-lock.yaml, app/package.json]
+  push:
+    branches: [main]
+    paths:
+      - app/pnpm-lock.yaml
+      - app/package.json
+      - nix/app.nix
+      - flake.lock
+  workflow_dispatch:
 
 permissions:
   contents: write
   actions: write
+  pull-requests: write
+
+# Un seul recalcul à la fois par branche, le plus récent l'emporte.
+concurrency:
+  group: pnpm-hash-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   update:
-    if: startsWith(github.head_ref, 'renovate/')
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'renovate/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.head_ref }}
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: cachix/install-nix-action@v32
       - name: Recalculer le hash
+        id: hash
         run: |
           got=$(nix build .#app.pnpmDeps --no-link 2>&1 | sed -n 's/.*got: *\(sha256-[^ ]*\).*/\1/p' | head -1)
           if [ -z "$got" ]; then echo "Hash déjà à jour."; exit 0; fi
@@ -27,9 +45,29 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "build(nix): mettre à jour le hash des dépendances pnpm"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      # PR Renovate : on pousse sur la branche. Un push fait avec GITHUB_TOKEN ne
+      # relance pas la CI : on la relance explicitement.
+      - name: Pousser sur la branche Renovate
+        if: steps.hash.outputs.changed == 'true' && github.event_name == 'pull_request'
+        run: |
           git push
-          # Un push fait avec GITHUB_TOKEN ne relance pas la CI : on la relance explicitement.
           gh workflow run ci.yml --ref "${{ github.head_ref }}"
           gh workflow run nix.yml --ref "${{ github.head_ref }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # main : on ne pousse pas directement, on ouvre une PR de correction.
+      - name: Ouvrir une PR de correction
+        if: steps.hash.outputs.changed == 'true' && github.event_name != 'pull_request'
+        run: |
+          branch=fix/pnpm-deps-hash-auto
+          git push --force origin "HEAD:refs/heads/$branch"
+          if [ -z "$(gh pr list --head "$branch" --state open --json number -q '.[].number')" ]; then
+            gh pr create --base main --head "$branch" \
+              --title "fix(nix): update pnpmDeps hash" \
+              --body "Le hash des dépendances pnpm de \`nix/app.nix\` ne correspondait plus à \`main\` (calculé automatiquement par pnpm-hash.yml)."
+          fi
+          gh workflow run ci.yml --ref "$branch"
+          gh workflow run nix.yml --ref "$branch"
         env:
           GH_TOKEN: ${{ github.token }}
