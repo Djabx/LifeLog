@@ -147,6 +147,7 @@
   /** Entries also typed by hand (the +1 button). */
   // svelte-ignore state_referenced_locally
   let group = $state(existing?.grp ?? '');
+  let pinned = $state(existing?.pinned === 1);
   let manual = $state(existing?.manual !== 0);
   /** Something was just linked: the +1 button goes, as the data now comes from outside. */
   function linked() {
@@ -197,6 +198,7 @@
           display: formatDisplay(chosen),
           manual: manual ? null : 0,
           grp: group,
+          pinned: pinned ? 1 : null,
           goal_period: draft.goal_period,
         },
         $state.snapshot(fields).map((f) => ({ id: f.id, name: f.name, unit: f.unit || null })),
@@ -267,6 +269,10 @@
             <input type="text" bind:value={group} maxlength="40" list="groups" placeholder={t('form.groupPlaceholder')} />
             <datalist id="groups">{#each groupNames(app.trackers) as g (g)}<option value={g}></option>{/each}</datalist>
             <span class="small muted">{t('form.groupHelp')}</span>
+          </label>
+          <label class="toggle pin">
+            <span>📌 {t('form.pin')}<br /><span class="small muted">{t('form.pinHelp')}</span></span>
+            <input type="checkbox" bind:checked={pinned} />
           </label>
           <div class="field">
             <span>{t('form.icon')}</span>
@@ -455,6 +461,8 @@
   .folds { display: grid; gap: 12px; }
   .intro { margin: 0 0 10px; }
   .manual { display: flex; align-items: center; gap: 12px; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 12px; margin-top: 16px; }
+  .pin { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+  .pin input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
   .manual input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
   .source { margin-top: 14px; }
   .source[hidden] { display: none; }

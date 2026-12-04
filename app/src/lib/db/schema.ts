@@ -8,7 +8,7 @@ export type SyncTable = (typeof SYNC_TABLES)[number];
 export const COLUMNS: Record<SyncTable, readonly string[]> = {
   tracker: [
     'id', 'name', 'icon', 'color', 'polarity', 'display_mode',
-    'goal_kind', 'goal_count', 'goal_period', 'sort_order', 'archived_at', 'achievements', 'tile', 'show_next', 'span', 'display', 'manual', 'grp',
+    'goal_kind', 'goal_count', 'goal_period', 'sort_order', 'archived_at', 'achievements', 'tile', 'show_next', 'span', 'display', 'manual', 'grp', 'pinned',
     'created_at', 'updated_at', 'deleted_at', 'device_id',
   ],
   tracker_field: [
@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS tracker (
   manual       INTEGER,
   -- Free-text group shown as a chip on the home screen. NULL = none.
   grp          TEXT,
+  -- Pinned on the home screen (shown as a tile): 1 = yes, NULL = no.
+  pinned       INTEGER,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   deleted_at   TEXT,
@@ -105,6 +107,7 @@ export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[]
   { table: 'event', column: 'source', type: 'TEXT' },
   { table: 'tracker', column: 'manual', type: 'INTEGER' },
   { table: 'tracker', column: 'grp', type: 'TEXT' },
+  { table: 'tracker', column: 'pinned', type: 'INTEGER' },
 ];
 
 /**

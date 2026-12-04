@@ -2,7 +2,7 @@
   import { db } from '../../lib/db/client';
   import { fmtRelative, fmtShortDate, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { figureOf } from '../../lib/figure';
-  import { startSpan, stopSpan } from '../../lib/spans';
+  import { quickLog } from '../../lib/quicklog';
   import { tileSize } from '../../lib/domain/tile';
   import { toast, type TrackerView } from '../../lib/state.svelte';
   import { go } from '../../lib/router.svelte';
@@ -85,25 +85,9 @@
     toast(t('display.changed', { name: tr.name }), { icon: tr.icon ?? undefined, action: { label: t('common.undo'), run: () => void db.write('setDisplay', tr.id, before) } });
   }
 
-  async function log(e?: MouseEvent) {
+  function log(e?: MouseEvent) {
     e?.stopPropagation();
-    if (sp) {
-      // Stopping a period with measures: the dialog asks for them.
-      if (running && view.fields.length) onlog(view, 'stop', running);
-      else if (running) await stopSpan(tr, running);
-      else await startSpan(tr);
-      return;
-    }
-    if (view.fields.length) {
-      onlog(view);
-      return;
-    }
-    const ev = await db.write('saveEvent', { tracker_id: tr.id });
-    navigator.vibrate?.(20);
-    toast(t('dash.logged', { name: tr.name }), {
-      icon: tr.icon ?? undefined,
-      action: { label: t('common.undo'), run: () => void db.write('deleteEvent', ev.id) },
-    });
+    void quickLog(view, (mode, event) => onlog(view, mode, event));
   }
 </script>
 

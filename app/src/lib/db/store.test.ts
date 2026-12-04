@@ -356,6 +356,40 @@ describe('Store', () => {
     expect(b.getTracker(t.id)!.grp).toBeNull();
   });
 
+  it('puts several trackers in a group at once and reports what changed', async () => {
+    const a = await newStore();
+    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const x = a.saveTracker({ ...input, grp: 'Old' });
+    const y = a.saveTracker({ ...input, name: 'B' });
+    const z = a.saveTracker({ ...input, name: 'C', grp: 'New' });
+    const before = a.setGroup([x.id, y.id, z.id, 'nope'], ' New ');
+    expect(before).toEqual([{ id: x.id, grp: 'Old' }, { id: y.id, grp: null }]);
+    expect([x, y, z].map((t) => a.getTracker(t.id)!.grp)).toEqual(['New', 'New', 'New']);
+    expect(a.setGroup([x.id], 'New')).toEqual([]);
+    a.setGroup([x.id, y.id], null);
+    expect(a.getTracker(y.id)!.grp).toBeNull();
+  });
+
+  it('keeps pinned trackers and syncs them', async () => {
+    const a = await newStore();
+    const input = { name: 'Pas', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const t = a.saveTracker(input);
+    expect(a.getTracker(t.id)!.pinned).toBeNull();
+    a.saveTracker({ ...input, id: t.id, pinned: 1 });
+    a.saveTracker({ ...input, id: t.id });
+    expect(a.getTracker(t.id)!.pinned).toBe(1);
+    const b = await newStore();
+    b.merge(a.snapshot());
+    expect(b.getTracker(t.id)!.pinned).toBe(1);
+    a.saveTracker({ ...input, id: t.id, pinned: 0 });
+    expect(a.getTracker(t.id)!.pinned).toBeNull();
+    const snap = a.snapshot();
+    (snap.tracker[0] as unknown as Record<string, unknown>).pinned = 5;
+    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    b.merge(snap);
+    expect(b.getTracker(t.id)!.pinned).toBeNull();
+  });
+
   it('saves and syncs what the tile shows, and rejects unknown choices', async () => {
     const a = await newStore();
     const input = { name: 'Bière', icon: null, color: null, polarity: 'bad' as const, display_mode: 'abstinence' as const, goal_kind: null, goal_count: null, goal_period: null };

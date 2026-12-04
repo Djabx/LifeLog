@@ -44,6 +44,115 @@ describe('home screen', () => {
     expect(localStorage.getItem('lifelog.homeGroup')).toBeNull();
   });
 
+  it('shows pinned trackers as tiles and the rest as a list, with a +1 on rows you type into', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette', pinned: 1 }, []);
+      void api.saveTracker({ ...base, name: 'Coffee', polarity: 'neutral' }, []);
+      void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral', manual: 0 }, []);
+    });
+    const list = await screen.findByRole('region', { name: 'List' });
+    expect(within(list).getByText('Coffee')).toBeInTheDocument();
+    expect(within(list).getByText('Steps')).toBeInTheDocument();
+    expect(within(list).queryByText('Cigarette')).not.toBeInTheDocument();
+    expect(within(list).getAllByRole('button', { name: /^Log|^\+1/ })).toHaveLength(1);
+    await user.click(within(list).getByRole('button', { name: /\+1 Coffee/ }));
+    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    await user.click(within(list).getByRole('button', { name: 'Steps' }));
+    await waitFor(() => expect(m.router.route.name).toBe('tracker'));
+  });
+
+  it('selects several rows and sends them to the trash, with undo', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette', pinned: 1 }, []);
+      void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral', manual: 0 }, []);
+      void api.saveTracker({ ...base, name: 'Weight', polarity: 'neutral', manual: 0 }, []);
+    });
+    const list = await screen.findByRole('region', { name: 'List' });
+    await user.click(within(list).getByRole('button', { name: 'Select' }));
+    expect(within(list).queryByRole('button', { name: /^\+1/ })).not.toBeInTheDocument();
+    const bar = screen.getByRole('toolbar', { name: 'Select' });
+    expect(within(bar).getByRole('button', { name: /Trash/ })).toBeDisabled();
+    await user.click(within(list).getByRole('button', { name: 'All' }));
+    expect(within(bar).getByText('2 selected')).toBeInTheDocument();
+    await user.click(within(list).getByRole('button', { name: 'Steps' }));
+    expect(within(bar).getByText('1 selected')).toBeInTheDocument();
+    // Declining the confirmation keeps everything.
+    vi.stubGlobal('confirm', () => false);
+    await user.click(within(bar).getByRole('button', { name: /Trash/ }));
+    expect(m.app.trackers).toHaveLength(3);
+    vi.stubGlobal('confirm', () => true);
+    await user.click(within(bar).getByRole('button', { name: /Trash/ }));
+    await waitFor(() => expect(m.app.trackers.map((tr) => tr.name)).toEqual(['Cigarette', 'Steps']));
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(m.app.trackers).toHaveLength(3));
+    // Cancelling leaves the selection mode.
+    await user.click(within(await screen.findByRole('region', { name: 'List' })).getByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+  });
+
+  it('puts the selected rows in an existing or a new group, with undo', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette', pinned: 1, grp: 'Habits' }, []);
+      void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral', manual: 0 }, []);
+      void api.saveTracker({ ...base, name: 'Weight', polarity: 'neutral', manual: 0 }, []);
+    });
+    const grpOf = (n: string) => m.app.trackers.find((tr) => tr.name === n)?.grp ?? null;
+    const select = async (...names: string[]) => {
+      const list = await screen.findByRole('region', { name: 'List' });
+      await user.click(within(list).getByRole('button', { name: 'Select' }));
+      for (const n of names) await user.click(within(list).getByRole('button', { name: n }));
+    };
+    await select('Steps');
+    await user.click(screen.getByRole('button', { name: /Group$/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Habits' }));
+    await waitFor(() => expect(grpOf('Steps')).toBe('Habits'));
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(grpOf('Steps')).toBeNull());
+    // A new group for two rows at once.
+    await select('Steps', 'Weight');
+    await user.click(screen.getByRole('button', { name: /Group$/ }));
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByRole('button', { name: 'Assign' })).toBeDisabled();
+    await user.type(within(dlg).getByRole('textbox'), 'Health');
+    await user.click(within(dlg).getByRole('button', { name: 'Assign' }));
+    await waitFor(() => expect([grpOf('Steps'), grpOf('Weight')]).toEqual(['Health', 'Health']));
+    // And out of any group again.
+    await user.click(await screen.findByRole('button', { name: /^Health/ }));
+    await user.click(within(await screen.findByRole('region', { name: 'List' })).getByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    await user.click(screen.getByRole('button', { name: /Group$/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from group' }));
+    await waitFor(() => expect([grpOf('Steps'), grpOf('Weight')]).toEqual([null, null]));
+  });
+
+  it('lists an external-only group by default, and switches to tiles', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    localStorage.removeItem('lifelog.homeModes');
+    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
+    const user = userEvent.setup();
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
+      void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral', manual: 0, grp: 'Health' }, []);
+    });
+    await user.click(await screen.findByRole('button', { name: /^Health/ }));
+    expect(screen.getByRole('region', { name: 'List' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Tiles/ }));
+    expect(screen.queryByRole('region', { name: 'List' })).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('lifelog.homeModes')!)).toEqual({ Health: 'tiles' });
+    await user.click(screen.getByRole('button', { name: /^All/ }));
+    expect(screen.queryByRole('group', { name: 'Group display' })).not.toBeInTheDocument();
+  });
+
   it('shows no chips without groups, and no menu on tiles fed by external data', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     await loadApp('#/', (api) => {

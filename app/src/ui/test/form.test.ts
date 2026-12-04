@@ -47,6 +47,7 @@ describe('tracker form', () => {
     await screen.findByRole('heading', { name: 'New tracker' });
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Push-ups');
     await user.type(screen.getByRole('combobox', { name: /Group/ }), ' Sport ');
+    await user.click(screen.getByRole('checkbox', { name: /Pin on the home screen/ }));
     const icon = screen.getByRole('textbox', { name: 'Icon' });
     await user.clear(icon);
     await user.type(icon, '💪');
@@ -88,7 +89,7 @@ describe('tracker form', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.router.route.name).toBe('tracker'));
     const [tr] = m.app.trackers;
-    expect(tr).toMatchObject({ name: 'Push-ups', icon: '💪', color: '#e5484d', polarity: 'good', goal_kind: 'min', goal_count: 5, goal_period: 'day', achievements: 0, tile: null, grp: 'Sport' });
+    expect(tr).toMatchObject({ name: 'Push-ups', icon: '💪', color: '#e5484d', polarity: 'good', goal_kind: 'min', goal_count: 5, goal_period: 'day', achievements: 0, tile: null, grp: 'Sport', pinned: 1 });
     expect(m.app.fields.map((f) => [f.name, f.unit])).toEqual([['Reps', '{rep}']]);
   });
 
