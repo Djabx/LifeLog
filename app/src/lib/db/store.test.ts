@@ -381,3 +381,62 @@ describe('Store', () => {
     expect(b.getTracker(t.id)!.span).toBe(1);
   });
 });
+
+describe('Store.importHealth', () => {
+  const item = (id: string, extra: Partial<import('../health/plan').HealthItem> = {}): import('../health/plan').HealthItem => ({
+    id, key: 'bp', uid: id, start: '2026-12-02T07:00:00.000Z', end: null, tz_offset: 60, measures: null, note: null, hash: 'h1', ...extra,
+  });
+  const setup = async () => {
+    const s = await newStore();
+    const t = s.saveTracker({ name: 'Tension', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, [{ name: 'Sys', unit: 'mmHg' }]);
+    return { s, t, f: s.listFields(t.id)[0].id };
+  };
+
+  it('adds the entries with their origin, and adds nothing the second time', async () => {
+    const { s, t, f } = await setup();
+    const items = [item('e1', { measures: { x: 1 } }), item('e2')];
+    items[0].measures = { [f]: 122 };
+    expect(s.importHealth(t.id, items)).toEqual({ added: 2, updated: 0, unchanged: 0, skipped: 0 });
+    const [a] = s.listEvents(t.id).filter((e) => e.id === 'e1');
+    expect(a.measures).toEqual({ [f]: 122 });
+    expect(JSON.parse(a.source!)).toEqual({ health: 'bp', uid: 'e1', h: 'h1' });
+    expect(s.importHealth(t.id, [...items, items[0]])).toEqual({ added: 0, updated: 0, unchanged: 2, skipped: 0 });
+    expect(s.listEvents(t.id)).toHaveLength(2);
+  });
+
+  it('corrects an entry the file reads differently, and keeps its note', async () => {
+    const { s, t, f } = await setup();
+    s.importHealth(t.id, [item('e1', { measures: { [f]: 122 } })]);
+    const [e] = s.listEvents(t.id);
+    s.saveEvent({ id: e.id, tracker_id: t.id, note: 'after coffee', occurred_at: e.occurred_at });
+    expect(s.importHealth(t.id, [item('e1', { measures: { [f]: 125 }, hash: 'h2' })])).toMatchObject({ updated: 1 });
+    const [after] = s.listEvents(t.id);
+    expect(after.measures).toEqual({ [f]: 125 });
+    expect(after.note).toBe('after coffee');
+  });
+
+  it('counts without writing on a dry run', async () => {
+    const { s, t } = await setup();
+    expect(s.importHealth(t.id, [item('e1')], true).added).toBe(1);
+    expect(s.listEvents(t.id)).toHaveLength(0);
+    s.importHealth(t.id, [item('e1')]);
+    expect(s.importHealth(t.id, [item('e1', { hash: 'h2' })], true).updated).toBe(1);
+    expect(s.listEvents(t.id)[0].source).toContain('"h":"h1"');
+  });
+
+  it('does not bring back what is in the trash or erased for good', async () => {
+    const { s, t } = await setup();
+    s.importHealth(t.id, [item('e1'), item('e2')]);
+    s.deleteEvent('e1');
+    expect(s.importHealth(t.id, [item('e1', { hash: 'h2' })])).toEqual({ added: 0, updated: 0, unchanged: 0, skipped: 1 });
+    s.deleteEvent('e2');
+    s.purgeEvent('e2');
+    expect(s.importHealth(t.id, [item('e2')])).toMatchObject({ added: 0, skipped: 1 });
+    expect(s.listEvents(t.id)).toHaveLength(0);
+  });
+
+  it('refuses an unknown tracker', async () => {
+    const { s } = await setup();
+    expect(() => s.importHealth('nope', [])).toThrow();
+  });
+});

@@ -3,6 +3,8 @@
  * brought by a calendar. Each origin has a stable key, so the calendar view can filter on it.
  */
 import { FORGE_ICONS, host, type ForgeKind } from './forges';
+import { readHealthSource } from './health/plan';
+import { t } from './i18n/index.svelte';
 import { readSource } from './io/ics';
 import type { LifeEvent } from './types';
 
@@ -15,6 +17,7 @@ export interface Origin {
 }
 
 export const HAND: Origin = { key: 'hand', icon: '✍️', label: '' };
+const HEALTH = (): Origin => ({ key: 'health', icon: '❤️', label: t('health.origin') });
 
 const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
 
@@ -48,6 +51,7 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
       label: [where, login].filter(Boolean).join(' · '),
     };
   }
+  if (readHealthSource(e.source)) return HEALTH();
   const cal = readSource(e.source);
   if (cal) return { key: `cal:${cal.feed ?? cal.cal}`, icon: '📆', label: cal.cal };
   return HAND;

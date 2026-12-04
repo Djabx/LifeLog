@@ -8,6 +8,7 @@ import { displayFlags, validDisplay } from '../domain/display';
 import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
+import { readHealthSource, type HealthImportSummary, type HealthItem } from '../health/plan';
 import { readSource, type CalendarImportSummary, type CalendarItem, type EventSource } from '../io/ics';
 import type {
   ChangeSet,
@@ -354,6 +355,59 @@ export class Store {
         if (!same) {
           this.upsert('event', { ...next, updated_at: this.hlc.now(), device_id: this.deviceId });
           sum.updated++;
+        }
+      }
+    });
+    return sum;
+  }
+
+  /**
+   * Brings entries read from an Apple Health export into a tracker. An entry is recognised by
+   * its id (derived from the sample, see `health/plan.ts`): importing the same file again adds
+   * nothing, a newer export adds only what is new, and a sample the file now reads
+   * differently updates its entry. Entries in the trash or erased for good stay out. With
+   * `dryRun` nothing is written: the summary says what would happen.
+   */
+  importHealth(trackerId: string, items: HealthItem[], dryRun = false): HealthImportSummary {
+    const tracker = this.getTracker(trackerId);
+    if (!tracker || tracker.deleted_at) throw new Error('Compteur introuvable');
+    const sum: HealthImportSummary = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
+    const seen = new Set<string>();
+    this.tx(() => {
+      for (const it of items) {
+        if (seen.has(it.id)) continue;
+        seen.add(it.id);
+        const [row] = this.sql.all<Row>('SELECT * FROM event WHERE id = ?', [it.id]);
+        const source = JSON.stringify({ health: it.key, uid: it.uid, h: it.hash });
+        const measures = it.measures ? JSON.stringify(it.measures) : null;
+        if (!row) {
+          if (this.sql.all('SELECT 1 FROM purge WHERE id = ?', [it.id]).length) {
+            sum.skipped++;
+            continue;
+          }
+          sum.added++;
+          if (!dryRun) {
+            this.upsert('event', {
+              id: it.id, tracker_id: trackerId, occurred_at: it.start, tz_offset: it.tz_offset, measures, note: it.note,
+              ended_at: it.end, source, created_at: nowIso(), updated_at: this.hlc.now(), deleted_at: null, device_id: this.deviceId,
+            });
+          }
+          continue;
+        }
+        if (row.deleted_at) {
+          sum.skipped++;
+          continue;
+        }
+        if (readHealthSource(row.source as string | null)?.h === it.hash) {
+          sum.unchanged++;
+          continue;
+        }
+        sum.updated++;
+        if (!dryRun) {
+          this.upsert('event', {
+            ...row, occurred_at: it.start, tz_offset: it.tz_offset, measures, ended_at: it.end, source,
+            updated_at: this.hlc.now(), device_id: this.deviceId,
+          });
         }
       }
     });

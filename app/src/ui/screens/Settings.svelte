@@ -9,6 +9,7 @@
   import SyncPanel from '../components/SyncPanel.svelte';
   import Fold from '../components/Fold.svelte';
   import AboutContent from '../components/AboutContent.svelte';
+  import HealthImport from '../components/HealthImport.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { memoryWarning } from '../../lib/storage';
   import { sync } from '../../lib/sync/sync.svelte';
@@ -127,6 +128,10 @@
              dans son sélecteur. Le contenu est vérifié à l'import (SQLite ou JSON LifeLog). -->
         <input type="file" onchange={importFile} disabled={busy} />
       </div>
+    </Fold>
+
+    <Fold id="health" icon="❤️" color="#e5484d" title={t('health.title')} summary={t('health.sum')} {...fold('health')}>
+      {#if open === 'health'}<HealthImport />{/if}
     </Fold>
 
     {#if app.archived.length}
