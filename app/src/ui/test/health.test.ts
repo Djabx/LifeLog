@@ -100,6 +100,18 @@ describe('Apple Health import', () => {
     expect((await api.listEvents(tracker)).map((e) => Object.values(e.measures!)[0]).sort()).toEqual([72.4, 72.57]);
   });
 
+  it('ticks or unticks every type at once', async () => {
+    const user = await open();
+    await upload(user, await sampleZip());
+    await user.click(await screen.findByRole('button', { name: 'Select all' }));
+    const boxes = screen.getAllByRole('checkbox');
+    expect(boxes.length).toBeGreaterThan(3);
+    for (const b of boxes) expect(b).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Select none' }));
+    for (const b of boxes) expect(b).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'See the preview' })).toBeDisabled();
+  });
+
   it('lets the person change the destination, the grouping and the period', async () => {
     const user = await open();
     await upload(user, await sampleZip());
