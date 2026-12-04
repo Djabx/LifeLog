@@ -4,8 +4,10 @@
   import { api, syncNow } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
   import type { Tracker } from '../../lib/types';
-  import { dayStart, FORGE_ICONS, forgeName, startOfYear, trackerForges, type ForgeAccount, type ForgeKind, type ForgeLink } from '../../lib/forges';
+  import { dayStart, FORGE_ICONS, forgeDefaultName, forgeIcon, forgeName, startOfYear, trackerForges, type ForgeAccount, type ForgeKind, type ForgeLink } from '../../lib/forges';
   import ForgeAccountForm from './ForgeAccountForm.svelte';
+  import SourceLookForm from './SourceLookForm.svelte';
+  import { loadSources } from '../../lib/sources.svelte';
 
   /**
    * Forge accounts feeding one tracker (server mode): pick one of the accounts set in the
@@ -138,6 +140,23 @@
       await load();
     });
 
+  /** The link whose account's name and icon are being changed. */
+  let looking = $state<string | null>(null);
+  async function saveLook(l: ForgeLink, name: string, icon: string) {
+    await api(`/api/v1/forge-accounts/${l.account_id}`, { method: 'PATCH', json: { name: name || null, icon: icon || null } });
+    looking = null;
+    toast(t('look.saved'), { icon: icon || FORGE_ICONS[l.kind] });
+    await Promise.all([load(), loadSources()]);
+  }
+
+  const reimport = (l: ForgeLink) =>
+    run(async () => {
+      if (!confirm(t('reimport.confirmForge', { name: nameOf(l) }))) return;
+      await api(`/api/v1/forges/${l.id}/reimport`, { method: 'POST' });
+      toast(t('reimport.started', { name: nameOf(l) }), { icon: '♻️' });
+      await load();
+    });
+
   const unlink = (l: ForgeLink) =>
     run(async () => {
       if (!confirm(t('forge.unlinkConfirm', { name: nameOf(l) }))) return;
@@ -157,7 +176,7 @@
     {#each links as l (l.id)}
       <div class="account">
         <div class="head">
-          <span class="icon" aria-hidden="true">{FORGE_ICONS[l.kind]}</span>
+          <span class="icon" aria-hidden="true">{forgeIcon(l)}</span>
           <b>{nameOf(l)}</b> <span class="pill">{kindLabel(l.kind)}</span>
         </div>
         <div class="small muted">{l.since ? t('forge.sinceDate', { date: fmtDate(l.since) }) : t('forge.allHistory')} · {l.emails.join(', ')}</div>
@@ -170,6 +189,9 @@
             {#if l.stats}· {t('forge.stats', { repos: l.stats.repos, mine: l.stats.mine, added: l.stats.added })}{/if}
           {/if}
         </div>
+        {#if l.stats?.erased}
+          <div class="small erased">🕳️ {t('erased.forge', { n: l.stats.erased })}</div>
+        {/if}
         {#if editing === l.id}
           <label class="field">
             <span>{t('forge.emails')}</span>
@@ -177,9 +199,14 @@
           </label>
           <div class="row end"><button type="button" class="btn small primary" disabled={busy || !editEmails.trim()} onclick={() => saveEmails(l)}>{t('forge.saveEmails')}</button></div>
         {/if}
+        {#if looking === l.id}
+          <SourceLookForm name={l.name} icon={l.icon} defaultName={forgeDefaultName(l, kindLabel(l.kind))} defaultIcon={FORGE_ICONS[l.kind]} onsave={(n, i) => saveLook(l, n, i)} oncancel={() => (looking = null)} />
+        {/if}
         <div class="row">
           <button type="button" class="btn small" disabled={busy || l.syncing} onclick={() => syncLink(l)}>{t('forge.syncNow')}</button>
           <button type="button" class="btn small" aria-expanded={editing === l.id} onclick={() => openEmails(l)}>✉️ {t('forge.editEmails')}</button>
+          <button type="button" class="btn small" aria-expanded={looking === l.id} onclick={() => (looking = looking === l.id ? null : l.id)}>🎨 {t('look.edit')}</button>
+          <button type="button" class="btn small" disabled={busy || l.syncing} onclick={() => reimport(l)}>♻️ {t('reimport.button')}</button>
           <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(l)}>{t('forge.unlink')}</button>
         </div>
       </div>
@@ -243,6 +270,7 @@
   .pill { display: inline-block; padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, #30a46c 15%, var(--surface)); color: #18794e; font-size: 0.75rem; font-weight: 700; }
   .mono { font-family: ui-monospace, monospace; font-size: 0.9rem; }
   .field { margin-bottom: 0; display: grid; gap: 6px; }
+  .erased { color: var(--muted, inherit); }
   .check { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
   .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
   .banner { margin: 0; }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { dayStart, defaultInstance, forgeName, host, normalizeInstance, readCommitSource, shortSha, startOfYear, tokenPage, trackerForges, type ForgeLink } from './forges';
+import { dayStart, defaultInstance, forgeIcon, forgeName, host, normalizeInstance, readCommitSource, shortSha, startOfYear, tokenPage, trackerForges, type ForgeLink } from './forges';
 
 const acc = (over: Partial<ForgeLink>): ForgeLink => ({
-  id: 'a', tracker_id: 't1', account_id: 'x', kind: 'github', base_url: 'https://github.com', login: 'alex', emails: [], since: null,
+  id: 'a', tracker_id: 't1', account_id: 'x', kind: 'github', base_url: 'https://github.com', login: 'alex', name: null, icon: null, emails: [], since: null,
   created_at: '', last_sync_at: null, last_error: null, stats: null, syncing: false, ...over,
 });
 
@@ -36,6 +36,10 @@ describe('forges', () => {
   it('names accounts and keeps those of a tracker', () => {
     expect(forgeName(acc({}), 'GitHub')).toBe('GitHub · alex');
     expect(forgeName(acc({ kind: 'forgejo', base_url: 'https://git.example.org' }), 'Forgejo')).toBe('git.example.org · alex');
+    expect(forgeName(acc({ name: ' Perso ' }), 'GitHub')).toBe('Perso');
+    expect(forgeName(acc({ name: ' ' }), 'GitHub')).toBe('GitHub · alex');
+    expect(forgeIcon(acc({}))).toBe('🐙');
+    expect(forgeIcon(acc({ icon: '🎸' }))).toBe('🎸');
     expect(trackerForges([acc({ id: 'a' }), acc({ id: 'b', tracker_id: 't2' })], 't1').map((a) => a.id)).toEqual(['a']);
   });
 

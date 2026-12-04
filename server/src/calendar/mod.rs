@@ -33,9 +33,20 @@ pub const INTERVAL: Duration = Duration::from_secs(30 * 60);
 /// Id of the LifeLog event made from a calendar event. Same recipe in the app
 /// (`app/src/lib/io/ics.ts`), so a file import and a linked calendar meet on the same rows.
 pub fn event_id(tracker_id: &str, uid: &str, recurrence: Option<&str>) -> String {
+    event_id_at(tracker_id, uid, recurrence, 0)
+}
+
+/// [`event_id`] for a feed at this epoch: a feed that forgets what it once brought moves to
+/// the next epoch, so what the user erased for good can be added again.
+pub fn event_id_at(tracker_id: &str, uid: &str, recurrence: Option<&str>, epoch: i64) -> String {
+    let at = if epoch > 0 {
+        format!("\n{epoch}")
+    } else {
+        String::new()
+    };
     let d = Sha256::digest(
         format!(
-            "lifelog-calendar\n{tracker_id}\n{uid}\n{}",
+            "lifelog-calendar\n{tracker_id}\n{uid}\n{}{at}",
             recurrence.unwrap_or("")
         )
         .as_bytes(),
@@ -206,6 +217,8 @@ pub struct Feed {
     pub hint: String,
     /// The CalDAV account it is read with.
     pub account_id: Option<String>,
+    /// The icon the user gave it, shown on its entries (the calendar one by default).
+    pub icon: Option<String>,
     pub include_past: bool,
     pub title_filter: Option<String>,
     pub created_at: String,
@@ -216,6 +229,8 @@ pub struct Feed {
     user_id: String,
     #[serde(skip)]
     secret: String,
+    #[serde(skip)]
+    epoch: i64,
 }
 
 #[derive(Debug, Default, Clone, Copy, Serialize)]
@@ -225,6 +240,8 @@ pub struct Stats {
     pub added: u32,
     pub updated: u32,
     pub removed: u32,
+    /// Events of the calendar that were erased for good, and stay out.
+    pub erased: u32,
 }
 
 /// The events that a feed keeps: title filter, and past events only if asked.
@@ -261,6 +278,7 @@ fn source_feed(row: &Row) -> Option<String> {
 }
 
 /// Rows to write so that the tracker matches the calendar.
+#[allow(clippy::too_many_arguments)]
 pub async fn plan(
     state: &AppState,
     user_id: &str,
@@ -269,8 +287,11 @@ pub async fn plan(
     cal_name: &str,
     events: &[CalEvent],
     now_at: DateTime<Utc>,
+    reset: bool,
+    epoch: i64,
 ) -> Result<(ChangeSet, Stats)> {
     let span = state.db.tracker_is_span(user_id, tracker_id).await?;
+    let purged = state.db.purged_event_ids(user_id).await?;
     let existing: HashMap<String, Row> = state
         .db
         .calendar_events(user_id, tracker_id)
@@ -283,7 +304,12 @@ pub async fn plan(
     let mut seen = HashSet::new();
     let now_s = iso(now_at);
     for e in events {
-        let id = event_id(tracker_id, &e.uid, e.recurrence.as_deref());
+        // The entry is the one already there at any epoch, else a new one at this epoch.
+        let id = (0..=epoch)
+            .rev()
+            .map(|n| event_id_at(tracker_id, &e.uid, e.recurrence.as_deref(), n))
+            .find(|i| existing.contains_key(i))
+            .unwrap_or_else(|| event_id_at(tracker_id, &e.uid, e.recurrence.as_deref(), epoch));
         if !seen.insert(id.clone()) {
             continue;
         }
@@ -311,8 +337,10 @@ pub async fn plan(
         let ended = if span { e.end.map(iso) } else { None };
         let source = source_json(feed_id, cal_name, e);
         match current {
-            // In the trash: the user chose not to count it.
-            Some(_) if live.is_none() => {}
+            // In the trash: the user chose not to count it (a reimport puts it back).
+            Some(_) if live.is_none() && !reset => {}
+            // Erased for good: it stays out.
+            None if purged.contains(&id) => stats.erased += 1,
             None => {
                 let mut row = Row::new();
                 row.insert("id".into(), json!(id));
@@ -333,8 +361,11 @@ pub async fn plan(
             Some(row) => {
                 let old_note = row.get("note").and_then(Value::as_str);
                 // A note written in LifeLog wins over the calendar's.
-                let edited = old_note.is_some() && old_note.map(str::to_string) != source_note(row);
+                let edited = !reset
+                    && old_note.is_some()
+                    && old_note.map(str::to_string) != source_note(row);
                 let mut next = row.clone();
+                next.insert("deleted_at".into(), Value::Null);
                 next.insert("occurred_at".into(), json!(iso(e.start)));
                 next.insert("tz_offset".into(), json!(e.tz_offset));
                 if span {
@@ -346,6 +377,7 @@ pub async fn plan(
                 next.insert("source".into(), json!(source));
                 let same = ["occurred_at", "tz_offset", "ended_at", "note", "source"]
                     .iter()
+                    .chain(std::iter::once(&"deleted_at"))
                     .all(|k| {
                         let (a, b) = (row.get(*k), next.get(*k));
                         // Dates are compared as instants (the app may write them differently).
@@ -370,8 +402,22 @@ pub async fn plan(
             }
         }
     }
+    // A reimport erases for good the entries of this feed that the calendar no longer has.
+    if reset {
+        for (id, row) in &existing {
+            if !seen.contains(id) && source_feed(row).as_deref() == Some(feed_id) {
+                let mut p = Row::new();
+                p.insert("id".into(), json!(id));
+                p.insert("tbl".into(), json!("event"));
+                p.insert("updated_at".into(), json!(state.hlc.now()));
+                p.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
+                out.purge.push(p);
+                stats.removed += 1;
+            }
+        }
+    }
     // Future events of this feed that left the calendar.
-    for (id, row) in &existing {
+    for (id, row) in existing.iter().filter(|_| !reset) {
         let future = row
             .get("occurred_at")
             .and_then(Value::as_str)
@@ -392,6 +438,13 @@ pub async fn plan(
 
 /// Reads a linked calendar and updates its tracker.
 pub async fn sync(state: &AppState, feed: &Feed) -> Result<Stats> {
+    sync_with(state, feed, false).await
+}
+
+/// [`sync`], or with `reset` a reimport: every event is put back as freshly read (the ones
+/// in the trash come back, what the user changed is lost) and the feed's entries that the
+/// calendar no longer has are erased for good.
+pub async fn sync_with(state: &AppState, feed: &Feed, reset: bool) -> Result<Stats> {
     let result = async {
         if !state
             .db
@@ -415,6 +468,8 @@ pub async fn sync(state: &AppState, feed: &Feed) -> Result<Stats> {
             &feed.name,
             &events,
             Utc::now(),
+            reset,
+            feed.epoch,
         )
         .await?;
         if !changes.is_empty() {
@@ -492,6 +547,8 @@ fn feed_from(r: &sqlx::any::AnyRow) -> Result<Feed> {
         name: r.try_get("name")?,
         hint: r.try_get("hint")?,
         account_id: r.try_get("account_id")?,
+        icon: r.try_get("icon")?,
+        epoch: r.try_get("epoch")?,
         secret: r.try_get("secret")?,
         include_past: r.try_get::<i64, _>("include_past")? != 0,
         title_filter: r.try_get("title_filter")?,
@@ -504,7 +561,7 @@ fn feed_from(r: &sqlx::any::AnyRow) -> Result<Feed> {
     })
 }
 
-const FEED_COLUMNS: &str = "id, user_id, tracker_id, kind, name, hint, account_id, secret, CAST(include_past AS BIGINT) AS include_past, title_filter, created_at, last_sync_at, last_error, stats";
+const FEED_COLUMNS: &str = "id, user_id, tracker_id, kind, name, hint, account_id, icon, CAST(COALESCE(epoch, 0) AS BIGINT) AS epoch, secret, CAST(include_past AS BIGINT) AS include_past, title_filter, created_at, last_sync_at, last_error, stats";
 
 impl Db {
     pub async fn insert_feed(&self, user_id: &str, sealed: &str, f: &NewFeed<'_>) -> Result<Feed> {
@@ -562,6 +619,37 @@ impl Db {
         .iter()
         .map(feed_from)
         .collect()
+    }
+
+    /// Gives a calendar a name (none keeps the current one) and an icon (none: the default).
+    pub async fn set_feed_look(
+        &self,
+        user_id: &str,
+        id: &str,
+        name: Option<&str>,
+        icon: Option<&str>,
+    ) -> Result<bool> {
+        Ok(sqlx::query(
+            "UPDATE calendar_feed SET name = COALESCE($1, name), icon = $2 WHERE user_id = $3 AND id = $4",
+        )
+        .bind(name)
+        .bind(icon)
+        .bind(user_id)
+        .bind(id)
+        .execute(&self.pool)
+        .await?
+        .rows_affected()
+            > 0)
+    }
+
+    /// Moves a calendar to the next epoch: what it brought and was erased for good can come back.
+    pub async fn bump_feed_epoch(&self, user_id: &str, id: &str) -> Result<()> {
+        sqlx::query("UPDATE calendar_feed SET epoch = COALESCE(epoch, 0) + 1 WHERE user_id = $1 AND id = $2")
+            .bind(user_id)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     pub async fn delete_feed(&self, user_id: &str, id: &str) -> Result<bool> {

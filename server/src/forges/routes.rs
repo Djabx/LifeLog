@@ -2,7 +2,7 @@
 //! with an API token).
 
 use super::remote::{self, clean_emails, Kind, Remote};
-use super::{running, sync, Link, NewAccount};
+use super::{running, sync_with, Link, NewAccount};
 use crate::auth::require_user;
 use crate::error::AppError;
 use crate::AppState;
@@ -120,6 +120,30 @@ impl Removal {
     }
 }
 
+/// PATCH /api/v1/forge-accounts/{id} — its name and icon (empty: the default ones).
+pub async fn update_account(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(id): Path<String>,
+    Json(b): Json<crate::look::Look>,
+) -> Result<Json<Value>, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    let (name, icon) = (b.name(), b.icon());
+    if !state
+        .db
+        .set_forge_account_look(&uid, &id, name.as_deref(), icon.as_deref())
+        .await?
+    {
+        return Err(AppError::NotFound);
+    }
+    let account = state
+        .db
+        .forge_account(&uid, &id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(json!({ "account": account })))
+}
+
 /// DELETE /api/v1/forge-accounts/{id} — forgets the token and unlinks every tracker.
 /// The entries stay, unless `?entries=trash`.
 pub async fn remove_account(
@@ -154,10 +178,11 @@ fn view(state: &AppState, l: &Link) -> Value {
 }
 
 /// Reads a link in the background: a first reading can take a few minutes.
-fn spawn_sync(state: &AppState, l: &Link) -> Value {
+/// With `reset`, the whole history is read again and the account's entries rebuilt.
+fn spawn_sync(state: &AppState, l: &Link, reset: bool) -> Value {
     let task = (state.clone(), l.clone());
     tokio::spawn(async move {
-        let _ = sync(&task.0, &task.1).await;
+        let _ = sync_with(&task.0, &task.1, reset).await;
     });
     let mut v = view(state, l);
     v["syncing"] = json!(true);
@@ -236,7 +261,7 @@ pub async fn create(
         .await?;
     Ok((
         StatusCode::CREATED,
-        Json(json!({ "forge": spawn_sync(&state, &link) })),
+        Json(json!({ "forge": spawn_sync(&state, &link, false) })),
     ))
 }
 
@@ -265,7 +290,7 @@ pub async fn update(
         .forge_link(&uid, &id)
         .await?
         .ok_or(AppError::NotFound)?;
-    Ok(Json(json!({ "forge": spawn_sync(&state, &link) })))
+    Ok(Json(json!({ "forge": spawn_sync(&state, &link, false) })))
 }
 
 /// POST /api/v1/forges/{id}/sync — reads it now, in the background.
@@ -282,7 +307,38 @@ pub async fn sync_now(
         .ok_or(AppError::NotFound)?;
     Ok((
         StatusCode::ACCEPTED,
-        Json(json!({ "forge": spawn_sync(&state, &link) })),
+        Json(json!({ "forge": spawn_sync(&state, &link, false) })),
+    ))
+}
+
+/// POST /api/v1/forges/{id}/reimport — reads the whole history again, in the background:
+/// the entries of the account in this tracker are put back as freshly imported (what the
+/// user changed in them is lost, the trashed ones come back) and the ones that no longer
+/// match are erased for good. What was typed by hand stays.
+pub async fn reimport(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(id): Path<String>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    let uid = limited(&state, &jar).await?;
+    let link = state
+        .db
+        .forge_link(&uid, &id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if running(&state, &link.id) {
+        return Err(AppError::BadRequest("une lecture est déjà en cours".into()));
+    }
+    // What this account brought and was erased for good is forgotten: it can come back.
+    state.db.bump_forge_epoch(&uid, &link.id).await?;
+    let link = state
+        .db
+        .forge_link(&uid, &id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(json!({ "forge": spawn_sync(&state, &link, true) })),
     ))
 }
 

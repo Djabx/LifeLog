@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { readSource } from '../../lib/io/ics';
-  import { readCommitSource, type ForgeKind } from '../../lib/forges';
+  import type { ForgeKind } from '../../lib/forges';
   import { HAND, originOf, type Origin } from '../../lib/origin';
+  import { loadSources, lookOf } from '../../lib/sources.svelte';
+  import { sync } from '../../lib/sync/sync.svelte';
   import { app, clock, viewOf } from '../../lib/state.svelte';
   import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtNumber, fmtRelative, humanDuration, locale, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
@@ -29,11 +30,22 @@
   const view = $derived(tracker ? viewOf(tracker, clock.now) : null);
   const color = $derived(tracker?.color ?? 'var(--accent)');
 
+  const originOfEvent = (e: LifeEvent) => originOf(e, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf);
+  /** The origin of an entry a source brought, none for what was typed by hand. */
+  const brought = (e: LifeEvent): Origin | null => {
+    const o = originOfEvent(e);
+    return o.key === HAND.key ? null : { ...o, label: o.label || t('origin.forge') };
+  };
+  // The names and icons the user gave to the sources (server settings).
+  $effect(() => {
+    if (sync.mode === 'server' && sync.user) void loadSources();
+  });
+
   /** Origins seen in the entries (by hand, a forge account, a calendar), when there are several. */
   const origins = $derived.by(() => {
     const seen = new Map<string, Origin & { n: number }>();
     for (const e of [...(view?.events ?? []), ...(view?.upcoming ?? [])]) {
-      const o = originOf(e, (k: ForgeKind) => t(`forge.kind.${k}`));
+      const o = originOfEvent(e);
       const known = seen.get(o.key);
       if (known) known.n++;
       else seen.set(o.key, { ...o, label: o.key === HAND.key ? t('origin.hand') : o.label || t('origin.forge'), n: 1 });
@@ -42,7 +54,7 @@
   });
   /** Origins switched off in the statistics. */
   let hiddenOrigins = $state<string[]>([]);
-  const fromShown = (e: LifeEvent) => !hiddenOrigins.includes(originOf(e, (k: ForgeKind) => t(`forge.kind.${k}`)).key);
+  const fromShown = (e: LifeEvent) => !hiddenOrigins.includes(originOfEvent(e).key);
   const toggleOrigin = (key: string) => (hiddenOrigins = hiddenOrigins.includes(key) ? hiddenOrigins.filter((k) => k !== key) : [...hiddenOrigins, key]);
 
   /** What the statistics tab shows: the same view, without the origins switched off. */
@@ -250,7 +262,7 @@
         {#each view.upcoming as e (e.id)}
           <li>
             <button class="ev" onclick={() => (editing = e)}>
-              <span class="until">📅 {untilLabel(Date.parse(e.occurred_at), clock.now)} <span class="badge">{t('up.badge')}</span>{#if e.source}{' '}<span class="badge cal" title={t('cal.badgeTitle', { name: readSource(e.source)?.cal ?? '' })}>📆</span>{/if}</span>
+              <span class="until">📅 {untilLabel(Date.parse(e.occurred_at), clock.now)} <span class="badge">{t('up.badge')}</span>{#if brought(e)}{' '}<span class="badge cal" title={brought(e)?.label}>{brought(e)?.icon}{#if origins.length}{' '}{brought(e)?.label}{/if}</span>{/if}</span>
               <span class="small">{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · {clockDuration(durationOf(e))}{/if}</span>
               {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
               {#if e.note}<span class="small muted">{e.note}</span>{/if}
@@ -279,7 +291,7 @@
           {#each history.slice(0, shown) as e (e.id)}
             <li>
               <button class="ev" onclick={() => (editing = e)}>
-                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}{#if readSource(e.source)}{' '}<span class="badge cal" title={t('cal.badgeTitle', { name: readSource(e.source)?.cal ?? '' })}>📆</span>{:else if readCommitSource(e.source)}{' '}<span class="badge cal" title={t('forge.badgeTitle', { repo: readCommitSource(e.source)?.repo ?? '' })}>🧑‍💻</span>{/if}</span>
+                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}{#if brought(e)}{' '}<span class="badge cal" title={brought(e)?.label}>{brought(e)?.icon}{#if origins.length}{' '}{brought(e)?.label}{/if}</span>{/if}</span>
                 {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
                 {#if e.note}<span class="small muted">{e.note}</span>{/if}
               </button>

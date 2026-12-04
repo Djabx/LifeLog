@@ -15,6 +15,10 @@ export interface ForgeAccount {
   login: string;
   /** Addresses the forge knows for the account. */
   emails: string[];
+  /** The name the user gave it, shown instead of « GitHub · alex ». */
+  name: string | null;
+  /** The icon the user gave it, shown on its entries. */
+  icon: string | null;
   created_at: string;
 }
 
@@ -27,6 +31,9 @@ export interface ForgeLink {
   /** The instance, e.g. https://github.com or https://git.example.org. */
   base_url: string;
   login: string;
+  /** Name and icon of the account. */
+  name: string | null;
+  icon: string | null;
   /** Author addresses that count as the user's. */
   emails: string[];
   /** Where the history starts, null for all of it. */
@@ -34,7 +41,7 @@ export interface ForgeLink {
   created_at: string;
   last_sync_at: string | null;
   last_error: string | null;
-  stats: { repos: number; mine: number; added: number } | null;
+  stats: { repos: number; mine: number; added: number; erased?: number } | null;
   /** A reading is running on the server. */
   syncing: boolean;
 }
@@ -101,11 +108,21 @@ export function trackerForges(all: ForgeLink[], trackerId: string): ForgeLink[] 
   return all.filter((a) => a.tracker_id === trackerId);
 }
 
-/** How an account is named in a list: « GitHub · alex » or « git.example.org · alex ». */
-export function forgeName(a: Pick<ForgeAccount, 'kind' | 'base_url' | 'login'>, kindLabel: string): string {
+/** How an account is named when the user did not name it: « GitHub · alex » or « git.example.org · alex ». */
+export function forgeDefaultName(a: Pick<ForgeAccount, 'kind' | 'base_url' | 'login'>, kindLabel: string): string {
   const h = host(a.base_url);
   const where = h === host(defaultInstance(a.kind)) ? kindLabel : h;
   return `${where} · ${a.login}`;
+}
+
+/** The name of an account in a list: the one the user gave it, else its default one. */
+export function forgeName(a: Pick<ForgeAccount, 'kind' | 'base_url' | 'login'> & { name?: string | null }, kindLabel: string): string {
+  return a.name?.trim() || forgeDefaultName(a, kindLabel);
+}
+
+/** The icon of an account: the one the user gave it, else its forge's. */
+export function forgeIcon(a: Pick<ForgeAccount, 'kind'> & { icon?: string | null }): string {
+  return a.icon?.trim() || FORGE_ICONS[a.kind];
 }
 
 /** The first day of the current year, at midnight (local), as the date field shows it. */

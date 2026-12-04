@@ -8,6 +8,8 @@
   import type { Tracker } from '../../lib/types';
   import { caldavName, type CaldavAccount, type RemoteCalendar } from '../../lib/caldav';
   import CaldavAccountForm from './CaldavAccountForm.svelte';
+  import SourceLookForm from './SourceLookForm.svelte';
+  import { loadSources } from '../../lib/sources.svelte';
 
   /**
    * Calendars that feed a tracker: a public link or a calendar of a CalDAV account (set in
@@ -23,9 +25,10 @@
     name: string;
     hint: string;
     account_id: string | null;
+    icon: string | null;
     last_sync_at: string | null;
     last_error: string | null;
-    stats: { upcoming: number; past: number } | null;
+    stats: { upcoming: number; past: number; erased?: number } | null;
   }
   interface Brief {
     title: string;
@@ -202,6 +205,25 @@
       await loadFeeds();
     });
 
+  /** The calendar whose name and icon are being changed. */
+  let looking = $state<string | null>(null);
+  async function saveLook(f: Feed, name: string, icon: string) {
+    await api(`/api/v1/calendars/${f.id}`, { method: 'PATCH', json: { name: name || null, icon: icon || null } });
+    looking = null;
+    toast(t('look.saved'), { icon: icon || '📆' });
+    await Promise.all([loadFeeds(), loadSources()]);
+  }
+
+  const reimport = (f: Feed) =>
+    run(async () => {
+      if (!confirm(t('reimport.confirmCal', { name: f.name }))) return;
+      doing = t('cal.reading');
+      await api(`/api/v1/calendars/${f.id}/reimport`, { method: 'POST' });
+      await syncNow();
+      toast(t('reimport.done', { name: f.name }), { icon: '♻️' });
+      await loadFeeds();
+    });
+
   const unlink = (f: Feed) =>
     run(async () => {
       if (!confirm(t('cal.unlinkConfirm', { name: f.name }))) return;
@@ -279,7 +301,7 @@
   {#each feeds as f (f.id)}
     <div class="feed">
       <div class="head">
-        <b>{f.name}</b> <span class="pill">{t(`cal.kind.${f.kind}`)}</span>
+        <span aria-hidden="true">{f.icon || '📆'}</span> <b>{f.name}</b> <span class="pill">{t(`cal.kind.${f.kind}`)}</span>
         <div class="small muted hint">{f.hint}</div>
       </div>
       {#if f.last_error}<div class="banner warn small">{f.last_error}</div>{/if}
@@ -287,9 +309,15 @@
         {f.last_sync_at ? t('cal.lastSync', { when: fmtRelative(Date.parse(f.last_sync_at), clock.now) }) : t('cal.neverSynced')}
         {#if f.stats}· {t('cal.stats', { upcoming: f.stats.upcoming, past: f.stats.past })}{/if}
       </div>
+      {#if f.stats?.erased}<div class="small muted">🕳️ {t('erased.cal', { n: f.stats.erased })}</div>{/if}
       <div class="small muted">{t('cal.every')}</div>
+      {#if looking === f.id}
+        <SourceLookForm name={f.name} icon={f.icon} defaultName={f.name} defaultIcon="📆" onsave={(n, i) => saveLook(f, n, i)} oncancel={() => (looking = null)} />
+      {/if}
       <div class="row">
         <button type="button" class="btn small" disabled={busy} onclick={() => syncFeed(f)}>{t('cal.syncNow')}</button>
+        <button type="button" class="btn small" aria-expanded={looking === f.id} onclick={() => (looking = looking === f.id ? null : f.id)}>🎨 {t('look.edit')}</button>
+        <button type="button" class="btn small" disabled={busy} onclick={() => reimport(f)}>♻️ {t('reimport.button')}</button>
         <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(f)}>{t('cal.unlink')}</button>
       </div>
     </div>
@@ -405,6 +433,7 @@
 
 <style>
   .cal { display: grid; gap: 12px; }
+  .row { flex-wrap: wrap; }
   .intro { margin: 0; }
   .feed { display: grid; gap: 6px; background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px 14px; }
   .hint { font-family: ui-monospace, monospace; font-size: 0.8rem; overflow-wrap: anywhere; }
