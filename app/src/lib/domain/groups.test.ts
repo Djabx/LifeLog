@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultMode, groupNames, inGroup, splitHome } from './groups';
+import { defaultMode, groupNames, inGroup, searchTrackers, splitHome } from './groups';
 
 const trs = [{ grp: null }, { grp: 'Santé' }, { grp: 'Sport' }, { grp: 'Santé' }];
 
@@ -24,5 +24,14 @@ describe('groups', () => {
     expect(splitHome([xs[1]], (x) => x.pinned === 1, null, 'tiles')).toEqual({ tiles: [xs[1]], rows: [] });
     expect(splitHome(xs, (x) => x.pinned === 1, 'G', 'list')).toEqual({ tiles: [], rows: xs });
     expect(splitHome(xs, (x) => x.pinned === 1, 'G', 'tiles')).toEqual({ tiles: xs, rows: [] });
+  });
+  it('searches names and groups, ignoring case and accents, all words required', () => {
+    const xs = [{ name: 'Fréquence cardiaque', grp: 'Santé' }, { name: 'Pas', grp: 'Santé' }, { name: 'Café', grp: null }];
+    expect(searchTrackers(xs, 'FREQ')).toEqual([xs[0]]);
+    expect(searchTrackers(xs, 'sante')).toEqual([xs[0], xs[1]]);
+    expect(searchTrackers(xs, 'cafe')).toEqual([xs[2]]);
+    expect(searchTrackers(xs, 'sante pas')).toEqual([xs[1]]);
+    expect(searchTrackers(xs, 'zzz')).toEqual([]);
+    expect(searchTrackers(xs, '  ')).toHaveLength(3);
   });
 });

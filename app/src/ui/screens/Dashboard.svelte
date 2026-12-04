@@ -13,7 +13,7 @@
   import SyncBadge from '../components/SyncBadge.svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
-  import { defaultMode, groupNames, inGroup, splitHome, type HomeMode } from '../../lib/domain/groups';
+  import { defaultMode, groupNames, inGroup, searchTrackers, splitHome, type HomeMode } from '../../lib/domain/groups';
   import { tileSize } from '../../lib/domain/tile';
   import { moveTo, slotAt, type Slot } from '../../lib/domain/reorder';
   import { haptic, prefersReducedMotion } from '../../lib/haptics';
@@ -71,7 +71,14 @@
     stopSelecting();
     toast(t('dash.select.done', { n: ids.length }), { icon: '🗑️', action: { label: t('common.undo'), run: () => void Promise.all(ids.map((id) => db.write('restoreTracker', id))) } });
   }
-  const layout = $derived(splitHome(visible, (v) => v.tracker.pinned === 1, group, mode));
+  // ---------- search: filters live over every group (all local, so it works offline) ----------
+  let searching = $state(false);
+  let query = $state('');
+  const searchActive = $derived(searching && query.trim() !== '');
+  const found = $derived(searchActive ? views.filter((v) => searchTrackers([v.tracker], query).length > 0) : []);
+  function openSearch() { searching = true; }
+  function closeSearch() { searching = false; query = ''; }
+  const layout = $derived(searchActive ? { tiles: [], rows: found } : splitHome(visible, (v) => v.tracker.pinned === 1, group, mode));
   const tileViews = $derived(layout.tiles);
   const rowViews = $derived(layout.rows);
   function pickGroup(g: string | null) {
@@ -287,6 +294,9 @@
     {#if app.trackers.length > 1}
       <button class="icon-btn" class:on={reordering} onclick={reordering ? finishReorder : startReorder} aria-pressed={reordering} aria-label={t('dash.reorder')} title={t('dash.reorder')}>↕️</button>
     {/if}
+    {#if app.trackers.length > 1 && !reordering}
+      <button class="icon-btn" class:on={searching} onclick={searching ? closeSearch : openSearch} aria-pressed={searching} aria-label={t('dash.search')} title={t('dash.search')}>🔍</button>
+    {/if}
     <button class="icon-btn" onclick={() => go('settings')} aria-label={t('dash.settings')} title={t('dash.settings')}>⚙️</button>
   </header>
 
@@ -317,14 +327,23 @@
     </ol>
     <div class="row" style="margin-top:12px"><button class="btn primary" onclick={finishReorder}>{t('dash.reorder.done')}</button></div>
   {:else}
-    {#if groups.length}
+    {#if searching}
+      <div class="search" role="search">
+        <span aria-hidden="true">🔍</span>
+        <!-- svelte-ignore a11y_autofocus -->
+        <input type="search" autofocus bind:value={query} placeholder={t('dash.search.placeholder')} aria-label={t('dash.search')} onkeydown={(e) => { if (e.key === 'Escape') closeSearch(); }} />
+        <button class="link" onclick={closeSearch} aria-label={t('common.cancel')}>✕</button>
+      </div>
+      {#if searchActive && !found.length}<p class="muted center">{t('dash.search.none')}</p>{/if}
+    {/if}
+    {#if groups.length && !searchActive}
       <nav class="chips" aria-label={t('form.group')}>
         <button class="chip" class:on={group === null} aria-pressed={group === null} onclick={() => pickGroup(null)}>{t('dash.all')} <small>{views.length}</small></button>
         {#each groups as g (g)}
           <button class="chip" class:on={group === g} aria-pressed={group === g} onclick={() => pickGroup(g)}>{g} <small>{inGroup(allViews.map((v) => v.tracker), g).length}</small></button>
         {/each}
       </nav>
-      {#if group !== null}
+      {#if group !== null && !searchActive}
         <div class="seg" role="group" aria-label={t('dash.mode')}>
           <button aria-pressed={mode === 'tiles'} onclick={() => pickMode('tiles')}>▦ {t('dash.mode.tiles')}</button>
           <button aria-pressed={mode === 'list'} onclick={() => pickMode('list')}>☰ {t('dash.mode.list')}</button>
@@ -359,7 +378,7 @@
     {#if rowViews.length}
       <section class="list" aria-label={t('dash.list')}>
         <div class="lh">
-          <h2 class="lab">{#if group === null}{t('dash.rest')} {/if}<small>{rowViews.length}</small></h2>
+          <h2 class="lab">{#if searchActive}{t('dash.search.results')} {:else if group === null}{t('dash.rest')} {/if}<small>{rowViews.length}</small></h2>
           {#if selecting}
             <button class="link" onclick={() => (picked = picked.length === rowViews.length ? [] : rowViews.map((v) => v.tracker.id))}>{picked.length === rowViews.length ? t('dash.select.none') : t('dash.select.all')}</button>
             <button class="link" onclick={stopSelecting}>{t('common.cancel')}</button>
@@ -385,7 +404,7 @@
         <TrackerCard view={liftedView} now={clock.now} onlog={() => {}} lifted />
       </div>
     {/if}
-    {#if views.length > 1}<p class="small muted hint">{t('dash.dragHint')}</p>{/if}
+    {#if views.length > 1 && !searchActive}<p class="small muted hint">{t('dash.dragHint')}</p>{/if}
   {/if}
 </div>
 
@@ -422,6 +441,10 @@
   .seg button { flex: 1; border: 0; background: none; border-radius: 999px; padding: 6px; font-weight: 700; cursor: pointer; color: var(--muted); }
   .seg button[aria-pressed='true'] { background: var(--surface); color: var(--text); }
   .list { background: var(--surface); border-radius: var(--radius-sm); margin: 12px 0; overflow: hidden; }
+  .search { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 4px 14px; border-radius: 999px; background: var(--surface); border: 2px solid var(--accent); }
+  .search input::-webkit-search-cancel-button { display: none; }
+  .search input { flex: 1; min-width: 0; border: 0; background: none; padding: 8px 0; font-size: 1rem; outline: none; }
+  .center { text-align: center; }
   .lh { display: flex; align-items: center; gap: 12px; padding: 10px 14px 6px; }
   .lh .lab { flex: 1; padding: 0; }
   .link { border: 0; background: none; color: var(--accent); font-weight: 700; cursor: pointer; padding: 0; }
@@ -431,6 +454,7 @@
   .actionbar .btn:disabled { opacity: 0.4; }
   .actionbar .danger { background: var(--bad); color: #fff; border: 0; border-radius: 999px; min-height: 42px; padding: 0 18px; font-weight: 800; cursor: pointer; }
   .actionbar .danger:disabled { opacity: 0.4; }
+  .list .lab { display: flex; gap: 6px; align-items: baseline; }
   .list .lab { margin: 0; padding: 10px 14px 6px; font-size: 0.85rem; color: var(--muted); font-weight: 800; }
   .list :global(.row:first-of-type) { border-top: 0; }
   .chip.on small { color: inherit; opacity: 0.8; }

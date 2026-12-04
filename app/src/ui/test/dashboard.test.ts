@@ -135,6 +135,33 @@ describe('home screen', () => {
     await waitFor(() => expect([grpOf('Steps'), grpOf('Weight')]).toEqual([null, null]));
   });
 
+  it('searches every group live, shows the matches as rows, and closes', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
+    const user = userEvent.setup();
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
+      void api.saveTracker({ ...base, name: 'Fréquence cardiaque', polarity: 'neutral', manual: 0, grp: 'Health' }, []);
+      void api.saveTracker({ ...base, name: 'Poids', polarity: 'neutral', grp: 'Health' }, []);
+    });
+    await user.click(await screen.findByRole('button', { name: 'Search' }));
+    const box = screen.getByRole('searchbox', { name: 'Search' });
+    await user.type(box, 'frequ');
+    const list = await screen.findByRole('region', { name: 'List' });
+    expect(within(list).getByText('Fréquence cardiaque')).toBeInTheDocument();
+    expect(within(list).queryByText('Poids')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    await user.clear(box);
+    await user.type(box, 'health');
+    expect(within(await screen.findByRole('region', { name: 'List' })).getAllByRole('button', { name: /^(Poids|Fréquence cardiaque)$/ })).toHaveLength(2);
+    await user.clear(box);
+    await user.type(box, 'zzz');
+    expect(await screen.findByText('No tracker matches.')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.getByText('Cigarette')).toBeInTheDocument();
+  });
+
   it('lists an external-only group by default, and switches to tiles', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     localStorage.removeItem('lifelog.homeModes');
