@@ -14,6 +14,7 @@ describe('demo data', () => {
     const demo = demoData(NOW);
     expect(demo.map((d) => d.tracker.icon)).toEqual(['🧘', '🚬', '🏃', '😴', '☕', '🎸', '⚖️']);
     expect(demo.every((d) => d.tracker.name.endsWith(' (demo)'))).toBe(true);
+    expect(demo.every((d) => d.tracker.grp === 'Demo')).toBe(true);
     for (const d of demo) {
       expect(d.events.length).toBeGreaterThan(4);
       // One value per field.

@@ -56,3 +56,14 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
   if (cal) return { key: `cal:${cal.feed ?? cal.cal}`, icon: '📆', label: cal.cal };
   return HAND;
 }
+
+/** The labels of where a tracker's entries come from (« Apple Santé », « GitHub · alex »…), hand-typed ones left out. */
+export function originLabels(events: readonly Pick<LifeEvent, 'source'>[], kindLabel: (k: ForgeKind) => string, look?: (key: string) => { icon: string; label: string } | undefined): string[] {
+  const seen = new Map<string, string>();
+  for (const e of events) {
+    if (!e.source) continue;
+    const o = originOf(e, kindLabel, look);
+    if (o.key !== HAND.key && !seen.has(o.key)) seen.set(o.key, o.label);
+  }
+  return [...seen.values()].filter(Boolean);
+}
