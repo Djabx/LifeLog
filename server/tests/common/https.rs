@@ -51,7 +51,11 @@ pub struct Server {
 
 impl Server {
     pub async fn start(app: Router) -> Server {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        // Test-only self-signed server: post-quantum support is irrelevant here, and
+        // rustls 0.23.48 deprecated the ring provider without offering a replacement.
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let _ = provider.install_default();
         let cert = rcgen::generate_simple_self_signed(HOSTS.map(String::from).to_vec()).unwrap();
         let der = cert.cert.der().clone();
         let key =
