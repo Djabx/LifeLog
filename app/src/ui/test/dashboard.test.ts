@@ -258,6 +258,8 @@ describe('home screen', () => {
 
   it('plans an event, then shows the countdown', async () => {
     const user = userEvent.setup();
+    // Late evening: the default plan must still be tomorrow, not the day after.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 4, 23, 3).getTime() });
     const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Concert', icon: '🎸', polarity: 'good', display_mode: 'frequency' }, []));
     await screen.findByRole('button', { name: '+1 Concert' });
     await user.click(menu('Concert'));

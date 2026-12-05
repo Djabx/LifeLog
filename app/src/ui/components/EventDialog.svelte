@@ -48,11 +48,10 @@
 
   let dialog: HTMLDialogElement;
 
-  /** Tomorrow, at the next full hour. */
+  /** Tomorrow (calendar day), at the next full hour, never past 23:00 (else late evening lands on the day after). */
   function defaultPlanned(): number {
-    const d = new Date(Date.now() + 86_400_000);
-    d.setMinutes(0, 0, 0);
-    d.setHours(d.getHours() + 1);
+    const now = new Date();
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, Math.min(now.getHours() + 1, 23));
     return d.getTime();
   }
 
