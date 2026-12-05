@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.14.0](https://github.com/Djabx/LifeLog/compare/v0.13.0...v0.14.0) (2026-12-05)
+
+
+### Features
+
+* **app:** group trackers and filter the home screen by group chip ([b505cc9](https://github.com/Djabx/LifeLog/commit/b505cc9dfe42d6c42896f946349c4f252f50cb20))
+* **app:** one import in Settings that recognizes the file ([bc9a3ea](https://github.com/Djabx/LifeLog/commit/bc9a3ea5b9e9d3ec2f9ce6ea8cd817f7305fd8c3))
+* **app:** pin trackers, compact list and multi-select on the home screen ([9ab3fa6](https://github.com/Djabx/LifeLog/commit/9ab3fa6b39e8c6db69ead193a664d4af9631638b))
+* **app:** pin, unpin and archive the selected trackers ([2128a26](https://github.com/Djabx/LifeLog/commit/2128a267e0679a3a33547f6e36309fd7d6d48884))
+* **app:** search trackers from the home screen ([47651dc](https://github.com/Djabx/LifeLog/commit/47651dc6a9be3c0af4eb88560d21ae29f5070d3a))
+* **app:** show where imported entries come from, search by origin, group the demo ([8476e4e](https://github.com/Djabx/LifeLog/commit/8476e4e50208e9987a11ceee76e542cdb9077f54))
+* **app:** tick trackers in the reorder screen instead of a separate selection mode ([0ea2897](https://github.com/Djabx/LifeLog/commit/0ea28975935f4128ae9f404a4e6511475901c322))
+
+
+### Bug Fixes
+
+* **app:** default planned time is tomorrow even late in the evening ([2d79645](https://github.com/Djabx/LifeLog/commit/2d79645e9fbe391bc319a3562ba542719e1b3f0c))
+* **server:** allow the deprecated rustls ring provider in the HTTPS test helper ([01c27d9](https://github.com/Djabx/LifeLog/commit/01c27d9230f2e188b1001744ae2fab3dfd352a19))
+
 ## [0.13.0](https://github.com/Djabx/LifeLog/compare/v0.12.0...v0.13.0) (2026-12-04)
 
 
