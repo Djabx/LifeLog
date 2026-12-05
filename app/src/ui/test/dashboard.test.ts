@@ -88,6 +88,9 @@ describe('home screen', () => {
     expect(m.app.trackers).toHaveLength(3);
     vi.stubGlobal('confirm', () => true);
     await user.click(within(bar).getByRole('button', { name: /Trash/ }));
+    // The bar says it is working and ignores taps until the batch is done.
+    expect(within(bar).getByRole('status')).toHaveTextContent('Working on 2 tracker(s)');
+    expect(within(bar).getByRole('button', { name: /Trash/ })).toBeDisabled();
     await waitFor(() => expect(m.app.trackers.map((tr) => tr.name)).toEqual(['Weight']));
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Undo' }));

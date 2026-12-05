@@ -189,15 +189,32 @@ export class Store {
     this.upsert('tracker', { ...t, archived_at: archived ? nowIso() : null, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
   }
 
+  /** Archives or unarchives several trackers in one transaction. */
+  setArchivedMany(ids: string[], archived: boolean): void {
+    this.tx(() => { for (const id of ids) this.setArchived(id, archived); });
+  }
+
+  /** Moves several trackers to the trash in one transaction (one commit instead of one per entry). */
+  deleteTrackers(ids: string[]): void {
+    this.tx(() => { for (const id of ids) this.deleteTracker(id); });
+  }
+
+  /** Brings several trackers back from the trash in one transaction. */
+  restoreTrackers(ids: string[]): void {
+    this.tx(() => { for (const id of ids) this.restoreTracker(id); });
+  }
+
   /** Pins or unpins several trackers at once. Returns the ids that changed, to undo it. */
   setPinned(ids: string[], pinned: boolean): string[] {
     const changed: string[] = [];
-    for (const id of ids) {
-      const t = this.getTracker(id);
-      if (!t || (t.pinned === 1) === pinned) continue;
-      changed.push(id);
-      this.upsert('tracker', { ...t, pinned: pinned ? 1 : null, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
-    }
+    this.tx(() => {
+      for (const id of ids) {
+        const t = this.getTracker(id);
+        if (!t || (t.pinned === 1) === pinned) continue;
+        changed.push(id);
+        this.upsert('tracker', { ...t, pinned: pinned ? 1 : null, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+      }
+    });
     return changed;
   }
 
@@ -213,12 +230,14 @@ export class Store {
   setGroup(ids: string[], grp: string | null): { id: string; grp: string | null }[] {
     const name = grp?.trim().slice(0, 40) || null;
     const before: { id: string; grp: string | null }[] = [];
-    for (const id of ids) {
-      const t = this.getTracker(id);
-      if (!t || (t.grp ?? null) === name) continue;
-      before.push({ id, grp: t.grp ?? null });
-      this.upsert('tracker', { ...t, grp: name, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
-    }
+    this.tx(() => {
+      for (const id of ids) {
+        const t = this.getTracker(id);
+        if (!t || (t.grp ?? null) === name) continue;
+        before.push({ id, grp: t.grp ?? null });
+        this.upsert('tracker', { ...t, grp: name, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+      }
+    });
     return before;
   }
 

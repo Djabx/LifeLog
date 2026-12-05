@@ -139,6 +139,7 @@ export const en: Record<Key, string> = {
   'dash.select.all': 'All',
   'dash.select.none': 'None',
   'dash.select.count': '{n} selected',
+  'dash.busy': 'Working on {n} tracker(s)…',
   'dash.select.trash': 'Trash',
   'dash.select.confirm': 'Move {n} tracker(s) to the trash? You can restore them for 30 days.',
   'dash.select.done': '{n} tracker(s) moved to the trash',

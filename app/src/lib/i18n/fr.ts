@@ -137,6 +137,7 @@ export const fr = {
   'dash.select.all': 'Tout',
   'dash.select.none': 'Rien',
   'dash.select.count': '{n} sélectionné(s)',
+  'dash.busy': 'Traitement de {n} compteur(s)…',
   'dash.select.trash': 'Corbeille',
   'dash.select.confirm': 'Mettre {n} compteur(s) à la corbeille ? Tu pourras les restaurer pendant 30 jours.',
   'dash.select.done': '{n} compteur(s) à la corbeille',
