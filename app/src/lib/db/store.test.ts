@@ -382,6 +382,24 @@ describe('Store', () => {
     expect(a.setPinned([x.id], false)).toEqual([]);
   });
 
+  it('archives, trashes and restores several trackers in one go', async () => {
+    const a = await newStore();
+    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const x = a.saveTracker(input);
+    const y = a.saveTracker({ ...input, name: 'B' });
+    a.saveEvent({ tracker_id: x.id });
+    a.setArchivedMany([x.id, y.id], true);
+    expect(a.listTrackers().map((t) => t.id)).toEqual([]);
+    a.setArchivedMany([x.id, y.id], false);
+    expect(a.listTrackers()).toHaveLength(2);
+    a.deleteTrackers([x.id, y.id]);
+    expect(a.listTrackers()).toHaveLength(0);
+    expect(a.listDeletedTrackers()).toHaveLength(2);
+    a.restoreTrackers([x.id, y.id]);
+    expect(a.listTrackers()).toHaveLength(2);
+    expect(a.listEvents(x.id)).toHaveLength(1);
+  });
+
   it('keeps pinned trackers and syncs them', async () => {
     const a = await newStore();
     const input = { name: 'Pas', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
