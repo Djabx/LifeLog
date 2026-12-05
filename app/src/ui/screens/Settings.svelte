@@ -3,6 +3,7 @@
   import { db } from '../../lib/db/client';
   import { fmtDate, i18n, setLang, t, type Lang } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
+  import { sniff } from '../../lib/io/sniff';
   import { download, stamp } from '../../lib/io/download';
   import { APP_VERSION, TRASH_DAYS } from '../../lib/db/store';
   import { APP_COMMIT } from '../../lib/pwa.svelte';
@@ -72,11 +73,24 @@
     }
   }
 
+  /** An Apple Health export waiting to be read (its own steps take over the import zone). */
+  let healthFile = $state<File | null>(null);
+
+  /** One import for everything: what the file is decides what happens next. */
   async function importFile(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    const kind = await sniff(file);
+    if (kind === 'zip' || kind === 'xml') {
+      healthFile = file;
+      return;
+    }
+    if (kind !== 'sqlite' && kind !== 'json') {
+      toast(t('settings.import.unknown'), {}, 8000);
+      return;
+    }
     busy = true;
     try {
       const sum = await db.write('importFile', new Uint8Array(await file.arrayBuffer()));
@@ -116,22 +130,30 @@
           {#if app.storageProblem?.issue === 'locked'}<button class="btn small retry" onclick={() => location.reload()}>{t('storage.retry')}</button>{/if}
           {#if app.storageProblem}<br /><span class="small muted">{app.storageProblem.detail}</span>{/if}
         </p>
-        <h3>{t('settings.export')}</h3>
-        <div class="row">
-          <button class="btn" disabled={busy} onclick={() => exportAs('sqlite')}>{t('settings.export.sqlite')}</button>
-          <button class="btn" disabled={busy} onclick={() => exportAs('json')}>{t('settings.export.json')}</button>
-          <button class="btn" disabled={busy} onclick={() => exportAs('csv')}>{t('settings.export.csv')}</button>
-        </div>
-        <h3>{t('settings.import')}</h3>
-        <p class="small muted">{t('settings.import.help')}</p>
-        <!-- Pas d'attribut accept : iOS ne connaît pas l'extension .sqlite et grise alors le fichier
-             dans son sélecteur. Le contenu est vérifié à l'import (SQLite ou JSON LifeLog). -->
-        <input type="file" onchange={importFile} disabled={busy} />
+        {#if healthFile}
+          <HealthImport file={healthFile} onclose={() => (healthFile = null)} />
+        {:else}
+          <label class="drop">
+            <span aria-hidden="true">📥</span>
+            <b>{t('settings.import')}</b>
+            <span class="small muted">{t('settings.import.help')}</span>
+            <span class="formats">
+              <i>💾 {t('settings.import.fmt.backup')}</i><i>❤️ {t('settings.import.fmt.health')}</i>
+            </span>
+            <!-- No accept attribute: iOS does not know the .sqlite extension and greys the file out in its picker.
+                 What the file is gets read from its content. -->
+            <input type="file" onchange={importFile} disabled={busy} aria-label={t('settings.import')} />
+          </label>
+        {/if}
+        {#if !healthFile}
+          <h3>{t('settings.export')}</h3>
+          <div class="row">
+            <button class="btn" disabled={busy} onclick={() => exportAs('sqlite')}>{t('settings.export.sqlite')}</button>
+            <button class="btn" disabled={busy} onclick={() => exportAs('json')}>{t('settings.export.json')}</button>
+            <button class="btn" disabled={busy} onclick={() => exportAs('csv')}>{t('settings.export.csv')}</button>
+          </div>
+        {/if}
       </div>
-    </Fold>
-
-    <Fold id="health" icon="❤️" color="#e5484d" title={t('health.title')} summary={t('health.sum')} {...fold('health')}>
-      {#if open === 'health'}<HealthImport />{/if}
     </Fold>
 
     {#if app.archived.length}
@@ -205,6 +227,12 @@
 
 <style>
   .folds { display: grid; gap: 12px; margin-top: 12px; }
+  .drop { position: relative; display: grid; gap: 4px; justify-items: center; text-align: center; padding: 20px 12px; margin: 4px 0 12px; border: 2px dashed var(--accent); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; font-size: 1rem; }
+  .drop b { font-family: var(--font-display); font-size: 1.05rem; }
+  .drop input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
+  .drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .formats { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
+  .formats i { font-style: normal; font-size: 0.75rem; font-weight: 700; background: var(--surface-2); border-radius: 999px; padding: 3px 10px; }
   .trash { padding: 4px 16px 4px; }
   .trash .trash-sub {
     font-family: inherit; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;

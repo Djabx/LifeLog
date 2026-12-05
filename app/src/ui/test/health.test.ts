@@ -15,14 +15,14 @@ beforeEach(() => {
 async function open(arrange?: Parameters<typeof loadApp>[1]) {
   const user = userEvent.setup();
   await loadApp('#/settings', arrange);
-  await user.click(await screen.findByRole('button', { name: /^Apple Health/ }));
+  await user.click(await screen.findByRole('button', { name: /^Data/ }));
   return user;
 }
 
 const panel = () => within(screen.getByRole('group', { name: 'Apple Health' }));
 
 const upload = async (user: ReturnType<typeof userEvent.setup>, blob: Blob, name = 'export.zip') =>
-  user.upload(screen.getByLabelText('Choose export.zip'), new File([blob], name, { type: 'application/zip' }));
+  user.upload(screen.getByLabelText('Import a file'), new File([blob], name, { type: 'application/zip' }));
 
 describe('Apple Health import', () => {
   it('lists what the file holds, previews, then imports into new trackers', async () => {
@@ -129,10 +129,12 @@ describe('Apple Health import', () => {
   it('can be stopped, and says what is wrong with a file', async () => {
     const user = await open();
     await upload(user, new Blob(['hello']), 'notes.zip');
+    expect(await screen.findByText(/Unrecognized file/)).toBeInTheDocument();
+    await upload(user, new Blob(['PK\x03\x04junk']), 'broken.zip');
     expect(await screen.findByText('This file is not an export.zip from the Health app.')).toBeInTheDocument();
     await upload(user, await makeZip({ 'other.txt': 'x' }));
     expect(await screen.findByText('The zip has no export.xml.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Choose export.zip')).toBeInTheDocument();
+    expect(screen.getByLabelText('Import a file')).toBeInTheDocument();
   });
 
   it('goes back from the preview and from the list', async () => {
@@ -143,7 +145,7 @@ describe('Apple Health import', () => {
     await user.click(await panel().findByRole('button', { name: 'Back' }));
     expect(await screen.findByText(/What do you want to import/)).toBeInTheDocument();
     await user.click(panel().getByRole('button', { name: 'Back' }));
-    await waitFor(() => expect(screen.getByLabelText('Choose export.zip')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText('Import a file')).toBeInTheDocument());
   });
 
   it('filters the sources', async () => {
