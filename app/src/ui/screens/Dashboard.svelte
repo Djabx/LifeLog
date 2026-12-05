@@ -51,11 +51,11 @@
     modes = { ...modes, [group]: m };
     try { localStorage.setItem(MODE_KEY, JSON.stringify(modes)); } catch { /* private mode */ }
   }
-  // ---------- selecting several rows to send them to the trash ----------
-  let selecting = $state(false);
+  // ---------- « Organiser »: tick trackers to act on several at once ----------
   let picked = $state<string[]>([]);
   function toggle(id: string) { picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]; }
-  function stopSelecting() { selecting = false; picked = []; }
+  function stopSelecting() { picked = []; }
+  function pickAll(on: boolean) { picked = on ? order.filter((id) => byId.has(id)) : []; }
   let grouping = $state(false);
   async function assignGroup(grp: string | null) {
     const ids = $state.snapshot(picked);
@@ -128,6 +128,7 @@
   async function finishReorder() {
     await save();
     reordering = false;
+    picked = [];
   }
 
   function move(id: string, delta: number) {
@@ -332,11 +333,17 @@
     <Welcome />
   {:else if reordering}
     <p class="small muted">{t('dash.reorder.help')}</p>
+    <div class="lh org">
+      <span class="lab"></span>
+      <button class="link" onclick={() => pickAll(true)}>{t('dash.select.all')}</button>
+      <button class="link" disabled={!picked.length} onclick={() => pickAll(false)}>{t('dash.select.none')}</button>
+    </div>
     <ol class="reorder card" onpointermove={drag} onpointerup={drop} onpointercancel={drop}>
       {#each order as id, i (id)}
         {@const tr = byId.get(id)}
         {#if tr}
           <li data-id={id} class:dragging={dragging === id} style:--c={tr.color ?? 'var(--accent)'}>
+            <input type="checkbox" checked={picked.includes(id)} onchange={() => toggle(id)} aria-label={t('dash.select.row', { name: tr.name })} />
             <span class="handle" role="button" tabindex="-1" aria-label={t('dash.reorder.drag', { name: tr.name })} onpointerdown={(e) => grab(e, id)}>⠿</span>
             <span class="icon" aria-hidden="true">{tr.icon ?? '•'}</span>
             <span class="grow name">{tr.name}</span>
@@ -400,15 +407,9 @@
       <section class="list" aria-label={t('dash.list')}>
         <div class="lh">
           <h2 class="lab">{#if searchActive}{t('dash.search.results')} {:else if group === null}{t('dash.rest')} {/if}<small>{rowViews.length}</small></h2>
-          {#if selecting}
-            <button class="link" onclick={() => (picked = picked.length === rowViews.length ? [] : rowViews.map((v) => v.tracker.id))}>{picked.length === rowViews.length ? t('dash.select.none') : t('dash.select.all')}</button>
-            <button class="link" onclick={stopSelecting}>{t('common.cancel')}</button>
-          {:else}
-            <button class="link" onclick={() => (selecting = true)}>{t('dash.select')}</button>
-          {/if}
         </div>
         {#each rowViews as v (v.tracker.id)}
-          <CompactRow view={v} now={clock.now} {selecting} selected={picked.includes(v.tracker.id)} ontoggle={() => toggle(v.tracker.id)} onlog={(view, m, event) => (logging = { view, mode: m, event })} />
+          <CompactRow view={v} now={clock.now} onlog={(view, m, event) => (logging = { view, mode: m, event })} />
         {/each}
       </section>
     {/if}
@@ -429,15 +430,17 @@
   {/if}
 </div>
 
-{#if selecting}
-  <div class="actionbar" role="toolbar" aria-label={t('dash.select')}>
+{#if reordering}
+{#if picked.length}
+  <div class="actionbar" role="toolbar" aria-label={t('dash.reorder')}>
     <span class="count">{t('dash.select.count', { n: picked.length })}</span>
     <button class="btn" disabled={!picked.length} onclick={() => (grouping = true)}>📁 {t('dash.group.button')}</button>
     <button class="btn" disabled={!picked.length} onclick={pinPicked}>📌 {allPinned ? t('dash.unpin.button') : t('dash.pin.button')}</button>
     <button class="btn" disabled={!picked.length} onclick={archivePicked}>📦 {t('dash.archive.button')}</button>
     <button class="btn danger" disabled={!picked.length} onclick={trashPicked}>🗑️ {t('dash.select.trash')}</button>
   </div>
-{:else if !reordering}
+{/if}
+{:else}
 {#if views.length}<button class="fab btn primary" onclick={() => go('new')}>＋ {t('dash.new')}</button>{/if}
 {/if}
 
@@ -509,6 +512,9 @@
     .ghost > :global(.tracker) { animation: none; }
   }
   .hint { text-align: center; margin: 16px 0 0; }
+  .org { padding: 0 4px 6px; }
+  .link:disabled { opacity: 0.4; cursor: default; }
+  .reorder input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
   .reorder { list-style: none; margin: 0; padding: 4px 12px; }
   .reorder li {
     display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border);
