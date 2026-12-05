@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/Djabx/LifeLog/compare/v0.14.0...v0.14.1) (2026-12-05)
+
+
+### Performance Improvements
+
+* **app:** batch Organize actions in one transaction and show progress ([dd7de25](https://github.com/Djabx/LifeLog/commit/dd7de25669d3fa2952870440d61e7f771eb3aaf5))
+
 ## [0.14.0](https://github.com/Djabx/LifeLog/compare/v0.13.0...v0.14.0) (2026-12-05)
 
 
