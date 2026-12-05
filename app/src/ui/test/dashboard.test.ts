@@ -63,7 +63,7 @@ describe('home screen', () => {
     await waitFor(() => expect(m.router.route.name).toBe('tracker'));
   });
 
-  it('selects several rows and sends them to the trash, with undo', async () => {
+  it('ticks several trackers in Organize and sends them to the trash, with undo', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => {
@@ -71,32 +71,35 @@ describe('home screen', () => {
       void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral', manual: 0 }, []);
       void api.saveTracker({ ...base, name: 'Weight', polarity: 'neutral', manual: 0 }, []);
     });
-    const list = await screen.findByRole('region', { name: 'List' });
-    await user.click(within(list).getByRole('button', { name: 'Select' }));
-    expect(within(list).queryByRole('button', { name: /^\+1/ })).not.toBeInTheDocument();
-    const bar = screen.getByRole('toolbar', { name: 'Select' });
-    expect(within(bar).getByRole('button', { name: /Trash/ })).toBeDisabled();
-    await user.click(within(list).getByRole('button', { name: 'All' }));
+    await user.click(await screen.findByRole('button', { name: 'Organize trackers' }));
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+    // All / None, over every tracker (pinned ones included).
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    expect(within(screen.getByRole('toolbar')).getByText('3 selected')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'None' }));
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Select Cigarette' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Steps' }));
+    const bar = screen.getByRole('toolbar');
     expect(within(bar).getByText('2 selected')).toBeInTheDocument();
-    await user.click(within(list).getByRole('button', { name: 'Steps' }));
-    expect(within(bar).getByText('1 selected')).toBeInTheDocument();
     // Declining the confirmation keeps everything.
     vi.stubGlobal('confirm', () => false);
     await user.click(within(bar).getByRole('button', { name: /Trash/ }));
     expect(m.app.trackers).toHaveLength(3);
     vi.stubGlobal('confirm', () => true);
     await user.click(within(bar).getByRole('button', { name: /Trash/ }));
-    await waitFor(() => expect(m.app.trackers.map((tr) => tr.name)).toEqual(['Cigarette', 'Steps']));
+    await waitFor(() => expect(m.app.trackers.map((tr) => tr.name)).toEqual(['Weight']));
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(m.app.trackers).toHaveLength(3));
-    // Cancelling leaves the selection mode.
-    await user.click(within(await screen.findByRole('region', { name: 'List' })).getByRole('button', { name: 'Select' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    // Done leaves the mode and forgets the ticks.
+    await user.click(screen.getByRole('checkbox', { name: 'Select Weight' }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
-  it('puts the selected rows in an existing or a new group, with undo', async () => {
+  it('puts the ticked trackers in an existing or a new group, with undo', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
     const user = userEvent.setup();
@@ -106,20 +109,18 @@ describe('home screen', () => {
       void api.saveTracker({ ...base, name: 'Weight', polarity: 'neutral', manual: 0 }, []);
     });
     const grpOf = (n: string) => m.app.trackers.find((tr) => tr.name === n)?.grp ?? null;
-    const select = async (...names: string[]) => {
-      const list = await screen.findByRole('region', { name: 'List' });
-      await user.click(within(list).getByRole('button', { name: 'Select' }));
-      for (const n of names) await user.click(within(list).getByRole('button', { name: n }));
+    const tick = async (...names: string[]) => {
+      for (const n of names) await user.click(screen.getByRole('checkbox', { name: `Select ${n}` }));
     };
-    await select('Steps');
+    await user.click(await screen.findByRole('button', { name: 'Organize trackers' }));
+    await tick('Steps');
     await user.click(screen.getByRole('button', { name: /Group$/ }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Habits' }));
     await waitFor(() => expect(grpOf('Steps')).toBe('Habits'));
-    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(grpOf('Steps')).toBeNull());
-    // A new group for two rows at once.
-    await select('Steps', 'Weight');
+    // A new group for two at once.
+    await tick('Steps', 'Weight');
     await user.click(screen.getByRole('button', { name: /Group$/ }));
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByRole('button', { name: 'Assign' })).toBeDisabled();
@@ -127,60 +128,14 @@ describe('home screen', () => {
     await user.click(within(dlg).getByRole('button', { name: 'Assign' }));
     await waitFor(() => expect([grpOf('Steps'), grpOf('Weight')]).toEqual(['Health', 'Health']));
     // And out of any group again.
-    await user.click(await screen.findByRole('button', { name: /^Health/ }));
-    await user.click(within(await screen.findByRole('region', { name: 'List' })).getByRole('button', { name: 'Select' }));
-    await user.click(screen.getByRole('button', { name: 'All' }));
+    await tick('Steps', 'Weight');
     await user.click(screen.getByRole('button', { name: /Group$/ }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from group' }));
     await waitFor(() => expect([grpOf('Steps'), grpOf('Weight')]).toEqual([null, null]));
   });
 
-  it('searches every group live, shows the matches as rows, and closes', async () => {
+  it('pins, unpins and archives the ticked trackers, with undo', async () => {
     localStorage.removeItem('lifelog.homeGroup');
-    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
-    const user = userEvent.setup();
-    await loadApp('#/', (api) => {
-      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
-      void api.saveTracker({ ...base, name: 'Fréquence cardiaque', polarity: 'neutral', manual: 0, grp: 'Health' }, []);
-      void api.saveTracker({ ...base, name: 'Poids', polarity: 'neutral', grp: 'Health' }, []);
-    });
-    await user.click(await screen.findByRole('button', { name: 'Search' }));
-    const box = screen.getByRole('searchbox', { name: 'Search' });
-    await user.type(box, 'frequ');
-    const list = await screen.findByRole('region', { name: 'List' });
-    expect(within(list).getByText('Fréquence cardiaque')).toBeInTheDocument();
-    expect(within(list).queryByText('Poids')).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-    await user.clear(box);
-    await user.type(box, 'health');
-    expect(within(await screen.findByRole('region', { name: 'List' })).getAllByRole('button', { name: /^(Poids|Fréquence cardiaque)$/ })).toHaveLength(2);
-    await user.clear(box);
-    await user.type(box, 'zzz');
-    expect(await screen.findByText('No tracker matches.')).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
-    expect(screen.getByText('Cigarette')).toBeInTheDocument();
-  });
-
-  it('finds trackers by where their entries come from, even without a group', async () => {
-    localStorage.removeItem('lifelog.homeGroup');
-    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
-    const user = userEvent.setup();
-    await loadApp('#/', (api) => {
-      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
-      const t = api.saveTracker({ ...base, name: 'Pouls', polarity: 'neutral', manual: 0 }, []);
-      api.importHealth(t.id, [{ id: 'e1', key: 'hr', uid: 'e1', start: '2026-12-02T07:00:00.000Z', end: null, tz_offset: 60, measures: null, note: null, hash: 'h' }]);
-    });
-    await user.click(await screen.findByRole('button', { name: 'Search' }));
-    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'apple');
-    const list = await screen.findByRole('region', { name: 'List' });
-    expect(within(list).getByText('Pouls')).toBeInTheDocument();
-    expect(within(list).queryByText('Cigarette')).not.toBeInTheDocument();
-  });
-
-  it('pins, unpins and archives the selected rows, with undo', async () => {
-    localStorage.removeItem('lifelog.homeGroup');
-    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => {
       void api.saveTracker({ ...base, name: 'Cigarette', pinned: 1 }, []);
@@ -188,19 +143,19 @@ describe('home screen', () => {
       void api.saveTracker({ ...base, name: 'Weight', polarity: 'neutral', manual: 0 }, []);
     });
     const tr = (n: string) => m.app.trackers.find((x) => x.name === n);
-    const select = async (...names: string[]) => {
-      const list = await screen.findByRole('region', { name: 'List' });
-      await user.click(within(list).getByRole('button', { name: 'Select' }));
-      for (const n of names) await user.click(within(list).getByRole('button', { name: n }));
+    const tick = async (...names: string[]) => {
+      for (const n of names) await user.click(screen.getByRole('checkbox', { name: `Select ${n}` }));
     };
-    await select('Steps', 'Weight');
+    await user.click(await screen.findByRole('button', { name: 'Organize trackers' }));
+    await tick('Steps', 'Weight');
     await user.click(screen.getByRole('button', { name: /Pin$/ }));
     await waitFor(() => expect([tr('Steps')?.pinned, tr('Weight')?.pinned]).toEqual([1, 1]));
-    await user.click((await screen.findAllByRole('button', { name: 'Undo' })).at(-1)!);
+    await user.click((await screen.findAllByRole('button', { name: 'Undo' })).at(0)!);
     await waitFor(() => expect(tr('Steps')?.pinned ?? null).toBeNull());
-    await user.click(await screen.findByRole('button', { name: 'Search' }));
-    await user.type(screen.getByRole('searchbox'), 'e');
-    await select('Steps');
+    // Cigarette is pinned: the button says Unpin once every ticked one is.
+    await tick('Cigarette');
+    expect(screen.getByRole('button', { name: /Unpin$/ })).toBeInTheDocument();
+    await tick('Cigarette', 'Steps');
     await user.click(screen.getByRole('button', { name: /Archive$/ }));
     await waitFor(() => expect(tr('Steps')).toBeUndefined());
     await user.click((await screen.findAllByRole('button', { name: 'Undo' })).at(0)!);
@@ -445,7 +400,7 @@ describe('home screen', () => {
       api.saveTracker({ ...base, name: 'B' }, []);
     });
     await screen.findByRole('button', { name: '+1 A' });
-    await user.click(screen.getByRole('button', { name: 'Reorder trackers' }));
+    await user.click(screen.getByRole('button', { name: 'Organize trackers' }));
     expect(screen.getByRole('button', { name: 'Move A up' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Move A down' }));
     await waitFor(() => expect(m.app.trackers.map((t) => t.name)).toEqual(['B', 'A']));
@@ -462,7 +417,7 @@ describe('home screen', () => {
       api.saveTracker({ ...base, name: 'B' }, []);
     });
     await screen.findByRole('button', { name: '+1 A' });
-    await user.click(screen.getByRole('button', { name: 'Reorder trackers' }));
+    await user.click(screen.getByRole('button', { name: 'Organize trackers' }));
     const handle = screen.getByRole('button', { name: 'Move A' });
     const rowB = screen.getByRole('button', { name: 'Move B' }).closest('li')!;
     handle.setPointerCapture = () => {};

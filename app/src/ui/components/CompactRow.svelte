@@ -6,16 +6,15 @@
   import type { TrackerView } from '../../lib/state.svelte';
   import type { LifeEvent } from '../../lib/types';
 
-  let { view, now, onlog, selecting = false, selected = false, ontoggle = () => {} }: { view: TrackerView; now: number; selecting?: boolean; selected?: boolean; ontoggle?: () => void; onlog: (v: TrackerView, mode?: 'done' | 'plan' | 'stop', event?: LifeEvent) => void } = $props();
+  let { view, now, onlog }: { view: TrackerView; now: number; onlog: (v: TrackerView, mode?: 'done' | 'plan' | 'stop', event?: LifeEvent) => void } = $props();
   const tr = $derived(view.tracker);
   const fig = $derived(figureOf(view, view.display, now, 'small'));
   /** Fed only by external data: nothing to press. */
   const readOnly = $derived(tr.manual === 0);
 </script>
 
-<div class="row" class:sel={selected} style:--c={tr.color ?? 'var(--accent)'}>
-  <button class="open" onclick={() => (selecting ? ontoggle() : go(`t/${tr.id}`))} aria-label={tr.name} aria-pressed={selecting ? selected : undefined}>
-    {#if selecting}<span class="box" class:on={selected} aria-hidden="true">{selected ? '✓' : ''}</span>{/if}
+<div class="row" style:--c={tr.color ?? 'var(--accent)'}>
+  <button class="open" onclick={() => go(`t/${tr.id}`)} aria-label={tr.name}>
     <span class="icon" aria-hidden="true">{tr.icon ?? '•'}</span>
     <span class="text">
       <span class="name">{tr.name}</span>
@@ -23,7 +22,7 @@
     </span>
     <span class="val" class:none={fig.none} class:lapsed={fig.lapsed}>{fig.big}</span>
   </button>
-  {#if !readOnly && !selecting}
+  {#if !readOnly}
     <button class="log" onclick={() => quickLog(view, (mode, event) => onlog(view, mode, event))} aria-label="{view.span ? (view.running ? t('span.stop') : t('span.start')) : t('dash.log')} {tr.name}">{view.span ? (view.running ? '⏹' : '▶') : t('dash.log')}</button>
   {/if}
 </div>
@@ -32,9 +31,6 @@
   .row { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border-top: 1px solid var(--border); }
   .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; color: inherit; }
   .icon { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 1.05rem; background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
-  .box { flex: none; width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--border); display: grid; place-items: center; font-size: 0.8rem; color: #fff; }
-  .box.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-  .row.sel { background: color-mix(in srgb, var(--accent) 8%, transparent); }
   .text { flex: 1; min-width: 0; display: grid; }
   .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .when { color: var(--muted); font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
