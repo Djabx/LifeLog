@@ -178,6 +178,35 @@ describe('home screen', () => {
     expect(within(list).queryByText('Cigarette')).not.toBeInTheDocument();
   });
 
+  it('pins, unpins and archives the selected rows, with undo', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette', pinned: 1 }, []);
+      void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral', manual: 0 }, []);
+      void api.saveTracker({ ...base, name: 'Weight', polarity: 'neutral', manual: 0 }, []);
+    });
+    const tr = (n: string) => m.app.trackers.find((x) => x.name === n);
+    const select = async (...names: string[]) => {
+      const list = await screen.findByRole('region', { name: 'List' });
+      await user.click(within(list).getByRole('button', { name: 'Select' }));
+      for (const n of names) await user.click(within(list).getByRole('button', { name: n }));
+    };
+    await select('Steps', 'Weight');
+    await user.click(screen.getByRole('button', { name: /Pin$/ }));
+    await waitFor(() => expect([tr('Steps')?.pinned, tr('Weight')?.pinned]).toEqual([1, 1]));
+    await user.click((await screen.findAllByRole('button', { name: 'Undo' })).at(-1)!);
+    await waitFor(() => expect(tr('Steps')?.pinned ?? null).toBeNull());
+    await user.click(await screen.findByRole('button', { name: 'Search' }));
+    await user.type(screen.getByRole('searchbox'), 'e');
+    await select('Steps');
+    await user.click(screen.getByRole('button', { name: /Archive$/ }));
+    await waitFor(() => expect(tr('Steps')).toBeUndefined());
+    await user.click((await screen.findAllByRole('button', { name: 'Undo' })).at(0)!);
+    await waitFor(() => expect(tr('Steps')).toBeDefined());
+  });
+
   it('lists an external-only group by default, and switches to tiles', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     localStorage.removeItem('lifelog.homeModes');

@@ -370,6 +370,18 @@ describe('Store', () => {
     expect(a.getTracker(y.id)!.grp).toBeNull();
   });
 
+  it('pins and unpins several trackers at once and reports what changed', async () => {
+    const a = await newStore();
+    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const x = a.saveTracker({ ...input, pinned: 1 });
+    const y = a.saveTracker({ ...input, name: 'B' });
+    expect(a.setPinned([x.id, y.id, 'nope'], true)).toEqual([y.id]);
+    expect([x, y].map((t) => a.getTracker(t.id)!.pinned)).toEqual([1, 1]);
+    expect(a.setPinned([x.id, y.id], false)).toEqual([x.id, y.id]);
+    expect(a.getTracker(x.id)!.pinned).toBeNull();
+    expect(a.setPinned([x.id], false)).toEqual([]);
+  });
+
   it('keeps pinned trackers and syncs them', async () => {
     const a = await newStore();
     const input = { name: 'Pas', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };

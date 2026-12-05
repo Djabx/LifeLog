@@ -67,6 +67,22 @@
       action: { label: t('common.undo'), run: () => void Promise.all([...new Set(before.map((b) => b.grp))].map((g) => db.write('setGroup', before.filter((b) => b.grp === g).map((b) => b.id), g))) },
     });
   }
+  /** Every selected tracker is pinned already: the button then unpins. */
+  const allPinned = $derived(picked.length > 0 && picked.every((id) => app.trackers.find((tr) => tr.id === id)?.pinned === 1));
+  async function pinPicked() {
+    const pin = !allPinned;
+    const changed = await db.write('setPinned', $state.snapshot(picked), pin);
+    stopSelecting();
+    if (!changed.length) return;
+    toast(t(pin ? 'dash.pin.done' : 'dash.unpin.done', { n: changed.length }), { icon: '📌', action: { label: t('common.undo'), run: () => void db.write('setPinned', changed, !pin) } });
+  }
+  async function archivePicked() {
+    const ids = $state.snapshot(picked);
+    if (!ids.length) return;
+    for (const id of ids) await db.write('setArchived', id, true);
+    stopSelecting();
+    toast(t('dash.archive.done', { n: ids.length }), { icon: '📦', action: { label: t('common.undo'), run: () => void Promise.all(ids.map((id) => db.write('setArchived', id, false))) } });
+  }
   async function trashPicked() {
     const ids = $state.snapshot(picked);
     if (!ids.length || !confirm(t('dash.select.confirm', { n: ids.length }))) return;
@@ -415,8 +431,10 @@
 
 {#if selecting}
   <div class="actionbar" role="toolbar" aria-label={t('dash.select')}>
-    <span>{t('dash.select.count', { n: picked.length })}</span>
+    <span class="count">{t('dash.select.count', { n: picked.length })}</span>
     <button class="btn" disabled={!picked.length} onclick={() => (grouping = true)}>📁 {t('dash.group.button')}</button>
+    <button class="btn" disabled={!picked.length} onclick={pinPicked}>📌 {allPinned ? t('dash.unpin.button') : t('dash.pin.button')}</button>
+    <button class="btn" disabled={!picked.length} onclick={archivePicked}>📦 {t('dash.archive.button')}</button>
     <button class="btn danger" disabled={!picked.length} onclick={trashPicked}>🗑️ {t('dash.select.trash')}</button>
   </div>
 {:else if !reordering}
@@ -453,11 +471,11 @@
   .lh { display: flex; align-items: center; gap: 12px; padding: 10px 14px 6px; }
   .lh .lab { flex: 1; padding: 0; }
   .link { border: 0; background: none; color: var(--accent); font-weight: 700; cursor: pointer; padding: 0; }
-  .actionbar span { white-space: nowrap; }
-  .actionbar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 18px; border-radius: 999px; background: var(--surface); box-shadow: 0 6px 24px rgb(20 10 60 / 0.25); font-weight: 700; }
-  .actionbar .btn { border-radius: 999px; min-height: 42px; padding: 0 14px; font-weight: 800; cursor: pointer; }
+  .actionbar .count { grid-column: 1 / -1; text-align: center; font-size: 0.85rem; color: var(--muted); }
+  .actionbar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 20; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 8px; padding: 10px 12px; border-radius: 22px; background: var(--surface); box-shadow: 0 6px 24px rgb(20 10 60 / 0.25); font-weight: 700; }
+  .actionbar .btn { border-radius: 999px; min-height: 42px; padding: 0 6px; font-size: 0.82rem; display: grid; grid-auto-flow: row; place-items: center; line-height: 1.15; font-weight: 800; cursor: pointer; }
   .actionbar .btn:disabled { opacity: 0.4; }
-  .actionbar .danger { background: var(--bad); color: #fff; border: 0; border-radius: 999px; min-height: 42px; padding: 0 18px; font-weight: 800; cursor: pointer; }
+  .actionbar .danger { background: var(--bad); color: #fff; border: 0; border-radius: 999px; min-height: 42px; padding: 0 6px; font-weight: 800; cursor: pointer; }
   .actionbar .danger:disabled { opacity: 0.4; }
   .list .lab { display: flex; gap: 6px; align-items: baseline; }
   .list .lab { margin: 0; padding: 10px 14px 6px; font-size: 0.85rem; color: var(--muted); font-weight: 800; }

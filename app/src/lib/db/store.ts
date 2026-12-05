@@ -189,6 +189,18 @@ export class Store {
     this.upsert('tracker', { ...t, archived_at: archived ? nowIso() : null, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
   }
 
+  /** Pins or unpins several trackers at once. Returns the ids that changed, to undo it. */
+  setPinned(ids: string[], pinned: boolean): string[] {
+    const changed: string[] = [];
+    for (const id of ids) {
+      const t = this.getTracker(id);
+      if (!t || (t.pinned === 1) === pinned) continue;
+      changed.push(id);
+      this.upsert('tracker', { ...t, pinned: pinned ? 1 : null, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+    }
+    return changed;
+  }
+
   /** Changes what the tile shows big (null: automatic), from the tile itself. */
   setDisplay(id: string, display: string | null): void {
     const t = this.getTracker(id);
