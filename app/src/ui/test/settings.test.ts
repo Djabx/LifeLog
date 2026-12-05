@@ -75,7 +75,17 @@ describe('settings', () => {
     expect(await screen.findByText(/Import done: 1 added/)).toBeInTheDocument();
 
     await user.upload(input, new File(['nope'], 'x.txt'));
-    expect(await screen.findByText(/Format de fichier non reconnu/)).toBeInTheDocument();
+    expect(await screen.findByText(/Unrecognized file/)).toBeInTheDocument();
+  });
+
+  it('has one import for everything, and no separate Apple Health section', async () => {
+    const user = userEvent.setup();
+    await loadApp('#/settings');
+    expect(screen.queryByRole('button', { name: /^Apple Health/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /^Data/ }));
+    expect(screen.getByLabelText('Import a file')).toBeInTheDocument();
+    expect(screen.getByText(/LifeLog backup/)).toBeInTheDocument();
+    expect(screen.getByText(/Apple Health/)).toBeInTheDocument();
   });
 
   it('tells which trackers of an import stay in the trash', async () => {

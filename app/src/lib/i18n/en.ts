@@ -397,7 +397,10 @@ export const en: Record<Key, string> = {
   'settings.export.json': 'JSON',
   'settings.export.csv': 'CSV (spreadsheet)',
   'settings.import': 'Import a file',
-  'settings.import.help': 'A LifeLog export (.lifelog.sqlite or .json). Data is merged, without duplicates.',
+  'settings.import.help': 'A LifeLog export (.lifelog.sqlite, .json) or the Health app export (export.zip). LifeLog tells what the file is.',
+  'settings.import.fmt.backup': 'LifeLog backup',
+  'settings.import.fmt.health': 'Apple Health',
+  'settings.import.unknown': 'Unrecognized file: choose a LifeLog backup (.lifelog.sqlite, .json) or an Apple Health export (export.zip).',
   'settings.import.done': 'Import done: {inserted} added, {updated} updated, {ignored} skipped.',
   'settings.archived': 'Archived trackers',
   'settings.trash': 'Trash',
@@ -769,9 +772,7 @@ export const en: Record<Key, string> = {
 
   // Apple Health import
   'health.title': 'Apple Health',
-  'health.sum': 'Import an export from the Health app',
   'health.help': 'In the iPhone Health app: your profile › Export All Health Data. Choose the export.zip you get here (or its export.xml).',
-  'health.pick': 'Choose export.zip',
   'health.local': 'The file is read on this device, nothing is sent.',
   'health.scanning': 'Scanning the file…',
   'health.reading': 'Reading the chosen types…',

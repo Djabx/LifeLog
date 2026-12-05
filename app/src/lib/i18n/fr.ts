@@ -395,7 +395,10 @@ export const fr = {
   'settings.export.json': 'JSON',
   'settings.export.csv': 'CSV (tableur)',
   'settings.import': 'Importer un fichier',
-  'settings.import.help': 'Un export LifeLog (.lifelog.sqlite ou .json). Les données sont fusionnées, sans doublon.',
+  'settings.import.help': "Un export LifeLog (.lifelog.sqlite, .json) ou l'export de l'app Santé (export.zip). LifeLog reconnaît le fichier.",
+  'settings.import.fmt.backup': 'Sauvegarde LifeLog',
+  'settings.import.fmt.health': 'Apple Santé',
+  'settings.import.unknown': 'Fichier non reconnu : choisis une sauvegarde LifeLog (.lifelog.sqlite, .json) ou un export Apple Santé (export.zip).',
   'settings.import.done': 'Import terminé : {inserted} ajout(s), {updated} mise(s) à jour, {ignored} ignoré(s).',
   'settings.archived': 'Compteurs archivés',
   'settings.trash': 'Corbeille',
@@ -767,9 +770,7 @@ export const fr = {
 
   // Apple Health import
   'health.title': 'Apple Santé',
-  'health.sum': 'Importer un export de l\'app Santé',
   'health.help': 'Dans l\'app Santé de l\'iPhone : ton profil › Exporter toutes les données de santé. Choisis ici le fichier export.zip obtenu (ou son export.xml).',
-  'health.pick': 'Choisir export.zip',
   'health.local': 'Le fichier est lu sur cet appareil, rien n\'est envoyé.',
   'health.scanning': 'Analyse du fichier…',
   'health.reading': 'Lecture des types choisis…',

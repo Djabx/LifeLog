@@ -13,11 +13,13 @@
    * file is scanned once to list what it holds, the person chooses what goes where, then a
    * preview says what would change before anything is written.
    */
-  type Step = 'pick' | 'busy' | 'choose' | 'preview' | 'done';
-  let step = $state<Step>('pick');
+  type Step = 'busy' | 'choose' | 'preview' | 'done';
+  let { file: initial, onclose }: { file: File; onclose: () => void } = $props();
+  let step = $state<Step>('busy');
   let progress = $state(0);
   let busyText = $state('');
   let file = $state<File | null>(null);
+  let started = false;
   let scan = $state<{ total: number; sources: string[]; types: TypeSummary[] } | null>(null);
   let selected = $state<Record<string, boolean>>({});
   let rules = $state<Rules>({});
@@ -64,11 +66,14 @@
     rules[key] = { ...rules[key], tracker, fields: tracker ? matchFields(key, fieldsOf(tracker)) : {} };
   }
 
-  async function pick(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const f = input.files?.[0];
-    input.value = '';
-    if (!f) return;
+  /** The file comes from the import zone in Settings, which already told what it is. */
+  $effect(() => {
+    if (started) return;
+    started = true;
+    void start(initial);
+  });
+
+  async function start(f: File) {
     file = f;
     abort = new AbortController();
     step = 'busy';
@@ -95,7 +100,8 @@
   }
 
   function fail(err: unknown) {
-    step = file && scan ? 'choose' : 'pick';
+    if (!scan) onclose();
+    else step = 'choose';
     if ((err as { name?: string })?.name === 'AbortError') return;
     if (err instanceof HealthFileError) toast(t(err.code === 'notZip' ? 'health.err.notZip' : 'health.err.noExport'), {}, 8000);
     else toast(err instanceof Error ? err.message : String(err), {}, 8000);
@@ -182,10 +188,7 @@
 
   function reset() {
     abort?.abort();
-    step = 'pick';
-    scan = null;
-    file = null;
-    planned = [];
+    onclose();
   }
 
   const aggregations: Aggregation[] = ['each', 'day-sum', 'day-avg'];
@@ -194,15 +197,7 @@
 </script>
 
 <div class="health" role="group" aria-label={t('health.title')}>
-  {#if step === 'pick'}
-    <p class="small muted">{t('health.help')}</p>
-    <label class="drop">
-      <span aria-hidden="true">📦</span>
-      <b>{t('health.pick')}</b>
-      <span class="small muted">{t('health.local')}</span>
-      <input type="file" accept=".zip,.xml,application/zip,text/xml" onchange={pick} aria-label={t('health.pick')} />
-    </label>
-  {:else if step === 'busy'}
+  {#if step === 'busy'}
     <p><b>{busyText}</b></p>
     <progress max="1" value={progress} aria-label={busyText}></progress>
     <p><button class="btn small" onclick={reset}>{t('common.cancel')}</button></p>
@@ -325,9 +320,6 @@
 </div>
 
 <style>
-  .drop { display: grid; gap: 4px; justify-items: center; text-align: center; padding: 24px 12px; border: 2px dashed var(--accent); border-radius: var(--radius-sm); cursor: pointer; }
-  .drop input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
-  .drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
   .types { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
   .type { padding: 12px; }
   .row { display: flex; align-items: center; gap: 10px; }
