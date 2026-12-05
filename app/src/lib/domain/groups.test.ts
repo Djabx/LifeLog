@@ -33,5 +33,6 @@ describe('groups', () => {
     expect(searchTrackers(xs, 'sante pas')).toEqual([xs[1]]);
     expect(searchTrackers(xs, 'zzz')).toEqual([]);
     expect(searchTrackers(xs, '  ')).toHaveLength(3);
+    expect(searchTrackers(xs, 'github', (x) => (x.name === 'Café' ? 'GitHub · alex' : ''))).toEqual([xs[2]]);
   });
 });

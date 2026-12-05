@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { originOf } from './origin';
+import { originLabels, originOf } from './origin';
 
 const kind = (k: string) => ({ github: 'GitHub', gitlab: 'GitLab', forgejo: 'Forgejo' })[k] ?? k;
 const commit = (extra: object) => ({ source: JSON.stringify({ forge: 'a1', repo: 'r', sha: 'x', url: null, note: '', ...extra }) });
@@ -33,5 +33,13 @@ describe('originOf, Apple Health', () => {
   it('tells entries that come from the Health app, not mistaken for a calendar', () => {
     const o = originOf({ source: JSON.stringify({ health: 'bp', uid: 'u', h: 'x' }) }, kind);
     expect(o).toEqual({ key: 'health', icon: '❤️', label: 'Apple Health' });
+  });
+});
+
+describe('originLabels', () => {
+  it('lists each origin once, leaving hand-typed entries out', () => {
+    const health = JSON.stringify({ health: 'bp', uid: 'u', h: 'x' });
+    expect(originLabels([{ source: null }, { source: health }, { source: health }], kind)).toEqual(['Apple Health']);
+    expect(originLabels([{ source: null }], kind)).toEqual([]);
   });
 });

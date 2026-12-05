@@ -54,6 +54,8 @@ function fromTemplate(id: string, over: Partial<TrackerInput> = {}): Pick<DemoTr
     tracker: {
       // « Course (démo) »: told apart from the user's own trackers at a glance.
       name: t('demo.name', { name: t(tpl.name) }),
+      // One group for all of them, so the demo is easy to find (and to select and trash at once).
+      grp: t('demo.group'),
       icon: tpl.icon,
       color: tpl.color,
       polarity: tpl.polarity,

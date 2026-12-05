@@ -13,6 +13,9 @@
   import SyncBadge from '../components/SyncBadge.svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
+  import { originLabels } from '../../lib/origin';
+  import { lookOf } from '../../lib/sources.svelte';
+  import type { ForgeKind } from '../../lib/forges';
   import { defaultMode, groupNames, inGroup, searchTrackers, splitHome, type HomeMode } from '../../lib/domain/groups';
   import { tileSize } from '../../lib/domain/tile';
   import { moveTo, slotAt, type Slot } from '../../lib/domain/reorder';
@@ -75,7 +78,9 @@
   let searching = $state(false);
   let query = $state('');
   const searchActive = $derived(searching && query.trim() !== '');
-  const found = $derived(searchActive ? views.filter((v) => searchTrackers([v.tracker], query).length > 0) : []);
+  /** Where each tracker's entries come from, so « apple » or « github » finds them even outside a group. */
+  const originText = $derived(searchActive ? new Map(views.map((v) => [v.tracker.id, originLabels(v.events, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf).join(' ')])) : new Map<string, string>());
+  const found = $derived(searchActive ? views.filter((v) => searchTrackers([v.tracker], query, () => originText.get(v.tracker.id) ?? '').length > 0) : []);
   function openSearch() { searching = true; }
   function closeSearch() { searching = false; query = ''; }
   const layout = $derived(searchActive ? { tiles: [], rows: found } : splitHome(visible, (v) => v.tracker.pinned === 1, group, mode));

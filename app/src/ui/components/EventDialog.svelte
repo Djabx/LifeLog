@@ -9,6 +9,7 @@
   import DateTimeInput from './DateTimeInput.svelte';
   import { readSource } from '../../lib/io/ics';
   import { readCommitSource, shortSha, type ForgeKind } from '../../lib/forges';
+  import { readHealthSource } from '../../lib/health/plan';
   import { originOf } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
 
@@ -39,6 +40,7 @@
   /** An entry a forge account brought: where its commit is. */
   // svelte-ignore state_referenced_locally
   const commit = readCommitSource(event?.source);
+  const health = $derived(readHealthSource(event?.source));
   /** The source's name and icon, as the user set them. */
   // svelte-ignore state_referenced_locally
   const origin = originOf({ source: event?.source ?? null }, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf);
@@ -190,6 +192,9 @@
     </h2>
     {#if commit}
       <p class="banner small from">{origin.icon} {#if origin.label}<b>{origin.label}</b>{' · '}{/if}{t('forge.from', { sha: shortSha(commit.sha), repo: commit.repo })}{#if commit.url}{' '}<a href={commit.url} target="_blank" rel="noreferrer">{t('forge.open')}</a>{/if}</p>
+    {/if}
+    {#if health && event}
+      <p class="banner small from">{origin.icon} {t('health.imported', { name: origin.label })}</p>
     {/if}
     {#if source && event}
       <p class="banner small from">{origin.icon} {t('cal.from', { name: origin.label || source.cal })}</p>

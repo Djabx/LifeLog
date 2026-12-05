@@ -162,6 +162,22 @@ describe('home screen', () => {
     expect(screen.getByText('Cigarette')).toBeInTheDocument();
   });
 
+  it('finds trackers by where their entries come from, even without a group', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
+    const user = userEvent.setup();
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
+      const t = api.saveTracker({ ...base, name: 'Pouls', polarity: 'neutral', manual: 0 }, []);
+      api.importHealth(t.id, [{ id: 'e1', key: 'hr', uid: 'e1', start: '2026-12-02T07:00:00.000Z', end: null, tz_offset: 60, measures: null, note: null, hash: 'h' }]);
+    });
+    await user.click(await screen.findByRole('button', { name: 'Search' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'apple');
+    const list = await screen.findByRole('region', { name: 'List' });
+    expect(within(list).getByText('Pouls')).toBeInTheDocument();
+    expect(within(list).queryByText('Cigarette')).not.toBeInTheDocument();
+  });
+
   it('lists an external-only group by default, and switches to tiles', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     localStorage.removeItem('lifelog.homeModes');
@@ -214,6 +230,7 @@ describe('home screen', () => {
     expect(await screen.findByText('Demo data loaded')).toBeInTheDocument();
     expect(screen.queryByText(/Achievement unlocked!/)).not.toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Meditation (demo)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Demo/ })).toBeInTheDocument();
   });
 
   it('does not offer demo data once signed in to a server', async () => {
