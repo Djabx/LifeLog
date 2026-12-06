@@ -37,6 +37,7 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     restoreTrackers: (ids: string[]) => store.restoreTrackers(ids),
     setDisplay: (id: string, display: string | null) => store.setDisplay(id, display),
     setPinned: (ids: string[], pinned: boolean) => store.setPinned(ids, pinned),
+    groupHealthTrackers: (grp: string) => store.groupHealthTrackers(grp),
     setGroup: (ids: string[], grp: string | null) => store.setGroup(ids, grp),
     setManual: (id: string, manual: boolean) => store.setManual(id, manual),
     deleteTracker: (id: string) => store.deleteTracker(id),

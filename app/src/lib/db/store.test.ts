@@ -533,6 +533,19 @@ describe('Store.importHealth', () => {
     return { s, t, f: s.listFields(t.id)[0].id };
   };
 
+  it('groups ungrouped trackers fed by Apple Health, and leaves chosen groups alone', async () => {
+    const { s, t } = await setup();
+    const mine = s.saveTracker({ name: 'Pas', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null, grp: 'Sport' }, []);
+    const hand = s.saveTracker({ name: 'Eau', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);
+    s.importHealth(t.id, [item('g1')]);
+    s.importHealth(mine.id, [item('g2')]);
+    expect(s.groupHealthTrackers('Apple Health')).toBe(1);
+    expect(s.getTracker(t.id)!.grp).toBe('Apple Health');
+    expect(s.getTracker(mine.id)!.grp).toBe('Sport');
+    expect(s.getTracker(hand.id)!.grp).toBeNull();
+    expect(s.groupHealthTrackers('Apple Health')).toBe(0);
+  });
+
   it('adds the entries with their origin, and adds nothing the second time', async () => {
     const { s, t, f } = await setup();
     const items = [item('e1', { measures: { x: 1 } }), item('e2')];

@@ -1,4 +1,5 @@
 import { db } from './db/client';
+import { t } from './i18n/index.svelte';
 import { rememberHolder } from './storage';
 import type { LifeEvent, Tracker, TrackerField } from './types';
 import { type Achievement } from './domain/achievements';
@@ -185,6 +186,11 @@ export async function init() {
     app.persistent = info.persistent;
     app.storageProblem = info.problem;
     if (info.persistent) rememberHolder();
+    // Trackers fed by Apple Health before the group existed (or reused ones) join it, once.
+    if ((await db.call('getMeta', 'health.grouped')) !== '1') {
+      await db.write('groupHealthTrackers', t('health.group'));
+      await db.write('setMeta', 'health.grouped', '1');
+    }
     await refresh();
     db.subscribe((remote) => void refresh(!remote));
     setInterval(() => void refreshSummaries(), 60_000);
