@@ -1,0 +1,167 @@
+import type { BlobStore } from './blobs';
+import { uuidv7 } from './ids';
+import type { Sql } from './sql';
+
+/** What an attached file is, for the screens: an activity trace, a photo, or anything else. */
+export type AttachmentKind = 'trace' | 'photo' | 'file';
+
+export interface Attachment {
+  id: string;
+  event_id: string;
+  kind: AttachmentKind;
+  name: string;
+  mime: string;
+  size: number;
+  /** SHA-256 of the content, in hex: its name in the blob store. */
+  sha256: string;
+  /** A small preview (a data URL), for photos. */
+  thumb: string | null;
+  created_at: string;
+}
+
+/** A file bigger than this is refused, whatever room is left. */
+export const MAX_FILE = 25 * 1024 * 1024;
+/** Room for attached files on the device, until the user sets another (the browser may clear a site that takes too much). */
+export const DEFAULT_CAP = 100 * 1024 * 1024;
+const MAX_THUMB = 40_000;
+const CAP_KEY = 'attachments.cap';
+
+/**
+ * Why an attachment is refused. The message is a code the screens turn into text:
+ * `attachment:tooBig`, `attachment:full`, `attachment:noEvent`.
+ */
+export class AttachmentError extends Error {
+  constructor(
+    readonly code: 'tooBig' | 'full' | 'noEvent',
+    readonly limit?: number,
+  ) {
+    super(`attachment:${code}`);
+  }
+}
+
+const TRACE_EXT = /\.(gpx|fit|tcx)$/i;
+
+export function kindOf(name: string, mime: string): AttachmentKind {
+  if (TRACE_EXT.test(name)) return 'trace';
+  if (mime.startsWith('image/')) return 'photo';
+  return 'file';
+}
+
+async function sha256(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes as unknown as ArrayBuffer);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * The files attached to entries: a row per file in the database (what it is, where it belongs),
+ * and the content in a blob store. These stay on the device for now: they are not exported
+ * with the database, and not synchronised.
+ */
+export class Attachments {
+  constructor(
+    private readonly sql: Sql,
+    private readonly blobs: BlobStore,
+  ) {}
+
+  /** Room for files, in bytes. */
+  cap(): number {
+    const [row] = this.sql.all<{ value: string }>('SELECT value FROM meta WHERE key = ?', [CAP_KEY]);
+    const n = Number(row?.value);
+    return Number.isFinite(n) && n > 0 ? n : DEFAULT_CAP;
+  }
+
+  setCap(bytes: number): void {
+    this.sql.run('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [CAP_KEY, String(Math.max(0, Math.floor(bytes)))]);
+  }
+
+  /** Bytes taken by the files (each distinct content counted once). */
+  used(): number {
+    const [row] = this.sql.all<{ n: number | null }>('SELECT SUM(size) AS n FROM (SELECT DISTINCT sha256, size FROM attachment)');
+    return row?.n ?? 0;
+  }
+
+  list(eventId: string): Attachment[] {
+    return this.sql.all<Attachment>('SELECT * FROM attachment WHERE event_id = ? ORDER BY created_at, id', [eventId]);
+  }
+
+  /** How many files each of these entries carries (entries with none are left out). */
+  counts(eventIds: string[]): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (let i = 0; i < eventIds.length; i += 500) {
+      const part = eventIds.slice(i, i + 500);
+      const rows = this.sql.all<{ event_id: string; n: number }>(
+        `SELECT event_id, COUNT(*) AS n FROM attachment WHERE event_id IN (${part.map(() => '?').join(', ')}) GROUP BY event_id`,
+        part,
+      );
+      for (const r of rows) out[r.event_id] = r.n;
+    }
+    return out;
+  }
+
+  /** Attaches a file to an entry. The same content attached twice to one entry is kept once. */
+  async add(eventId: string, file: { name: string; mime: string; bytes: Uint8Array; thumb?: string | null }): Promise<Attachment> {
+    const [ev] = this.sql.all('SELECT 1 FROM event WHERE id = ? AND deleted_at IS NULL', [eventId]);
+    if (!ev) throw new AttachmentError('noEvent');
+    const size = file.bytes.byteLength;
+    if (size > MAX_FILE) throw new AttachmentError('tooBig', MAX_FILE);
+    const sha = await sha256(file.bytes);
+    const [same] = this.sql.all<Attachment>('SELECT * FROM attachment WHERE event_id = ? AND sha256 = ?', [eventId, sha]);
+    if (same) return same;
+    const known = this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? LIMIT 1', [sha]).length > 0;
+    if (!known && this.used() + size > this.cap()) throw new AttachmentError('full', this.cap());
+    if (!known) await this.blobs.put(sha, file.bytes);
+    const row: Attachment = {
+      id: uuidv7(),
+      event_id: eventId,
+      kind: kindOf(file.name, file.mime),
+      name: file.name.slice(0, 200) || 'file',
+      mime: file.mime.slice(0, 100),
+      size,
+      sha256: sha,
+      thumb: file.thumb && file.thumb.startsWith('data:image/') && file.thumb.length <= MAX_THUMB ? file.thumb : null,
+      created_at: new Date().toISOString(),
+    };
+    this.sql.run(
+      'INSERT INTO attachment (id, event_id, kind, name, mime, size, sha256, thumb, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [row.id, row.event_id, row.kind, row.name, row.mime, row.size, row.sha256, row.thumb, row.created_at],
+    );
+    return row;
+  }
+
+  /** The file and its content, or null when it is gone (or its content could not be read). */
+  async read(id: string): Promise<{ attachment: Attachment; bytes: Uint8Array } | null> {
+    const [attachment] = this.sql.all<Attachment>('SELECT * FROM attachment WHERE id = ?', [id]);
+    if (!attachment) return null;
+    const bytes = await this.blobs.get(attachment.sha256);
+    return bytes ? { attachment, bytes } : null;
+  }
+
+  async remove(id: string): Promise<void> {
+    const [a] = this.sql.all<Attachment>('SELECT * FROM attachment WHERE id = ?', [id]);
+    if (!a) return;
+    this.sql.run('DELETE FROM attachment WHERE id = ?', [id]);
+    await this.dropIfUnused(a.sha256);
+  }
+
+  private async dropIfUnused(sha: string): Promise<void> {
+    if (!this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? LIMIT 1', [sha]).length) await this.blobs.remove(sha);
+  }
+
+  /**
+   * Forgets the files of entries that no longer exist (erased for good, or gone with their
+   * tracker), and the stored content no file refers to any more. Run after anything that can
+   * erase entries, so that « delete for good » really deletes. `full` also looks for stray
+   * content in the store itself (a crash between writing a file and its row): it lists every
+   * file, so it is left for startup. Returns how many files were dropped.
+   */
+  async sweep(full = false): Promise<number> {
+    const orphans = this.sql.all<{ sha256: string }>('SELECT sha256 FROM attachment WHERE event_id NOT IN (SELECT id FROM event)');
+    if (orphans.length) this.sql.run('DELETE FROM attachment WHERE event_id NOT IN (SELECT id FROM event)');
+    for (const sha of new Set(orphans.map((o) => o.sha256))) await this.dropIfUnused(sha);
+    if (full) {
+      const wanted = new Set(this.sql.all<{ sha256: string }>('SELECT DISTINCT sha256 FROM attachment').map((r) => r.sha256));
+      for (const name of await this.blobs.list()) if (!wanted.has(name)) await this.blobs.remove(name);
+    }
+    return orphans.length;
+  }
+}

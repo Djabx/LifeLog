@@ -3,6 +3,7 @@ import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { SqliteSql } from './sql';
 import { createApi, type Api } from './api';
 import { DISPLACED } from './displaced';
+import { MemoryBlobs, OpfsBlobs } from './blobs';
 
 type Req = { id: number; method: keyof Api; args: unknown[] };
 
@@ -53,7 +54,7 @@ const ready = (async () => {
     const pool = await openPool(sqlite3);
     const db = new pool.OpfsSAHPoolDb('/lifelog.sqlite3');
     if (channel) channel.onmessage = (m) => m.data === 'claim' && handOver(db, pool);
-    return createApi(sqlite3, new SqliteSql(sqlite3, db), true);
+    return createApi(sqlite3, new SqliteSql(sqlite3, db), true, null, await OpfsBlobs.open().catch(() => new MemoryBlobs()));
   } catch (e) {
     console.warn('[LifeLog] OPFS indisponible, base en mémoire uniquement.', e);
     return createApi(sqlite3, SqliteSql.memory(sqlite3), false, { issue: issueOf(e), detail: String(e) });
@@ -80,7 +81,7 @@ self.onmessage = async (msg: MessageEvent<Req>) => {
     const api = await ready;
     if (displaced) throw new Error(DISPLACED);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const result = (api[method] as any)(...args);
+    const result = await (api[method] as any)(...args);
     self.postMessage({ id, result });
   } catch (e) {
     self.postMessage({ id, error: e instanceof Error ? e.message : String(e) });
