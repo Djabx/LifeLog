@@ -249,6 +249,30 @@ describe('tracker form', () => {
     expect(fold('External data')).toHaveTextContent('cal');
   });
 
+  it('shows Apple Health as a source button, with the last import', async () => {
+    const user = userEvent.setup();
+    await edit((api) => {
+      const t = api.saveTracker({ ...base, name: 'Tension' }, []);
+      api.importHealth(t.id, [{ id: 'e1', key: 'bp', uid: 'u1', start: '2026-12-02T07:00:00.000Z', end: null, tz_offset: 60, measures: null, note: null, hash: 'h' }]);
+      return t;
+    });
+    expect(fold('External data')).toHaveTextContent('Apple Health');
+    await user.click(fold('External data'));
+    const health = screen.getByRole('button', { name: '❤️ Apple Health' });
+    expect(health).toHaveClass('on');
+    expect(screen.getByRole('button', { name: '📆 Calendar' })).not.toHaveClass('on');
+    await user.click(health);
+    expect(screen.getByText(/1 entries imported, last import on/)).toBeVisible();
+  });
+
+  it('greys the source buttons nothing feeds, and Manual is the only one on', async () => {
+    const user = userEvent.setup();
+    await edit((api) => api.saveTracker({ ...base }, []));
+    await user.click(fold('External data'));
+    expect(screen.getByRole('button', { name: '✍️ Manual' })).toHaveAttribute('aria-pressed', 'true');
+    for (const n of ['📆 Calendar', '🧑‍💻 Commits', '❤️ Apple Health']) expect(screen.getByRole('button', { name: n })).not.toHaveClass('on');
+  });
+
   it('says that linking a calendar needs a server', async () => {
     const user = userEvent.setup();
     await edit((api) => api.saveTracker({ ...base }, []));
@@ -297,11 +321,10 @@ describe("tracker's own trash", () => {
     expect(m.app.deletedEvents).toHaveLength(1);
   });
 
-  it('takes one kind of external data, and drops the +1 once something is linked', async () => {
+  it('takes several kinds of external data together, and drops the +1 once something is linked', async () => {
     const user = userEvent.setup();
     const m = await edit((api) => api.saveTracker({ ...base, name: 'Shows' }, []));
     await user.click(fold('External data'));
-    expect(screen.queryByRole('checkbox', { name: /Typing by hand too/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '🧑‍💻 Commits' }));
     expect(screen.getByText(/Commits go through the server/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
@@ -310,11 +333,10 @@ describe("tracker's own trash", () => {
     await user.click(await screen.findByRole('button', { name: 'Import' }));
     expect(await screen.findByText(/Typing by hand turned off/)).toBeInTheDocument();
     await waitFor(() => expect(m.app.trackers[0].manual).toBe(0));
-    // The kind is now set: the others wait until the calendar is gone.
-    expect(screen.getByRole('button', { name: '🧑‍💻 Commits' })).toBeDisabled();
-    expect(screen.getByText(/unlink this one's sources first/)).toBeInTheDocument();
-    const manual = screen.getByRole('checkbox', { name: /Typing by hand too/ });
-    expect(manual).not.toBeChecked();
+    // Nothing is locked: the calendar is on, and Manual can be turned back on.
+    expect(screen.getByRole('button', { name: '📆 Calendar' })).toHaveClass('on');
+    const manual = screen.getByRole('button', { name: '✍️ Manual' });
+    expect(manual).toHaveAttribute('aria-pressed', 'false');
     await user.click(manual);
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.app.trackers[0].manual).toBeNull());
