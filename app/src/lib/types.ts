@@ -55,7 +55,11 @@ export interface TrackerField extends SyncMeta {
 /** Mesures d'un événement : id du champ → valeur. */
 export type Measures = Record<string, number>;
 
-export interface LifeEvent extends SyncMeta {
+/**
+ * The sync stamps are optional: the lists the screens keep in memory leave them out (tens of
+ * thousands of entries, and nothing on screen reads them).
+ */
+export interface LifeEvent extends Partial<SyncMeta> {
   id: string;
   tracker_id: string;
   occurred_at: string;

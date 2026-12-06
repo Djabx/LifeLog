@@ -151,12 +151,25 @@ export function checkAchievements(now = Date.now(), notify = true) {
   }
 }
 
+const PAGE = 4000;
+
+/** Every event, fetched page by page (see `Store.listEventsPage`), oldest first. */
+async function loadEvents(): Promise<LifeEvent[]> {
+  const all: LifeEvent[] = [];
+  for (let cursor: number | null = 0; cursor !== null; ) {
+    const page: { events: LifeEvent[]; next: number | null } = await db.call('listEventsPage', cursor, PAGE);
+    for (const e of page.events) all.push(e);
+    cursor = page.next;
+  }
+  return all.sort((a, b) => (a.occurred_at < b.occurred_at ? -1 : a.occurred_at > b.occurred_at ? 1 : 0));
+}
+
 export async function refresh(notify = true) {
   const [trackers, all, fields, events, deleted, deletedEvents] = await Promise.all([
     db.call('listTrackers', false),
     db.call('listTrackers', true),
     db.call('listFields'),
-    db.call('listAllEvents'),
+    loadEvents(),
     db.call('listDeletedTrackers'),
     db.call('listDeletedEvents'),
   ]);

@@ -51,8 +51,13 @@ export const TRASH_DAYS = 30;
 /** Décalage horaire local en minutes (ex. +60 pour Paris en hiver). */
 export const localOffset = (d: Date = new Date()) => -d.getTimezoneOffset();
 
+/** What the screens keep of each event in memory: the sync stamps stay in the database. */
+const LIST_COLUMNS = 'id, tracker_id, occurred_at, tz_offset, measures, note, ended_at, source, created_at';
+
 function toEvent(r: Row): LifeEvent {
-  return { ...(r as unknown as LifeEvent), measures: r.measures ? JSON.parse(String(r.measures)) : null };
+  // Edits the row in place: it is ours, and copying tens of thousands of them doubles the garbage.
+  (r as Record<string, unknown>).measures = r.measures ? JSON.parse(String(r.measures)) : null;
+  return r as unknown as LifeEvent;
 }
 
 /**
@@ -294,8 +299,23 @@ export class Store {
   /** Tous les événements non supprimés (pour le tableau de bord), du plus ancien au plus récent. */
   listAllEvents(): LifeEvent[] {
     return this.sql
-      .all<Row>('SELECT * FROM event WHERE deleted_at IS NULL ORDER BY occurred_at')
+      .all<Row>(`SELECT ${LIST_COLUMNS} FROM event WHERE deleted_at IS NULL ORDER BY occurred_at`)
       .map(toEvent);
+  }
+
+  /**
+   * The next `limit` events (non-deleted, in insertion order) after `cursor`, for the screens'
+   * in-memory list. Paged so the worker and the page never hold one huge copy of everything at once.
+   * Pass back `next` to continue; `null` means that was the last page.
+   */
+  listEventsPage(cursor: number, limit: number): { events: LifeEvent[]; next: number | null } {
+    const rows = this.sql.all<Row>(
+      `SELECT rowid AS rid, ${LIST_COLUMNS} FROM event WHERE rowid > ? AND deleted_at IS NULL ORDER BY rowid LIMIT ?`,
+      [cursor, limit],
+    );
+    const next = rows.length === limit ? Number(rows[rows.length - 1].rid) : null;
+    for (const r of rows) delete r.rid;
+    return { events: rows.map(toEvent), next };
   }
 
   getEvent(id: string): LifeEvent | null {

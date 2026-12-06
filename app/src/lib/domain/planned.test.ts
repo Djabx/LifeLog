@@ -29,3 +29,10 @@ describe('planned events', () => {
     expect(needsCompletion(ev('2026-11-27T18:00:00Z', '2026-11-26T09:00:00Z'), [], NOW)).toBe(false);
   });
 });
+
+describe('needsCompletion without a creation stamp', () => {
+  it('does not throw and treats the entry as completable', () => {
+    const e = { id: 'x', tracker_id: 't', occurred_at: '2026-11-27T18:00:00Z', tz_offset: 0, measures: null, note: null } as never;
+    expect(needsCompletion(e, [{ id: 'km' }], Date.parse('2026-12-01T00:00:00Z'))).toBe(true);
+  });
+});

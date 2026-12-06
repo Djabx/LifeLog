@@ -22,6 +22,31 @@ describe('Store', () => {
     expect(s.listTrackers()[0].goal_count).toBe(3);
   });
 
+  it('lists every event page by page, without the sync stamps, skipping deleted ones', async () => {
+    const s = await newStore();
+    const t = s.saveTracker({ name: 'Pas', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, [{ name: 'n', unit: null }]);
+    const f = s.listFields(t.id)[0];
+    const ids = [1, 2, 3, 4, 5].map((n) => s.saveEvent({ tracker_id: t.id, measures: { [f.id]: n } }).id);
+    s.deleteEvent(ids[1]);
+    const seen: number[] = [];
+    let cursor: number | null = 0;
+    let pages = 0;
+    while (cursor !== null) {
+      const page: { events: ReturnType<typeof s.listAllEvents>; next: number | null } = s.listEventsPage(cursor, 2);
+      pages++;
+      for (const e of page.events) {
+        seen.push(e.measures![f.id]);
+        expect(e).not.toHaveProperty('updated_at');
+        expect(e).not.toHaveProperty('rid');
+        expect(e.created_at).toBeTruthy();
+      }
+      cursor = page.next;
+    }
+    expect(seen).toEqual([1, 3, 4, 5]);
+    expect(pages).toBe(3);
+    expect(s.listAllEvents().map((e) => e.measures![f.id]).sort()).toEqual([1, 3, 4, 5]);
+  });
+
   it('supprime logiquement, et propage la suppression par la fusion', async () => {
     const a = await newStore();
     const b = await newStore();
