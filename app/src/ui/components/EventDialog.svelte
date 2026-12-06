@@ -12,6 +12,8 @@
   import { readHealthSource } from '../../lib/health/plan';
   import { originOf } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
+  import Attachments from './Attachments.svelte';
+  import { attachAll, type PendingFile } from '../../lib/attach';
 
   let {
     tracker,
@@ -107,6 +109,8 @@
     Object.fromEntries(fields.map((f) => [f.id, event?.measures?.[f.id] !== undefined ? String(event.measures[f.id]) : ''])),
   );
   let busy = $state(false);
+  /** Files chosen for a new entry, attached once it is saved. */
+  let pendingFiles = $state.raw<PendingFile[]>([]);
   /** Picked a date in the future: the event is planned and only counts once its time comes. */
   const planned = $derived(when > Date.now() + PLANNED_SLACK);
   /** A planned event whose time has come, still missing its numbers. */
@@ -151,7 +155,7 @@
     busy = true;
     try {
       const date = new Date(when);
-      await db.write('saveEvent', {
+      const saved = await db.write('saveEvent', {
         id: event?.id,
         tracker_id: tracker.id,
         occurred_at: date.toISOString(),
@@ -160,6 +164,7 @@
         note,
         ...(spans ? { ended_at: ongoing && !planned ? null : new Date(end).toISOString() } : {}),
       });
+      if (pendingFiles.length) await attachAll(saved.id, pendingFiles);
       if (!event)
         toast(planned ? t('up.planned', { name: tracker.name, when: untilLabel(when, Date.now()) }) : t('dash.logged', { name: tracker.name }), {
           icon: planned ? '📅' : (tracker.icon ?? undefined),
@@ -252,6 +257,7 @@
       <span>{t('event.note')}</span>
       <textarea bind:value={note} placeholder={t('event.notePlaceholder')}></textarea>
     </label>
+    <Attachments eventId={event?.id ?? null} bind:pending={pendingFiles} />
     <div class="dialog-actions">
       {#if completing}
         <button type="button" class="btn" onclick={close}>{t('todo.later')}</button>
