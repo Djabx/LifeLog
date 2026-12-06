@@ -1,10 +1,9 @@
 import { clockDuration, locale, fmtNumber, fmtRelative, fmtShortDate, fmtTime, humanDuration, sinceLabel, t, untilLabel } from './i18n/index.svelte';
-import { evDay, fieldSummaries, type GoalStatus } from './domain/stats';
-import { dayKey, periodKey } from './domain/time';
+import type { GoalStatus } from './domain/stats';
 import { TALLY_MAX } from './domain/tile';
 import type { Display } from './domain/display';
 import { localOffset } from './db/store';
-import type { TrackerView } from './state.svelte';
+import { displayFields, digestOf, type Digest, type TrackerView } from './domain/view';
 import { unitLabel } from './templates';
 import type { LifeEvent, TileSize, TrackerField } from './types';
 
@@ -26,7 +25,6 @@ export interface Figure {
   spark?: { d: string; faded: boolean }[];
 }
 
-const RECENT = 12;
 
 /**
  * « 4 verres », « 1 verre », « 12,5 km » : a value with its unit, or the field's name when it
@@ -40,11 +38,9 @@ function withUnit(n: number, f: TrackerField): string {
   return `${fmtNumber(n, 1)} ${one && /[^s]s$/.test(name) ? name.slice(0, -1) : name}`;
 }
 
-function measured(view: TrackerView, fields: TrackerField[]): LifeEvent[] {
-  return view.events
-    .filter((e) => e.measures && fields.some((f) => e.measures![f.id] !== undefined))
-    .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
-    .slice(-RECENT);
+/** The entry figures of a display: the tile's own, or worked out from the entries for another choice. */
+function digestFor(view: TrackerView, d: Display, now: number): Digest {
+  return JSON.stringify(d) === JSON.stringify(view.display) ? view.digest : digestOf(view.events, view.fields, d, !!view.span, now, localOffset());
 }
 
 /** One curve per measure: a shared scale for a shared unit (blood pressure), else each its own. */
@@ -108,16 +104,15 @@ export function figureOf(view: TrackerView, d: Display, now: number, size: TileS
       };
     }
     case 'measure': {
-      const fields = d.field ? view.fields.filter((f) => f.id === d.field) : view.fields;
+      const fields = displayFields(d, view.fields);
       const f = fields[0];
       if (!f) return count(view);
+      const dg = digestFor(view, d, now);
       if (d.agg === 'sum' && d.period) {
-        const key = periodKey(dayKey(now, localOffset()), d.period);
-        const total = view.events.filter((e) => periodKey(evDay(e), d.period!) === key).reduce((n, e) => n + (e.measures?.[f.id] ?? 0), 0);
-        const big = withUnit(total, f);
+        const big = withUnit(dg.sum ?? 0, f);
         return { big, sub: t(`period.this.${d.period}`), small: big };
       }
-      const recent = measured(view, fields);
+      const recent = dg.recent;
       const last = recent.at(-1);
       if (!last) return d.field ? { big: '—', sub: f.name, small: '—', none: true } : count(view);
       // « 12,5 / 8 mmHg » : one value per measure, the unit only when it is shared.
@@ -137,13 +132,13 @@ export function figureOf(view: TrackerView, d: Display, now: number, size: TileS
       }
       const f = view.fields[0];
       if (f) {
-        const sum = fieldSummaries([f], view.events)[0];
-        if (sum.average === null) return { big: '—', sub: t('fig.avg'), small: '—', none: true };
+        const sum = digestFor(view, d, now).summary;
+        if (!sum || sum.average === null) return { big: '—', sub: t('fig.avg'), small: '—', none: true };
         const big = withUnit(sum.average, f);
         return { big, sub: t('fig.avgOf', { n: sum.count }), small: big };
       }
       // Times per week, since the first one (a week at least).
-      const first = view.events.reduce((m, e) => Math.min(m, Date.parse(e.occurred_at)), now);
+      const first = Math.min(digestFor(view, d, now).firstAt ?? now, now);
       const weeks = Math.max(1, (now - first) / (7 * 86_400_000));
       const big = t('fig.times', { n: fmtNumber(s.count / weeks, 1) });
       return { big, sub: t('fig.perWeek'), small: big };

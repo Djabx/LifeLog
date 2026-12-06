@@ -5,6 +5,7 @@ import { goTo, loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
 import type { Api } from '../../lib/db/api';
 import type { TrackerInput } from '../../lib/types';
+import { events } from '../../test/db';
 
 const base: TrackerInput = { name: 'Water', icon: '💧', color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null };
 
@@ -221,7 +222,7 @@ describe('tracker form', () => {
     await user.type(screen.getByRole('textbox', { name: 'Only if the title contains…' }), 'big');
     expect(screen.getByText('1 events: 1 upcoming, 0 past.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Import' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    await waitFor(async () => expect((await events())).toHaveLength(1));
     expect(await screen.findByText('1 added, 0 updated, 0 cancelled')).toBeInTheDocument();
   });
 
@@ -244,7 +245,7 @@ describe('tracker form', () => {
     await user.upload(document.querySelector<HTMLInputElement>('.cal input[type=file]')!, new File([ics], 'cal.ics'));
     await screen.findByText(/found/);
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    await waitFor(async () => expect((await events())).toHaveLength(1));
     expect(fold('External data')).toHaveTextContent('cal');
   });
 

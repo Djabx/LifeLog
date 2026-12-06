@@ -2,7 +2,7 @@
   import Welcome from '../components/Welcome.svelte';
   import { memoryWarning } from '../../lib/storage';
   import { sync } from '../../lib/sync/sync.svelte';
-  import { app, clock, toast, viewOf, type TrackerView } from '../../lib/state.svelte';
+  import { app, clock, summaryOf, toast, type TrackerView } from '../../lib/state.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { go } from '../../lib/router.svelte';
   import { db } from '../../lib/db/client';
@@ -26,7 +26,7 @@
   let liveOrder = $state<string[]>([]);
   /** Ordre gardé à l'écran le temps que l'enregistrement revienne (pas de saut). */
   let settling = $state(false);
-  const allViews = $derived(app.trackers.map((tr) => viewOf(tr, clock.now)));
+  const allViews = $derived(app.trackers.map((tr) => summaryOf(tr, clock.now)));
   /** Pendant un glisser-déposer, les tuiles suivent l'ordre en cours. */
   const views = $derived(
     lifted || settling ? liveOrder.map((id) => allViews.find((v) => v.tracker.id === id)).filter((v) => v !== undefined) : allViews,
@@ -109,7 +109,17 @@
   let query = $state('');
   const searchActive = $derived(searching && query.trim() !== '');
   /** Where each tracker's entries come from, so « apple » or « github » finds them even outside a group. */
-  const originText = $derived(searchActive ? new Map(views.map((v) => [v.tracker.id, originLabels(v.events, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf).join(' ')])) : new Map<string, string>());
+  let samples = $state.raw(new Map<string, { source: string }[]>());
+  $effect(() => {
+    if (!searchActive) return;
+    void app.rev;
+    void db.call('originSamples').then((rows) => {
+      const by = new Map<string, { source: string }[]>();
+      for (const r of rows) by.set(r.tracker_id, [...(by.get(r.tracker_id) ?? []), r]);
+      samples = by;
+    });
+  });
+  const originText = $derived(searchActive ? new Map(views.map((v) => [v.tracker.id, originLabels(samples.get(v.tracker.id) ?? [], (k: ForgeKind) => t(`forge.kind.${k}`), lookOf).join(' ')])) : new Map<string, string>());
   const found = $derived(searchActive ? views.filter((v) => searchTrackers([v.tracker], query, () => originText.get(v.tracker.id) ?? '').length > 0) : []);
   function openSearch() { searching = true; }
   function closeSearch() { searching = false; query = ''; }

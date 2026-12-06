@@ -47,6 +47,37 @@ describe('Store', () => {
     expect(s.listAllEvents().map((e) => e.measures![f.id]).sort()).toEqual([1, 3, 4, 5]);
   });
 
+  it('summarises each tracker for the home screen without keeping its entries', async () => {
+    const s = await newStore();
+    const t = s.saveTracker({ name: 'Course', icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, [{ name: 'km', unit: 'km' }]);
+    const km = s.listFields(t.id)[0].id;
+    s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [km]: 5 }, note: 'old' });
+    s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-02T10:00:00Z', measures: { [km]: 7 } });
+    s.saveEvent({ tracker_id: t.id, occurred_at: '2999-01-01T10:00:00Z', note: 'to come' });
+    const [v] = s.summaries(Date.parse('2026-06-01T00:00:00Z'));
+    expect(v.tracker.id).toBe(t.id);
+    expect(v.events).toEqual([]);
+    expect(v.stats.count).toBe(2);
+    expect(v.stats.gaps).toEqual([]);
+    expect(v.upcoming.map((e) => e.note)).toEqual(['to come']);
+    expect(v.fields.map((f) => f.id)).toEqual([km]);
+    expect(v.digest.firstAt).toBe(Date.parse('2026-01-01T10:00:00Z'));
+  });
+
+  it('names one sample entry per tracker and origin', async () => {
+    const s = await newStore();
+    const t = s.saveTracker({ name: 'Agenda', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);
+    s.importCalendar(t.id, 'Spectacles', [
+      { id: 'a', uid: 'a', start: '2026-01-01T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
+      { id: 'b', uid: 'b', start: '2026-01-02T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
+    ]);
+    s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-03T10:00:00Z' });
+    const samples = s.originSamples();
+    expect(samples).toHaveLength(1);
+    expect(samples[0].tracker_id).toBe(t.id);
+    expect(JSON.parse(samples[0].source).cal).toBe('Spectacles');
+  });
+
   it('supprime logiquement, et propage la suppression par la fusion', async () => {
     const a = await newStore();
     const b = await newStore();
