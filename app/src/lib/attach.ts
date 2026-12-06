@@ -2,6 +2,7 @@ import { db } from './db/client';
 import { fmtNumber, t } from './i18n/index.svelte';
 import { toast } from './state.svelte';
 import { download } from './io/download';
+import { fetchFile } from './sync/client';
 import type { Attachment } from './db/attachments';
 
 /** A file chosen for an entry that is not saved yet: attached once it is. */
@@ -63,12 +64,19 @@ export async function attachAll(eventId: string, files: PendingFile[]): Promise<
   }
 }
 
+/** A file's content: from this device, else from the server. */
+export async function fileBytes(a: Attachment): Promise<Uint8Array | null> {
+  const read = await db.call('readAttachment', a.id);
+  if (read) return read.bytes;
+  return fetchFile(a.sha256);
+}
+
 /** Hands a stored file to the browser as a download. */
 export async function downloadAttachment(a: Attachment): Promise<void> {
-  const read = await db.call('readAttachment', a.id);
-  if (!read) {
+  const bytes = await fileBytes(a);
+  if (!bytes) {
     toast(t('attach.err.gone'));
     return;
   }
-  download(read.bytes as unknown as BlobPart, a.name, a.mime || 'application/octet-stream');
+  download(bytes as unknown as BlobPart, a.name, a.mime || 'application/octet-stream');
 }

@@ -1,5 +1,6 @@
 import { db } from '../db/client';
 import type { Attachment } from '../db/attachments';
+import { fileBytes } from '../attach';
 import { readZipEntries, zipEntryStream, ZipWriter, type ZipEntry } from './zip';
 
 /** Names inside a LifeLog backup archive. */
@@ -21,9 +22,9 @@ export async function exportBackup(): Promise<Blob> {
   const done = new Set<string>();
   for (const a of rows) {
     if (done.has(a.sha256)) continue;
-    const file = await db.call('readAttachment', a.id);
-    if (!file) continue; // content gone: the manifest still lists it, the import skips it
-    zip.add(FILES + a.sha256, file.bytes);
+    const bytes = await fileBytes(a);
+    if (!bytes) continue; // content gone: the manifest still lists it, the import skips it
+    zip.add(FILES + a.sha256, bytes);
     done.add(a.sha256);
   }
   return zip.finish();

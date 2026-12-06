@@ -107,7 +107,7 @@
         {#if sync.status === 'syncing'}{t('sync.syncing')}
         {:else if sync.status === 'error'}<span style="color:var(--bad)">{t('sync.error', { msg: sync.error })}</span>
         {:else if !sync.online}{t('sync.offline')}
-        {:else if sync.lastSyncAt}{t('sync.last', { when: fmtRelative(Date.parse(sync.lastSyncAt), clock.now) })}
+        {:else if sync.lastSyncAt}{t('sync.last', { when: fmtRelative(Date.parse(sync.lastSyncAt), clock.now) })}{#if sync.skippedFiles}&nbsp;·&nbsp;<span style="color:var(--warn, #b45309)">{t('sync.skippedFiles', { n: sync.skippedFiles })}</span>{/if}
         {:else}{t('sync.never')}{/if}
       </span>
       <button class="btn small" disabled={sync.status === 'syncing'} onclick={() => syncNow()}>{t('sync.now')}</button>

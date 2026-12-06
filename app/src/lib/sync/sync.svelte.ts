@@ -27,6 +27,8 @@ export const sync = $state({
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
   status: 'idle' as 'idle' | 'syncing' | 'error',
   error: '',
+  /** Files the server could not take (no room): shown beside the sync status, not an error. */
+  skippedFiles: 0,
   lastSyncAt: null as string | null,
   user: null as null | { id: string; display_name: string | null },
   identities: [] as Identity[],

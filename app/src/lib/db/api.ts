@@ -26,13 +26,16 @@ export interface StorageProblem {
 
 export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, problem: StorageProblem | null = null, blobs: BlobStore = new MemoryBlobs()) {
   const store = new Store(sql);
-  const attachments = new Attachments(sql, blobs);
+  const attachments = new Attachments(sql, blobs, () => ({ updated_at: store.hlc.now(), device_id: store.deviceId }));
   store.purgeExpiredTrash();
   void attachments.sweep(true).catch((e) => console.warn("[LifeLog] Attachment sweep failed.", e));
   /** Runs a change that can erase entries, then drops the files of the entries that are gone. */
   const erasing = async <T>(change: () => T): Promise<T> => {
+    const before = attachments.shas();
     const r = change();
     await attachments.sweep();
+    // Rows erased by a purge (here or from another device) take their content with them.
+    await attachments.dropUnused(before);
     return r;
   };
   return {
@@ -80,6 +83,9 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     removeAttachment: (id: string) => attachments.remove(id),
     allAttachments: () => attachments.all(),
     restoreAttachment: (row: Attachment, bytes: Uint8Array) => attachments.restore(row, bytes),
+    pendingUploads: () => attachments.pendingUploads(),
+    markUploaded: (sha: string) => attachments.markUploaded(sha),
+    readBlob: (sha: string) => attachments.readBlob(sha),
     attachmentUsage: () => ({ used: attachments.used(), cap: attachments.cap() }),
     setAttachmentCap: (bytes: number) => attachments.setCap(bytes),
 

@@ -339,3 +339,88 @@ describe('startSync', () => {
     expect(m.sync.user).toBeNull();
   });
 });
+
+describe('attached files', () => {
+  async function signedIn() {
+    const m = await load();
+    m.sync.mode = 'server';
+    m.sync.user = { id: 'u1', display_name: 'Alex' };
+    return m;
+  }
+  const file = (n: number, size = 3) => ({ name: `f${n}.gpx`, mime: 'application/gpx+xml', bytes: new Uint8Array(size).fill(n) });
+
+  async function arrange(m: Awaited<ReturnType<typeof load>>, files: ReturnType<typeof file>[]) {
+    const t = await m.db.write('saveTracker', { ...tracker }, []);
+    const e = await m.db.write('saveEvent', { tracker_id: t.id });
+    const rows = [];
+    for (const f of files) rows.push(await m.db.write('addAttachment', e.id, f));
+    return { t, e, rows };
+  }
+
+  it('sends the rows after the entries, then the contents once', async () => {
+    const m = await signedIn();
+    const { rows } = await arrange(m, [file(1), file(2)]);
+    await m.syncNow();
+    expect(server.pushes[0].attachment).toHaveLength(2);
+    expect(server.blobs.size).toBe(2);
+    expect(server.calls.filter((c) => c.startsWith('PUT /api/v1/blobs/'))).toHaveLength(2);
+    expect(await m.db.call('pendingUploads')).toEqual([]);
+    // Nothing more to send the second time.
+    await m.syncNow();
+    expect(server.calls.filter((c) => c.startsWith('PUT '))).toHaveLength(2);
+    expect(rows).toHaveLength(2);
+  });
+
+  it('skips what the server has no room for, and says so', async () => {
+    const m = await signedIn();
+    server.room = { max: 5, max_file: 25 * 1024 * 1024 };
+    await arrange(m, [file(1, 3), file(2, 3)]);
+    await m.syncNow();
+    expect(server.blobs.size).toBe(1);
+    expect(m.sync.skippedFiles).toBe(1);
+    expect(m.sync.status).toBe('idle');
+    expect(await m.db.call('pendingUploads')).toHaveLength(1);
+  });
+
+  it('skips a file the server refuses (too big or room filled meanwhile)', async () => {
+    const m = await signedIn();
+    server.room = { max: 0, max_file: 2 };
+    await arrange(m, [file(1, 3)]);
+    await m.syncNow();
+    expect(m.sync.skippedFiles).toBe(1);
+    server.room = { max: 0, max_file: 25 * 1024 * 1024 };
+    server.refuseBlobs = 507;
+    await m.syncNow();
+    expect(m.sync.skippedFiles).toBe(1);
+    expect(server.blobs.size).toBe(0);
+    server.refuseBlobs = 500;
+    await m.syncNow();
+    expect(m.sync.status).toBe('error');
+  });
+
+  it('keeps going when a content is no longer on the device', async () => {
+    const m = await signedIn();
+    const api = await rawApi();
+    await arrange(m, [file(1)]);
+    // The blob is gone from the store, the row is not.
+    vi.spyOn(api, 'readBlob').mockResolvedValue(null);
+    await m.syncNow();
+    expect(server.blobs.size).toBe(0);
+    expect(m.sync.status).toBe('idle');
+  });
+
+  it('reads a content this device never held from the server', async () => {
+    const m = await signedIn();
+    const { rows } = await arrange(m, [file(7)]);
+    await m.syncNow();
+    const bytes = server.blobs.get(rows[0].sha256)!;
+    expect([...(await m.fetchFile(rows[0].sha256))!]).toEqual([...bytes]);
+    expect(await m.fetchFile('0'.repeat(64))).toBeNull();
+    server.handlers.push(() => {
+      throw new Error('offline');
+    });
+    expect(await m.fetchFile(rows[0].sha256)).toBeNull();
+    m.sync.user = null;
+    expect(await m.fetchFile(rows[0].sha256)).toBeNull();
+  });
+});

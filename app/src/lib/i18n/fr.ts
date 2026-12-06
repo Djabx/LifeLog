@@ -530,6 +530,7 @@ export const fr = {
   'sync.signedIn': 'Connecté',
   'sync.signedInAs': 'Connecté : {name}',
   'sync.signOut': 'Se déconnecter',
+  'sync.skippedFiles': '{n} fichier(s) non envoyé(s) : le serveur n’a plus de place pour eux.',
   'sync.now': 'Synchroniser',
   'sync.last': 'Dernière synchro : {when}',
   'sync.never': 'Jamais synchronisé',

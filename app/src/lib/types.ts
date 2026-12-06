@@ -79,6 +79,8 @@ export interface ChangeSet {
   tracker: Row[];
   tracker_field: Row[];
   event: Row[];
+  /** Files attached to entries (rows only: contents go through the server's blob routes). Not in exports. */
+  attachment?: Row[];
   /** Effacements définitifs (identifiants seulement). Absent des exports. */
   purge?: Row[];
 }

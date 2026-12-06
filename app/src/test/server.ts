@@ -32,19 +32,25 @@ export class FakeServer {
   pushes: ChangeSet[] = [];
   /** Every request, as "METHOD /path?query". */
   calls: string[] = [];
+  /** Contents received (PUT) or served (GET), by SHA-256. */
+  blobs = new Map<string, Uint8Array>();
+  /** What `GET /api/v1/blobs` says about room (max 0 = unlimited). */
+  room = { max: 0, max_file: 25 * 1024 * 1024 };
+  /** Status to answer to the next blob uploads, instead of storing them. */
+  refuseBlobs: number | null = null;
   /** Checked before the built-in routes: return a Response to answer instead. */
   handlers: Handler[] = [];
 
   /** Adds rows as if another device had pushed them. */
   seed(changes: Partial<ChangeSet>) {
-    for (const t of ['purge', 'tracker', 'tracker_field', 'event'] as const) for (const r of changes[t] ?? []) this.log.push([t, r]);
+    for (const t of ['purge', 'tracker', 'tracker_field', 'event', 'attachment'] as const) for (const r of changes[t] ?? []) this.log.push([t, r]);
   }
 
   install() {
     const fetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const url = new URL(String(input), 'http://localhost');
       const method = (init.method ?? 'GET').toUpperCase();
-      const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
+      const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
       this.calls.push(`${method} ${url.pathname}${url.search}`);
       for (const h of this.handlers) {
         const r = await h({ method, url, body });
@@ -71,10 +77,24 @@ export class FakeServer {
       const since = Number(url.searchParams.get('since') ?? 0);
       const limit = Number(url.searchParams.get('limit') ?? 1000);
       const slice = this.log.slice(since, since + limit);
-      const changes: ChangeSet = { tracker: [], tracker_field: [], event: [], purge: [] };
+      const changes: ChangeSet = { tracker: [], tracker_field: [], event: [], purge: [], attachment: [] };
       for (const [t, r] of slice) changes[t]!.push(r);
       const cursor = since + slice.length;
       return json({ changes, cursor, has_more: cursor < this.log.length });
+    }
+    if (path === '/api/v1/blobs') {
+      const used = [...this.blobs.values()].reduce((n, b) => n + b.length, 0);
+      return json({ used, ...this.room });
+    }
+    if (path.startsWith('/api/v1/blobs/')) {
+      const sha = path.slice('/api/v1/blobs/'.length);
+      if (method === 'PUT') {
+        if (this.refuseBlobs) return json({ error: 'refused' }, this.refuseBlobs);
+        this.blobs.set(sha, new Uint8Array(body as Uint8Array));
+        return new Response(null, { status: 201 });
+      }
+      const found = this.blobs.get(sha);
+      return found ? new Response(found.slice()) : json({ error: 'introuvable' }, 404);
     }
     if (path === '/auth/logout') return json(null, 204);
     return json({ error: `no route for ${method} ${path}` }, 404);

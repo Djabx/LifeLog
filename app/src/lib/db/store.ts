@@ -1,6 +1,6 @@
 import type { DemoTracker } from '../demo';
 import {
-  ADDED_COLUMNS, COLUMNS, DATA_SCHEMA, LOCAL_SCHEMA, PURGE_COLUMNS, PURGE_SCHEMA, PURGE_TABLES, SCHEMA_VERSION, SYNC_TABLES,
+  ADDED_COLUMNS, ATTACHMENT_ADDED, ATTACHMENT_COLUMNS, COLUMNS, DATA_SCHEMA, LOCAL_SCHEMA, PURGE_COLUMNS, PURGE_SCHEMA, PURGE_TABLES, SCHEMA_VERSION, SYNC_TABLES,
   type SyncTable,
 } from './schema';
 import { TILE_SIZES } from '../domain/tile';
@@ -73,6 +73,16 @@ export class Store {
     sql.exec(DATA_SCHEMA);
     sql.exec(LOCAL_SCHEMA);
     sql.exec(PURGE_SCHEMA);
+    const attCols = sql.all<{ name: string }>('PRAGMA table_info(attachment)').map((c) => c.name);
+    for (const { column, type } of ATTACHMENT_ADDED) if (!attCols.includes(column)) sql.exec(`ALTER TABLE attachment ADD COLUMN ${column} ${type}`);
+    // A purge table made before attachments existed does not accept them: rebuild it.
+    const [purgeDef] = sql.all<{ sql: string }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'purge'");
+    if (purgeDef && !purgeDef.sql.includes("'attachment'")) {
+      sql.exec(`ALTER TABLE purge RENAME TO purge_old`);
+      sql.exec(PURGE_SCHEMA);
+      sql.exec(`INSERT INTO purge SELECT id, tbl, updated_at, device_id FROM purge_old`);
+      sql.exec(`DROP TABLE purge_old`);
+    }
     for (const { table, column, type } of ADDED_COLUMNS) {
       const cols = sql.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name);
       if (!cols.includes(column)) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
@@ -87,9 +97,13 @@ export class Store {
     this.setMeta('app_version', APP_VERSION);
     this.deviceId = deviceId;
     this.hlc = new Hlc(deviceId);
-    for (const t of [...SYNC_TABLES, 'purge']) {
+    for (const t of [...SYNC_TABLES, 'purge', 'attachment']) {
       const [row] = sql.all<{ m: string | null }>(`SELECT max(updated_at) AS m FROM ${t}`);
       if (row?.m) this.hlc.receive(row.m);
+    }
+    // Files attached before they could sync get their stamp now, so the next sync sends them.
+    for (const { id } of sql.all<{ id: string }>("SELECT id FROM attachment WHERE updated_at = ''")) {
+      sql.run('UPDATE attachment SET updated_at = ?, device_id = ? WHERE id = ?', [this.hlc.now(), deviceId, id]);
     }
   }
 
@@ -576,7 +590,7 @@ export class Store {
       this.sql.run('DELETE FROM event WHERE tracker_id = ?', [id]);
       this.sql.run('DELETE FROM tracker_field WHERE tracker_id = ?', [id]);
       this.sql.run('DELETE FROM tracker WHERE id = ?', [id]);
-    } else if (tbl === 'tracker_field' || tbl === 'event') {
+    } else if (tbl === 'tracker_field' || tbl === 'event' || tbl === 'attachment') {
       this.sql.run(`DELETE FROM ${tbl} WHERE id = ?`, [id]);
     }
   }
@@ -674,6 +688,7 @@ export class Store {
   changesSince(hlc: string): ChangeSet {
     const out = this.dataSince(hlc);
     out.purge = this.sql.all<Row>('SELECT * FROM purge WHERE updated_at > ? ORDER BY updated_at', [hlc]);
+    out.attachment = this.sql.all<Row>(`SELECT ${ATTACHMENT_COLUMNS.join(', ')} FROM attachment WHERE updated_at > ? ORDER BY updated_at`, [hlc]);
     return out;
   }
 
@@ -688,7 +703,7 @@ export class Store {
   /** Plus grande estampille HLC connue localement. */
   maxHlc(): string {
     let max = '';
-    for (const t of [...SYNC_TABLES, 'purge']) {
+    for (const t of [...SYNC_TABLES, 'purge', 'attachment']) {
       const [r] = this.sql.all<{ m: string | null }>(`SELECT max(updated_at) AS m FROM ${t}`);
       if (r?.m && r.m > max) max = r.m;
     }
@@ -753,8 +768,45 @@ export class Store {
         summary.updated += s.updated;
         summary.ignored += s.ignored;
       }
+      const a = this.mergeAttachments(changes.attachment ?? []);
+      summary.byTable.attachment = a;
+      summary.inserted += a.inserted;
+      summary.updated += a.updated;
+      summary.ignored += a.ignored;
     });
     return summary;
+  }
+
+  /**
+   * Rows of attached files from the sync. The content is not here: such a row is marked as
+   * held by the server only, and read from it when opened. A row whose entry is unknown or
+   * erased, or that was erased itself, is ignored.
+   */
+  private mergeAttachments(rows: Row[]): { inserted: number; updated: number; ignored: number } {
+    const s = { inserted: 0, updated: 0, ignored: 0 };
+    for (const raw of rows) {
+      const row = sanitizeAttachment(raw);
+      if (!row || this.isPurged({ id: row.id, tracker_id: row.event_id })) {
+        s.ignored++;
+        continue;
+      }
+      const [event] = this.sql.all('SELECT 1 FROM event WHERE id = ?', [row.event_id]);
+      const [cur] = this.sql.all<{ updated_at: string }>('SELECT updated_at FROM attachment WHERE id = ?', [row.id]);
+      if (!event || (cur && cur.updated_at >= String(row.updated_at))) {
+        s.ignored++;
+        continue;
+      }
+      const cols = ATTACHMENT_COLUMNS;
+      this.sql.run(
+        `INSERT INTO attachment (${cols.join(', ')}, uploaded, held) VALUES (${cols.map(() => '?').join(', ')}, 1, 0)
+         ON CONFLICT(id) DO UPDATE SET ${cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')}`,
+        cols.map((c) => row[c] ?? null),
+      );
+      this.hlc.receive(String(row.updated_at));
+      if (cur) s.updated++;
+      else s.inserted++;
+    }
+    return s;
   }
 
   /** La ligne, ou son compteur, a-t-elle été effacée définitivement ? */
@@ -864,6 +916,18 @@ export function readJsonExport(data: unknown): ChangeSet {
     tracker_field: d.tracker_fields ?? [],
     event: (d.events ?? []).map((e) => ({ ...e, measures: e.measures ? JSON.stringify(e.measures) : null })) as Row[],
   };
+}
+
+function sanitizeAttachment(raw: Row): Row | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const row: Row = {};
+  for (const c of ATTACHMENT_COLUMNS) row[c] = raw[c] ?? null;
+  const text = (v: unknown): v is string => typeof v === 'string' && v !== '';
+  if (!text(row.id) || !text(row.event_id) || !text(row.name) || !text(row.created_at) || !text(row.updated_at)) return null;
+  if (typeof row.kind !== 'string' || typeof row.mime !== 'string' || typeof row.device_id !== 'string') return null;
+  if (typeof row.size !== 'number' || !(row.size >= 0) || typeof row.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(row.sha256)) return null;
+  if (row.thumb !== null && (typeof row.thumb !== 'string' || !row.thumb.startsWith('data:image/') || row.thumb.length > 40_000)) return null;
+  return row;
 }
 
 function sanitizePurge(raw: Row): Row | null {
