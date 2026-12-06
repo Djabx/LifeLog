@@ -125,7 +125,7 @@
   }
   const sumCalendar = $derived.by(() => {
     const names = new Set(linkedFeeds);
-    if (existing) for (const e of app.events) if (e.tracker_id === existing.id) {
+    if (existing) for (const e of app.byTracker.get(existing.id) ?? []) {
       const src = readSource(e.source);
       if (src) names.add(src.cal);
     }

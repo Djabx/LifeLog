@@ -8,23 +8,39 @@ import { localOffset, type DeletedEvent } from './db/store';
 import { needsCompletion } from './domain/planned';
 import { isSpan, spanStats, type SpanStats } from './domain/span';
 
-export const app = $state({
-  ready: false,
-  error: '' as string,
-  persistent: true,
+/**
+ * The data lists are `$state.raw`: they are replaced as a whole on each refresh, never edited in
+ * place. A deep `$state` would wrap every entry in a reactive proxy, which costs hundreds of
+ * megabytes once a few hundred thousand entries are imported (Apple Health).
+ */
+class AppState {
+  ready = $state(false);
+  error = $state('');
+  persistent = $state(true);
   /** Si la base n'a pas pu s'ouvrir sur l'appareil : pourquoi (détail technique en plus). */
-  storageProblem: null as null | { issue: 'locked' | 'unsupported' | 'error'; detail: string },
+  storageProblem = $state<null | { issue: 'locked' | 'unsupported' | 'error'; detail: string }>(null);
   /** Un autre onglet a ouvert LifeLog et a pris la base : cet onglet est en pause. */
-  displaced: false,
-  trackers: [] as Tracker[],
-  archived: [] as Tracker[],
+  displaced = $state(false);
+  trackers = $state.raw<Tracker[]>([]);
+  archived = $state.raw<Tracker[]>([]);
   /** Corbeille : compteurs supprimés, restaurables. */
-  deleted: [] as (Tracker & { event_count: number })[],
+  deleted = $state.raw<(Tracker & { event_count: number })[]>([]);
   /** Corbeille : événements supprimés un par un, restaurables. */
-  deletedEvents: [] as DeletedEvent[],
-  fields: [] as TrackerField[],
-  events: [] as LifeEvent[],
-});
+  deletedEvents = $state.raw<DeletedEvent[]>([]);
+  fields = $state.raw<TrackerField[]>([]);
+  events = $state.raw<LifeEvent[]>([]);
+  /** The same events grouped by tracker, so a tracker's view does not scan everyone's events. */
+  byTracker = $derived.by(() => {
+    const m = new Map<string, LifeEvent[]>();
+    for (const e of this.events) {
+      const l = m.get(e.tracker_id);
+      if (l) l.push(e);
+      else m.set(e.tracker_id, [e]);
+    }
+    return m;
+  });
+}
+export const app = new AppState();
 
 /** Horloge partagée, rafraîchie chaque seconde. */
 export const clock = $state({ now: Date.now() });
@@ -60,8 +76,8 @@ export function viewOf(tracker: Tracker, now: number, ownFields?: TrackerField[]
   const upcoming: LifeEvent[] = [];
   const spans = isSpan(tracker);
   let running: LifeEvent | null = null;
-  for (const e of app.events) {
-    if (e.tracker_id !== tracker.id || (keep && !keep(e))) continue;
+  for (const e of app.byTracker.get(tracker.id) ?? []) {
+    if (keep && !keep(e)) continue;
     if (Date.parse(e.occurred_at) > now) upcoming.push(e);
     // A period without an end is still running: it counts once it ends.
     else if (spans && !e.ended_at) {
