@@ -1,5 +1,5 @@
 import { SqliteSql, type Sql } from './sql';
-import { Attachments } from './attachments';
+import { Attachments, type Attachment } from './attachments';
 import { MemoryBlobs, type BlobStore } from './blobs';
 import { Store, readJsonExport, readSqliteExport } from './store';
 import { toCsv } from '../io/csv';
@@ -78,6 +78,8 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     addAttachment: (eventId: string, file: { name: string; mime: string; bytes: Uint8Array; thumb?: string | null }) => attachments.add(eventId, file),
     readAttachment: (id: string) => attachments.read(id),
     removeAttachment: (id: string) => attachments.remove(id),
+    allAttachments: () => attachments.all(),
+    restoreAttachment: (row: Attachment, bytes: Uint8Array) => attachments.restore(row, bytes),
     attachmentUsage: () => ({ used: attachments.used(), cap: attachments.cap() }),
     setAttachmentCap: (bytes: number) => attachments.setCap(bytes),
 
@@ -98,7 +100,7 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
       const isSqlite = new TextDecoder().decode(bytes.slice(0, 15)) === 'SQLite format 3';
       let changes: ChangeSet;
       if (isSqlite) {
-        const src = SqliteSql.fromBytes(sqlite3, bytes);
+        const src = SqliteSql.fromBytes(sqlite3, new Uint8Array(bytes));
         try {
           changes = readSqliteExport(src);
         } finally {

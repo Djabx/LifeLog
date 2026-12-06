@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readZipEntries, zipEntryStream } from './zip';
+import { crc32, readZipEntries, zipEntryStream, ZipWriter } from './zip';
 import { makeZip } from '../../test/health';
 
 const text = (s: ReadableStream<Uint8Array>) => new Response(s).text();
@@ -43,5 +43,18 @@ describe('zip', () => {
     const bytes = new Uint8Array(await zip.arrayBuffer());
     new DataView(bytes.buffer).setUint32(bytes.length - 22 + 16, 0xffffffff, true);
     await expect(readZipEntries(new Blob([bytes]))).rejects.toThrow('Zip64');
+  });
+});
+
+describe('ZipWriter', () => {
+  it('writes a zip the reader understands, with the right checksum', async () => {
+    const w = new ZipWriter();
+    w.add('é/a.txt', new TextEncoder().encode('hello'));
+    w.add('empty', new Uint8Array());
+    const zip = w.finish();
+    const entries = await readZipEntries(zip);
+    expect(entries.map((e) => e.name)).toEqual(['é/a.txt', 'empty']);
+    expect(await text(await zipEntryStream(zip, entries[0]))).toBe('hello');
+    expect(crc32(new TextEncoder().encode('123456789'))).toBe(0xcbf43926);
   });
 });
