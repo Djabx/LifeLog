@@ -27,23 +27,28 @@ export interface TrackerStats {
 }
 
 /** When an event happened: its end for a period (a night counts for the morning it ends). */
-const evMs = (e: LifeEvent) => Date.parse(e.ended_at ?? e.occurred_at);
+const times = new WeakMap<LifeEvent, number>();
+const evMs = (e: LifeEvent) => {
+  let ms = times.get(e);
+  if (ms === undefined) times.set(e, (ms = Date.parse(e.ended_at ?? e.occurred_at)));
+  return ms;
+};
 export const evDay = (e: LifeEvent) => dayKey(evMs(e), e.tz_offset);
 
 /** Statistiques d'un compteur. `events` : non supprimés, dans n'importe quel ordre. */
 export function computeStats(tracker: Tracker, events: LifeEvent[], now: number, tzOffset: number): TrackerStats {
   const sorted = [...events].sort((a, b) => evMs(a) - evMs(b));
-  const times = sorted.map(evMs);
+  const stamps = sorted.map(evMs);
   const created = Date.parse(tracker.created_at);
 
   // Écarts entre événements consécutifs (et depuis la création si elle précède le premier).
   const gaps: Gap[] = [];
-  let prev: number | null = times.length && created < times[0] ? created : null;
-  for (const t of times) {
+  let prev: number | null = stamps.length && created < stamps[0] ? created : null;
+  for (const t of stamps) {
     if (prev !== null && t > prev) gaps.push({ from: prev, to: t, current: false });
     prev = t;
   }
-  const currentGapFrom = times.length ? times[times.length - 1] : created;
+  const currentGapFrom = stamps.length ? stamps[stamps.length - 1] : created;
   if (now > currentGapFrom) gaps.push({ from: currentGapFrom, to: now, current: true });
   const longestGap = gaps.reduce<Gap | null>((m, g) => (!m || g.to - g.from > m.to - m.from ? g : m), null);
 
@@ -73,7 +78,7 @@ export function computeStats(tracker: Tracker, events: LifeEvent[], now: number,
 
   return {
     count: sorted.length,
-    lastAt: times.length ? times[times.length - 1] : null,
+    lastAt: stamps.length ? stamps[stamps.length - 1] : null,
     currentGapFrom,
     longestGap,
     gaps,

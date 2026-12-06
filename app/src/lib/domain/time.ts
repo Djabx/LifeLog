@@ -6,16 +6,25 @@ export const DAY = 24 * HOUR;
 
 /** Jour local "AAAA-MM-JJ" d'un instant, selon un décalage en minutes. */
 export function dayKey(ms: number, tzOffset: number): string {
-  return new Date(ms + tzOffset * MINUTE).toISOString().slice(0, 10);
+  return keyFromDayNumber(Math.floor((ms + tzOffset * MINUTE) / DAY));
 }
+
+// Days are looked up thousands of times per refresh (every event, several times): the
+// strings are cached per day instead of going through a Date each time.
+const keys = new Map<number, string>();
+const numbers = new Map<string, number>();
 
 /** Numéro de jour (entier) d'une clé "AAAA-MM-JJ" (jours depuis l'epoch). */
 export function dayNumber(key: string): number {
-  return Math.round(Date.parse(key + 'T00:00:00Z') / DAY);
+  let n = numbers.get(key);
+  if (n === undefined) numbers.set(key, (n = Math.round(Date.parse(key + 'T00:00:00Z') / DAY)));
+  return n;
 }
 
 export function keyFromDayNumber(n: number): string {
-  return new Date(n * DAY).toISOString().slice(0, 10);
+  let k = keys.get(n);
+  if (k === undefined) keys.set(n, (k = new Date(n * DAY).toISOString().slice(0, 10)));
+  return k;
 }
 
 /** Clé de période d'une clé de jour : jour, semaine ISO (lundi), mois. */
