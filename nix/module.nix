@@ -16,6 +16,10 @@ let
     lib.recursiveUpdate {
       registration.enabled = cfg.registration.enable;
       webhooks.local_targets = cfg.webhooks.localTargets;
+      attachments = {
+        dir = cfg.attachments.dir;
+        max_per_user = cfg.attachments.maxPerUser;
+      };
       auth.passkey = {
         enabled = cfg.auth.passkey.enable;
         allow_registration = cfg.auth.passkey.allowRegistration;
@@ -84,6 +88,20 @@ in
       type = types.bool;
       default = true;
       description = "Outgoing webhooks may call addresses of the local network (Home Assistant next door). Set to false on a server shared with people you do not trust.";
+    };
+
+    attachments = {
+      dir = mkOption {
+        type = types.str;
+        default = "/var/lib/lifelog/attachments";
+        description = "Where the files attached to entries (photos, GPX traces) are kept. Keep it inside the state directory /var/lib/lifelog, the only place the service may write.";
+      };
+      maxPerUser = mkOption {
+        type = types.either types.int types.str;
+        default = "1GB";
+        example = "500MB";
+        description = "Room one user may fill with attached files: a size such as \"1GB\" or \"500MB\", or a number of bytes. 0 means no limit. A single file is limited to 25 MB.";
+      };
     };
 
     registration.enable = mkOption {

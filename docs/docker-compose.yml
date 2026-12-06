@@ -11,6 +11,8 @@ services:
       LIFELOG_PUBLIC_URL: https://lifelog.example.com
       LIFELOG_DATABASE_URL: postgres://lifelog:changeme@db/lifelog
       LIFELOG_TIMEZONE: Europe/Paris
+      # Room per user for attached files (default 1GB, 0 = unlimited). They live in /data/attachments.
+      # LIFELOG_ATTACHMENTS_MAX_PER_USER: 1GB
       # OIDC providers: mount a TOML file and point LIFELOG_CONFIG to it.
       # LIFELOG_CONFIG: /config/lifelog.toml
     volumes:

@@ -110,6 +110,10 @@ pub async fn push(
         ));
     }
     let summary = state.db.apply(&uid, &body.changes).await?;
+    if !body.changes.purge.is_empty() {
+        // Erased for good: the contents of the files go with their rows.
+        crate::blobs::sweep(&state, &uid).await?;
+    }
     Ok(Json(json!({ "summary": summary })))
 }
 

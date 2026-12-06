@@ -320,6 +320,8 @@ JSON HTTP API, versioned under `/api/v1`. Authentication described in 5.5.
 | `GET` `DELETE` | `/api/v1/caldav-accounts/{id}/calendars`, `/api/v1/caldav-accounts/{id}` | Calendars of an account, to pick one; forget it and unlink its calendars (the events stay, or go to the trash with `?entries=trash`) |
 | `POST` | `/api/v1/calendars/preview` | Preview of a calendar before linking it |
 | `POST` `PATCH` `DELETE` | `/api/v1/calendars/{id}/sync`, `/api/v1/calendars/{id}/reimport`, `/api/v1/calendars/{id}` | Re-read now; read again and rebuild its entries (trashed ones come back, those the calendar lost are erased for good); change its name and icon (`PATCH`); unlink (the events stay, or go to the trash with `?entries=trash`) |
+| `GET` | `/api/v1/blobs` | What the user stores and may store: `{ used, max, max_file }` in bytes (`max` 0 = unlimited) |
+| `PUT` `GET` | `/api/v1/blobs/{sha256}` | Store the content of an attached file (the body must hash to the name; 25 MB max; `413` too big, `507` room full); read it, with `Range` (5.7) |
 | `GET` `POST` | `/api/v1/outhooks` | Outgoing webhooks (without their secrets); add one (5.6) |
 | `PATCH` `DELETE` | `/api/v1/outhooks/{id}` | Change (pause with `enabled: false`), delete with its history |
 | `POST` `GET` | `/api/v1/outhooks/{id}/test`, `/api/v1/outhooks/{id}/deliveries` | Call now with a sample; the latest attempts |
@@ -384,6 +386,15 @@ A tracker can have up to ten addresses that the server calls when one of its ent
 - **Retries**: a call that doesn't answer 2xx within 10 s is tried again after 1 min, 5 min, 30 min, 2 h, 12 h and 12 h, then the webhook turns off (the app shows it; it can be turned back on). Pausing drops what was waiting. No redirects are followed.
 - **Privacy**: a call's content is kept only while it waits; the history (50 attempts per webhook) keeps the date, the kind, the status and the duration. Erasing an entry for good drops its waiting calls; erasing a tracker erases its webhooks.
 - **Local network**: allowed by default (Home Assistant next to the server). `webhooks.local_targets = false` (`LIFELOG_WEBHOOKS_LOCAL_TARGETS`) refuses addresses that resolve to a private, loopback or link-local address, checked at each call.
+
+### 5.7 Attached files (server mode)
+
+Files attached to entries (photos, GPX/FIT traces) are two things. The **row** (`attachment`: id, entry, kind, name, mime, size, SHA-256, a preview of at most 40 KB for photos) is synchronised like any other row, in `changes.attachment`; erasing it for good is a `purge` of `tbl = "attachment"`. The **content** goes through `PUT /api/v1/blobs/{sha256}`, in the attachments directory, one file per distinct content and user (`<dir>/<user>/<sha256>`), so two users never share a file and the same file attached twice is stored once.
+
+- **Room**: 25 MB per file; per user `attachments.max_per_user` (`LIFELOG_ATTACHMENTS_MAX_PER_USER`, default `1GB`, `0` = unlimited), counted from the contents received (table `blob`). Over it, the upload gets `507`.
+- **Erasing for good** really erases: purging an entry or a tracker drops the rows of its files, and a content that no row refers to any more is deleted from disk.
+- **Safe to serve**: contents are sent as `application/octet-stream` with `nosniff` and `Content-Security-Policy: sandbox`; the app shows them itself.
+- The `.sqlite` and `.json` server exports do not carry attachments (the app's `.zip` export does).
 
 ## 6. Architecture
 
