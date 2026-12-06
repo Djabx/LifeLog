@@ -247,6 +247,19 @@ export class Store {
     return before;
   }
 
+  /**
+   * Puts in the group every ungrouped tracker that holds entries read from Apple Health. A group
+   * the user chose is never touched. Returns the number of trackers moved.
+   */
+  groupHealthTrackers(grp: string): number {
+    const rows = this.sql.all<{ tracker_id: string }>(
+      `SELECT DISTINCT e.tracker_id FROM event e JOIN tracker t ON t.id = e.tracker_id
+       WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL AND (t.grp IS NULL OR t.grp = '') AND e.source LIKE '%"health":%'`,
+    );
+    if (rows.length) this.setGroup(rows.map((r) => r.tracker_id), grp);
+    return rows.length;
+  }
+
   /** Whether entries are also typed by hand (the +1 button), next to external data. */
   setManual(id: string, manual: boolean): void {
     const t = this.getTracker(id);
