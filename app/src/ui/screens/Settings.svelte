@@ -4,6 +4,8 @@
   import { fmtDate, i18n, setLang, t, type Lang } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
   import { sniff } from '../../lib/io/sniff';
+  import { exportBackup, importBackup, isBackup } from '../../lib/io/backup';
+  import { readZipEntries } from '../../lib/io/zip';
   import { download, stamp } from '../../lib/io/download';
   import { APP_VERSION, TRASH_DAYS } from '../../lib/db/store';
   import { APP_COMMIT } from '../../lib/pwa.svelte';
@@ -57,10 +59,12 @@
     navigator.storage?.persisted?.().then((p) => (persisted = p));
   });
 
-  async function exportAs(kind: 'sqlite' | 'json' | 'csv') {
+  async function exportAs(kind: 'zip' | 'sqlite' | 'json' | 'csv') {
     busy = true;
     try {
-      if (kind === 'sqlite') {
+      if (kind === 'zip') {
+        download(await exportBackup(), `lifelog-${stamp()}.lifelog.zip`, 'application/zip');
+      } else if (kind === 'sqlite') {
         download((await db.call('exportSqlite')) as BlobPart, `lifelog-${stamp()}.lifelog.sqlite`, 'application/vnd.sqlite3');
       } else if (kind === 'json') {
         download(JSON.stringify(await db.call('exportJson'), null, 2), `lifelog-${stamp()}.json`, 'application/json');
@@ -84,6 +88,15 @@
     input.value = '';
     if (!file) return;
     const kind = await sniff(file);
+    if (kind === 'zip') {
+      let own = false;
+      try {
+        own = isBackup(await readZipEntries(file));
+      } catch {
+        // not readable as a zip: the Health import reports it
+      }
+      if (own) return restoreBackup(file);
+    }
     if (kind === 'zip' || kind === 'xml') {
       healthFile = file;
       return;
@@ -97,6 +110,20 @@
       const sum = await db.write('importFile', new Uint8Array(await file.arrayBuffer()));
       toast(t('settings.import.done', { inserted: sum.inserted, updated: sum.updated, ignored: sum.ignored }), {}, 8000);
       if (sum.stillDeleted) toast(t('settings.import.stillDeleted', { n: sum.stillDeleted }), { icon: '🗑️' }, 12000);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), {}, 8000);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function restoreBackup(file: File) {
+    busy = true;
+    try {
+      const sum = await importBackup(file);
+      toast(t('settings.import.done', { inserted: sum.inserted, updated: sum.updated, ignored: sum.ignored }), {}, 8000);
+      if (sum.stillDeleted) toast(t('settings.import.stillDeleted', { n: sum.stillDeleted }), { icon: '🗑️' }, 12000);
+      if (sum.files || sum.filesSkipped) toast(t('settings.import.files', { n: sum.files, skipped: sum.filesSkipped }), { icon: '📎' }, 8000);
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), {}, 8000);
     } finally {
@@ -172,6 +199,7 @@
         {#if !healthFile}
           <h3>{t('settings.export')}</h3>
           <div class="row">
+            <button class="btn" disabled={busy} onclick={() => exportAs('zip')}>{t('settings.export.zip')}</button>
             <button class="btn" disabled={busy} onclick={() => exportAs('sqlite')}>{t('settings.export.sqlite')}</button>
             <button class="btn" disabled={busy} onclick={() => exportAs('json')}>{t('settings.export.json')}</button>
             <button class="btn" disabled={busy} onclick={() => exportAs('csv')}>{t('settings.export.csv')}</button>

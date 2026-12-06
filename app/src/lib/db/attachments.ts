@@ -136,6 +136,32 @@ export class Attachments {
     return bytes ? { attachment, bytes } : null;
   }
 
+  /** Every file's row, for a backup. */
+  all(): Attachment[] {
+    return this.sql.all<Attachment>('SELECT * FROM attachment ORDER BY created_at, id');
+  }
+
+  /**
+   * Puts back a file from a backup, with its own id and date. Skipped (false) when it is already
+   * here, when its entry is not, when the content does not match its checksum, or when it does
+   * not fit any more.
+   */
+  async restore(row: Attachment, bytes: Uint8Array): Promise<boolean> {
+    const [have] = this.sql.all('SELECT 1 FROM attachment WHERE id = ?', [row.id]);
+    const [ev] = this.sql.all('SELECT 1 FROM event WHERE id = ? AND deleted_at IS NULL', [row.event_id]);
+    if (have || !ev || bytes.byteLength > MAX_FILE || (await sha256(bytes)) !== row.sha256) return false;
+    const known = this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? LIMIT 1', [row.sha256]).length > 0;
+    if (!known) {
+      if (this.used() + bytes.byteLength > this.cap()) return false;
+      await this.blobs.put(row.sha256, bytes);
+    }
+    this.sql.run(
+      'INSERT INTO attachment (id, event_id, kind, name, mime, size, sha256, thumb, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [row.id, row.event_id, kindOf(row.name, row.mime), row.name.slice(0, 200), row.mime.slice(0, 100), bytes.byteLength, row.sha256, row.thumb?.startsWith('data:image/') && row.thumb.length <= MAX_THUMB ? row.thumb : null, row.created_at],
+    );
+    return true;
+  }
+
   async remove(id: string): Promise<void> {
     const [a] = this.sql.all<Attachment>('SELECT * FROM attachment WHERE id = ?', [id]);
     if (!a) return;
