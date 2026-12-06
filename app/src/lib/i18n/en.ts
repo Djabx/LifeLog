@@ -532,6 +532,7 @@ export const en: Record<Key, string> = {
   'sync.signedIn': 'Signed in',
   'sync.signedInAs': 'Signed in: {name}',
   'sync.signOut': 'Sign out',
+  'sync.skippedFiles': '{n} file(s) not sent: the server has no room left for them.',
   'sync.now': 'Sync now',
   'sync.last': 'Last sync: {when}',
   'sync.never': 'Never synced',

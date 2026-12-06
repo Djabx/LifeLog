@@ -115,18 +115,29 @@ export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[]
  * l'estampille), pour que l'effacement se propage et qu'aucun appareil ne la ressuscite.
  * Synchronisée, mais jamais exportée : un export ne contient que des données.
  */
-export const PURGE_TABLES = ['tracker', 'tracker_field', 'event'] as const;
+export const PURGE_TABLES = ['tracker', 'tracker_field', 'event', 'attachment'] as const;
 export const PURGE_COLUMNS = ['id', 'tbl', 'updated_at', 'device_id'] as const;
 export const PURGE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS purge (
   id         TEXT PRIMARY KEY,
-  tbl        TEXT NOT NULL CHECK (tbl IN ('tracker','tracker_field','event')),
+  tbl        TEXT NOT NULL CHECK (tbl IN ('tracker','tracker_field','event','attachment')),
   updated_at TEXT NOT NULL,
   device_id  TEXT NOT NULL
 );
 `;
 
-/** Tables locales, jamais exportées ni synchronisées. */
+/** Columns of an attachment row that travel through the sync (`uploaded` and `held` stay on the device). */
+export const ATTACHMENT_COLUMNS = ['id', 'event_id', 'kind', 'name', 'mime', 'size', 'sha256', 'thumb', 'created_at', 'updated_at', 'device_id'] as const;
+
+/** Columns added to the attachment table after its first version. */
+export const ATTACHMENT_ADDED = [
+  { column: 'updated_at', type: "TEXT NOT NULL DEFAULT ''" },
+  { column: 'device_id', type: "TEXT NOT NULL DEFAULT ''" },
+  { column: 'uploaded', type: 'INTEGER NOT NULL DEFAULT 0' },
+  { column: 'held', type: 'INTEGER NOT NULL DEFAULT 1' },
+] as const;
+
+/** Tables locales (les fichiers joints se synchronisent à part, leurs lignes seulement). */
 export const LOCAL_SCHEMA = `
 -- Files attached to entries (their content lives in the blob store, named by sha256).
 CREATE TABLE IF NOT EXISTS attachment (
@@ -138,7 +149,12 @@ CREATE TABLE IF NOT EXISTS attachment (
   size       INTEGER NOT NULL,
   sha256     TEXT NOT NULL,
   thumb      TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT '',
+  device_id  TEXT NOT NULL DEFAULT '',
+  -- Local only: the server holds this content / this device holds it.
+  uploaded   INTEGER NOT NULL DEFAULT 0,
+  held       INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS attachment_by_event ON attachment(event_id);
 CREATE INDEX IF NOT EXISTS attachment_by_sha ON attachment(sha256);

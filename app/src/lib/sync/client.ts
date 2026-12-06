@@ -88,12 +88,13 @@ let again = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 function splitChunks(c: ChangeSet): ChangeSet[] {
-  type Key = 'purge' | 'tracker' | 'tracker_field' | 'event';
+  type Key = 'purge' | 'tracker' | 'tracker_field' | 'event' | 'attachment';
   const rows: [Key, Row][] = [];
-  for (const t of ['purge', 'tracker', 'tracker_field', 'event'] as const) for (const r of c[t] ?? []) rows.push([t, r]);
+  // Attachments last, after the entries they belong to.
+  for (const t of ['purge', 'tracker', 'tracker_field', 'event', 'attachment'] as const) for (const r of c[t] ?? []) rows.push([t, r]);
   const out: ChangeSet[] = [];
   for (let i = 0; i < rows.length; i += PUSH_CHUNK) {
-    const chunk: Required<ChangeSet> = { purge: [], tracker: [], tracker_field: [], event: [] };
+    const chunk: Required<ChangeSet> = { purge: [], tracker: [], tracker_field: [], event: [], attachment: [] };
     for (const [t, r] of rows.slice(i, i + PUSH_CHUNK)) chunk[t].push(r);
     out.push(chunk);
   }
@@ -127,10 +128,47 @@ async function syncOnce(): Promise<void> {
     await db.call('setSyncState', st);
     if (!r.has_more) break;
   }
+  await uploadFiles();
   st.lastSyncAt = new Date().toISOString();
   await db.call('setSyncState', st);
   sync.lastSyncAt = st.lastSyncAt;
   if (changed) db.changed(true);
+}
+
+/** Sends the contents of the attached files the server has not got yet, within its room. */
+async function uploadFiles(): Promise<void> {
+  const pending = await db.call('pendingUploads');
+  sync.skippedFiles = 0;
+  if (!pending.length) return;
+  const room = await api<{ used: number; max: number; max_file: number }>('/api/v1/blobs');
+  let used = room.used;
+  for (const p of pending) {
+    if (p.size > room.max_file || (room.max > 0 && used + p.size > room.max)) {
+      sync.skippedFiles++;
+      continue;
+    }
+    const bytes = await db.call('readBlob', p.sha256);
+    if (!bytes) continue; // the content is not on this device any more: nothing to send
+    const res = await fetch(`/api/v1/blobs/${p.sha256}`, { method: 'PUT', body: bytes as unknown as BodyInit, credentials: 'same-origin' });
+    if (res.status === 413 || res.status === 507) {
+      sync.skippedFiles++;
+      continue;
+    }
+    if (!res.ok) throw new HttpError(res.status, res.statusText);
+    used += p.size;
+    await db.call('markUploaded', p.sha256);
+  }
+}
+
+/** A file's content from the server, for one this device never held (null if it cannot be had). */
+export async function fetchFile(sha256: string): Promise<Uint8Array | null> {
+  if (sync.mode !== 'server' || !sync.user) return null;
+  try {
+    const res = await fetch(`/api/v1/blobs/${sha256}`, { credentials: 'same-origin' });
+    return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Lance une synchronisation (une seule à la fois ; relance si demandée pendant). */

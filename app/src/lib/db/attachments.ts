@@ -17,7 +17,14 @@ export interface Attachment {
   /** A small preview (a data URL), for photos. */
   thumb: string | null;
   created_at: string;
+  /** Sync stamp. */
+  updated_at?: string;
+  /** 0 when the content is only on the server (this device never had it). */
+  held?: number;
 }
+
+/** Stamps for rows that sync: the store's clock and device. */
+export type Stamp = () => { updated_at: string; device_id: string };
 
 /** A file bigger than this is refused, whatever room is left. */
 export const MAX_FILE = 25 * 1024 * 1024;
@@ -54,13 +61,14 @@ async function sha256(bytes: Uint8Array): Promise<string> {
 
 /**
  * The files attached to entries: a row per file in the database (what it is, where it belongs),
- * and the content in a blob store. These stay on the device for now: they are not exported
- * with the database, and not synchronised.
+ * and the content in a blob store. The rows sync with the server (the page then sends the
+ * contents); they are not in the database export, the `.zip` export carries them.
  */
 export class Attachments {
   constructor(
     private readonly sql: Sql,
     private readonly blobs: BlobStore,
+    private readonly stamp: Stamp = () => ({ updated_at: new Date().toISOString(), device_id: '' }),
   ) {}
 
   /** Room for files, in bytes. */
@@ -76,7 +84,7 @@ export class Attachments {
 
   /** Bytes taken by the files (each distinct content counted once). */
   used(): number {
-    const [row] = this.sql.all<{ n: number | null }>('SELECT SUM(size) AS n FROM (SELECT DISTINCT sha256, size FROM attachment)');
+    const [row] = this.sql.all<{ n: number | null }>('SELECT SUM(size) AS n FROM (SELECT DISTINCT sha256, size FROM attachment WHERE held = 1)');
     return row?.n ?? 0;
   }
 
@@ -106,10 +114,24 @@ export class Attachments {
     if (size > MAX_FILE) throw new AttachmentError('tooBig', MAX_FILE);
     const sha = await sha256(file.bytes);
     const [same] = this.sql.all<Attachment>('SELECT * FROM attachment WHERE event_id = ? AND sha256 = ?', [eventId, sha]);
-    if (same) return same;
-    const known = this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? LIMIT 1', [sha]).length > 0;
+    if (same) {
+      // The row came from the sync and this device never held the content: keep it now.
+      if (!same.held) {
+        if (this.used() + size > this.cap()) throw new AttachmentError('full', this.cap());
+        await this.blobs.put(sha, file.bytes);
+        this.sql.run('UPDATE attachment SET held = 1 WHERE sha256 = ?', [sha]);
+        return { ...same, held: 1 };
+      }
+      return same;
+    }
+    const known = this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? AND held = 1 LIMIT 1', [sha]).length > 0;
     if (!known && this.used() + size > this.cap()) throw new AttachmentError('full', this.cap());
-    if (!known) await this.blobs.put(sha, file.bytes);
+    if (!known) {
+      await this.blobs.put(sha, file.bytes);
+      this.sql.run('UPDATE attachment SET held = 1 WHERE sha256 = ?', [sha]);
+    }
+    const [sent] = this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? AND uploaded = 1 LIMIT 1', [sha]);
+    const stamp = this.stamp();
     const row: Attachment = {
       id: uuidv7(),
       event_id: eventId,
@@ -120,10 +142,11 @@ export class Attachments {
       sha256: sha,
       thumb: file.thumb && file.thumb.startsWith('data:image/') && file.thumb.length <= MAX_THUMB ? file.thumb : null,
       created_at: new Date().toISOString(),
+      updated_at: stamp.updated_at,
     };
     this.sql.run(
-      'INSERT INTO attachment (id, event_id, kind, name, mime, size, sha256, thumb, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [row.id, row.event_id, row.kind, row.name, row.mime, row.size, row.sha256, row.thumb, row.created_at],
+      'INSERT INTO attachment (id, event_id, kind, name, mime, size, sha256, thumb, created_at, updated_at, device_id, uploaded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [row.id, row.event_id, row.kind, row.name, row.mime, row.size, row.sha256, row.thumb, row.created_at, stamp.updated_at, stamp.device_id, sent ? 1 : 0],
     );
     return row;
   }
@@ -150,14 +173,17 @@ export class Attachments {
     const [have] = this.sql.all('SELECT 1 FROM attachment WHERE id = ?', [row.id]);
     const [ev] = this.sql.all('SELECT 1 FROM event WHERE id = ? AND deleted_at IS NULL', [row.event_id]);
     if (have || !ev || bytes.byteLength > MAX_FILE || (await sha256(bytes)) !== row.sha256) return false;
-    const known = this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? LIMIT 1', [row.sha256]).length > 0;
+    const known = this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? AND held = 1 LIMIT 1', [row.sha256]).length > 0;
     if (!known) {
       if (this.used() + bytes.byteLength > this.cap()) return false;
       await this.blobs.put(row.sha256, bytes);
+      this.sql.run('UPDATE attachment SET held = 1 WHERE sha256 = ?', [row.sha256]);
     }
+    const [sent] = this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? AND uploaded = 1 LIMIT 1', [row.sha256]);
+    const stamp = this.stamp();
     this.sql.run(
-      'INSERT INTO attachment (id, event_id, kind, name, mime, size, sha256, thumb, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [row.id, row.event_id, kindOf(row.name, row.mime), row.name.slice(0, 200), row.mime.slice(0, 100), bytes.byteLength, row.sha256, row.thumb?.startsWith('data:image/') && row.thumb.length <= MAX_THUMB ? row.thumb : null, row.created_at],
+      'INSERT INTO attachment (id, event_id, kind, name, mime, size, sha256, thumb, created_at, updated_at, device_id, uploaded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [row.id, row.event_id, kindOf(row.name, row.mime), row.name.slice(0, 200), row.mime.slice(0, 100), bytes.byteLength, row.sha256, row.thumb?.startsWith('data:image/') && row.thumb.length <= MAX_THUMB ? row.thumb : null, row.created_at, stamp.updated_at, stamp.device_id, sent ? 1 : 0],
     );
     return true;
   }
@@ -165,8 +191,37 @@ export class Attachments {
   async remove(id: string): Promise<void> {
     const [a] = this.sql.all<Attachment>('SELECT * FROM attachment WHERE id = ?', [id]);
     if (!a) return;
+    const stamp = this.stamp();
+    // The row is erased for good, and the erasure travels so that the other devices forget it too.
+    this.sql.run('INSERT INTO purge (id, tbl, updated_at, device_id) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING', [id, 'attachment', stamp.updated_at, stamp.device_id]);
     this.sql.run('DELETE FROM attachment WHERE id = ?', [id]);
     await this.dropIfUnused(a.sha256);
+  }
+
+  /** Contents this device holds that the server has not received yet (one per distinct content). */
+  pendingUploads(): { sha256: string; size: number }[] {
+    return this.sql.all<{ sha256: string; size: number }>(
+      'SELECT sha256, MAX(size) AS size FROM attachment WHERE uploaded = 0 AND held = 1 GROUP BY sha256 ORDER BY MIN(created_at)',
+    );
+  }
+
+  markUploaded(sha: string): void {
+    this.sql.run('UPDATE attachment SET uploaded = 1 WHERE sha256 = ?', [sha]);
+  }
+
+  /** A stored content by its name, for the page to send it. */
+  readBlob(sha: string): Promise<Uint8Array | null> {
+    return this.blobs.get(sha);
+  }
+
+  /** Every distinct content some row refers to. */
+  shas(): string[] {
+    return this.sql.all<{ sha256: string }>('SELECT DISTINCT sha256 FROM attachment').map((r) => r.sha256);
+  }
+
+  /** Drops, among `shas`, the contents no row refers to any more. */
+  async dropUnused(shas: Iterable<string>): Promise<void> {
+    for (const sha of shas) await this.dropIfUnused(sha);
   }
 
   private async dropIfUnused(sha: string): Promise<void> {
