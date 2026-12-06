@@ -17,6 +17,6 @@ export function isPlanned(e: Pick<LifeEvent, 'occurred_at'>, now: number): boole
 export function needsCompletion(e: LifeEvent, fields: Pick<TrackerField, 'id'>[], now: number): boolean {
   if (!fields.length) return false;
   const at = Date.parse(e.occurred_at);
-  if (at > now || Date.parse(e.created_at) >= at) return false;
+  if (at > now || Date.parse(e.created_at ?? '') >= at) return false;
   return fields.some((f) => typeof e.measures?.[f.id] !== 'number');
 }
