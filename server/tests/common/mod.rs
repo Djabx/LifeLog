@@ -25,6 +25,10 @@ pub async fn backends() -> Vec<(String, AppState)> {
         let file = FileConfig {
             database_url: Some(url.clone()),
             public_url: Some("https://lifelog.example.org".into()),
+            attachments: lifelog_server::config::AttachmentsConfig {
+                dir: Some(tempfile::tempdir().unwrap().keep()),
+                max_per_user: None,
+            },
             ..Default::default()
         };
         let state = AppState::new(Config::from_parts(file).unwrap())
@@ -114,6 +118,32 @@ impl Client {
             json,
             headers,
         }
+    }
+
+    /// A request with a raw body (a file) and extra headers.
+    pub async fn raw(
+        &self,
+        method: &str,
+        uri: &str,
+        body: Vec<u8>,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+        let mut b = Request::builder().method(method).uri(uri);
+        if let Some(c) = &self.cookie {
+            b = b.header("cookie", c);
+        }
+        for (k, v) in headers {
+            b = b.header(*k, *v);
+        }
+        let res = self
+            .app
+            .clone()
+            .oneshot(b.body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        let (status, headers) = (res.status(), res.headers().clone());
+        let bytes = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+        (status, headers, bytes)
     }
 
     pub async fn req(

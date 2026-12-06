@@ -19,6 +19,51 @@ pub struct FileConfig {
     pub registration: Registration,
     pub auth: AuthConfig,
     pub webhooks: WebhooksConfig,
+    pub attachments: AttachmentsConfig,
+}
+
+/// A size in the file: a number of bytes, or text such as `"500MB"` or `"1GB"`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum Size {
+    Bytes(u64),
+    Text(String),
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct AttachmentsConfig {
+    /// Where the files attached to entries are kept (default: `attachments/` next to a SQLite
+    /// database, else in the working directory).
+    pub dir: Option<PathBuf>,
+    /// Room one user may fill (default 1GB, 0 = unlimited).
+    pub max_per_user: Option<Size>,
+}
+
+/// Biggest file accepted, whatever the room left.
+pub const MAX_FILE: u64 = 25 * 1024 * 1024;
+/// Room per user when nothing is configured.
+pub const DEFAULT_MAX_PER_USER: u64 = 1024 * 1024 * 1024;
+
+/// `"1GB"`, `"500 MB"`, `"2048"` (bytes): binary multiples, as the app counts them.
+pub fn parse_size(text: &str) -> Result<u64> {
+    let t = text.trim().to_ascii_uppercase();
+    let (num, unit) = t.split_at(
+        t.find(|c: char| !c.is_ascii_digit() && c != '.')
+            .unwrap_or(t.len()),
+    );
+    let mult: f64 = match unit.trim().trim_end_matches('B') {
+        "" => 1.0,
+        "K" | "KI" => 1024.0,
+        "M" | "MI" => 1024.0 * 1024.0,
+        "G" | "GI" => 1024.0 * 1024.0 * 1024.0,
+        "T" | "TI" => 1024.0_f64.powi(4),
+        _ => bail!("taille invalide : {text}"),
+    };
+    let n: f64 = num
+        .parse()
+        .map_err(|_| anyhow::anyhow!("taille invalide : {text}"))?;
+    Ok((n * mult) as u64)
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -105,6 +150,9 @@ pub struct Config {
     pub passkey: PasskeyConfig,
     pub oidc: BTreeMap<String, ResolvedOidc>,
     pub webhooks_local_targets: bool,
+    pub attachments_dir: PathBuf,
+    /// Bytes one user may store, 0 = unlimited.
+    pub attachments_max_per_user: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -178,6 +226,26 @@ impl Config {
             Some(v) => matches!(v.as_str(), "1" | "true" | "yes" | "on"),
             None => file.webhooks.local_targets,
         };
+        let attachments_dir = env("LIFELOG_ATTACHMENTS_DIR")
+            .map(PathBuf::from)
+            .or(file.attachments.dir)
+            .unwrap_or_else(|| {
+                let dir = database_url
+                    .strip_prefix("sqlite://")
+                    .map(|rest| rest.split('?').next().unwrap_or(rest))
+                    .and_then(|p| std::path::Path::new(p).parent().map(PathBuf::from))
+                    .unwrap_or_default();
+                dir.join("attachments")
+            });
+        let attachments_max_per_user = match (
+            env("LIFELOG_ATTACHMENTS_MAX_PER_USER"),
+            file.attachments.max_per_user,
+        ) {
+            (Some(v), _) => parse_size(&v)?,
+            (None, Some(Size::Bytes(n))) => n,
+            (None, Some(Size::Text(t))) => parse_size(&t)?,
+            (None, None) => DEFAULT_MAX_PER_USER,
+        };
         let mut oidc = BTreeMap::new();
         for (key, p) in file.auth.oidc {
             if !key
@@ -219,6 +287,8 @@ impl Config {
             passkey: file.auth.passkey,
             oidc,
             webhooks_local_targets,
+            attachments_dir,
+            attachments_max_per_user,
         })
     }
 

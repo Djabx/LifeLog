@@ -25,6 +25,7 @@ sha2 = "0.11"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "any", "postgres", "sqlite", "migrate"] }
 thiserror = "2"
 time = "0.3"
+tower = { version = "0.5", features = ["util"] }
 tokio = { version = "1", features = ["full"] }
 toml = "1"
 tower-http = { version = "0.7", features = ["fs", "trace", "set-header"] }
@@ -36,7 +37,6 @@ webauthn-rs = { version = "0.6", features = ["danger-allow-state-serialisation",
 
 [dev-dependencies]
 tempfile = "3"
-tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 # A software passkey and a fake OpenID provider for the sign-in tests.
 p256 = { version = "0.14", features = ["ecdsa"] }

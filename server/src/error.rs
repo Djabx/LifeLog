@@ -14,6 +14,10 @@ pub enum AppError {
     BadRequest(String),
     #[error("conflit : {0}")]
     Conflict(String),
+    #[error("fichier trop gros (limite : {0} octets)")]
+    TooLarge(u64),
+    #[error("espace plein : la limite des fichiers joints est atteinte")]
+    QuotaFull,
     #[error("trop de requêtes")]
     TooManyRequests,
     #[error("erreur interne : {0}")]
@@ -44,6 +48,8 @@ impl IntoResponse for AppError {
             AppError::NotFound => StatusCode::NOT_FOUND,
             AppError::BadRequest(_) => StatusCode::BAD_REQUEST,
             AppError::Conflict(_) => StatusCode::CONFLICT,
+            AppError::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
+            AppError::QuotaFull => StatusCode::INSUFFICIENT_STORAGE,
             AppError::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             AppError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };

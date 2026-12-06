@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod auth;
+pub mod blobs;
 pub mod calendar;
 pub mod config;
 pub mod db;
@@ -121,6 +122,8 @@ pub fn router(state: AppState) -> Router {
         .route("/me", get(api::me))
         .route("/identities/{id}", delete(api::delete_identity))
         .route("/changes", get(api::pull).post(api::push))
+        .route("/blobs", get(blobs::usage))
+        .route("/blobs/{sha}", get(blobs::get).put(blobs::put))
         .route("/import", post(api::import))
         .route("/export", get(api::export_data))
         .route("/trackers/{id}/events", post(api::add_event))

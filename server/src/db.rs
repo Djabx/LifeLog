@@ -26,6 +26,10 @@ enum Ty {
 
 pub const TABLES: [&str; 3] = ["tracker", "tracker_field", "event"];
 
+/// Tables that travel through the sync: the ones of the export, and the attachments (which the
+/// export files do not carry).
+pub const SYNC_TABLES: [&str; 4] = ["tracker", "tracker_field", "event", "attachment"];
+
 /// Effacement définitif : identifiant de la ligne effacée, sans aucun contenu.
 const PURGE_COLUMNS: &[(&str, Ty)] = &[
     ("id", Ty::Text),
@@ -87,6 +91,19 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
             ("deleted_at", OptText),
             ("device_id", Text),
         ],
+        "attachment" => &[
+            ("id", Text),
+            ("event_id", Text),
+            ("kind", Text),
+            ("name", Text),
+            ("mime", Text),
+            ("size", Int),
+            ("sha256", Text),
+            ("thumb", OptText),
+            ("created_at", Text),
+            ("updated_at", Text),
+            ("device_id", Text),
+        ],
         "purge" => PURGE_COLUMNS,
         _ => unreachable!("table inconnue"),
     }
@@ -101,6 +118,9 @@ pub struct ChangeSet {
     pub tracker_field: Vec<Row>,
     #[serde(default)]
     pub event: Vec<Row>,
+    /// Files attached to entries (the row only: contents go through `/blobs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachment: Vec<Row>,
     /// Effacements définitifs (synchronisés, jamais exportés).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub purge: Vec<Row>,
@@ -112,6 +132,7 @@ impl ChangeSet {
             "tracker" => &self.tracker,
             "tracker_field" => &self.tracker_field,
             "purge" => &self.purge,
+            "attachment" => &self.attachment,
             _ => &self.event,
         }
     }
@@ -120,11 +141,16 @@ impl ChangeSet {
             "tracker" => &mut self.tracker,
             "tracker_field" => &mut self.tracker_field,
             "purge" => &mut self.purge,
+            "attachment" => &mut self.attachment,
             _ => &mut self.event,
         }
     }
     pub fn len(&self) -> usize {
-        self.tracker.len() + self.tracker_field.len() + self.event.len() + self.purge.len()
+        self.tracker.len()
+            + self.tracker_field.len()
+            + self.event.len()
+            + self.attachment.len()
+            + self.purge.len()
     }
     pub fn is_empty(&self) -> bool {
         self.len() == 0
@@ -181,8 +207,28 @@ pub fn sanitize(table: &str, raw: &Row) -> Option<Row> {
         }
         "purge" => {
             let tbl = out.get("tbl").and_then(|v| v.as_str())?;
-            if !TABLES.contains(&tbl) {
+            if !SYNC_TABLES.contains(&tbl) {
                 return None;
+            }
+        }
+        "attachment" => {
+            let sha = out.get("sha256").and_then(|v| v.as_str())?;
+            if !is_sha256(sha) || out.get("size").and_then(|v| v.as_i64())? < 0 {
+                return None;
+            }
+            if out
+                .get("event_id")
+                .and_then(|v| v.as_str())
+                .is_none_or(str::is_empty)
+            {
+                return None;
+            }
+            // A preview is a small data URL: never a way to store a file in a row.
+            match out.get("thumb") {
+                Some(Value::String(t)) if !t.starts_with("data:image/") || t.len() > 40_000 => {
+                    return None
+                }
+                _ => {}
             }
         }
         "event" => {
@@ -198,6 +244,13 @@ pub fn sanitize(table: &str, raw: &Row) -> Option<Row> {
         _ => {}
     }
     Some(out)
+}
+
+/// A SHA-256 in lowercase hex: the name of a stored content, and nothing that could leave its folder.
+pub fn is_sha256(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 #[derive(Clone)]
@@ -223,6 +276,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0014_source_epoch.sql"),
     include_str!("../migrations/postgres/0015_group.sql"),
     include_str!("../migrations/postgres/0016_pinned.sql"),
+    include_str!("../migrations/postgres/0017_attachment.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -241,6 +295,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0014_source_epoch.sql"),
     include_str!("../migrations/sqlite/0015_group.sql"),
     include_str!("../migrations/sqlite/0016_pinned.sql"),
+    include_str!("../migrations/sqlite/0017_attachment.sql"),
 ];
 
 impl Db {
@@ -416,7 +471,19 @@ impl Db {
                     }
                 }
             }
+            if tbl == "event" {
+                sqlx::query("DELETE FROM attachment WHERE user_id = $1 AND event_id = $2")
+                    .bind(user_id)
+                    .bind(&id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
             if tbl == "tracker" {
+                sqlx::query("DELETE FROM attachment WHERE user_id = $1 AND event_id IN (SELECT id FROM event WHERE user_id = $1 AND tracker_id = $2)")
+                    .bind(user_id)
+                    .bind(&id)
+                    .execute(&mut *tx)
+                    .await?;
                 // Its calendars and webhooks go with it: nothing of it is left behind.
                 for child in [
                     "calendar_feed",
@@ -444,7 +511,7 @@ impl Db {
             .await?;
             sum.inserted += 1;
         }
-        for table in TABLES {
+        for table in SYNC_TABLES {
             let cols = columns(table);
             let names: Vec<&str> = cols.iter().map(|(c, _)| *c).collect();
             let placeholders: Vec<String> =
@@ -470,7 +537,11 @@ impl Db {
                 };
                 let id = row["id"].as_str().unwrap_or_default();
                 let updated_at = row["updated_at"].as_str().unwrap_or_default();
-                let parent = row.get("tracker_id").and_then(Value::as_str).unwrap_or(id);
+                let parent = row
+                    .get("tracker_id")
+                    .or_else(|| row.get("event_id"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(id);
                 let purged =
                     sqlx::query("SELECT id FROM purge WHERE user_id = $1 AND (id = $2 OR id = $3)")
                         .bind(user_id)
@@ -549,7 +620,7 @@ impl Db {
     ) -> Result<(ChangeSet, i64, bool)> {
         let mut all: Vec<(i64, &str, Row)> = Vec::new();
         let mut truncated = false;
-        for table in ["purge", "tracker", "tracker_field", "event"] {
+        for table in ["purge", "tracker", "tracker_field", "event", "attachment"] {
             let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "SELECT * FROM {table} WHERE user_id = $1 AND server_seq > $2 ORDER BY server_seq LIMIT $3"
             )))
