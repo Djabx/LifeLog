@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.15.0](https://github.com/Djabx/LifeLog/compare/v0.14.1...v0.15.0) (2026-12-06)
+
+
+### Features
+
+* **app:** add a Favorites chip to the home screen ([a4c15f2](https://github.com/Djabx/LifeLog/commit/a4c15f27ced663dfeb9e8f92dbbfc27c7fb61c7d))
+* **app:** attach files to an entry from its dialog ([12a70f3](https://github.com/Djabx/LifeLog/commit/12a70f3b8796ea00a8ea1b1428f448ee0a6e82ce))
+* **app:** export and re-import a zip with the database and attached files ([b797d48](https://github.com/Djabx/LifeLog/commit/b797d48349e1e88b9b1b89ce53152e2f8a089bef))
+* **app:** keep files attached to entries on the device ([7b1b8ed](https://github.com/Djabx/LifeLog/commit/7b1b8ed38ab123b558b0cb57c8270c31d50a6235))
+* **app:** lay a tracker's data sources out as a row of buttons ([038de5d](https://github.com/Djabx/LifeLog/commit/038de5daff9383d6bdc4bcd05bb39229c1717635))
+* **app:** show long period durations in days ([7367755](https://github.com/Djabx/LifeLog/commit/73677556613d9cbd1d08194743b4c1c89281f902))
+* **app:** sync attached files with the server ([703f561](https://github.com/Djabx/LifeLog/commit/703f561f261d66c8dbca776481d5841f38720eb8))
+* **server:** keep attached files, with a room per user ([a09d8ac](https://github.com/Djabx/LifeLog/commit/a09d8ac54a5a4d285b9f481f02c41fce525eb953))
+
+
+### Bug Fixes
+
+* **app:** put every tracker fed by Apple Health in the Apple Health group ([1042f00](https://github.com/Djabx/LifeLog/commit/1042f002872d4dba2025b5b000106e668a479388))
+
+
+### Performance Improvements
+
+* **app:** cache day keys and entry times used by the statistics ([1797687](https://github.com/Djabx/LifeLog/commit/1797687158b13a9358b13b300949e0b9907eaa5a))
+* **app:** compute home tiles in the worker so the page holds no entries ([54d7edf](https://github.com/Djabx/LifeLog/commit/54d7edfb9f12258e04bb9e37cbc7376a55f41867))
+* **app:** keep data lists as raw state and index events by tracker ([c6accb0](https://github.com/Djabx/LifeLog/commit/c6accb0c1db56173db43fc1c949e06db2885c0ab))
+* **app:** load entries page by page and without sync stamps ([208fcaf](https://github.com/Djabx/LifeLog/commit/208fcaf01a88935180f7b0662d62e4e82583a7ad))
+
 ## [0.14.1](https://github.com/Djabx/LifeLog/compare/v0.14.0...v0.14.1) (2026-12-05)
 
 
