@@ -1,4 +1,6 @@
 import { SqliteSql, type Sql } from './sql';
+import { Attachments } from './attachments';
+import { MemoryBlobs, type BlobStore } from './blobs';
 import { Store, readJsonExport, readSqliteExport } from './store';
 import { toCsv } from '../io/csv';
 import type { ChangeSet, EventInput, FieldInput, TrackerInput } from '../types';
@@ -22,9 +24,17 @@ export interface StorageProblem {
   detail: string;
 }
 
-export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, problem: StorageProblem | null = null) {
+export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, problem: StorageProblem | null = null, blobs: BlobStore = new MemoryBlobs()) {
   const store = new Store(sql);
+  const attachments = new Attachments(sql, blobs);
   store.purgeExpiredTrash();
+  void attachments.sweep(true).catch((e) => console.warn("[LifeLog] Attachment sweep failed.", e));
+  /** Runs a change that can erase entries, then drops the files of the entries that are gone. */
+  const erasing = async <T>(change: () => T): Promise<T> => {
+    const r = change();
+    await attachments.sweep();
+    return r;
+  };
   return {
     info: () => ({ deviceId: store.deviceId, persistent, problem }),
     listTrackers: (includeArchived = false) => store.listTrackers({ includeArchived }),
@@ -43,7 +53,7 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     deleteTracker: (id: string) => store.deleteTracker(id),
     listDeletedTrackers: () => store.listDeletedTrackers(),
     restoreTracker: (id: string) => store.restoreTracker(id),
-    purgeTracker: (id: string) => store.purgeTracker(id),
+    purgeTracker: (id: string) => erasing(() => store.purgeTracker(id)),
     reorderTrackers: (ids: string[]) => store.reorderTrackers(ids),
     listEvents: (trackerId: string, limit?: number) => store.listEvents(trackerId, { limit }),
     listAllEvents: () => store.listAllEvents(),
@@ -57,10 +67,19 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     importHealth: (trackerId: string, items: HealthItem[], dryRun?: boolean) => store.importHealth(trackerId, items, dryRun),
     listDeletedEvents: () => store.listDeletedEvents(),
     restoreEvent: (id: string) => store.restoreEvent(id),
-    purgeEvent: (id: string) => store.purgeEvent(id),
-    emptyTrash: (trackerId?: string) => store.emptyTrash(trackerId),
+    purgeEvent: (id: string) => erasing(() => store.purgeEvent(id)),
+    emptyTrash: (trackerId?: string) => erasing(() => store.emptyTrash(trackerId)),
     getMeta: (key: string) => store.getMeta(key),
     setMeta: (key: string, value: string) => store.setMeta(key, value),
+
+    // Fichiers joints
+    listAttachments: (eventId: string) => attachments.list(eventId),
+    attachmentCounts: (eventIds: string[]) => attachments.counts(eventIds),
+    addAttachment: (eventId: string, file: { name: string; mime: string; bytes: Uint8Array; thumb?: string | null }) => attachments.add(eventId, file),
+    readAttachment: (id: string) => attachments.read(id),
+    removeAttachment: (id: string) => attachments.remove(id),
+    attachmentUsage: () => ({ used: attachments.used(), cap: attachments.cap() }),
+    setAttachmentCap: (bytes: number) => attachments.setCap(bytes),
 
     exportSqlite: (): Uint8Array => {
       const file = SqliteSql.memory(sqlite3);
@@ -94,13 +113,13 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
         }
         changes = readJsonExport(data);
       }
-      return store.merge(changes);
+      return erasing(() => store.merge(changes));
     },
 
     // Synchronisation
     changesSince: (hlc: string) => store.changesSince(hlc),
     maxHlc: () => store.maxHlc(),
-    merge: (changes: ChangeSet) => store.merge(changes),
+    merge: (changes: ChangeSet) => erasing(() => store.merge(changes)),
     getSyncState: () => {
       const raw = store.getMeta('sync_state');
       return raw ? (JSON.parse(raw) as SyncState) : ({ cursor: 0, pushedHlc: '', lastSyncAt: null, userId: null } as SyncState);

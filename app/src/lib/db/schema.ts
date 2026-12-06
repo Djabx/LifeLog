@@ -128,6 +128,21 @@ CREATE TABLE IF NOT EXISTS purge (
 
 /** Tables locales, jamais exportées ni synchronisées. */
 export const LOCAL_SCHEMA = `
+-- Files attached to entries (their content lives in the blob store, named by sha256).
+CREATE TABLE IF NOT EXISTS attachment (
+  id         TEXT PRIMARY KEY,
+  event_id   TEXT NOT NULL,
+  kind       TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  mime       TEXT NOT NULL,
+  size       INTEGER NOT NULL,
+  sha256     TEXT NOT NULL,
+  thumb      TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS attachment_by_event ON attachment(event_id);
+CREATE INDEX IF NOT EXISTS attachment_by_sha ON attachment(sha256);
+
 CREATE TABLE IF NOT EXISTS sync_state (
   server_url   TEXT PRIMARY KEY,
   cursor       INTEGER NOT NULL DEFAULT 0,

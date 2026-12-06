@@ -38,11 +38,11 @@ export class FakeWorker {
 
   postMessage(data: Req) {
     const { id, method, args } = structuredClone(data);
-    void rawApi().then((a) => {
+    void rawApi().then(async (a) => {
       let reply: { id: number; result?: unknown; error?: string };
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        reply = { id, result: (a[method] as any)(...args) };
+        reply = { id, result: await (a[method] as any)(...args) };
       } catch (e) {
         reply = { id, error: e instanceof Error ? e.message : String(e) };
       }
