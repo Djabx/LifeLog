@@ -13,6 +13,7 @@
   import HealthImport from '../components/HealthImport.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { memoryWarning } from '../../lib/storage';
+  import { fmtBytes } from '../../lib/attach';
   import { sync } from '../../lib/sync/sync.svelte';
 
   let busy = $state(false);
@@ -102,6 +103,17 @@
       busy = false;
     }
   }
+
+  const ROOMS = [100, 250, 500, 1024, 2048].map((mb) => mb * 1024 * 1024);
+  let room = $state({ used: 0, cap: ROOMS[0] });
+  $effect(() => {
+    void app.rev;
+    void db.call('attachmentUsage').then((r) => (room = r));
+  });
+  async function setRoom(e: Event) {
+    await db.call('setAttachmentCap', Number((e.currentTarget as HTMLSelectElement).value));
+    room = await db.call('attachmentUsage');
+  }
 </script>
 
 <div class="page">
@@ -130,6 +142,18 @@
           {#if app.storageProblem?.issue === 'locked'}<button class="btn small retry" onclick={() => location.reload()}>{t('storage.retry')}</button>{/if}
           {#if app.storageProblem}<br /><span class="small muted">{app.storageProblem.detail}</span>{/if}
         </p>
+        <div class="attach">
+          <h3>{t('settings.attach.title')}</h3>
+          <p class="small muted" style="margin:0 0 8px">{t('settings.attach.help')}</p>
+          <p style="margin:0 0 8px">{t('settings.attach.usage', { used: fmtBytes(room.used), cap: fmtBytes(room.cap) })}</p>
+          <label class="field">
+            <span>{t('settings.attach.cap')}</span>
+            <select value={String(room.cap)} onchange={setRoom}>
+              {#each ROOMS as r (r)}<option value={String(r)}>{fmtBytes(r)}</option>{/each}
+              {#if !ROOMS.includes(room.cap)}<option value={String(room.cap)}>{fmtBytes(room.cap)}</option>{/if}
+            </select>
+          </label>
+        </div>
         {#if healthFile}
           <HealthImport file={healthFile} onclose={() => (healthFile = null)} />
         {:else}

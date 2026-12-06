@@ -151,6 +151,13 @@
   let planning = $state(false);
   /** The entry dialog ends the running period now (span trackers with measures). */
   let stopping = $state(false);
+  /** How many files each shown entry carries. */
+  let attachCounts = $state<Record<string, number>>({});
+  $effect(() => {
+    void app.rev;
+    const ids = [...(view?.upcoming ?? []), ...history.slice(0, shown)].map((e) => e.id);
+    void db.call('attachmentCounts', ids).then((c) => (attachCounts = c));
+  });
   const todoIds = $derived(new Set(view?.todo.map((e) => e.id) ?? []));
   let allAch = $state(false);
   /** Succès obtenus + les 3 prochains de chaque famille. */
@@ -263,7 +270,7 @@
         {#each view.upcoming as e (e.id)}
           <li>
             <button class="ev" onclick={() => (editing = e)}>
-              <span class="until">📅 {untilLabel(Date.parse(e.occurred_at), clock.now)} <span class="badge">{t('up.badge')}</span>{#if brought(e)}{' '}<span class="badge cal" title={brought(e)?.label}>{brought(e)?.icon}{#if origins.length}{' '}{brought(e)?.label}{/if}</span>{/if}</span>
+              <span class="until">📅 {untilLabel(Date.parse(e.occurred_at), clock.now)} <span class="badge">{t('up.badge')}</span>{#if attachCounts[e.id]}{' '}<span class="badge" role="img" aria-label={t('attach.badge', { n: attachCounts[e.id] })}>📎 {attachCounts[e.id]}</span>{/if}{#if brought(e)}{' '}<span class="badge cal" title={brought(e)?.label}>{brought(e)?.icon}{#if origins.length}{' '}{brought(e)?.label}{/if}</span>{/if}</span>
               <span class="small">{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · {clockDuration(durationOf(e))}{/if}</span>
               {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
               {#if e.note}<span class="small muted">{e.note}</span>{/if}
@@ -292,7 +299,7 @@
           {#each history.slice(0, shown) as e (e.id)}
             <li>
               <button class="ev" onclick={() => (editing = e)}>
-                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}{#if brought(e)}{' '}<span class="badge cal" title={brought(e)?.label}>{brought(e)?.icon}{#if origins.length}{' '}{brought(e)?.label}{/if}</span>{/if}</span>
+                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}{#if attachCounts[e.id]}{' '}<span class="badge" role="img" aria-label={t('attach.badge', { n: attachCounts[e.id] })}>📎 {attachCounts[e.id]}</span>{/if}{#if brought(e)}{' '}<span class="badge cal" title={brought(e)?.label}>{brought(e)?.icon}{#if origins.length}{' '}{brought(e)?.label}{/if}</span>{/if}</span>
                 {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
                 {#if e.note}<span class="small muted">{e.note}</span>{/if}
               </button>
