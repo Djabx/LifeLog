@@ -172,6 +172,8 @@ export const en: Record<Key, string> = {
   'form.polarity.neutral': 'Neutral',
   'up.none': 'Nothing planned',
   'up.last': 'last time {when}',
+  'dur.dh': '{d} j {h} h',
+  'dur.d': '{d} j',
   'dur.hm': '{h} h {m}',
   'dur.h': '{h} h',
   'dur.m': '{m} min',

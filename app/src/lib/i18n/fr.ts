@@ -170,6 +170,8 @@ export const fr = {
   'form.polarity.neutral': 'Neutre',
   'up.none': 'Rien de prévu',
   'up.last': 'dernière fois {when}',
+  'dur.dh': '{d} j {h} h',
+  'dur.d': '{d} j',
   'dur.hm': '{h} h {m}',
   'dur.h': '{h} h',
   'dur.m': '{m} min',
