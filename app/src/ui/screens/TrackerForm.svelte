@@ -3,7 +3,7 @@
   import { db } from '../../lib/db/client';
   import { groupNames } from '../../lib/domain/groups';
   import { uuidv7 } from '../../lib/db/ids';
-  import { clockDuration, t } from '../../lib/i18n/index.svelte';
+  import { clockDuration, fmtDate, t } from '../../lib/i18n/index.svelte';
   import { back, go, hashParams, replace } from '../../lib/router.svelte';
   import { PALETTE, TEMPLATES } from '../../lib/templates';
   import EmojiPicker from '../components/EmojiPicker.svelte';
@@ -20,6 +20,7 @@
   import { sync } from '../../lib/sync/sync.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { readSource } from '../../lib/io/ics';
+  import { readHealthSource } from '../../lib/health/plan';
   import { toast } from '../../lib/state.svelte';
   import type { DisplayMode, GoalKind, Period, Polarity, TileSize, Tracker, TrackerField } from '../../lib/types';
   import { TILE_SIZES, tileSize } from '../../lib/domain/tile';
@@ -134,17 +135,23 @@
   });
 
   let forgeNames = $state<string[]>([]);
+  /** Entries of this tracker brought by an Apple Health import. */
+  const healthCount = $derived(existing ? entries.events.filter((e) => readHealthSource(e.source)).length : 0);
   /** External data: the calendars and forge accounts that feed the tracker. */
   const sumSources = $derived.by(() => {
     const cal = sumCalendar === t('cal.sum.none') ? '' : t('sources.sum.calendar', { names: sumCalendar });
     const forges = forgeNames.length ? t('sources.sum.commits', { names: forgeNames.join(', ') }) : '';
-    return [cal, forges].filter(Boolean).join(' · ') || t('sources.sum.none');
+    const health = healthCount ? t('health.origin') : '';
+    return [cal, forges, health].filter(Boolean).join(' · ') || t('sources.sum.none');
   });
-  /** The kind of external data feeding the tracker: one kind only, locked once something is linked. */
-  type SourceKind = 'none' | 'calendar' | 'forges';
-  const lockedKind = $derived<SourceKind | null>(forgeNames.length ? 'forges' : sumCalendar !== t('cal.sum.none') ? 'calendar' : null);
-  let pickedKind = $state<SourceKind>(asked === 'forges' || asked === 'calendar' ? asked : 'none');
-  const sourceKind = $derived(lockedKind ?? pickedKind);
+  /** Something already feeds the tracker: the +1 option is worth showing. */
+  const lastHealth = $derived(existing ? entries.events.reduce<string>((m, e) => (readHealthSource(e.source) && (e.created_at ?? '') > m ? (e.created_at ?? '') : m), '') : '');
+  /** Which source's settings are open under the row of source buttons. */
+  // svelte-ignore state_referenced_locally
+  let panel = $state<'calendar' | 'forges' | 'health' | null>(asked === 'forges' ? 'forges' : asked === 'calendar' ? 'calendar' : null);
+  const togglePanel = (p: 'calendar' | 'forges' | 'health') => (panel = panel === p ? null : p);
+  const calLinked = $derived(sumCalendar !== t('cal.sum.none'));
+  const fed = $derived(healthCount > 0 || forgeNames.length > 0 || sumCalendar !== t('cal.sum.none'));
   /** Entries also typed by hand (the +1 button). */
   // svelte-ignore state_referenced_locally
   let group = $state(existing?.grp ?? '');
@@ -373,24 +380,21 @@
         <Fold id="t-sources" icon="📥" color="#0090ff" title={t('sources.fold')} summary={sumSources} {...fold('sources')}>
           {#if existing}
             <p class="small muted intro">{t('sources.intro')}</p>
-            <div class="segmented" role="group" aria-label={t('sources.kind')}>
-              {#each [['none', '∅', 'sources.none'], ['calendar', '📆', 'sources.calendar'], ['forges', '🧑‍💻', 'sources.commits']] as const as [k, ico, label] (k)}
-                <button type="button" aria-pressed={sourceKind === k} disabled={!!lockedKind && lockedKind !== k} onclick={() => (pickedKind = k)}>{ico} {t(label)}</button>
-              {/each}
+            <div class="srcs" role="group" aria-label={t('sources.kind')}>
+              <button type="button" class="src" class:on={manual} aria-pressed={manual} onclick={() => (manual = !manual)}>✍️ {t('sources.hand')}</button>
+              <button type="button" class="src" class:on={calLinked} class:open={panel === 'calendar'} aria-expanded={panel === 'calendar'} onclick={() => togglePanel('calendar')}>📆 {t('sources.calendar')}</button>
+              <button type="button" class="src" class:on={forgeNames.length > 0} class:open={panel === 'forges'} aria-expanded={panel === 'forges'} onclick={() => togglePanel('forges')}>🧑‍💻 {t('sources.commits')}</button>
+              <button type="button" class="src" class:on={healthCount > 0} class:open={panel === 'health'} aria-expanded={panel === 'health'} onclick={() => togglePanel('health')}>❤️ {t('health.origin')}</button>
             </div>
-            {#if lockedKind}<p class="small muted">{t('sources.locked')}</p>{/if}
-            <div class="source" hidden={sourceKind !== 'calendar'}>
+            <div class="source" hidden={panel !== 'calendar'}>
               <CalendarLink bind:this={calLink} tracker={existing} onfeeds={(names) => (linkedFeeds = names)} onlinked={linked} />
             </div>
-            <div class="source" hidden={sourceKind !== 'forges'}>
+            <div class="source" hidden={panel !== 'forges'}>
               <TrackerForges tracker={existing} onnames={(names) => (forgeNames = names)} onlinked={linked} />
             </div>
-            {#if sourceKind !== 'none' || !manual}
-              <label class="toggle manual">
-                <span>{t('sources.manual')}<br /><span class="small muted">{t('sources.manualHelp')}</span></span>
-                <input type="checkbox" bind:checked={manual} />
-              </label>
-            {/if}
+            <div class="source" hidden={panel !== 'health'}>
+              <p class="small muted">{healthCount ? t('sources.health.count', { n: healthCount, date: fmtDate(Date.parse(lastHealth)) }) : t('sources.health.none')}</p>
+            </div>
           {:else}
             <p class="small muted">{t('sources.saveFirst')}</p>
           {/if}
@@ -464,10 +468,12 @@
   .manual { display: flex; align-items: center; gap: 12px; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 12px; margin-top: 16px; }
   .pin { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
   .pin input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
-  .manual input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
   .source { margin-top: 14px; }
+  .srcs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 6px; }
+  .src { border: 1.5px dashed color-mix(in srgb, var(--muted) 70%, transparent); background: transparent; color: var(--muted); border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+  .src.on { border-style: solid; border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+  .src.open { outline: 2px solid var(--text); outline-offset: 2px; }
   .source[hidden] { display: none; }
-  .segmented + p.small { margin: 6px 0 0; }
   .folds .field:first-child { margin-top: 0; }
   .preview { display: grid; gap: 6px; margin-bottom: 16px; }
   .preview .label { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
