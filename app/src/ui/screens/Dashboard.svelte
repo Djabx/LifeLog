@@ -16,7 +16,7 @@
   import { originLabels } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
   import type { ForgeKind } from '../../lib/forges';
-  import { defaultMode, groupNames, inGroup, searchTrackers, splitHome, type HomeMode } from '../../lib/domain/groups';
+  import { defaultViewMode, EVERYTHING, FAVORITES, groupNames, inGroup, inView, resolveView, searchTrackers, splitHome, type HomeMode } from '../../lib/domain/groups';
   import { tileSize } from '../../lib/domain/tile';
   import { moveTo, slotAt, type Slot } from '../../lib/domain/reorder';
   import { haptic, prefersReducedMotion } from '../../lib/haptics';
@@ -32,23 +32,26 @@
     lifted || settling ? liveOrder.map((id) => allViews.find((v) => v.tracker.id === id)).filter((v) => v !== undefined) : allViews,
   );
   const GROUP_KEY = 'lifelog.homeGroup';
-  /** The group chip selected on the home screen (null = all), remembered on this device. */
-  let chosenGroup = $state<string | null>(typeof localStorage === 'undefined' ? null : localStorage.getItem(GROUP_KEY));
+  /** The chip selected on the home screen, remembered on this device (nothing stored = default). */
+  let chosen = $state<string | null>(typeof localStorage === 'undefined' ? null : localStorage.getItem(GROUP_KEY));
   const groups = $derived(groupNames(app.trackers));
-  /** A group that no longer exists falls back to "all". */
-  const group = $derived(chosenGroup !== null && groups.includes(chosenGroup) ? chosenGroup : null);
-  const shown = $derived(inGroup(views.map((v) => v.tracker), group).map((tr) => tr.id));
-  const visible = $derived(views.filter((v) => shown.includes(v.tracker.id)));
+  const hasPinned = $derived(app.trackers.some((tr) => tr.pinned === 1));
+  /** A chip that no longer exists falls back to the default. */
+  const home = $derived(resolveView(chosen, groups, hasPinned));
+  const homeKey = $derived(home.kind === 'favorites' ? FAVORITES : home.kind === 'all' ? EVERYTHING : home.name);
+  const visible = $derived.by(() => {
+    const ids = new Set(inView(views.map((v) => v.tracker), home).map((tr) => tr.id));
+    return views.filter((v) => ids.has(v.tracker.id));
+  });
   const MODE_KEY = 'lifelog.homeModes';
-  /** Tiles or list, per group chip (remembered on this device). Missing: a default by group. */
+  /** Tiles or list, per chip (remembered on this device). Missing: a default by chip. */
   let modes = $state<Record<string, HomeMode>>(readModes());
   function readModes(): Record<string, HomeMode> {
     try { return JSON.parse(localStorage.getItem(MODE_KEY) ?? '{}') as Record<string, HomeMode>; } catch { return {}; }
   }
-  const mode = $derived<HomeMode>(group === null ? 'tiles' : (modes[group] ?? defaultMode(inGroup(app.trackers, group))));
+  const mode = $derived<HomeMode>(modes[homeKey] ?? defaultViewMode(home, inView(app.trackers, home)));
   function pickMode(m: HomeMode) {
-    if (group === null) return;
-    modes = { ...modes, [group]: m };
+    modes = { ...modes, [homeKey]: m };
     try { localStorage.setItem(MODE_KEY, JSON.stringify(modes)); } catch { /* private mode */ }
   }
   // ---------- « Organiser »: tick trackers to act on several at once ----------
@@ -123,12 +126,12 @@
   const found = $derived(searchActive ? views.filter((v) => searchTrackers([v.tracker], query, () => originText.get(v.tracker.id) ?? '').length > 0) : []);
   function openSearch() { searching = true; }
   function closeSearch() { searching = false; query = ''; }
-  const layout = $derived(searchActive ? { tiles: [], rows: found } : splitHome(visible, (v) => v.tracker.pinned === 1, group, mode));
+  const layout = $derived(searchActive ? { tiles: [], rows: found } : splitHome(visible, mode));
   const tileViews = $derived(layout.tiles);
   const rowViews = $derived(layout.rows);
-  function pickGroup(g: string | null) {
-    chosenGroup = g;
-    try { if (g === null) localStorage.removeItem(GROUP_KEY); else localStorage.setItem(GROUP_KEY, g); } catch { /* private mode */ }
+  function pickGroup(g: string) {
+    chosen = g;
+    try { localStorage.setItem(GROUP_KEY, g); } catch { /* private mode */ }
   }
   let logging = $state<{ view: TrackerView; mode?: 'done' | 'plan' | 'stop'; event?: LifeEvent } | null>(null);
 
@@ -388,19 +391,20 @@
       </div>
       {#if searchActive && !found.length}<p class="muted center">{t('dash.search.none')}</p>{/if}
     {/if}
-    {#if groups.length && !searchActive}
+    {#if (groups.length || hasPinned) && !searchActive}
       <nav class="chips" aria-label={t('form.group')}>
-        <button class="chip" class:on={group === null} aria-pressed={group === null} onclick={() => pickGroup(null)}>{t('dash.all')} <small>{views.length}</small></button>
+        {#if hasPinned}
+          <button class="chip" class:on={home.kind === 'favorites'} aria-pressed={home.kind === 'favorites'} onclick={() => pickGroup(FAVORITES)}>⭐ {t('dash.favorites')} <small>{allViews.filter((v) => v.tracker.pinned === 1).length}</small></button>
+        {/if}
         {#each groups as g (g)}
-          <button class="chip" class:on={group === g} aria-pressed={group === g} onclick={() => pickGroup(g)}>{g} <small>{inGroup(allViews.map((v) => v.tracker), g).length}</small></button>
+          <button class="chip" class:on={home.kind === 'group' && home.name === g} aria-pressed={home.kind === 'group' && home.name === g} onclick={() => pickGroup(g)}>{g} <small>{inGroup(allViews.map((v) => v.tracker), g).length}</small></button>
         {/each}
+        <button class="chip" class:on={home.kind === 'all'} aria-pressed={home.kind === 'all'} onclick={() => pickGroup(EVERYTHING)}>{t('dash.all')} <small>{views.length}</small></button>
       </nav>
-      {#if group !== null && !searchActive}
-        <div class="seg" role="group" aria-label={t('dash.mode')}>
-          <button aria-pressed={mode === 'tiles'} onclick={() => pickMode('tiles')}>▦ {t('dash.mode.tiles')}</button>
-          <button aria-pressed={mode === 'list'} onclick={() => pickMode('list')}>☰ {t('dash.mode.list')}</button>
-        </div>
-      {/if}
+      <div class="seg" role="group" aria-label={t('dash.mode')}>
+        <button aria-pressed={mode === 'tiles'} onclick={() => pickMode('tiles')}>▦ {t('dash.mode.tiles')}</button>
+        <button aria-pressed={mode === 'list'} onclick={() => pickMode('list')}>☰ {t('dash.mode.list')}</button>
+      </div>
     {/if}
     <!-- svelte-ignore a11y_no_static_element_interactions (le clavier passe par ↕️ Réorganiser) -->
     <div
@@ -429,9 +433,9 @@
     </div>
     {#if rowViews.length}
       <section class="list" aria-label={t('dash.list')}>
-        <div class="lh">
-          <h2 class="lab">{#if searchActive}{t('dash.search.results')} {:else if group === null}{t('dash.rest')} {/if}<small>{rowViews.length}</small></h2>
-        </div>
+        {#if searchActive}
+          <div class="lh"><h2 class="lab">{t('dash.search.results')} <small>{rowViews.length}</small></h2></div>
+        {/if}
         {#each rowViews as v (v.tracker.id)}
           <CompactRow view={v} now={clock.now} onlog={(view, m, event) => (logging = { view, mode: m, event })} />
         {/each}

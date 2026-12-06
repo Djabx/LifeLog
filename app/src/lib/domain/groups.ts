@@ -19,15 +19,38 @@ export function defaultMode(trackers: readonly Pick<Tracker, 'manual'>[]): HomeM
   return trackers.length > 0 && trackers.every((tr) => tr.manual === 0) ? 'list' : 'tiles';
 }
 
+/** Home chips that are not groups. Stored as-is on the device, so they cannot clash with a group name. */
+export const FAVORITES = '\u0001favorites';
+export const EVERYTHING = '\u0001all';
+export type HomeView = { kind: 'favorites' } | { kind: 'all' } | { kind: 'group'; name: string };
+
 /**
- * Which trackers are shown as tiles and which as compact rows.
- * A group chip follows its mode. On "All", pinned trackers are tiles and the rest is a list,
- * as soon as something is pinned; with no pin, everything stays a tile.
+ * The home chip to show: the remembered one if it still exists, otherwise Favorites
+ * when something is pinned, otherwise All. Favorites vanish when nothing is pinned any more.
  */
-export function splitHome<T>(items: readonly T[], pinnedOf: (x: T) => boolean, group: string | null, mode: HomeMode): { tiles: T[]; rows: T[] } {
-  if (group !== null) return mode === 'list' ? { tiles: [], rows: [...items] } : { tiles: [...items], rows: [] };
-  const pinned = items.filter(pinnedOf);
-  return pinned.length ? { tiles: pinned, rows: items.filter((x) => !pinnedOf(x)) } : { tiles: [...items], rows: [] };
+export function resolveView(stored: string | null, groups: readonly string[], hasPinned: boolean): HomeView {
+  if (stored === FAVORITES && hasPinned) return { kind: 'favorites' };
+  if (stored === EVERYTHING) return { kind: 'all' };
+  if (stored !== null && groups.includes(stored)) return { kind: 'group', name: stored };
+  return hasPinned && stored === null ? { kind: 'favorites' } : { kind: 'all' };
+}
+
+/** The trackers a chip shows. */
+export function inView<T extends Pick<Tracker, 'grp' | 'pinned'>>(trackers: readonly T[], view: HomeView): T[] {
+  if (view.kind === 'favorites') return trackers.filter((tr) => tr.pinned === 1);
+  return view.kind === 'all' ? [...trackers] : inGroup(trackers, view.name);
+}
+
+/** Default layout of a chip: All becomes a list once favorites hold the tiles you use; the rest follows `defaultMode`. */
+export function defaultViewMode(view: HomeView, trackers: readonly Pick<Tracker, 'manual' | 'pinned'>[]): HomeMode {
+  if (view.kind === 'favorites') return 'tiles';
+  if (view.kind === 'all') return trackers.some((tr) => tr.pinned === 1) ? 'list' : defaultMode(trackers);
+  return defaultMode(trackers);
+}
+
+/** Tiles or compact rows, following the chip's mode. */
+export function splitHome<T>(items: readonly T[], mode: HomeMode): { tiles: T[]; rows: T[] } {
+  return mode === 'list' ? { tiles: [], rows: [...items] } : { tiles: [...items], rows: [] };
 }
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

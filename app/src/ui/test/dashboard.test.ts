@@ -42,10 +42,33 @@ describe('home screen', () => {
     expect(localStorage.getItem('lifelog.homeGroup')).toBe('Health');
     await user.click(screen.getByRole('button', { name: /^All/ }));
     expect(screen.getByText('Cigarette')).toBeInTheDocument();
-    expect(localStorage.getItem('lifelog.homeGroup')).toBeNull();
+    expect(localStorage.getItem('lifelog.homeGroup')).toBe('\u0001all');
   });
 
-  it('shows pinned trackers as tiles and the rest as a list, with a +1 on rows you type into', async () => {
+  it('opens on Favorites when something is pinned, lists them as tiles, and keeps All as the full list', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    localStorage.removeItem('lifelog.homeModes');
+    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
+    const user = userEvent.setup();
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette', pinned: 1 }, []);
+      void api.saveTracker({ ...base, name: 'Coffee', polarity: 'neutral', grp: 'Drinks' }, []);
+    });
+    const fav = await screen.findByRole('button', { name: /Favorites/ });
+    expect(fav).toHaveAttribute('aria-pressed', 'true');
+    const chips = screen.getAllByRole('button', { name: /Favorites|^Drinks|^All/ }).map((b) => b.textContent!.replace(/[^A-Za-z]/g, ''));
+    expect(chips).toEqual(['Favorites', 'Drinks', 'All']);
+    expect(screen.getByText('Cigarette')).toBeInTheDocument();
+    expect(screen.queryByText('Coffee')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'List' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^All/ }));
+    const list = screen.getByRole('region', { name: 'List' });
+    expect(within(list).getByText('Cigarette')).toBeInTheDocument();
+    expect(within(list).getByText('Coffee')).toBeInTheDocument();
+    expect(localStorage.getItem('lifelog.homeGroup')).toBe('\u0001all');
+  });
+
+  it('lists everything under All, with a +1 on rows you type into', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => {
@@ -53,11 +76,11 @@ describe('home screen', () => {
       void api.saveTracker({ ...base, name: 'Coffee', polarity: 'neutral' }, []);
       void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral', manual: 0 }, []);
     });
+    await user.click(await screen.findByRole('button', { name: /^All/ }));
     const list = await screen.findByRole('region', { name: 'List' });
     expect(within(list).getByText('Coffee')).toBeInTheDocument();
     expect(within(list).getByText('Steps')).toBeInTheDocument();
-    expect(within(list).queryByText('Cigarette')).not.toBeInTheDocument();
-    expect(within(list).getAllByRole('button', { name: /^Log|^\+1/ })).toHaveLength(1);
+    expect(within(list).getAllByRole('button', { name: /^Log|^\+1/ })).toHaveLength(2);
     await user.click(within(list).getByRole('button', { name: /\+1 Coffee/ }));
     await waitFor(async () => expect((await events())).toHaveLength(1));
     await user.click(within(list).getByRole('button', { name: 'Steps' }));
@@ -196,7 +219,7 @@ describe('home screen', () => {
     expect(screen.queryByRole('region', { name: 'List' })).not.toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem('lifelog.homeModes')!)).toEqual({ Health: 'tiles' });
     await user.click(screen.getByRole('button', { name: /^All/ }));
-    expect(screen.queryByRole('group', { name: 'Group display' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('shows no chips without groups, and no menu on tiles fed by external data', async () => {
