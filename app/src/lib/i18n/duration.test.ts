@@ -81,5 +81,13 @@ describe('clockDuration', () => {
     expect(clockDuration(45 * 60_000)).toBe('45 min');
     expect(clockDuration(65 * 60_000)).toBe('1 h 05');
     expect(clockDuration(36 * 3_600_000)).toBe('36 h');
+    expect(clockDuration(47 * 3_600_000 + 59 * 60_000)).toBe('47 h 59');
+  });
+
+  it('switches to days and hours from 48 h', async () => {
+    const { clockDuration } = await import('./index.svelte');
+    expect(clockDuration(48 * 3_600_000)).toBe('2 j');
+    expect(clockDuration((424 * 60 + 47) * 60_000)).toBe('17 j 16 h');
+    expect(clockDuration(183 * 3_600_000)).toBe('7 j 15 h');
   });
 });

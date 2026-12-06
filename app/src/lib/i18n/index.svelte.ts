@@ -86,13 +86,18 @@ export function humanDuration(from: number, to: number, short = false): string {
 }
 
 /**
- * Length of a period, on a clock: « 7 h 25 », « 7 h », « 45 min ». Never seconds, never
- * days: a night, a fast or a week of work all read in hours.
+ * Length of a period, on a clock: « 7 h 25 », « 7 h », « 45 min ». Never seconds. From 48 h
+ * on it reads in days and hours (« 17 j 16 h », « 3 j »), minutes dropped: « 424 h 47 » is
+ * not a human scale.
  */
 export function clockDuration(ms: number): string {
   const total = Math.max(0, Math.round(ms / 60_000));
   const h = Math.floor(total / 60);
   const m = total % 60;
+  if (h >= 48) {
+    const d = Math.floor(h / 24);
+    return h % 24 ? t('dur.dh', { d, h: h % 24 }) : t('dur.d', { d });
+  }
   if (!h) return t('dur.m', { m });
   if (!m) return t('dur.h', { h });
   return t('dur.hm', { h, m: String(m).padStart(2, '0') });
