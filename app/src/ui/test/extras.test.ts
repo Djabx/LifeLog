@@ -6,6 +6,7 @@ import { goTo, loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
 import type { Api } from '../../lib/db/api';
 import type { TrackerInput } from '../../lib/types';
+import { events } from '../../test/db';
 
 const base: TrackerInput = { name: 'Sleep', icon: '😴', color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null, span: 1 };
 const HOUR = 3_600_000;
@@ -52,8 +53,8 @@ describe('entry dialog for periods', () => {
     void startBtn;
     await user.click(within(dialog).getAllByRole('button', { name: 'Now' })[0]);
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(4));
-    expect(Date.parse(m.app.events.at(-1)!.ended_at!)).toBeGreaterThan(Date.parse(m.app.events.at(-1)!.occurred_at));
+    await waitFor(async () => expect((await events())).toHaveLength(4));
+    expect(Date.parse((await events()).at(-1)!.ended_at!)).toBeGreaterThan(Date.parse((await events()).at(-1)!.occurred_at));
   });
 
   it('logs a running period', async () => {
@@ -65,8 +66,8 @@ describe('entry dialog for periods', () => {
     await user.click(within(dialog).getByRole('checkbox', { name: /Running/ }));
     expect(within(dialog).getByText('optional')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
-    expect(m.app.events[0].ended_at).toBeNull();
+    await waitFor(async () => expect((await events())).toHaveLength(1));
+    expect((await events())[0].ended_at).toBeNull();
   });
 
   it('shows a calendar event read-only, and edits its note', async () => {
@@ -83,7 +84,7 @@ describe('entry dialog for periods', () => {
     expect(within(dialog).queryByRole('button', { name: /^When :/ })).not.toBeInTheDocument();
     await user.type(within(dialog).getByRole('textbox', { name: 'Note' }), ' !');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.events[0].note).toMatch(/!$/));
+    await waitFor(async () => expect((await events())[0].note).toMatch(/!$/));
   });
 
   it('shows a save error', async () => {

@@ -3,7 +3,7 @@
   import { HAND, originOf, type Origin } from '../../lib/origin';
   import { loadSources, lookOf } from '../../lib/sources.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
-  import { app, clock, viewOf } from '../../lib/state.svelte';
+  import { app, clock, trackerEvents, viewOf } from '../../lib/state.svelte';
   import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtNumber, fmtRelative, humanDuration, locale, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
   import { figureOf } from '../../lib/figure';
@@ -27,7 +27,8 @@
   let { id }: { id: string } = $props();
 
   const tracker = $derived(app.trackers.find((x) => x.id === id) ?? app.archived.find((x) => x.id === id));
-  const view = $derived(tracker ? viewOf(tracker, clock.now) : null);
+  const entries = trackerEvents(() => id);
+  const view = $derived(tracker && entries.loaded ? viewOf(tracker, clock.now, undefined, undefined, entries.events) : null);
   const color = $derived(tracker?.color ?? 'var(--accent)');
 
   const originOfEvent = (e: LifeEvent) => originOf(e, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf);
@@ -58,7 +59,7 @@
   const toggleOrigin = (key: string) => (hiddenOrigins = hiddenOrigins.includes(key) ? hiddenOrigins.filter((k) => k !== key) : [...hiddenOrigins, key]);
 
   /** What the statistics tab shows: the same view, without the origins switched off. */
-  const sv = $derived((tracker && hiddenOrigins.length ? viewOf(tracker, clock.now, undefined, fromShown) : view) as NonNullable<typeof view>);
+  const sv = $derived((tracker && hiddenOrigins.length ? viewOf(tracker, clock.now, undefined, fromShown, entries.events) : view) as NonNullable<typeof view>);
 
   let chartPeriod = $state<ChartPeriod>('week');
   /** Nombre de fenêtres remontées dans le passé (0 = jusqu'à la période en cours). */
@@ -210,7 +211,7 @@
 {#if !tracker || !view}
   <div class="page">
     <header class="topbar"><button class="icon-btn" onclick={back} aria-label={t('common.back')}>←</button></header>
-    <p class="muted">{app.ready ? '404' : t('common.loading')}</p>
+    <p class="muted">{app.ready && !tracker ? '404' : t('common.loading')}</p>
   </div>
 {:else}
   <div class="page" style:--c={color}>

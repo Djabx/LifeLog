@@ -5,6 +5,7 @@ import { loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
 import type { Api } from '../../lib/db/api';
 import type { TrackerInput } from '../../lib/types';
+import { events } from '../../test/db';
 
 const base: TrackerInput = { name: 'Run', icon: '🏃', color: '#46a758', polarity: 'good', display_mode: 'frequency', goal_kind: 'min', goal_count: 3, goal_period: 'week' };
 const HOUR = 3_600_000;
@@ -78,15 +79,15 @@ describe('tracker page', () => {
     const m = await open((api) => api.saveTracker({ ...base, goal_kind: null, goal_count: null, goal_period: null }, []));
     expect(screen.getByText('Nothing yet. Tap +1 when it happens.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '+1' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    await waitFor(async () => expect((await events())).toHaveLength(1));
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(0));
+    await waitFor(async () => expect((await events())).toHaveLength(0));
 
     await user.click(screen.getByRole('button', { name: '📅 Plan' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Tomorrow' }));
     await user.click(within(dialog).getByRole('button', { name: 'Plan' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    await waitFor(async () => expect((await events())).toHaveLength(1));
   });
 
   it('opens the entry dialog from the hero for a tracker with measures', async () => {
@@ -157,7 +158,7 @@ describe('tracker page', () => {
     expect(screen.getByText(/ – /, { selector: 'strong' }).textContent).toBe(range);
 
     // Planned events beyond the weeks shown: on to them, then back.
-    const far = m.app.events.find((e) => e.note === 'far')!;
+    const far = (await events()).find((e) => e.note === 'far')!;
     await user.click(later);
     expect(screen.getByRole('button', { name: new RegExp(`${new Date(far.occurred_at).getFullYear()} · Planned$`) })).toBeInTheDocument();
     expect(later).toBeDisabled();
@@ -174,7 +175,7 @@ describe('tracker page', () => {
     expect(screen.queryByText(/Colour by/)).not.toBeInTheDocument();
 
     // The planned race is shown ahead; tapping it opens its month with the day's events.
-    const race = m.app.events.find((e) => e.note === 'race')!;
+    const race = (await events()).find((e) => e.note === 'race')!;
     const month = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(new Date(race.occurred_at));
     await user.click(screen.getByRole('button', { name: /· Planned$/ }));
     expect(screen.getByText(month)).toBeInTheDocument();
@@ -225,10 +226,10 @@ describe('tracker page', () => {
     });
     expect(screen.getByText(/average 7 h/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '▶ Start' }));
-    await waitFor(() => expect(m.app.events.filter((e) => !e.ended_at)).toHaveLength(1));
+    await waitFor(async () => expect((await events()).filter((e) => !e.ended_at)).toHaveLength(1));
     expect(await screen.findByText('running')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '⏹ Stop' }));
-    await waitFor(() => expect(m.app.events.filter((e) => !e.ended_at)).toHaveLength(0));
+    await waitFor(async () => expect((await events()).filter((e) => !e.ended_at)).toHaveLength(0));
 
     await user.click(screen.getByRole('button', { name: 'Statistics' }));
     expect(screen.getByText('Average length')).toBeInTheDocument();
@@ -249,7 +250,7 @@ describe('tracker page', () => {
     expect(running).toBeChecked();
     await user.click(running);
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.events[0].ended_at).not.toBeNull());
+    await waitFor(async () => expect((await events())[0].ended_at).not.toBeNull());
   });
 
   it('stops a period with measures through the dialog', async () => {
@@ -263,7 +264,7 @@ describe('tracker page', () => {
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByRole('textbox', { name: /Tasks/ }), '2');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.events[0].ended_at).not.toBeNull());
+    await waitFor(async () => expect((await events())[0].ended_at).not.toBeNull());
   });
 
   it('goes back and to the form', async () => {

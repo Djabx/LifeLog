@@ -212,7 +212,7 @@ export interface FieldSummary {
   count: number;
 }
 
-export function fieldSummaries(fields: TrackerField[], events: LifeEvent[]): FieldSummary[] {
+export function fieldSummaries(fields: TrackerField[], events: readonly LifeEvent[]): FieldSummary[] {
   const sorted = [...events].sort((a, b) => evMs(a) - evMs(b));
   return fields.map((field) => {
     const values = sorted.map((e) => e.measures?.[field.id]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));

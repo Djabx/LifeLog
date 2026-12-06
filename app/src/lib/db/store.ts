@@ -4,6 +4,7 @@ import {
   type SyncTable,
 } from './schema';
 import { TILE_SIZES } from '../domain/tile';
+import { buildView, summaryOf, type TrackerView } from '../domain/view';
 import { displayFlags, validDisplay } from '../domain/display';
 import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
@@ -301,6 +302,50 @@ export class Store {
     return this.sql
       .all<Row>(`SELECT ${LIST_COLUMNS} FROM event WHERE deleted_at IS NULL ORDER BY occurred_at`)
       .map(toEvent);
+  }
+
+  /**
+   * Every non-deleted event of a tracker, in no particular order, with only what a tile reads:
+   * no origin, and a note only on the entries a tile can show (planned, or a period still running).
+   */
+  private tileEventsOf(trackerId: string, nowIso: string): LifeEvent[] {
+    return this.sql
+      .all<Row>(
+        `SELECT id, tracker_id, occurred_at, tz_offset, measures, ended_at, created_at,
+                CASE WHEN occurred_at > ? OR ended_at IS NULL THEN note END AS note
+         FROM event WHERE tracker_id = ? AND deleted_at IS NULL`,
+        [nowIso, trackerId],
+      )
+      .map(toEvent);
+  }
+
+  /**
+   * The home screen's tiles: one summary per tracker, computed here from its entries, one tracker
+   * at a time, so the page never has to hold the entries themselves (see `summaryOf`).
+   */
+  summaries(now: number): TrackerView[] {
+    const fields = new Map<string, TrackerField[]>();
+    for (const f of this.listFields()) {
+      const list = fields.get(f.tracker_id);
+      if (list) list.push(f);
+      else fields.set(f.tracker_id, [f]);
+    }
+    const tz = localOffset(new Date(now));
+    const nowIso = new Date(now).toISOString();
+    return this.listTrackers().map((tr) => summaryOf(buildView(tr, fields.get(tr.id) ?? [], this.tileEventsOf(tr.id, nowIso), now, tz)));
+  }
+
+  /**
+   * One entry per tracker and origin (calendar, forge account, Apple Health type): enough to
+   * name where a tracker's entries come from without reading them all.
+   */
+  originSamples(): { tracker_id: string; source: string }[] {
+    return this.sql.all<{ tracker_id: string; source: string }>(
+      `SELECT tracker_id, source FROM event WHERE deleted_at IS NULL AND source IS NOT NULL
+       GROUP BY tracker_id, CASE WHEN json_valid(source)
+         THEN COALESCE(json_extract(source, '$.forge'), json_extract(source, '$.feed'), json_extract(source, '$.cal'), json_extract(source, '$.health'), '')
+         ELSE '' END`,
+    );
   }
 
   /**

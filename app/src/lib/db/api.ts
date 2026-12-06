@@ -46,6 +46,8 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     reorderTrackers: (ids: string[]) => store.reorderTrackers(ids),
     listEvents: (trackerId: string, limit?: number) => store.listEvents(trackerId, { limit }),
     listAllEvents: () => store.listAllEvents(),
+    summaries: (now: number) => store.summaries(now),
+    originSamples: () => store.originSamples(),
     listEventsPage: (cursor: number, limit: number) => store.listEventsPage(cursor, limit),
     saveEvent: (input: EventInput) => store.saveEvent(input),
     deleteEvent: (id: string) => store.deleteEvent(id),

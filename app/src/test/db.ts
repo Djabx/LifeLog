@@ -62,3 +62,8 @@ export class FakeWorker {
   addEventListener() {}
   removeEventListener() {}
 }
+
+/** Every non-deleted event in the database, as the old in-memory list had them. */
+export async function events() {
+  return (await rawApi()).listAllEvents();
+}

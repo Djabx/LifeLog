@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
 import type { TrackerInput } from '../../lib/types';
+import { events, rawApi } from '../../test/db';
 
 const base: TrackerInput = { name: '', icon: '🚬', color: null, polarity: 'bad', display_mode: 'abstinence', goal_kind: null, goal_count: null, goal_period: null };
 const HOUR = 3_600_000;
@@ -58,9 +59,24 @@ describe('home screen', () => {
     expect(within(list).queryByText('Cigarette')).not.toBeInTheDocument();
     expect(within(list).getAllByRole('button', { name: /^Log|^\+1/ })).toHaveLength(1);
     await user.click(within(list).getByRole('button', { name: /\+1 Coffee/ }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    await waitFor(async () => expect((await events())).toHaveLength(1));
     await user.click(within(list).getByRole('button', { name: 'Steps' }));
     await waitFor(() => expect(m.router.route.name).toBe('tracker'));
+  });
+
+  it('refreshes the tile summaries on their own, for what changes with time', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const m = await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Coffee', polarity: 'neutral' }, []);
+    });
+    await screen.findByText('Coffee');
+    const id = m.app.trackers[0].id;
+    expect(m.app.summaries.get(id)!.stats.count).toBe(0);
+    // Changed behind the screens' back (no refresh signal): only the periodic call sees it.
+    (await rawApi()).saveEvent({ tracker_id: id });
+    expect(m.app.summaries.get(id)!.stats.count).toBe(0);
+    await m.refreshSummaries();
+    expect(m.app.summaries.get(id)!.stats.count).toBe(1);
   });
 
   it('ticks several trackers in Organize and sends them to the trash, with undo', async () => {
@@ -208,11 +224,11 @@ describe('home screen', () => {
     const m = await loadApp();
     await user.click(await screen.findByRole('button', { name: /Try with demo data/ }));
     await waitFor(() => expect(m.app.trackers).toHaveLength(7));
-    expect(m.app.events.length).toBeGreaterThan(500);
+    expect((await events()).length).toBeGreaterThan(500);
     // Measures land on their fields.
     const run = m.app.trackers.find((t) => t.icon === '🏃')!;
     const fields = m.app.fields.filter((f) => f.tracker_id === run.id).map((f) => f.id);
-    const ev = m.app.events.find((e) => e.tracker_id === run.id)!;
+    const ev = (await events()).find((e) => e.tracker_id === run.id)!;
     expect(Object.keys(ev.measures!).sort()).toEqual([...fields].sort());
     expect(await screen.findByText('Demo data loaded')).toBeInTheDocument();
     expect(screen.queryByText(/Achievement unlocked!/)).not.toBeInTheDocument();
@@ -231,10 +247,10 @@ describe('home screen', () => {
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
     await user.click(await screen.findByRole('button', { name: '+1 Cigarette' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    await waitFor(async () => expect((await events())).toHaveLength(1));
     expect(await screen.findByText('Cigarette: logged')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(0));
+    await waitFor(async () => expect((await events())).toHaveLength(0));
   });
 
   it('asks for the measures of a tracker that has some', async () => {
@@ -246,9 +262,9 @@ describe('home screen', () => {
     await user.type(input, '5,5');
     await user.type(within(dialog).getByRole('textbox', { name: 'Note' }), 'easy');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
-    expect(Object.values(m.app.events[0].measures!)).toEqual([5.5]);
-    expect(m.app.events[0].note).toBe('easy');
+    await waitFor(async () => expect((await events())).toHaveLength(1));
+    expect(Object.values((await events())[0].measures!)).toEqual([5.5]);
+    expect((await events())[0].note).toBe('easy');
   });
 
   it('refuses a measure that is not a number', async () => {
@@ -259,7 +275,7 @@ describe('home screen', () => {
     await user.type(within(dialog).getByRole('textbox', { name: /Distance/ }), 'far');
     await fireEvent.submit(dialog.querySelector('form')!);
     expect(await screen.findByText('Enter a number, for example 12 or 12.5')).toBeInTheDocument();
-    expect(m.app.events).toHaveLength(0);
+    expect((await events())).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
@@ -273,8 +289,8 @@ describe('home screen', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Yesterday' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
-    const ago = Date.now() - Date.parse(m.app.events[0].occurred_at);
+    await waitFor(async () => expect((await events())).toHaveLength(1));
+    const ago = Date.now() - Date.parse((await events())[0].occurred_at);
     expect(ago).toBeGreaterThan(23 * HOUR);
   });
 
@@ -284,7 +300,7 @@ describe('home screen', () => {
     await screen.findByRole('button', { name: '+1 Cigarette' });
     await user.click(menu('Cigarette'));
     await user.click(screen.getByRole('menuitem', { name: /Now/ }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
+    await waitFor(async () => expect((await events())).toHaveLength(1));
   });
 
   it('plans an event, then shows the countdown', async () => {
@@ -298,8 +314,8 @@ describe('home screen', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading')).toHaveTextContent('Plan');
     await user.click(within(dialog).getByRole('button', { name: 'Plan' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
-    expect(Date.parse(m.app.events[0].occurred_at)).toBeGreaterThan(Date.now());
+    await waitFor(async () => expect((await events())).toHaveLength(1));
+    expect(Date.parse((await events())[0].occurred_at)).toBeGreaterThan(Date.now());
     expect(await screen.findByText(/Concert: planned/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Concert' })).toHaveTextContent('tomorrow');
   });
@@ -355,15 +371,15 @@ describe('home screen', () => {
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Sleep', icon: '😴', polarity: 'good', display_mode: 'frequency', span: 1 }, []));
     await user.click(await screen.findByRole('button', { name: 'Start · Sleep' }));
-    await waitFor(() => expect(m.app.events).toHaveLength(1));
-    expect(m.app.events[0].ended_at).toBeNull();
+    await waitFor(async () => expect((await events())).toHaveLength(1));
+    expect((await events())[0].ended_at).toBeNull();
     expect(await screen.findByText(/Running since/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Stop · Sleep' }));
-    await waitFor(() => expect(m.app.events[0].ended_at).not.toBeNull());
+    await waitFor(async () => expect((await events())[0].ended_at).not.toBeNull());
     // Undo the stop: running again.
     await user.click((await screen.findAllByRole('button', { name: 'Undo' })).at(-1)!);
-    await waitFor(() => expect(m.app.events[0].ended_at).toBeNull());
+    await waitFor(async () => expect((await events())[0].ended_at).toBeNull());
   });
 
   it('asks for the measures when a period with measures stops', async () => {
@@ -376,8 +392,8 @@ describe('home screen', () => {
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByRole('textbox', { name: /Tasks/ }), '3');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.events[0].ended_at).not.toBeNull());
-    expect(Object.values(m.app.events[0].measures!)).toEqual([3]);
+    await waitFor(async () => expect((await events())[0].ended_at).not.toBeNull());
+    expect(Object.values((await events())[0].measures!)).toEqual([3]);
   });
 
   it('asks to complete a planned event once its time came', async () => {
@@ -392,7 +408,7 @@ describe('home screen', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading')).toHaveTextContent('Complete');
     await user.click(within(dialog).getByRole('button', { name: /Didn't happen/ }));
-    await waitFor(() => expect(m.app.events).toHaveLength(0));
+    await waitFor(async () => expect((await events())).toHaveLength(0));
     expect(await screen.findByText("Removed: it didn't happen")).toBeInTheDocument();
   });
 
@@ -528,6 +544,6 @@ describe('home screen', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: '+1 Run' }));
     expect(await screen.findByText(/Achievement unlocked!.*Run/)).toBeInTheDocument();
-    expect(m.app.events).toHaveLength(1);
+    expect((await events())).toHaveLength(1);
   });
 });

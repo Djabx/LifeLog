@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, clock, viewOf } from '../../lib/state.svelte';
+  import { app, clock, trackerEvents, viewOf } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
   import { groupNames } from '../../lib/domain/groups';
   import { uuidv7 } from '../../lib/db/ids';
@@ -84,7 +84,8 @@
       .filter((f) => f.name.trim())
       .map((f, i) => ({ id: f.id, tracker_id: draft.id, name: f.name.trim(), unit: f.unit || null, sort_order: i, created_at: '', updated_at: '', deleted_at: null, device_id: '' })),
   );
-  const preview = $derived(viewOf(draft, clock.now, draftFields));
+  const entries = trackerEvents(() => existing?.id);
+  const preview = $derived(viewOf(draft, clock.now, draftFields, undefined, entries.events));
   /** The choice, while it still makes sense (a removed goal or measure falls back to Auto). */
   const chosen = $derived(display && formatDisplay(preview.display) === formatDisplay(display) ? display : null);
   const autoTile = $derived(tileSize({ ...draft, tile: null }, preview.display));
@@ -125,7 +126,7 @@
   }
   const sumCalendar = $derived.by(() => {
     const names = new Set(linkedFeeds);
-    if (existing) for (const e of app.byTracker.get(existing.id) ?? []) {
+    if (existing) for (const e of entries.events) {
       const src = readSource(e.source);
       if (src) names.add(src.cal);
     }
