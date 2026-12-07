@@ -44,6 +44,12 @@ export function fmtDateTime(iso: string | number): string {
   return new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 }
 
+/** End of a period: the time alone on the start's day, with the date when it ends another day. */
+export function fmtEnd(startIso: string | number, endIso: string | number): string {
+  const same = new Date(startIso).toDateString() === new Date(endIso).toDateString();
+  return same ? fmtTime(Date.parse(String(endIso))) : fmtDateTime(endIso);
+}
+
 export function fmtDate(iso: string | number): string {
   return new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }).format(new Date(iso));
 }

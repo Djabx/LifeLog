@@ -78,23 +78,14 @@ export function figureOf(view: TrackerView, d: Display, now: number, size: TileS
       return { big, sub: lapsed ? `${t('since.lapsed')} · ${since}` : since, small: big, lapsed };
     }
     case 'span': {
-      const sp = view.span;
-      if (view.running) {
-        const from = Date.parse(view.running.occurred_at);
-        const big = clockDuration(now - from);
-        return { big, sub: '', small: big, live: t('span.since', { time: fmtTime(from) }) };
-      }
-      if (sp?.last) {
-        const big = clockDuration(sp.lastMs);
-        const avg = sp.avgMs !== null && s.count > 1 ? ` · ${t('span.avg', { d: clockDuration(sp.avgMs) })}` : '';
-        return { big, sub: t('span.last', { when: fmtRelative(Date.parse(sp.last.ended_at!), now) }) + avg, small: big };
-      }
-      return { big: t('span.never'), sub: '', small: t('span.never'), none: true };
+      const f = spanFigure(view, now);
+      return { big: f.big, sub: f.sub, small: f.big, live: f.live, none: f.none };
     }
     case 'next': {
       const next = view.upcoming[0];
       if (!next) {
-        return { big: t('up.none'), sub: s.lastAt !== null ? t('up.last', { when: fmtRelative(s.lastAt, now) }) : '', small: t('up.none'), none: true };
+        const lastKey = view.span ? 'span.last' : 'up.last';
+        return { big: t('up.none'), sub: s.lastAt !== null ? t(lastKey, { when: fmtRelative(s.lastAt, now) }) : '', small: t('up.none'), none: true };
       }
       const at = Date.parse(next.occurred_at);
       return {
@@ -126,9 +117,9 @@ export function figureOf(view: TrackerView, d: Display, now: number, size: TileS
     }
     case 'avg': {
       if (view.span) {
-        if (view.span.avgMs === null) return { big: '—', sub: t('fig.avg'), small: '—', none: true };
+        if (view.span.avgMs === null) return { big: '—', sub: t('fig.avgLen'), small: '—', none: true };
         const big = clockDuration(view.span.avgMs);
-        return { big, sub: t('fig.avg'), small: big };
+        return { big, sub: t('fig.avgLen'), small: big };
       }
       const f = view.fields[0];
       if (f) {
@@ -155,6 +146,35 @@ export function figureOf(view: TrackerView, d: Display, now: number, size: TileS
     default:
       return count(view);
   }
+}
+
+/**
+ * What a period tracker says about itself, in one place (tile and detail page):
+ * running (with its planned end, if any), else the last finished period, plus the next planned one.
+ */
+export function spanFigure(view: TrackerView, now: number): { big: string; sub: string; live?: string; none?: boolean } {
+  const sp = view.span;
+  const avg = sp && sp.avgMs !== null && view.stats.count > 1 ? t('span.avg', { d: clockDuration(sp.avgMs) }) : '';
+  const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
+  const run = view.running;
+  if (run) {
+    const from = Date.parse(run.occurred_at);
+    const end = run.ended_at ? Date.parse(run.ended_at) : null;
+    return {
+      big: clockDuration(now - from),
+      live: t('span.since', { time: fmtTime(from) }),
+      sub: join(end !== null ? t('span.endsAt', { when: untilLabel(end, now) }) : '', avg),
+    };
+  }
+  const next = view.upcoming[0];
+  const nextText = next ? t('span.next', { when: untilLabel(Date.parse(next.occurred_at), now) }) : '';
+  if (sp?.last) {
+    return {
+      big: clockDuration(sp.lastMs),
+      sub: join(t('span.last', { when: fmtRelative(Date.parse(sp.last.ended_at!), now) }), avg, nextText),
+    };
+  }
+  return { big: t('span.never'), sub: nextText, none: true };
 }
 
 /** The name of a display choice: « Depuis quand », or the measure's name. */

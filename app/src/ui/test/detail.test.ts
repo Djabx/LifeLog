@@ -224,7 +224,7 @@ describe('tracker page', () => {
       for (let i = 1; i <= 3; i++) api.saveEvent({ tracker_id: t.id, occurred_at: ago(i * DAY), ended_at: ago(i * DAY - 7 * HOUR) });
       return t;
     });
-    expect(screen.getByText(/average 7 h/)).toBeInTheDocument();
+    expect(screen.getByText(/average length 7 h/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '▶ Start' }));
     await waitFor(async () => expect((await events()).filter((e) => !e.ended_at)).toHaveLength(1));
     expect(await screen.findByText('running')).toBeInTheDocument();

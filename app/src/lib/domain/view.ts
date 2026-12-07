@@ -95,8 +95,8 @@ export function buildView(tracker: Tracker, fields: TrackerField[], all: readonl
   for (const e of all) {
     if (keep && !keep(e)) continue;
     if (Date.parse(e.occurred_at) > now) upcoming.push(e);
-    // A period without an end is still running: it counts once it ends.
-    else if (spans && !e.ended_at) {
+    // A period without an end, or whose planned end is still ahead, is running: it counts once it ends.
+    else if (spans && (!e.ended_at || Date.parse(e.ended_at) > now)) {
       if (!running || e.occurred_at > running.occurred_at) running = e;
     } else events.push(e);
   }

@@ -18,6 +18,14 @@ describe('buildView', () => {
     expect(v.upcoming).toHaveLength(1);
   });
 
+  it('treats a period whose planned end is ahead as running, not finished', () => {
+    const span = tracker({ span: 1 });
+    const v = buildView(span, [], [ev('2026-12-01T14:30:00Z', null, { ended_at: '2026-12-10T22:00:00Z' })], NOW, 0);
+    expect(v.running?.ended_at).toBe('2026-12-10T22:00:00Z');
+    expect(v.events).toHaveLength(0);
+    expect(v.span?.last).toBeNull();
+  });
+
   it('leaves out the entries the filter refuses', () => {
     const v = buildView(tracker(), [], [ev('2026-12-01T10:00:00Z', null, { note: 'x' }), ev('2026-12-02T10:00:00Z')], NOW, 0, (e) => e.note !== 'x');
     expect(v.stats.count).toBe(1);
