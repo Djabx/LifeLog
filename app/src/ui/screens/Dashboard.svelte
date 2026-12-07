@@ -166,8 +166,22 @@
   let dragging = $state<string | null>(null);
   const byId = $derived(new Map(app.trackers.map((tr) => [tr.id, tr])));
 
+  /** Temporary view sort in « Organiser »: only changes what is shown (nothing is saved unless the order is kept). */
+  let orgSort = $state<SortMode>('manual');
+  const shownOrder = $derived.by(() => {
+    if (orgSort === 'manual') return order;
+    const viewOf = new Map(allViews.map((v) => [v.tracker.id, v]));
+    return sortTrackers(order.map((id) => viewOf.get(id)).filter((v) => v !== undefined), orgSort).map((v) => v.tracker.id);
+  });
+  async function keepSorted() {
+    order = [...shownOrder];
+    orgSort = 'manual';
+    await save();
+  }
+
   function startReorder() {
     order = app.trackers.map((tr) => tr.id);
+    orgSort = 'manual';
     reordering = true;
   }
 
@@ -389,17 +403,23 @@
       <button class="link" onclick={() => pickAll(true)}>{t('dash.select.all')}</button>
       <button class="link" disabled={!picked.length} onclick={() => pickAll(false)}>{t('dash.select.none')}</button>
     </div>
+    <div class="modebar">
+      <select class="sort grow" bind:value={orgSort} aria-label={t('dash.sort')}>
+        {#each SORT_MODES as m (m)}<option value={m}>{t(`dash.sort.${m}`)}</option>{/each}
+      </select>
+      {#if orgSort !== 'manual'}<button class="btn small" onclick={keepSorted}>{t('dash.sort.keep')}</button>{/if}
+    </div>
     <ol class="reorder card" onpointermove={drag} onpointerup={drop} onpointercancel={drop}>
-      {#each order as id, i (id)}
+      {#each shownOrder as id, i (id)}
         {@const tr = byId.get(id)}
         {#if tr}
           <li data-id={id} class:dragging={dragging === id} style:--c={tr.color ?? 'var(--accent)'}>
             <input type="checkbox" checked={picked.includes(id)} onchange={() => toggle(id)} aria-label={t('dash.select.row', { name: tr.name })} />
-            <span class="handle" role="button" tabindex="-1" aria-label={t('dash.reorder.drag', { name: tr.name })} onpointerdown={(e) => grab(e, id)}>⠿</span>
+            <span class="handle" class:off={orgSort !== 'manual'} role="button" tabindex="-1" aria-label={t('dash.reorder.drag', { name: tr.name })} onpointerdown={(e) => orgSort === 'manual' && grab(e, id)}>⠿</span>
             <span class="icon" aria-hidden="true">{tr.icon ?? '•'}</span>
             <span class="grow name">{tr.name}</span>
-            <button class="icon-btn" disabled={i === 0} onclick={() => move(id, -1)} aria-label={t('dash.reorder.up', { name: tr.name })}>↑</button>
-            <button class="icon-btn" disabled={i === order.length - 1} onclick={() => move(id, 1)} aria-label={t('dash.reorder.down', { name: tr.name })}>↓</button>
+            <button class="icon-btn" disabled={orgSort !== 'manual' || i === 0} onclick={() => move(id, -1)} aria-label={t('dash.reorder.up', { name: tr.name })}>↑</button>
+            <button class="icon-btn" disabled={orgSort !== 'manual' || i === order.length - 1} onclick={() => move(id, 1)} aria-label={t('dash.reorder.down', { name: tr.name })}>↓</button>
           </li>
         {/if}
       {/each}
@@ -529,6 +549,7 @@
   .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
   .modebar { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 12px; }
   .modebar .seg { flex: 1; margin-bottom: 0; }
+  .handle.off { opacity: 0.3; }
   .sort { flex: 0 1 45%; min-width: 0; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 7px 10px; font-weight: 700; font-size: 0.85rem; }
   .seg { display: flex; background: var(--surface-2); border-radius: 999px; padding: 3px; margin-bottom: 12px; }
   .seg button { flex: 1; border: 0; background: none; border-radius: 999px; padding: 6px; font-weight: 700; cursor: pointer; color: var(--muted); }

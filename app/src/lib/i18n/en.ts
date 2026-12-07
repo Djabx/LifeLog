@@ -140,6 +140,7 @@ export const en: Record<Key, string> = {
   'dash.sort.manual': 'Manual order',
   'dash.sort.name': 'A → Z',
   'dash.sort.recent': 'Latest activity',
+  'dash.sort.keep': 'Keep this order',
   'dash.select.all': 'All',
   'dash.select.none': 'None',
   'dash.select.count': '{n} selected',

@@ -120,6 +120,28 @@ describe('home screen', () => {
     expect(m.app.summaries.get(id)!.stats.count).toBe(1);
   });
 
+  it('sorts the Organize list for the view only, and keeps that order on request', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const user = userEvent.setup();
+    const m = await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Zumba' }, []);
+      void api.saveTracker({ ...base, name: 'Aikido' }, []);
+      void api.saveTracker({ ...base, name: 'Boxe' }, []);
+    });
+    await user.click(await screen.findByRole('button', { name: 'Organize trackers' }));
+    const names = () => screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label')!.replace('Select ', ''));
+    expect(names()).toEqual(['Zumba', 'Aikido', 'Boxe']);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'name');
+    expect(names()).toEqual(['Aikido', 'Boxe', 'Zumba']);
+    // View only: the stored order is untouched, and moving is off.
+    expect(m.app.trackers.map((tr) => tr.name)).toEqual(['Zumba', 'Aikido', 'Boxe']);
+    expect(screen.getByRole('button', { name: 'Move Boxe up' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Keep this order' }));
+    await waitFor(() => expect(m.app.trackers.map((tr) => tr.name)).toEqual(['Aikido', 'Boxe', 'Zumba']));
+    expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveValue('manual');
+    expect(screen.queryByRole('button', { name: 'Keep this order' })).not.toBeInTheDocument();
+  });
+
   it('ticks several trackers in Organize and sends them to the trash, with undo', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     const user = userEvent.setup();

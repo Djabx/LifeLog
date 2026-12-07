@@ -138,6 +138,7 @@ export const fr = {
   'dash.sort.manual': 'Ordre manuel',
   'dash.sort.name': 'A → Z',
   'dash.sort.recent': 'Dernière activité',
+  'dash.sort.keep': 'Garder cet ordre',
   'dash.select.all': 'Tout',
   'dash.select.none': 'Rien',
   'dash.select.count': '{n} sélectionné(s)',
