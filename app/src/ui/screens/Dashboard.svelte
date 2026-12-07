@@ -18,7 +18,7 @@
   import { originLabels } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
   import type { ForgeKind } from '../../lib/forges';
-  import { defaultViewMode, EVERYTHING, FAVORITES, groupNames, inGroup, inView, resolveView, searchTrackers, splitHome, type HomeMode } from '../../lib/domain/groups';
+  import { defaultViewMode, EVERYTHING, FAVORITES, groupNames, inGroup, inView, resolveView, searchTrackers, defaultSort, SORT_MODES, sortTrackers, splitHome, type HomeMode, type SortMode } from '../../lib/domain/groups';
   import { tileSize } from '../../lib/domain/tile';
   import { moveTo, slotAt, type Slot } from '../../lib/domain/reorder';
   import { haptic, prefersReducedMotion } from '../../lib/haptics';
@@ -43,7 +43,9 @@
   const homeKey = $derived(home.kind === 'favorites' ? FAVORITES : home.kind === 'all' ? EVERYTHING : home.name);
   const visible = $derived.by(() => {
     const ids = new Set(inView(views.map((v) => v.tracker), home).map((tr) => tr.id));
-    return views.filter((v) => ids.has(v.tracker.id));
+    const shown = views.filter((v) => ids.has(v.tracker.id));
+    // While a tile is being dragged the order is the manual one in progress.
+    return lifted || settling ? shown : sortTrackers(shown, sort);
   });
   const MODE_KEY = 'lifelog.homeModes';
   /** Tiles or list, per chip (remembered on this device). Missing: a default by chip. */
@@ -55,6 +57,17 @@
   function pickMode(m: HomeMode) {
     modes = { ...modes, [homeKey]: m };
     try { localStorage.setItem(MODE_KEY, JSON.stringify(modes)); } catch { /* private mode */ }
+  }
+  const SORT_KEY = 'lifelog.homeSorts';
+  /** The sort per chip (remembered on this device). Missing: a default by display mode. */
+  let sorts = $state<Record<string, SortMode>>(readSorts());
+  function readSorts(): Record<string, SortMode> {
+    try { return JSON.parse(localStorage.getItem(SORT_KEY) ?? '{}') as Record<string, SortMode>; } catch { return {}; }
+  }
+  const sort = $derived<SortMode>(sorts[homeKey] ?? defaultSort(mode));
+  function pickSort(e: Event) {
+    sorts = { ...sorts, [homeKey]: (e.currentTarget as HTMLSelectElement).value as SortMode };
+    try { localStorage.setItem(SORT_KEY, JSON.stringify(sorts)); } catch { /* private mode */ }
   }
   // ---------- « Organiser »: tick trackers to act on several at once ----------
   let picked = $state<string[]>([]);
@@ -412,9 +425,14 @@
         {/each}
         <button class="chip" class:on={home.kind === 'all'} aria-pressed={home.kind === 'all'} onclick={() => pickGroup(EVERYTHING)}>{t('dash.all')} <small>{views.length}</small></button>
       </nav>
-      <div class="seg" role="group" aria-label={t('dash.mode')}>
-        <button aria-pressed={mode === 'tiles'} onclick={() => pickMode('tiles')}>▦ {t('dash.mode.tiles')}</button>
-        <button aria-pressed={mode === 'list'} onclick={() => pickMode('list')}>☰ {t('dash.mode.list')}</button>
+      <div class="modebar">
+        <div class="seg" role="group" aria-label={t('dash.mode')}>
+          <button aria-pressed={mode === 'tiles'} onclick={() => pickMode('tiles')}>▦ {t('dash.mode.tiles')}</button>
+          <button aria-pressed={mode === 'list'} onclick={() => pickMode('list')}>☰ {t('dash.mode.list')}</button>
+        </div>
+        <select class="sort" value={sort} onchange={pickSort} aria-label={t('dash.sort')}>
+          {#each SORT_MODES as m (m)}<option value={m}>{t(`dash.sort.${m}`)}</option>{/each}
+        </select>
       </div>
     {/if}
     <!-- svelte-ignore a11y_no_static_element_interactions (le clavier passe par ↕️ Réorganiser) -->
@@ -509,6 +527,9 @@
   .chip { flex: none; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 7px 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
   .chip small { color: var(--muted); font-weight: 600; margin-left: 2px; }
   .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .modebar { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 12px; }
+  .modebar .seg { flex: 1; margin-bottom: 0; }
+  .sort { flex: 0 1 45%; min-width: 0; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 7px 10px; font-weight: 700; font-size: 0.85rem; }
   .seg { display: flex; background: var(--surface-2); border-radius: 999px; padding: 3px; margin-bottom: 12px; }
   .seg button { flex: 1; border: 0; background: none; border-radius: 999px; padding: 6px; font-weight: 700; cursor: pointer; color: var(--muted); }
   .seg button[aria-pressed='true'] { background: var(--surface); color: var(--text); }

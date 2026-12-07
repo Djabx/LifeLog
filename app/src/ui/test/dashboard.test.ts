@@ -45,6 +45,24 @@ describe('home screen', () => {
     expect(localStorage.getItem('lifelog.homeGroup')).toBe('\u0001all');
   });
 
+  it('sorts a list A to Z by default and remembers a sort chosen per chip', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    localStorage.removeItem('lifelog.homeModes');
+    localStorage.removeItem('lifelog.homeSorts');
+    const user = userEvent.setup();
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Zumba', pinned: 1 }, []);
+      void api.saveTracker({ ...base, name: 'Aikido', polarity: 'neutral', grp: 'Sport' }, []);
+      void api.saveTracker({ ...base, name: 'Boxe', polarity: 'neutral', grp: 'Sport' }, []);
+    });
+    await user.click(await screen.findByRole('button', { name: /^All/ }));
+    const names = () => within(screen.getByRole('region', { name: 'List' })).getAllByText(/^(Aikido|Boxe|Zumba)$/).map((e) => e.textContent);
+    expect(names()).toEqual(['Aikido', 'Boxe', 'Zumba']);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'manual');
+    expect(names()).toEqual(['Zumba', 'Aikido', 'Boxe']);
+    expect(JSON.parse(localStorage.getItem('lifelog.homeSorts')!)).toEqual({ '\u0001all': 'manual' });
+  });
+
   it('opens on Favorites when something is pinned, lists them as tiles, and keeps All as the full list', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     localStorage.removeItem('lifelog.homeModes');
