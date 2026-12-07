@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultMode, defaultViewMode, EVERYTHING, FAVORITES, inView, resolveView, groupNames, inGroup, searchTrackers, splitHome } from './groups';
+import { defaultMode, defaultViewMode, EVERYTHING, FAVORITES, inView, resolveView, groupNames, inGroup, searchTrackers, splitHome, defaultSort, sortTrackers } from './groups';
 
 const trs = [{ grp: null }, { grp: 'Santé' }, { grp: 'Sport' }, { grp: 'Santé' }];
 
@@ -56,5 +56,18 @@ describe('groups', () => {
     expect(defaultViewMode({ kind: 'all' }, ts)).toBe('list');
     expect(defaultViewMode({ kind: 'all' }, [ts[1]])).toBe('list');
     expect(defaultViewMode({ kind: 'all' }, [{ pinned: 0, manual: 1 }])).toBe('tiles');
+  });
+
+  it('sorts lists A to Z by default, keeps tiles in their manual order', () => {
+    expect(defaultSort('list')).toBe('name');
+    expect(defaultSort('tiles')).toBe('manual');
+  });
+
+  it('sorts by name (accents, case, numbers) or latest activity, never-used last', () => {
+    const v = (name: string, lastAt: number | null) => ({ tracker: { name }, stats: { lastAt } });
+    const items = [v('zèbre', 5), v('Apple 10', null), v('apple 2', 9), v('Éclair', null)];
+    expect(sortTrackers(items, 'manual').map((x) => x.tracker.name)).toEqual(['zèbre', 'Apple 10', 'apple 2', 'Éclair']);
+    expect(sortTrackers(items, 'name').map((x) => x.tracker.name)).toEqual(['apple 2', 'Apple 10', 'Éclair', 'zèbre']);
+    expect(sortTrackers(items, 'recent').map((x) => x.tracker.name)).toEqual(['apple 2', 'zèbre', 'Apple 10', 'Éclair']);
   });
 });

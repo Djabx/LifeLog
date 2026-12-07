@@ -19,6 +19,24 @@ export function defaultMode(trackers: readonly Pick<Tracker, 'manual'>[]): HomeM
   return trackers.length > 0 && trackers.every((tr) => tr.manual === 0) ? 'list' : 'tiles';
 }
 
+export type SortMode = 'manual' | 'name' | 'recent';
+export const SORT_MODES: readonly SortMode[] = ['manual', 'name', 'recent'];
+
+/** Lists read best alphabetically; tiles keep the order the user dragged them into. */
+export function defaultSort(mode: HomeMode): SortMode {
+  return mode === 'list' ? 'name' : 'manual';
+}
+
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+/** Sorts what a chip shows. `manual` keeps the given order; `recent` puts the latest activity first, never-used trackers last (by name). */
+export function sortTrackers<T extends { tracker: Pick<Tracker, 'name'>; stats: { lastAt: number | null } }>(items: readonly T[], sort: SortMode): T[] {
+  if (sort === 'manual') return [...items];
+  const byName = (a: T, b: T) => collator.compare(a.tracker.name, b.tracker.name);
+  if (sort === 'name') return [...items].sort(byName);
+  return [...items].sort((a, b) => (b.stats.lastAt ?? -Infinity) - (a.stats.lastAt ?? -Infinity) || byName(a, b));
+}
+
 /** Home chips that are not groups. Stored as-is on the device, so they cannot clash with a group name. */
 export const FAVORITES = '\u0001favorites';
 export const EVERYTHING = '\u0001all';
