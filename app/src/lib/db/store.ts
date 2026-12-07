@@ -12,6 +12,7 @@ import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
 import { readHealthSource, type HealthImportSummary, type HealthItem } from '../health/plan';
+import { readTraceSource, type TraceItem } from '../io/trace-import';
 import { readSource, type CalendarImportSummary, type CalendarItem, type EventSource } from '../io/ics';
 import type {
   ChangeSet,
@@ -572,6 +573,51 @@ export class Store {
       }
     });
     return sum;
+  }
+
+  /**
+   * Brings entries made from GPX / TCX files into a tracker. An entry is recognised by its id
+   * (from the file's content), so importing a file again adds nothing. Each item says what
+   * happened to it, so the caller can attach the file to the entries that exist.
+   */
+  importTraces(trackerId: string, items: TraceItem[], dryRun = false): { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] {
+    const tracker = this.getTracker(trackerId);
+    if (!tracker || tracker.deleted_at) throw new Error('Compteur introuvable');
+    const out: { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] = [];
+    this.tx(() => {
+      for (const it of items) {
+        const [row] = this.sql.all<Row>('SELECT * FROM event WHERE id = ?', [it.id]);
+        const source = JSON.stringify({ trace: it.trace, uid: it.uid, h: it.hash });
+        const measures = it.measures ? JSON.stringify(it.measures) : null;
+        if (!row) {
+          if (this.sql.all('SELECT 1 FROM purge WHERE id = ?', [it.id]).length) {
+            out.push({ id: it.id, status: 'skipped' });
+            continue;
+          }
+          out.push({ id: it.id, status: 'added' });
+          if (!dryRun) {
+            this.upsert('event', {
+              id: it.id, tracker_id: trackerId, occurred_at: it.start, tz_offset: it.tz_offset, measures, note: it.note,
+              ended_at: it.end, source, created_at: nowIso(), updated_at: this.hlc.now(), deleted_at: null, device_id: this.deviceId,
+            });
+          }
+          continue;
+        }
+        if (row.deleted_at) {
+          out.push({ id: it.id, status: 'skipped' });
+          continue;
+        }
+        if (readTraceSource(row.source as string | null)?.h === it.hash) {
+          out.push({ id: it.id, status: 'unchanged' });
+          continue;
+        }
+        out.push({ id: it.id, status: 'updated' });
+        if (!dryRun) {
+          this.upsert('event', { ...row, occurred_at: it.start, tz_offset: it.tz_offset, measures, ended_at: it.end, source, updated_at: this.hlc.now(), device_id: this.deviceId });
+        }
+      }
+    });
+    return out;
   }
 
   // ---------- merging trackers ----------

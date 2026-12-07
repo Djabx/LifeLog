@@ -4,6 +4,8 @@
   import { fmtDate, i18n, setLang, t, type Lang } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
   import { sniff } from '../../lib/io/sniff';
+  import { traceFormat } from '../../lib/io/track';
+  import GpxImport from '../components/GpxImport.svelte';
   import { exportBackup, importBackup, isBackup } from '../../lib/io/backup';
   import { readZipEntries } from '../../lib/io/zip';
   import { download, stamp } from '../../lib/io/download';
@@ -80,13 +82,27 @@
 
   /** An Apple Health export waiting to be read (its own steps take over the import zone). */
   let healthFile = $state<File | null>(null);
+  /** GPX / TCX files waiting for a tracker. */
+  let traceFiles = $state<File[] | null>(null);
+
+  /** True when every file is a GPX or TCX trace. */
+  async function allTraces(files: File[]): Promise<boolean> {
+    for (const f of files) if ((await sniff(f)) !== 'xml' || !traceFormat(new Uint8Array(await f.slice(0, 2048).arrayBuffer()))) return false;
+    return files.length > 0;
+  }
 
   /** One import for everything: what the file is decides what happens next. */
   async function importFile(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
+    const all = [...(input.files ?? [])];
     input.value = '';
+    const file = all[0];
     if (!file) return;
+    if (await allTraces(all)) {
+      traceFiles = all;
+      return;
+    }
+    if (all.length > 1) toast(t('settings.import.mixed'), {}, 8000);
     const kind = await sniff(file);
     if (kind === 'zip') {
       let own = false;
@@ -181,7 +197,9 @@
             </select>
           </label>
         </div>
-        {#if healthFile}
+        {#if traceFiles}
+          <GpxImport files={traceFiles} onclose={() => (traceFiles = null)} />
+        {:else if healthFile}
           <HealthImport file={healthFile} onclose={() => (healthFile = null)} />
         {:else}
           <label class="drop">
@@ -189,14 +207,14 @@
             <b>{t('settings.import')}</b>
             <span class="small muted">{t('settings.import.help')}</span>
             <span class="formats">
-              <i>💾 {t('settings.import.fmt.backup')}</i><i>❤️ {t('settings.import.fmt.health')}</i>
+              <i>💾 {t('settings.import.fmt.backup')}</i><i>❤️ {t('settings.import.fmt.health')}</i><i>🗺️ {t('settings.import.fmt.trace')}</i>
             </span>
             <!-- No accept attribute: iOS does not know the .sqlite extension and greys the file out in its picker.
                  What the file is gets read from its content. -->
-            <input type="file" onchange={importFile} disabled={busy} aria-label={t('settings.import')} />
+            <input type="file" multiple onchange={importFile} disabled={busy} aria-label={t('settings.import')} />
           </label>
         {/if}
-        {#if !healthFile}
+        {#if !healthFile && !traceFiles}
           <h3>{t('settings.export')}</h3>
           <div class="row">
             <button class="btn" disabled={busy} onclick={() => exportAs('zip')}>{t('settings.export.zip')}</button>

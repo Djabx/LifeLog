@@ -5,6 +5,7 @@ import { Store, readJsonExport, readSqliteExport } from './store';
 import { toCsv } from '../io/csv';
 import type { ChangeSet, EventInput, FieldInput, TrackerInput } from '../types';
 import type { HealthItem } from '../health/plan';
+import type { TraceItem } from '../io/trace-import';
 import type { CalendarItem } from '../io/ics';
 import type { DemoTracker } from '../demo';
 import type { MergeSource, MergeUndo } from '../domain/merge';
@@ -71,6 +72,7 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     deleteEvent: (id: string) => store.deleteEvent(id),
     loadDemo: (demo: DemoTracker[]) => store.loadDemo(demo),
     importCalendar: (trackerId: string, cal: string, items: CalendarItem[]) => store.importCalendar(trackerId, cal, items),
+    importTraces: (trackerId: string, items: TraceItem[], dryRun?: boolean) => store.importTraces(trackerId, items, dryRun),
     importHealth: (trackerId: string, items: HealthItem[], dryRun?: boolean) => store.importHealth(trackerId, items, dryRun),
     listDeletedEvents: () => store.listDeletedEvents(),
     restoreEvent: (id: string) => store.restoreEvent(id),
