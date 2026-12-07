@@ -88,6 +88,17 @@ describe('settings', () => {
     expect(screen.getByText(/Apple Health/)).toBeInTheDocument();
   });
 
+  it('offers the demo data in the import zone, next to the other imports', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/settings', (api) => void api.saveTracker({ ...base }, []));
+    await user.click(await screen.findByRole('button', { name: /^Data/ }));
+    await user.click(screen.getByRole('button', { name: /Try with demo data/ }));
+    expect(await screen.findByText('Demo data loaded')).toBeInTheDocument();
+    await waitFor(() => expect(m.app.trackers.length).toBeGreaterThan(1));
+    expect(m.app.trackers.some((tr) => tr.name.endsWith('(demo)'))).toBe(true);
+    expect(m.app.trackers.some((tr) => tr.name === 'Water')).toBe(true);
+  });
+
   it('tells which trackers of an import stay in the trash', async () => {
     const user = userEvent.setup();
     let json = '';

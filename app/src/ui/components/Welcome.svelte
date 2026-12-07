@@ -4,24 +4,7 @@
   import { go } from '../../lib/router.svelte';
   import { TEMPLATES } from '../../lib/templates';
   import DataModes from './DataModes.svelte';
-  import { db } from '../../lib/db/client';
-  import { demoData } from '../../lib/demo';
-  import { refresh, toast } from '../../lib/state.svelte';
-  import { sync } from '../../lib/sync/sync.svelte';
-
-  let loading = $state(false);
-  /** Fills the app with demo trackers. Not offered once signed in: they would go to the server. */
-  async function demo() {
-    loading = true;
-    try {
-      // Months of history at once: its trophies are not news, so no « unlocked » toasts.
-      await db.call('loadDemo', demoData());
-      await refresh(false);
-      toast(t('home.demoLoaded'), { icon: '✨' });
-    } finally {
-      loading = false;
-    }
-  }
+  import DemoButton from './DemoButton.svelte';
 </script>
 
 <div class="welcome">
@@ -52,12 +35,7 @@
     </div>
   </section>
 
-  {#if !sync.user}
-    <section class="demo">
-      <button class="btn" onclick={demo} disabled={loading}>✨ {t('home.demo')}</button>
-      <p class="small muted">{t('home.demoHelp')}</p>
-    </section>
-  {/if}
+  <DemoButton />
 </div>
 
 <style>
@@ -77,7 +55,5 @@
     color: var(--muted); margin: 0 0 12px;
   }
   .foot { margin: 10px 0 0; }
-  .demo { display: grid; justify-items: center; gap: 8px; text-align: center; }
-  .demo p { margin: 0; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>
