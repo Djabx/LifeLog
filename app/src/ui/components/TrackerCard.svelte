@@ -104,6 +104,7 @@
       {#if fig.tally}<Tally current={fig.tally.current} target={fig.tally.target} color="var(--c)" overColor="var(--bad)" label={tallyLabel} />{/if}
       <span class="big" class:none={fig.none} class:lapsed={fig.lapsed}>{fig.big}</span>
       {#if fig.sub}<span class="sub" class:lapsed={fig.lapsed}>{fig.sub}</span>{/if}
+      {#if fig.bar !== undefined}<span class="runbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(fig.bar * 100)}><span style:width="{fig.bar * 100}%"></span></span>{/if}
       {#if fig.spark}
         <svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
           {#each fig.spark as l, i (i)}<path d={l.d} style:stroke-opacity={l.faded ? 0.45 : 1} />{/each}
@@ -206,6 +207,8 @@
   @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
   .big.none { font-size: 1.15rem; color: var(--muted); }
   .sub { color: var(--muted); font-size: 0.8rem; }
+  .runbar { display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--c) 18%, transparent); overflow: hidden; }
+  .runbar > span { display: block; height: 100%; border-radius: 3px; background: var(--c); }
   /* A habit to keep up, left aside: the figure and its line take the alert color. */
   .lapsed { color: var(--bad); }
   .sub.lapsed { font-weight: 700; }
