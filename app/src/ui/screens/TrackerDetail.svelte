@@ -234,6 +234,7 @@
         {#if sf.live}<div class="live"><span class="dot" aria-hidden="true"></span>{sf.live}</div>{/if}
         <div class="big">{sf.big}</div>
         {#if sf.sub}<div class="muted">{sf.sub}</div>{/if}
+        {#if sf.bar !== undefined}<div class="runbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(sf.bar * 100)}><span style:width="{sf.bar * 100}%"></span></div>{/if}
       {:else}
         {@const fig = figureOf(view, view.display, clock.now, 'wide')}
         <div class="big" class:lapsed={fig.lapsed}>{fig.big}</div>
@@ -494,6 +495,8 @@
   .chart-nav .linkish { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
   .chart-nav .icon-btn:disabled { opacity: 0.3; cursor: default; }
   .live { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: color-mix(in srgb, var(--c) 70%, var(--text)); }
+  .runbar { height: 8px; border-radius: 4px; margin: 10px 0 4px; background: color-mix(in srgb, var(--c) 18%, transparent); overflow: hidden; }
+  .runbar > span { display: block; height: 100%; border-radius: 4px; background: var(--c); }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 25%, transparent); }
   .running { border: 1px dashed color-mix(in srgb, var(--c) 55%, transparent); }
   .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }

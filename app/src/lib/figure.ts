@@ -17,6 +17,8 @@ export interface Figure {
   none?: boolean;
   /** A period is running: the line above the figure (« En cours depuis 09:05 »). */
   live?: string;
+  /** Progress of a running period towards its planned end, 0 to 1. */
+  bar?: number;
   /** A small goal, drawn as tally marks. */
   tally?: GoalStatus;
   /** A habit to keep up was left aside: the « at least » goal was missed (« À reprendre »). */
@@ -79,7 +81,7 @@ export function figureOf(view: TrackerView, d: Display, now: number, size: TileS
     }
     case 'span': {
       const f = spanFigure(view, now);
-      return { big: f.big, sub: f.sub, small: f.big, live: f.live, none: f.none };
+      return { big: f.big, sub: f.sub, small: f.big, live: f.live, bar: f.bar, none: f.none };
     }
     case 'next': {
       const next = view.upcoming[0];
@@ -148,11 +150,18 @@ export function figureOf(view: TrackerView, d: Display, now: number, size: TileS
   }
 }
 
+/** « En cours depuis 12:00 » for today's start, « En cours depuis le 1 déc. à 12:00 » otherwise. */
+export function spanSinceLabel(from: number, now: number): string {
+  const time = fmtTime(from);
+  if (new Date(from).toDateString() === new Date(now).toDateString()) return t('span.since', { time });
+  return t('span.sinceDate', { date: fmtShortDate(from, now), time });
+}
+
 /**
  * What a period tracker says about itself, in one place (tile and detail page):
  * running (with its planned end, if any), else the last finished period, plus the next planned one.
  */
-export function spanFigure(view: TrackerView, now: number): { big: string; sub: string; live?: string; none?: boolean } {
+export function spanFigure(view: TrackerView, now: number): { big: string; sub: string; live?: string; bar?: number; none?: boolean } {
   const sp = view.span;
   const avg = sp && sp.avgMs !== null && view.stats.count > 1 ? t('span.avg', { d: clockDuration(sp.avgMs) }) : '';
   const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
@@ -162,8 +171,9 @@ export function spanFigure(view: TrackerView, now: number): { big: string; sub: 
     const end = run.ended_at ? Date.parse(run.ended_at) : null;
     return {
       big: clockDuration(now - from),
-      live: t('span.since', { time: fmtTime(from) }),
-      sub: join(end !== null ? t('span.endsAt', { when: untilLabel(end, now) }) : '', avg),
+      live: spanSinceLabel(from, now),
+      bar: end !== null && end > from ? Math.min(1, Math.max(0, (now - from) / (end - from))) : undefined,
+      sub: join(end !== null ? t('span.endsAt', { date: fmtShortDate(end, now), when: untilLabel(end, now) }) : '', avg),
     };
   }
   const next = view.upcoming[0];
