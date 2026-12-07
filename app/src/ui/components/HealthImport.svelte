@@ -5,7 +5,7 @@
   import { HealthFileError, readHealthFile } from '../../lib/io/health';
   import { Scanner, Collector, type HealthEntry, type TypeSummary } from '../../lib/health/collect';
   import { KNOWN, humanize, kindOfKey, slotsOf, type Aggregation } from '../../lib/health/catalog';
-  import { META_KEY, defaultRule, healthItems, matchFields, newTracker, readRules, type HealthImportSummary, type HealthItem, type Rule, type Rules } from '../../lib/health/plan';
+  import { META_KEY, defaultRule, healthItems, importInBatches, matchFields, newTracker, readRules, type HealthImportSummary, type HealthItem, type Rule, type Rules } from '../../lib/health/plan';
   import type { Key } from '../../lib/i18n/fr';
 
   /**
@@ -123,6 +123,7 @@
       const col = new Collector(new Set(chosen.map((c) => c.key)), { from: from || undefined, to: to || undefined, sources });
       await readHealthFile(file, col.record, col.workout, (p) => (progress = p), abort.signal);
       const out: Planned[] = [];
+      let done = 0;
       const sum: HealthImportSummary = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
       for (const ty of chosen) {
         const rule = rules[ty.key];
@@ -133,10 +134,11 @@
         let summary: HealthImportSummary = { added: entries.length, updated: 0, unchanged: 0, skipped: 0 };
         if (tracker) {
           items = await healthItems(tracker, ty.key, entries, rule.fields, span);
-          summary = await db.call('importHealth', tracker, items, true);
+          summary = await importInBatches(items, (b) => db.call('importHealth', tracker, b, true), (r) => (progress = (done + r) / chosen.length));
         }
         for (const k of Object.keys(sum) as (keyof HealthImportSummary)[]) sum[k] += summary[k];
         out.push({ key: ty.key, summary, ignored, sample: entries.slice(-2).reverse(), items, tracker });
+        done++;
       }
       planned = out;
       totals = sum;
@@ -172,7 +174,8 @@
         const { entries } = col.entries(ty.key, rule.aggregation);
         const span = !!(await db.call('getTracker', trackerId))?.span;
         const items = await healthItems(trackerId, ty.key, entries, fieldMap, span);
-        const s = await db.write('importHealth', trackerId, items);
+        const base = 0.5 + (done / chosen.length) * 0.5;
+        const s = await importInBatches(items, (b) => db.write('importHealth', trackerId, b), (r) => (progress = base + (r / chosen.length) * 0.5));
         for (const k of Object.keys(sum) as (keyof HealthImportSummary)[]) sum[k] += s[k];
         remembered[ty.key] = { tracker: trackerId, aggregation: rule.aggregation, fields: fieldMap };
         progress = 0.5 + (++done / chosen.length) * 0.5;

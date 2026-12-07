@@ -71,3 +71,22 @@ describe('healthItems', () => {
     expect(a.hash).not.toBe(b.hash);
   });
 });
+
+describe('importInBatches', () => {
+  const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `i${i}` }) as unknown as import('./plan').HealthItem);
+  it('sends batches, adds the summaries up and reports progress', async () => {
+    const { importInBatches } = await import('./plan');
+    const sizes: number[] = [];
+    const ratios: number[] = [];
+    const sum = await importInBatches(mk(5), async (b) => (sizes.push(b.length), { added: b.length, updated: 0, unchanged: 0, skipped: 0 }), (r) => ratios.push(r), 2);
+    expect(sizes).toEqual([2, 2, 1]);
+    expect(sum.added).toBe(5);
+    expect(ratios.at(-1)).toBe(1);
+  });
+  it('still calls the store once for nothing', async () => {
+    const { importInBatches } = await import('./plan');
+    let calls = 0;
+    await importInBatches([], async () => (calls++, { added: 0, updated: 0, unchanged: 0, skipped: 0 }));
+    expect(calls).toBe(1);
+  });
+});

@@ -569,6 +569,20 @@ describe('Store.importHealth', () => {
     expect(after.note).toBe('after coffee');
   });
 
+  it('imports a big batch in linear time', async () => {
+    const { s, t } = await setup();
+    const many = (n: number) => Array.from({ length: n }, (_, i) => item(`b${i}`, { start: new Date(Date.UTC(2020, 0, 1) + i * 60_000).toISOString() }));
+    const t0 = performance.now();
+    s.importHealth(t.id, many(1000));
+    const small = performance.now() - t0;
+    const t1 = performance.now();
+    s.importHealth(t.id, many(5000).slice(1000));
+    const big = performance.now() - t1;
+    expect(s.listEvents(t.id)).toHaveLength(5000);
+    // 4x more rows into a table that grows to 5x: linear is ~4x, a scan per row is ~20x
+    expect(big).toBeLessThan(small * 10);
+  }, 60_000);
+
   it('counts without writing on a dry run', async () => {
     const { s, t } = await setup();
     expect(s.importHealth(t.id, [item('e1')], true).added).toBe(1);
