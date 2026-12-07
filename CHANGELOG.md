@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.18.0](https://github.com/Djabx/LifeLog/compare/v0.17.0...v0.18.0) (2026-12-07)
+
+
+### Features
+
+* **app:** choose how a home list is sorted, A to Z by default ([ffdb42e](https://github.com/Djabx/LifeLog/commit/ffdb42ea3192bcf27c02af2155c0ed4bef3944c2))
+* **app:** import GPX and TCX files from Settings ([3e3db9e](https://github.com/Djabx/LifeLog/commit/3e3db9e3879691a252253f644f115930588c2a8c))
+* **app:** offer the demo data in Settings &gt; Data next to the import ([46a62ec](https://github.com/Djabx/LifeLog/commit/46a62ec3cb1c5a2a0f4a11491766a45f7569241d))
+* **app:** sort the list temporarily in Organize ([dcc34d0](https://github.com/Djabx/LifeLog/commit/dcc34d0e87211fcd57f186b73b44a65150600d75))
+* **app:** view GPX and TCX traces attached to an entry ([e87a06f](https://github.com/Djabx/LifeLog/commit/e87a06ffe51fa79009377a3e12e934dde9aff79a))
+
 ## [0.17.0](https://github.com/Djabx/LifeLog/compare/v0.16.1...v0.17.0) (2026-12-07)
 
 
