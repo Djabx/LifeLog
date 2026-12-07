@@ -11,8 +11,9 @@ const view = (events: LifeEvent[]) => buildView(tracker, [], events, NOW, 0);
 describe('spanFigure', () => {
   it('says a period with a planned end is running, and when it should end', () => {
     const f = spanFigure(view([period('2026-12-06T14:30:00Z', '2026-12-16T22:00:00Z')]), NOW);
-    expect(f.live).toMatch(/^Running since .*6 Dec at \d/);
-    expect(f.sub).toMatch(/^planned end .*16 Dec \(in 9 days\)/);
+    expect(f.big).toBe('Ends in 9 days');
+    expect(f.live).toMatch(/^Running · ends .*16 Dec$/);
+    expect(f.sub).toMatch(/^Started .*6 Dec, \d.* · for .*$/);
     expect(f.bar).toBeGreaterThan(0.07);
     expect(f.bar).toBeLessThan(0.09);
     expect(f.sub).not.toContain('last time');
@@ -20,6 +21,7 @@ describe('spanFigure', () => {
 
   it('says only the time when the period started today', () => {
     const f = spanFigure(view([period('2026-12-07T08:00:00Z', null)]), NOW);
+    expect(f.big).not.toContain('Ends');
     expect(f.live).toMatch(/^Running since \d/);
     expect(f.bar).toBeUndefined();
   });
@@ -34,9 +36,9 @@ describe('spanFigure', () => {
       NOW,
     );
     expect(f.live).toBeUndefined();
-    expect(f.sub).toContain('last period ended');
-    expect(f.sub).toContain('average length');
+    expect(f.sub).toContain('ended');
     expect(f.sub).toContain('next period in 9 days');
+    expect(f.sub).not.toContain('average');
   });
 
   it('only announces the next period when nothing has happened yet', () => {
