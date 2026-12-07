@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/Djabx/LifeLog/compare/v0.16.1...v0.17.0) (2026-12-07)
+
+
+### Features
+
+* **app:** show the start date of a running period and its progress to the planned end ([a753064](https://github.com/Djabx/LifeLog/commit/a75306440bdbdddef27b092c13138d073a4ee8a6))
+
 ## [0.16.1](https://github.com/Djabx/LifeLog/compare/v0.16.0...v0.16.1) (2026-12-07)
 
 
