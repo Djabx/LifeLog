@@ -594,3 +594,92 @@ describe('Store.importHealth', () => {
     expect(() => s.importHealth('nope', [])).toThrow();
   });
 });
+
+describe('Store: merging trackers', () => {
+  const base = { icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+
+  async function setup() {
+    const s = await newStore();
+    const walk = s.saveTracker({ ...base, name: 'Marche' }, [{ name: 'Distance', unit: 'km' }, { name: 'Durée', unit: 'min' }]);
+    const hike = s.saveTracker({ ...base, name: 'Randonnée' }, [{ name: 'Distance', unit: 'km' }, { name: 'Énergie', unit: 'kcal' }]);
+    const wf = s.listFields(walk.id);
+    const hf = s.listFields(hike.id);
+    s.saveEvent({ tracker_id: walk.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [wf[0].id]: 3 } });
+    s.saveEvent({ tracker_id: hike.id, occurred_at: '2026-01-02T10:00:00Z', measures: { [hf[0].id]: 12, [hf[1].id]: 900 } });
+    s.saveEvent({ tracker_id: hike.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [hf[0].id]: 3 } });
+    return { s, walk, hike, wf, hf };
+  }
+
+  it('previews entries and duplicates without writing', async () => {
+    const { s, walk, hike } = await setup();
+    expect(s.previewMerge(walk.id, [hike.id])).toEqual([{ id: hike.id, name: 'Randonnée', entries: 2, duplicates: 1 }]);
+    expect(s.listEvents(hike.id)).toHaveLength(2);
+  });
+
+  it('moves entries, maps measures, keeps duplicates in the trash, and undoes', async () => {
+    const { s, walk, hike, wf, hf } = await setup();
+    const r = s.mergeTrackers(walk.id, [{ id: hike.id, fields: { [hf[0].id]: wf[0].id, [hf[1].id]: 'new' } }]);
+    expect(r).toMatchObject({ moved: 1, duplicates: 1 });
+    expect(s.getTracker(hike.id)).toBeNull();
+    expect(s.listDeletedTrackers().map((t) => t.id)).toContain(hike.id);
+    const fields = s.listFields(walk.id);
+    expect(fields.map((f) => f.name)).toEqual(['Distance', 'Durée', 'Énergie']);
+    const moved = s.listEvents(walk.id).find((e) => e.occurred_at.startsWith('2026-01-02'))!;
+    expect(moved.measures).toEqual({ [wf[0].id]: 12, [fields[2].id]: 900 });
+    expect(s.listEvents(walk.id)).toHaveLength(2);
+
+    s.undoMerge(r.undo);
+    expect(s.getTracker(hike.id)).not.toBeNull();
+    expect(s.listEvents(hike.id)).toHaveLength(2);
+    expect(s.listEvents(walk.id)).toHaveLength(1);
+    expect(s.listFields(walk.id)).toHaveLength(2);
+    expect(s.listEvents(hike.id).find((e) => e.occurred_at.startsWith('2026-01-02'))!.measures).toEqual({ [hf[0].id]: 12, [hf[1].id]: 900 });
+  });
+
+  it('drops a value mapped to nothing', async () => {
+    const { s, walk, hike, hf } = await setup();
+    s.mergeTrackers(walk.id, [{ id: hike.id, fields: { [hf[0].id]: null, [hf[1].id]: null } }]);
+    expect(s.listEvents(walk.id).find((e) => e.occurred_at.startsWith('2026-01-02'))!.measures).toBeNull();
+  });
+
+  it('points the Apple Health rules at the target, and the next import adds nothing twice', async () => {
+    const { s, walk, hike, wf, hf } = await setup();
+    s.setMeta('health.rules', JSON.stringify({ hiking: { tracker: hike.id, aggregation: 'sum', fields: { distance: hf[0].id, energy: hf[1].id } }, other: { tracker: null, aggregation: 'sum', fields: {} } }));
+    const item = (uid: string, measures: Record<string, number>) => ({ id: `x-${uid}`, key: 'hiking', uid, start: '2026-01-02T10:00:00Z', end: null, tz_offset: 0, measures, note: null, hash: 'h' });
+    const first = s.importHealth(hike.id, [item('a', { [hf[0].id]: 12 })]);
+    expect(first.added).toBe(1);
+    s.mergeTrackers(walk.id, [{ id: hike.id, fields: { [hf[0].id]: wf[0].id, [hf[1].id]: null } }]);
+    const rules = JSON.parse(s.getMeta('health.rules')!);
+    expect(rules.hiking).toEqual({ tracker: walk.id, aggregation: 'sum', fields: { distance: wf[0].id, energy: null } });
+    expect(rules.other.tracker).toBeNull();
+    // Same sample, but its id now derives from the target: found by its uid, not added again.
+    const again = s.importHealth(walk.id, [item('a', { [wf[0].id]: 12 })]);
+    expect(again).toMatchObject({ added: 0, unchanged: 1 });
+    s.undoMerge(s.mergeTrackers(walk.id, []).undo);
+  });
+
+  it('converts values when the units differ (metres into kilometres)', async () => {
+    const s = await newStore();
+    const a = s.saveTracker({ ...base, name: 'Walk' }, [{ name: 'Distance', unit: 'km' }]);
+    const b = s.saveTracker({ ...base, name: 'Old walk' }, [{ name: 'Distance', unit: 'm' }, { name: 'Weight', unit: 'kg' }]);
+    const [af] = s.listFields(a.id);
+    const bf = s.listFields(b.id);
+    s.saveEvent({ tracker_id: b.id, occurred_at: '2026-01-02T10:00:00Z', measures: { [bf[0].id]: 2500, [bf[1].id]: 70 } });
+    s.mergeTrackers(a.id, [{ id: b.id, fields: { [bf[0].id]: af.id, [bf[1].id]: af.id } }]);
+    // metres become kilometres; kg cannot convert to km, so it is copied as it is (the last one wins here)
+    const [e] = s.listEvents(a.id);
+    expect(Object.values(e.measures!)).toEqual([70]);
+    const c = s.saveTracker({ ...base, name: 'C' }, [{ name: 'Distance', unit: 'km' }]);
+    const d = s.saveTracker({ ...base, name: 'D' }, [{ name: 'Distance', unit: 'm' }]);
+    const cf = s.listFields(c.id)[0];
+    const df = s.listFields(d.id)[0];
+    s.saveEvent({ tracker_id: d.id, occurred_at: '2026-02-02T10:00:00Z', measures: { [df.id]: 2500 } });
+    s.mergeTrackers(c.id, [{ id: d.id, fields: { [df.id]: cf.id } }]);
+    expect(s.listEvents(c.id)[0].measures).toEqual({ [cf.id]: 2.5 });
+  });
+
+  it('refuses a missing target', async () => {
+    const { s } = await setup();
+    expect(() => s.mergeTrackers('nope', [])).toThrow();
+  });
+});

@@ -7,6 +7,7 @@ import type { ChangeSet, EventInput, FieldInput, TrackerInput } from '../types';
 import type { HealthItem } from '../health/plan';
 import type { CalendarItem } from '../io/ics';
 import type { DemoTracker } from '../demo';
+import type { MergeSource, MergeUndo } from '../domain/merge';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Sqlite3 = any;
@@ -52,6 +53,9 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     setPinned: (ids: string[], pinned: boolean) => store.setPinned(ids, pinned),
     groupHealthTrackers: (grp: string) => store.groupHealthTrackers(grp),
     setGroup: (ids: string[], grp: string | null) => store.setGroup(ids, grp),
+    previewMerge: (target: string, sources: string[]) => store.previewMerge(target, sources),
+    mergeTrackers: (target: string, sources: MergeSource[]) => store.mergeTrackers(target, sources),
+    undoMerge: (undo: MergeUndo) => store.undoMerge(undo),
     setManual: (id: string, manual: boolean) => store.setManual(id, manual),
     deleteTracker: (id: string) => store.deleteTracker(id),
     listDeletedTrackers: () => store.listDeletedTrackers(),

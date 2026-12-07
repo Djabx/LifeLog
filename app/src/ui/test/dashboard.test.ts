@@ -204,6 +204,30 @@ describe('home screen', () => {
     await waitFor(() => expect(tr('Steps')).toBeDefined());
   });
 
+  it('merges the ticked trackers into one, moving their entries, and undoes it', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const user = userEvent.setup();
+    const m = await loadApp('#/', async (api) => {
+      const walk = await api.saveTracker({ ...base, name: 'Walk', polarity: 'neutral', manual: 0 }, [{ name: 'Distance', unit: 'km' }]);
+      const hike = await api.saveTracker({ ...base, name: 'Hike', polarity: 'neutral', manual: 0 }, [{ name: 'Distance', unit: 'm' }, { name: 'Energy', unit: 'kcal' }]);
+      const hf = await api.listFields(hike.id);
+      await api.saveEvent({ tracker_id: hike.id, occurred_at: '2026-01-02T10:00:00Z', measures: { [hf[0].id]: 12, [hf[1].id]: 900 } });
+      await api.saveEvent({ tracker_id: walk.id, occurred_at: '2026-01-01T10:00:00Z' });
+    });
+    await user.click(await screen.findByRole('button', { name: 'Organize trackers' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Walk' }));
+    expect(screen.queryByRole('button', { name: /Merge$/ })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Select Hike' }));
+    await user.click(screen.getByRole('button', { name: /Merge$/ }));
+    const dlg = await screen.findByRole('dialog');
+    expect(await within(dlg).findByText('1 entries moved')).toBeInTheDocument();
+    expect(within(dlg).getByRole('note')).toHaveTextContent('Converted automatically: m → km');
+    await user.click(within(dlg).getByRole('button', { name: 'Merge' }));
+    await waitFor(() => expect(m.app.trackers.find((x) => x.name === 'Hike')).toBeUndefined());
+    await user.click((await screen.findAllByRole('button', { name: 'Undo' })).at(0)!);
+    await waitFor(() => expect(m.app.trackers.find((x) => x.name === 'Hike')).toBeDefined());
+  });
+
   it('lists an external-only group by default, and switches to tiles', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     localStorage.removeItem('lifelog.homeModes');

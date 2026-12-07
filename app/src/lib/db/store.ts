@@ -6,6 +6,8 @@ import {
 import { TILE_SIZES } from '../domain/tile';
 import { buildView, summaryOf, type TrackerView } from '../domain/view';
 import { displayFlags, validDisplay } from '../domain/display';
+import { unitFactor } from '../domain/units';
+import type { MergePreviewSource, MergeResult, MergeSource } from '../domain/merge';
 import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
@@ -515,7 +517,14 @@ export class Store {
       for (const it of items) {
         if (seen.has(it.id)) continue;
         seen.add(it.id);
-        const [row] = this.sql.all<Row>('SELECT * FROM event WHERE id = ?', [it.id]);
+        let [row] = this.sql.all<Row>('SELECT * FROM event WHERE id = ?', [it.id]);
+        // An entry moved here by a merge keeps its old id: recognise it by the sample it comes from.
+        if (!row) {
+          [row] = this.sql.all<Row>(
+            `SELECT * FROM event WHERE tracker_id = ? AND json_extract(source, '$.health') = ? AND json_extract(source, '$.uid') = ? LIMIT 1`,
+            [trackerId, it.key, it.uid],
+          );
+        }
         const source = JSON.stringify({ health: it.key, uid: it.uid, h: it.hash });
         const measures = it.measures ? JSON.stringify(it.measures) : null;
         if (!row) {
@@ -550,6 +559,131 @@ export class Store {
       }
     });
     return sum;
+  }
+
+  // ---------- merging trackers ----------
+
+  private liveEvents(trackerId: string): Row[] {
+    return this.sql.all<Row>('SELECT * FROM event WHERE tracker_id = ? AND deleted_at IS NULL', [trackerId]);
+  }
+
+  /** Two entries are the same when they start and end together. */
+  private static sameMoment = (e: Row) => `${e.occurred_at}|${e.ended_at ?? ''}`;
+
+  /** What merging `sourceIds` into `targetId` would do, for the preview. Nothing is written. */
+  previewMerge(targetId: string, sourceIds: string[]): MergePreviewSource[] {
+    const seen = new Set(this.liveEvents(targetId).map(Store.sameMoment));
+    return sourceIds.map((id) => {
+      const rows = this.liveEvents(id);
+      let duplicates = 0;
+      for (const r of rows) {
+        const k = Store.sameMoment(r);
+        if (seen.has(k)) duplicates++;
+        else seen.add(k);
+      }
+      return { id, name: this.getTracker(id)?.name ?? '', entries: rows.length, duplicates };
+    });
+  }
+
+  /**
+   * Makes `targetId` hold the entries of the other trackers, which go to the trash (and come back
+   * with `undoMerge`). Values follow `sources[].fields`; an entry the target already has at the same
+   * moment stays behind, in the source's trash. Import rules that fed a source feed the target from
+   * now on, so the next import lands there.
+   */
+  mergeTrackers(targetId: string, sources: MergeSource[]): MergeResult {
+    const target = this.getTracker(targetId);
+    if (!target || target.deleted_at) throw new Error('Compteur introuvable');
+    const ids = sources.map((s) => s.id).filter((id) => id !== targetId);
+    const undoEvents: Row[] = [];
+    const addedFields: string[] = [];
+    let moved = 0;
+    let duplicates = 0;
+    const rulesBefore = this.getMeta('health.rules');
+    this.tx(() => {
+      const seen = new Set(this.liveEvents(targetId).map(Store.sameMoment));
+      const targetFields = this.listFields(targetId);
+      let order = targetFields.reduce((m, f) => Math.max(m, f.sort_order), 0);
+      const mapping = new Map<string, Record<string, string | null>>();
+      for (const src of sources) {
+        if (!ids.includes(src.id)) continue;
+        const dest: Record<string, string | null> = {};
+        for (const f of this.listFields(src.id)) {
+          const want = src.fields[f.id] === undefined ? 'new' : src.fields[f.id];
+          if (want === 'new') {
+            order += 1;
+            const nf = { id: uuidv7(), tracker_id: targetId, name: f.name, unit: f.unit, sort_order: order, created_at: nowIso(), updated_at: this.hlc.now(), deleted_at: null, device_id: this.deviceId };
+            this.upsert('tracker_field', nf as unknown as Row);
+            addedFields.push(nf.id);
+            dest[f.id] = nf.id;
+          } else {
+            dest[f.id] = want !== null && this.listFields(targetId).some((x) => x.id === want) ? want : null;
+          }
+        }
+        mapping.set(src.id, dest);
+        // Values follow their unit: metres mapped to kilometres are divided by 1000.
+        const factors: Record<string, number> = {};
+        const targetNow = this.listFields(targetId);
+        for (const f of this.listFields(src.id)) {
+          const to = dest[f.id] ? targetNow.find((x) => x.id === dest[f.id]) : null;
+          factors[f.id] = (to && unitFactor(f.unit, to.unit)) || 1;
+        }
+        for (const e of this.liveEvents(src.id)) {
+          const k = Store.sameMoment(e);
+          if (seen.has(k)) {
+            duplicates++;
+            continue;
+          }
+          seen.add(k);
+          undoEvents.push(e);
+          const old = e.measures ? (JSON.parse(String(e.measures)) as Record<string, number>) : null;
+          let next: Record<string, number> | null = null;
+          if (old) {
+            for (const [fid, v] of Object.entries(old)) {
+              const to = dest[fid];
+              if (to) (next ??= {})[to] = Math.round(v * (factors[fid] ?? 1) * 1e6) / 1e6;
+            }
+          }
+          this.upsert('event', { ...e, tracker_id: targetId, measures: next ? JSON.stringify(next) : null, updated_at: this.hlc.now(), device_id: this.deviceId });
+          moved++;
+        }
+      }
+      this.rewriteHealthRules(targetId, mapping);
+      this.deleteTrackers(ids);
+    });
+    return { moved, duplicates, undo: { target: targetId, sources: ids, events: undoEvents, addedFields, rules: rulesBefore } };
+  }
+
+  /** Apple Health rules that pointed at a merged tracker now point at the target. */
+  private rewriteHealthRules(targetId: string, mapping: Map<string, Record<string, string | null>>): void {
+    const raw = this.getMeta('health.rules');
+    if (!raw) return;
+    let rules: Record<string, { tracker: string | null; fields?: Record<string, string | null> }>;
+    try { rules = JSON.parse(raw); } catch { return; }
+    let changed = false;
+    for (const r of Object.values(rules)) {
+      const dest = r.tracker ? mapping.get(r.tracker) : undefined;
+      if (!dest || !r.tracker) continue;
+      r.tracker = targetId;
+      r.fields = Object.fromEntries(Object.entries(r.fields ?? {}).map(([slot, fid]) => [slot, fid ? (dest[fid] ?? null) : null]));
+      changed = true;
+    }
+    if (changed) this.setMeta('health.rules', JSON.stringify(rules));
+  }
+
+  /** Puts the entries, the trackers and the import rules back as they were before the merge. */
+  undoMerge(undo: MergeResult['undo']): void {
+    this.tx(() => {
+      for (const e of undo.events as Row[]) {
+        this.upsert('event', { ...e, updated_at: this.hlc.now(), device_id: this.deviceId });
+      }
+      for (const id of undo.addedFields) {
+        const [f] = this.sql.all<Row>('SELECT * FROM tracker_field WHERE id = ?', [id]);
+        if (f) this.upsert('tracker_field', { ...f, deleted_at: nowIso(), updated_at: this.hlc.now(), device_id: this.deviceId });
+      }
+      this.restoreTrackers(undo.sources);
+      if (undo.rules !== null) this.setMeta('health.rules', undo.rules);
+    });
   }
 
   /** Corbeille : compteurs supprimés, du plus récent au plus ancien. */
