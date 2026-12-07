@@ -169,11 +169,15 @@ export function spanFigure(view: TrackerView, now: number): { big: string; sub: 
   if (run) {
     const from = Date.parse(run.occurred_at);
     const end = run.ended_at ? Date.parse(run.ended_at) : null;
+    if (end === null) return { big: clockDuration(now - from), live: spanSinceLabel(from, now), sub: avg };
+    // A planned end is what matters: say what is left, then since when and how long it has lasted.
+    const time = fmtTime(from);
+    const started = new Date(from).toDateString() === new Date(now).toDateString() ? t('span.startedTime', { time }) : t('span.startedDate', { date: fmtShortDate(from, now), time });
     return {
-      big: clockDuration(now - from),
-      live: spanSinceLabel(from, now),
-      bar: end !== null && end > from ? Math.min(1, Math.max(0, (now - from) / (end - from))) : undefined,
-      sub: join(end !== null ? t('span.endsAt', { date: fmtShortDate(end, now), when: untilLabel(end, now) }) : '', avg),
+      big: t('span.endsIn', { when: untilLabel(end, now) }),
+      live: t('span.runningEnd', { date: fmtShortDate(end, now) }),
+      bar: end > from ? Math.min(1, Math.max(0, (now - from) / (end - from))) : undefined,
+      sub: join(started, t('span.elapsed', { d: clockDuration(now - from) })),
     };
   }
   const next = view.upcoming[0];
@@ -181,7 +185,7 @@ export function spanFigure(view: TrackerView, now: number): { big: string; sub: 
   if (sp?.last) {
     return {
       big: clockDuration(sp.lastMs),
-      sub: join(t('span.last', { when: fmtRelative(Date.parse(sp.last.ended_at!), now) }), avg, nextText),
+      sub: join(t('span.last', { when: fmtRelative(Date.parse(sp.last.ended_at!), now) }), next ? '' : avg, nextText),
     };
   }
   return { big: t('span.never'), sub: nextText, none: true };
