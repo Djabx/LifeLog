@@ -153,3 +153,27 @@ export interface HealthImportSummary {
   /** In the trash, or erased for good: not brought back. */
   skipped: number;
 }
+
+/** Items sent to the store per call, so a big export shows progress and never freezes the screen. */
+export const IMPORT_BATCH = 2000;
+
+/**
+ * Runs `importHealth` over `items` in batches and adds up the summaries. `onBatch` gets the
+ * ratio done, and the screen gets to draw between batches.
+ */
+export async function importInBatches(
+  items: HealthItem[],
+  send: (batch: HealthItem[]) => Promise<HealthImportSummary>,
+  onBatch?: (ratio: number) => void,
+  size = IMPORT_BATCH,
+): Promise<HealthImportSummary> {
+  const sum: HealthImportSummary = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
+  for (let i = 0; i < items.length || i === 0; i += size) {
+    const s = await send(items.slice(i, i + size));
+    for (const k of Object.keys(sum) as (keyof HealthImportSummary)[]) sum[k] += s[k];
+    onBatch?.(Math.min(1, (i + size) / Math.max(items.length, 1)));
+    await new Promise((r) => setTimeout(r, 0));
+    if (items.length === 0) break;
+  }
+  return sum;
+}

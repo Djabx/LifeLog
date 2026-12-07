@@ -513,6 +513,21 @@ export class Store {
     if (!tracker || tracker.deleted_at) throw new Error('Compteur introuvable');
     const sum: HealthImportSummary = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
     const seen = new Set<string>();
+    // Samples already in this tracker, by origin, read once (a lookup per item would scan the
+    // whole tracker each time: minutes for a big export).
+    let byOrigin: Map<string, string> | null = null;
+    const origins = () => {
+      if (!byOrigin) {
+        byOrigin = new Map();
+        for (const r of this.sql.all<{ id: string; k: string; u: string }>(
+          `SELECT id, json_extract(source, '$.health') AS k, json_extract(source, '$.uid') AS u FROM event WHERE tracker_id = ? AND source IS NOT NULL`,
+          [trackerId],
+        )) {
+          if (r.k != null && r.u != null) byOrigin.set(`${r.k}\n${r.u}`, r.id);
+        }
+      }
+      return byOrigin;
+    };
     this.tx(() => {
       for (const it of items) {
         if (seen.has(it.id)) continue;
@@ -520,10 +535,8 @@ export class Store {
         let [row] = this.sql.all<Row>('SELECT * FROM event WHERE id = ?', [it.id]);
         // An entry moved here by a merge keeps its old id: recognise it by the sample it comes from.
         if (!row) {
-          [row] = this.sql.all<Row>(
-            `SELECT * FROM event WHERE tracker_id = ? AND json_extract(source, '$.health') = ? AND json_extract(source, '$.uid') = ? LIMIT 1`,
-            [trackerId, it.key, it.uid],
-          );
+          const movedId = origins().get(`${it.key}\n${it.uid}`);
+          if (movedId) [row] = this.sql.all<Row>('SELECT * FROM event WHERE id = ?', [movedId]);
         }
         const source = JSON.stringify({ health: it.key, uid: it.uid, h: it.hash });
         const measures = it.measures ? JSON.stringify(it.measures) : null;
