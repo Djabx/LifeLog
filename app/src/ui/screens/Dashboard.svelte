@@ -467,6 +467,9 @@
     {/if}
     {#if views.length > 1 && !searchActive}<p class="small muted hint">{t('dash.dragHint')}</p>{/if}
   {/if}
+  {#if !reordering && views.length}
+    <div class="fabdock"><button class="fab btn primary" onclick={() => go('new')}>＋ {t('dash.new')}</button></div>
+  {/if}
 </div>
 
 {#if reordering}
@@ -481,8 +484,6 @@
     <button class="btn danger" disabled={busy} onclick={trashPicked}>🗑️ {t('dash.select.trash')}</button>
   </div>
 {/if}
-{:else}
-{#if views.length}<button class="fab btn primary" onclick={() => go('new')}>＋ {t('dash.new')}</button>{/if}
 {/if}
 
 {#if merging}
@@ -578,8 +579,14 @@
   .icon-btn.on { background: var(--accent); color: var(--accent-text); }
   .brand { display: flex; align-items: center; gap: 10px; }
   .brand img { border-radius: 8px; }
+  /* Sticky, not fixed: on iOS (installed PWA) a fixed button was left mid-screen after a reload, because
+     WebKit kept a stale layout viewport. Sticky is positioned against the scroll, which it cannot get wrong.
+     The negative margin lets the dock overlap the page's bottom padding instead of adding height. */
+  .fabdock {
+    position: sticky; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 15;
+    display: flex; justify-content: flex-end; margin-bottom: -56px; pointer-events: none;
+  }
   .fab {
-    position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
-    border-radius: 999px; box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 40%, transparent); min-height: 56px; padding: 0 22px; font-family: var(--font-display); font-size: 1.05rem;
+    pointer-events: auto; border-radius: 999px; box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 40%, transparent); min-height: 56px; padding: 0 22px; font-family: var(--font-display); font-size: 1.05rem;
   }
 </style>
