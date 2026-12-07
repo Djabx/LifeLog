@@ -7,6 +7,8 @@
   import { go } from '../../lib/router.svelte';
   import { db } from '../../lib/db/client';
   import GroupDialog from '../components/GroupDialog.svelte';
+  import MergeDialog from '../components/MergeDialog.svelte';
+  import type { FieldTarget, MergeResult } from '../../lib/domain/merge';
   import CompactRow from '../components/CompactRow.svelte';
   import TrackerCard from '../components/TrackerCard.svelte';
   import EventDialog from '../components/EventDialog.svelte';
@@ -98,6 +100,15 @@
     stopSelecting();
     toast(t('dash.archive.done', { n: ids.length }), { icon: '📦', action: { label: t('common.undo'), run: () => void db.write('setArchivedMany', ids, false) } });
   });
+  let merging = $state(false);
+  async function mergePicked(target: string, sources: { id: string; fields: Record<string, FieldTarget> }[]) {
+    merging = false;
+    await working(async () => {
+      const r: MergeResult = await db.write('mergeTrackers', target, sources);
+      stopSelecting();
+      toast(t('merge.done', { n: r.moved }), { icon: '🔀', action: { label: t('common.undo'), run: () => void db.write('undoMerge', r.undo) } });
+    });
+  }
   async function trashPicked() {
     const ids = $state.snapshot(picked);
     if (busy || !ids.length || !confirm(t('dash.select.confirm', { n: ids.length }))) return;
@@ -465,12 +476,17 @@
     {#if busy}<div class="bar" aria-hidden="true"><i></i></div>{/if}
     <button class="btn" disabled={busy} onclick={() => (grouping = true)}>📁 {t('dash.group.button')}</button>
     <button class="btn" disabled={busy} onclick={pinPicked}>📌 {allPinned ? t('dash.unpin.button') : t('dash.pin.button')}</button>
+    <button class="btn" disabled={busy || picked.length < 2} onclick={() => (merging = true)}>🔀 {t('merge.button')}</button>
     <button class="btn" disabled={busy} onclick={archivePicked}>📦 {t('dash.archive.button')}</button>
     <button class="btn danger" disabled={busy} onclick={trashPicked}>🗑️ {t('dash.select.trash')}</button>
   </div>
 {/if}
 {:else}
 {#if views.length}<button class="fab btn primary" onclick={() => go('new')}>＋ {t('dash.new')}</button>{/if}
+{/if}
+
+{#if merging}
+  <MergeDialog ids={$state.snapshot(picked)} onmerge={mergePicked} onclose={() => (merging = false)} />
 {/if}
 
 {#if grouping}
