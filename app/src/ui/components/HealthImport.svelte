@@ -327,7 +327,9 @@
   .grow { flex: 1; min-width: 0; }
   .detail { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
   .field { display: grid; gap: 2px; }
-  .dates { gap: 16px; flex-wrap: wrap; margin-top: 8px; }
+  .dates { align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+  .dates label { display: grid; gap: 4px; flex: 1 1 140px; min-width: 0; }
+  .dates input { min-width: 0; max-width: 100%; box-sizing: border-box; -webkit-appearance: none; appearance: none; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .all { gap: 8px; margin-bottom: 8px; }
   .actions { justify-content: flex-end; margin-top: 12px; }
