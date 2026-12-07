@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.1](https://github.com/Djabx/LifeLog/compare/v0.16.0...v0.16.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **app:** clearer labels for period trackers, planned end counts as running ([691926a](https://github.com/Djabx/LifeLog/commit/691926a5a32f8fd7dcb73ab2cf5ea96ed434cd46))
+* **app:** dock the New tracker button in the page instead of fixing it ([da2a7fa](https://github.com/Djabx/LifeLog/commit/da2a7fa04af2ed6cf08534fa7837d2e59806ee0c))
+
 ## [0.16.0](https://github.com/Djabx/LifeLog/compare/v0.15.0...v0.16.0) (2026-12-07)
 
 
