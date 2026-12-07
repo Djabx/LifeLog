@@ -3,7 +3,8 @@
   import type { Attachment } from '../../lib/db/attachments';
   import { t } from '../../lib/i18n/index.svelte';
   import { app } from '../../lib/state.svelte';
-  import { attachAll, downloadAttachment, fmtBytes, readFile, type PendingFile } from '../../lib/attach';
+  import TrackView from './TrackView.svelte';
+  import { attachAll, downloadAttachment, fileBytes, fmtBytes, readFile, type PendingFile } from '../../lib/attach';
 
   /**
    * The files of an entry: the ones already attached, and, for an entry not saved yet, the ones
@@ -13,6 +14,20 @@
 
   let list = $state<Attachment[]>([]);
   let busy = $state(false);
+  /** The trace currently shown (one at a time, its bytes dropped when closed). */
+  let open = $state<{ id: string; bytes: Uint8Array | null | undefined } | null>(null);
+
+  const viewable = (a: Attachment) => a.kind === 'trace' && /\.(gpx|tcx)$/i.test(a.name);
+
+  async function toggle(a: Attachment) {
+    if (open?.id === a.id) {
+      open = null;
+      return;
+    }
+    open = { id: a.id, bytes: undefined };
+    const bytes = await fileBytes(a);
+    if (open?.id === a.id) open = { id: a.id, bytes };
+  }
 
   $effect(() => {
     void app.rev;
@@ -41,7 +56,7 @@
     await db.write('removeAttachment', a.id);
   }
 
-  const icon = (kind: string) => (kind === 'trace' ? '🗺️' : kind === 'photo' ? '🖼️' : '📄');
+  const icon = (kind: string) => (kind === 'trace' ? '📍' : kind === 'photo' ? '🖼️' : '📄');
 </script>
 
 <section class="attach" aria-label={t('attach.title')}>
@@ -52,9 +67,15 @@
         <li class="row">
           {#if a.thumb}<img src={a.thumb} alt="" width="40" height="40" />{:else}<span class="ico" aria-hidden="true">{icon(a.kind)}</span>{/if}
           <span class="grow name"><span>{a.name}</span> <span class="small muted">{fmtBytes(a.size)}</span></span>
+          {#if viewable(a)}
+            <button type="button" class="btn small" onclick={() => void toggle(a)} aria-expanded={open?.id === a.id} aria-label="{open?.id === a.id ? t('track.hide') : t('track.view')} {a.name}" title={open?.id === a.id ? t('track.hide') : t('track.view')}>🗺️</button>
+          {/if}
           <button type="button" class="btn small" onclick={() => void downloadAttachment(a)} aria-label="{t('attach.download')} {a.name}">⬇</button>
           <button type="button" class="btn small danger" onclick={() => void remove(a)} aria-label="{t('attach.remove')} {a.name}">✕</button>
         </li>
+        {#if open?.id === a.id}
+          <li class="viewer">{#if open.bytes}<TrackView bytes={open.bytes} />{:else if open.bytes === null}<p class="muted">{t('attach.err.gone')}</p>{/if}</li>
+        {/if}
       {/each}
       {#each pending as p, i (i)}
         <li class="row">
