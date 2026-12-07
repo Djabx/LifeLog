@@ -246,6 +246,14 @@ describe('home screen', () => {
     expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('docks the New tracker button in the page flow, not fixed to the viewport', async () => {
+    await loadApp('#/', (api) => { void api.saveTracker({ ...base, name: 'Cigarette' }, []); });
+    const button = await screen.findByRole('button', { name: /New tracker/ });
+    // Sticky dock inside the page: a fixed button was left mid-screen on iOS after a reload.
+    expect(button.closest('.page')).not.toBeNull();
+    expect(button.parentElement).toHaveClass('fabdock');
+  });
+
   it('shows no chips without groups, and no menu on tiles fed by external data', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     await loadApp('#/', (api) => {
