@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.16.0](https://github.com/Djabx/LifeLog/compare/v0.15.0...v0.16.0) (2026-12-07)
+
+
+### Features
+
+* **app:** merge trackers from the Organize screen ([e3d8292](https://github.com/Djabx/LifeLog/commit/e3d8292a099a38ca383e87c12f9b5c7e360cffa2))
+
+
+### Bug Fixes
+
+* **app:** keep Health import date fields inside the card on iOS ([044128b](https://github.com/Djabx/LifeLog/commit/044128bc852d9c26c5d31fbd1975f770a26bcc8f))
+* **app:** stop the Apple Health import from slowing to a crawl on big exports ([6d443c5](https://github.com/Djabx/LifeLog/commit/6d443c598ea8c593113dbb0c07f0f83a4bfdf353))
+
 ## [0.15.0](https://github.com/Djabx/LifeLog/compare/v0.14.1...v0.15.0) (2026-12-06)
 
 
