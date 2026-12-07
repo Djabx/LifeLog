@@ -4,9 +4,9 @@
   import { loadSources, lookOf } from '../../lib/sources.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
   import { app, clock, trackerEvents, viewOf } from '../../lib/state.svelte';
-  import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtNumber, fmtRelative, humanDuration, locale, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
+  import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtEnd, fmtNumber, fmtRelative, humanDuration, locale, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
-  import { figureOf } from '../../lib/figure';
+  import { figureOf, spanFigure } from '../../lib/figure';
   import { evDay, eventsInRange, fieldSummaries, leadPeriods, measureSeries, periodSeries } from '../../lib/domain/stats';
   import { dayKey, periodKey } from '../../lib/domain/time';
   import { localOffset } from '../../lib/db/store';
@@ -230,16 +230,10 @@
 
     <section class="hero">
       {#if view.span}
-        {#if view.running}
-          {@const from = Date.parse(view.running.occurred_at)}
-          <div class="live"><span class="dot" aria-hidden="true"></span>{t('span.since', { time: fmtTime(from) })}</div>
-          <div class="big">{clockDuration(clock.now - from)}</div>
-        {:else if view.span.last}
-          <div class="big">{clockDuration(view.span.lastMs)}</div>
-          <div class="muted">{t('span.last', { when: fmtRelative(Date.parse(view.span.last.ended_at!), clock.now) })}{#if view.span.avgMs !== null && view.stats.count > 1}{' · '}{t('span.avg', { d: clockDuration(view.span.avgMs) })}{/if}</div>
-        {:else}
-          <div class="big">{t('span.never')}</div>
-        {/if}
+        {@const sf = spanFigure(view, clock.now)}
+        {#if sf.live}<div class="live"><span class="dot" aria-hidden="true"></span>{sf.live}</div>{/if}
+        <div class="big">{sf.big}</div>
+        {#if sf.sub}<div class="muted">{sf.sub}</div>{/if}
       {:else}
         {@const fig = figureOf(view, view.display, clock.now, 'wide')}
         <div class="big" class:lapsed={fig.lapsed}>{fig.big}</div>
@@ -271,7 +265,7 @@
           <li>
             <button class="ev" onclick={() => (editing = e)}>
               <span class="until">📅 {untilLabel(Date.parse(e.occurred_at), clock.now)} <span class="badge">{t('up.badge')}</span>{#if attachCounts[e.id]}{' '}<span class="badge" role="img" aria-label={t('attach.badge', { n: attachCounts[e.id] })}>📎 {attachCounts[e.id]}</span>{/if}{#if brought(e)}{' '}<span class="badge cal" title={brought(e)?.label}>{brought(e)?.icon}{#if origins.length}{' '}{brought(e)?.label}{/if}</span>{/if}</span>
-              <span class="small">{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · {clockDuration(durationOf(e))}{/if}</span>
+              <span class="small">{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtEnd(e.occurred_at, e.ended_at)} · {clockDuration(durationOf(e))}{/if}</span>
               {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
               {#if e.note}<span class="small muted">{e.note}</span>{/if}
             </button>
@@ -287,7 +281,7 @@
         <ul class="list card running" style="padding:0 16px;margin-bottom:8px">
           <li>
             <button class="ev" onclick={() => (editing = view.running)}>
-              <span>{fmtDateTime(view.running.occurred_at)} → … <span class="badge">{t('span.runningShort')}</span></span>
+              <span>{fmtDateTime(view.running.occurred_at)}{#if view.running.ended_at}{' → '}{fmtEnd(view.running.occurred_at, view.running.ended_at)} <span class="badge">{t('span.endPlanned')}</span>{:else} → … <span class="badge">{t('span.runningShort')}</span>{/if}</span>
             </button>
           </li>
         </ul>
@@ -299,7 +293,7 @@
           {#each history.slice(0, shown) as e (e.id)}
             <li>
               <button class="ev" onclick={() => (editing = e)}>
-                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtTime(Date.parse(e.ended_at))} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}{#if attachCounts[e.id]}{' '}<span class="badge" role="img" aria-label={t('attach.badge', { n: attachCounts[e.id] })}>📎 {attachCounts[e.id]}</span>{/if}{#if brought(e)}{' '}<span class="badge cal" title={brought(e)?.label}>{brought(e)?.icon}{#if origins.length}{' '}{brought(e)?.label}{/if}</span>{/if}</span>
+                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtEnd(e.occurred_at, e.ended_at)} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}{#if attachCounts[e.id]}{' '}<span class="badge" role="img" aria-label={t('attach.badge', { n: attachCounts[e.id] })}>📎 {attachCounts[e.id]}</span>{/if}{#if brought(e)}{' '}<span class="badge cal" title={brought(e)?.label}>{brought(e)?.icon}{#if origins.length}{' '}{brought(e)?.label}{/if}</span>{/if}</span>
                 {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
                 {#if e.note}<span class="small muted">{e.note}</span>{/if}
               </button>
