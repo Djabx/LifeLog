@@ -14,6 +14,7 @@
   import SyncPanel from '../components/SyncPanel.svelte';
   import Fold from '../components/Fold.svelte';
   import AboutContent from '../components/AboutContent.svelte';
+  import DemoButton from '../components/DemoButton.svelte';
   import HealthImport from '../components/HealthImport.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { memoryWarning } from '../../lib/storage';
@@ -213,6 +214,7 @@
                  What the file is gets read from its content. -->
             <input type="file" multiple onchange={importFile} disabled={busy} aria-label={t('settings.import')} />
           </label>
+          <div class="demo-row"><DemoButton /></div>
         {/if}
         {#if !healthFile && !traceFiles}
           <h3>{t('settings.export')}</h3>
@@ -301,6 +303,7 @@
   .drop b { font-family: var(--font-display); font-size: 1.05rem; }
   .drop input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
   .drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .demo-row { margin: 0 0 12px; }
   .formats { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
   .formats i { font-style: normal; font-size: 0.75rem; font-weight: 700; background: var(--surface-2); border-radius: 999px; padding: 3px 10px; }
   .trash { padding: 4px 16px 4px; }
