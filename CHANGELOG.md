@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/Djabx/LifeLog/compare/v0.18.0...v0.19.0) (2026-12-08)
+
+
+### Features
+
+* **app:** lead with the time left on a period that has a planned end ([660606e](https://github.com/Djabx/LifeLog/commit/660606e574e0cb6c837e4b8653a3ed787032f33d))
+
 ## [0.18.0](https://github.com/Djabx/LifeLog/compare/v0.17.0...v0.18.0) (2026-12-07)
 
 
