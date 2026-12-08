@@ -459,7 +459,7 @@ impl<T> Ephemeral<T> {
         }
     }
     pub fn put(&self, key: String, value: T) {
-        let mut m = self.items.lock().unwrap();
+        let mut m = crate::lock(&self.items);
         let ttl = self.ttl;
         m.retain(|_, (t, _)| t.elapsed() < ttl);
         if m.len() > 10_000 {
@@ -468,7 +468,7 @@ impl<T> Ephemeral<T> {
         m.insert(key, (Instant::now(), value));
     }
     pub fn take(&self, key: &str) -> Option<T> {
-        let mut m = self.items.lock().unwrap();
+        let mut m = crate::lock(&self.items);
         m.remove(key)
             .filter(|(t, _)| t.elapsed() < self.ttl)
             .map(|(_, v)| v)
@@ -489,7 +489,7 @@ impl RateLimiter {
         }
     }
     pub fn check(&self, key: &str) -> bool {
-        let mut m = self.hits.lock().unwrap();
+        let mut m = crate::lock(&self.hits);
         if m.len() > 10_000 {
             m.clear();
         }

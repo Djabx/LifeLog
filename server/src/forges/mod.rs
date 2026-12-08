@@ -403,12 +403,12 @@ pub async fn sync(state: &AppState, acc: &Link) -> Result<Option<Stats>> {
 
 /// [`sync`], or with `reset` a reimport (see [`reset_plan`]).
 pub async fn sync_with(state: &AppState, acc: &Link, reset: bool) -> Result<Option<Stats>> {
-    if !state.forges_running.lock().unwrap().insert(acc.id.clone()) {
+    if !crate::lock(&state.forges_running).insert(acc.id.clone()) {
         return Ok(None);
     }
     let started = Utc::now();
     let result = read(state, acc, started, reset).await;
-    state.forges_running.lock().unwrap().remove(&acc.id);
+    crate::lock(&state.forges_running).remove(&acc.id);
     let (error, stats, resume) = match &result {
         Ok(s) => (None, Some(json!(s)), Some(iso(started))),
         Err(e) => {
@@ -425,7 +425,7 @@ pub async fn sync_with(state: &AppState, acc: &Link, reset: bool) -> Result<Opti
 
 /// Whether a reading of this link is running.
 pub fn running(state: &AppState, id: &str) -> bool {
-    state.forges_running.lock().unwrap().contains(id)
+    crate::lock(&state.forges_running).contains(id)
 }
 
 /// Reads every link, forever.

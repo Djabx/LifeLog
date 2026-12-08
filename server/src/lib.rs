@@ -242,3 +242,29 @@ pub fn name_uuid(name: &str) -> String {
     b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
     uuid::Uuid::from_bytes(b).to_string()
 }
+
+/// Locks a mutex, carrying on with its data if another thread panicked while holding it:
+/// the in-memory state behind these locks (rate limits, sessions, clock, running jobs) stays
+/// valid after a panic, and one failed request must not take every later one down with it.
+pub(crate) fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lock;
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn lock_survives_a_poisoned_mutex() {
+        let m = Arc::new(Mutex::new(1));
+        let m2 = m.clone();
+        let _ = std::thread::spawn(move || {
+            let _g = m2.lock().unwrap();
+            panic!("poison it");
+        })
+        .join();
+        assert!(m.is_poisoned());
+        assert_eq!(*lock(&m), 1);
+    }
+}

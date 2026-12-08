@@ -16,7 +16,7 @@ impl Hlc {
 
     pub fn now(&self) -> String {
         let wall = chrono::Utc::now().timestamp_millis();
-        let mut s = self.state.lock().unwrap();
+        let mut s = crate::lock(&self.state);
         if wall > s.0 {
             *s = (wall, 0);
         } else {
@@ -37,7 +37,7 @@ impl Hlc {
         let (Ok(ms), Ok(c)) = (ms.parse::<i64>(), c.parse::<u32>()) else {
             return;
         };
-        let mut s = self.state.lock().unwrap();
+        let mut s = crate::lock(&self.state);
         if (ms, c) > *s {
             *s = (ms, c);
         }
