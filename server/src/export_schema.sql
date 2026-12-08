@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS tracker (
   grp          TEXT,
   -- Pinned on the home screen (shown as a tile): 1 = yes, NULL = no.
   pinned       INTEGER,
+  -- Hide the +1 button on the home tile and row: 1 = hidden, NULL = shown.
+  hide_log     INTEGER,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   deleted_at   TEXT,

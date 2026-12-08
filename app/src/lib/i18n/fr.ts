@@ -129,6 +129,8 @@ export const fr = {
   'form.groupPlaceholder': 'ex. Sport',
   'form.groupHelp': "Les groupes deviennent des puces sur l'accueil. Laisse vide pour aucun.",
   'form.pin': "Épingler sur l'accueil",
+  'form.hideLog': 'Masquer le bouton +1 sur la tuile',
+  'form.hideLogHelp': 'La page du compteur garde son bouton, pour les saisies occasionnelles.',
   'form.pinHelp': 'Une fois un compteur épinglé, « Tout » montre les épinglés en tuiles et le reste en liste.',
   'dash.list': 'Liste',
   'dash.mode': 'Affichage du groupe',

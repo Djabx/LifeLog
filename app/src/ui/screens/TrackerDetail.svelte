@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { acceptsManual } from '../../lib/domain/logbutton';
   import type { ForgeKind } from '../../lib/forges';
   import { HAND, originOf, type Origin } from '../../lib/origin';
   import { loadSources, lookOf } from '../../lib/sources.svelte';
@@ -240,7 +241,7 @@
         <div class="big" class:lapsed={fig.lapsed}>{fig.big}</div>
         {#if fig.sub}<div class="muted" class:lapsed={fig.lapsed}>{fig.sub}</div>{/if}
       {/if}
-      {#if tracker.manual !== 0}
+      {#if acceptsManual(tracker)}
       <div class="hero-actions">
         <button class="btn primary log" onclick={quickLog}>{#if view.span}{view.running ? '⏹' : '▶'} {view.running ? t('span.stop') : t('span.start')}{:else}{t('dash.log')}{/if}</button>
         <button class="btn plan" onclick={plan}>📅 {t('up.plan')}</button>

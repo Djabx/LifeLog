@@ -42,6 +42,8 @@ export interface Tracker extends SyncMeta {
   grp?: string | null;
   /** Pinned on the home screen: shown as a tile while the rest becomes a compact list. 1 = yes. */
   pinned?: number | null;
+  /** Hide the +1 / start-stop button on the home tile and row (the tracker page keeps it). 1 = hidden. */
+  hide_log?: number | null;
 }
 
 export interface TrackerField extends SyncMeta {
@@ -96,7 +98,7 @@ export interface MergeSummary {
 
 export type TrackerInput = Pick<
   Tracker,
-  'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span' | 'display' | 'manual' | 'grp' | 'pinned'
+  'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span' | 'display' | 'manual' | 'grp' | 'pinned' | 'hide_log'
 > & { id?: string };
 
 export type FieldInput = { id?: string; name: string; unit: string | null };

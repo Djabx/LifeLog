@@ -61,6 +61,7 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
             ("manual", OptInt),
             ("grp", OptText),
             ("pinned", OptInt),
+            ("hide_log", OptInt),
             ("created_at", Text),
             ("updated_at", Text),
             ("deleted_at", OptText),
@@ -277,6 +278,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0015_group.sql"),
     include_str!("../migrations/postgres/0016_pinned.sql"),
     include_str!("../migrations/postgres/0017_attachment.sql"),
+    include_str!("../migrations/postgres/0018_hide_log.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -296,6 +298,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0015_group.sql"),
     include_str!("../migrations/sqlite/0016_pinned.sql"),
     include_str!("../migrations/sqlite/0017_attachment.sql"),
+    include_str!("../migrations/sqlite/0018_hide_log.sql"),
 ];
 
 impl Db {

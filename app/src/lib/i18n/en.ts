@@ -131,6 +131,8 @@ export const en: Record<Key, string> = {
   'form.groupPlaceholder': 'e.g. Sport',
   'form.groupHelp': 'Groups become chips on the home screen. Leave empty for none.',
   'form.pin': 'Pin on the home screen',
+  'form.hideLog': 'Hide the +1 button on the tile',
+  'form.hideLogHelp': 'The tracker page keeps its button, for entries you add now and then.',
   'form.pinHelp': 'Once something is pinned, "All" shows the pinned ones as tiles and the rest as a list.',
   'dash.list': 'List',
   'dash.mode': 'Group display',

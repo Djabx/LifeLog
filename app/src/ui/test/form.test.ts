@@ -42,6 +42,23 @@ describe('tracker form', () => {
     expect(fold('Type')).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('switches the +1 button off for the home tile, and back on', async () => {
+    const user = userEvent.setup();
+    const m = await edit((api) => api.saveTracker(base, []));
+    await user.click(fold('Display'));
+    await user.click(screen.getByRole('checkbox', { name: /Hide the \+1 button on the tile/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.trackers[0].hide_log).toBe(1));
+    goTo(`#/t/${m.id}/edit`);
+    await screen.findByRole('heading', { name: 'Edit tracker' });
+    await user.click(fold('Display'));
+    const box = screen.getByRole('checkbox', { name: /Hide the \+1 button on the tile/ });
+    expect(box).toBeChecked();
+    await user.click(box);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(m.app.trackers[0].hide_log).toBeNull());
+  });
+
   it('creates a tracker from scratch', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/new');

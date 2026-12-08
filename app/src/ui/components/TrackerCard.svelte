@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { acceptsManual, showsLogButton } from '../../lib/domain/logbutton';
   import { db } from '../../lib/db/client';
   import { fmtRelative, fmtShortDate, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { figureOf } from '../../lib/figure';
@@ -128,8 +129,8 @@
       {#if size !== 'small'}<span class="until">{t('todo.chip')}</span>{/if}{#if size !== 'small'}<span class="when"> · {fmtRelative(Date.parse(todo.occurred_at), now)}</span>{/if}
     </button>
   {/if}
-  {#if tr.manual === 0}
-    <!-- Fed by external data: nothing to press (the display choice is in the tracker's settings). -->
+  {#if !showsLogButton(tr)}
+    <!-- Fed by external data, or the +1 button is switched off: nothing to press (the display choice is in the tracker's settings). -->
   {:else}
   <span class="split">
     {#if sp}
@@ -144,7 +145,7 @@
 
 <dialog bind:this={menu} class="menu" style:left="{menuAt.left}px" style:top="{menuAt.top}px" onclick={(e) => { if (e.target === menu) menu?.close(); }}>
   <div role="menu" aria-label={tr.name}>
-    {#if tr.manual !== 0}
+    {#if acceptsManual(tr)}
     <button role="menuitem" onclick={() => pick('now')}><span aria-hidden="true">{sp ? (running ? '⏹' : '▶') : '⚡'}</span><span>{sp ? (running ? t('span.stop') : t('span.start')) : t('menu.now')}<small>{sp ? t('menu.now') : t('menu.nowHelp')}</small></span></button>
     <button role="menuitem" onclick={() => pick('done')}><span aria-hidden="true">🕘</span><span>{t('menu.earlier')}<small>{t('menu.earlierHelp')}</small></span></button>
     <button role="menuitem" onclick={() => pick('plan')}><span aria-hidden="true">📅</span><span>{t('menu.plan')}<small>{t('menu.planHelp')}</small></span></button>

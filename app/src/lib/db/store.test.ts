@@ -476,6 +476,26 @@ describe('Store', () => {
     expect(b.getTracker(t.id)!.pinned).toBeNull();
   });
 
+  it('keeps the hidden +1 button choice and syncs it', async () => {
+    const a = await newStore();
+    const input = { name: 'Poids', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const t = a.saveTracker(input);
+    expect(a.getTracker(t.id)!.hide_log).toBeNull();
+    a.saveTracker({ ...input, id: t.id, hide_log: 1 });
+    a.saveTracker({ ...input, id: t.id });
+    expect(a.getTracker(t.id)!.hide_log).toBe(1);
+    const b = await newStore();
+    b.merge(a.snapshot());
+    expect(b.getTracker(t.id)!.hide_log).toBe(1);
+    a.saveTracker({ ...input, id: t.id, hide_log: 0 });
+    expect(a.getTracker(t.id)!.hide_log).toBeNull();
+    const snap = a.snapshot();
+    (snap.tracker[0] as unknown as Record<string, unknown>).hide_log = 5;
+    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    b.merge(snap);
+    expect(b.getTracker(t.id)!.hide_log).toBeNull();
+  });
+
   it('saves and syncs what the tile shows, and rejects unknown choices', async () => {
     const a = await newStore();
     const input = { name: 'Bière', icon: null, color: null, polarity: 'bad' as const, display_mode: 'abstinence' as const, goal_kind: null, goal_count: null, goal_period: null };

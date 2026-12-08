@@ -167,6 +167,7 @@ export class Store {
       display: input.display === undefined ? (existing?.display ?? null) : validDisplay(input.display),
       manual: input.manual === undefined ? (existing?.manual ?? null) : input.manual === 0 ? 0 : null,
       pinned: input.pinned === undefined ? (existing?.pinned ?? null) : input.pinned ? 1 : null,
+      hide_log: input.hide_log === undefined ? (existing?.hide_log ?? null) : input.hide_log ? 1 : null,
       grp: input.grp === undefined ? (existing?.grp ?? null) : input.grp?.trim().slice(0, 40) || null,
       created_at: existing?.created_at ?? nowIso(),
       updated_at: stamp,
@@ -1154,6 +1155,7 @@ function sanitize(table: SyncTable, raw: Row): Row | null {
   if (table === 'tracker') row.display = validDisplay(row.display);
   if (table === 'tracker' && row.grp !== null && (typeof row.grp !== 'string' || !row.grp.trim())) row.grp = null;
   if (table === 'tracker' && row.pinned !== null && row.pinned !== 1) row.pinned = null;
+  if (table === 'tracker' && row.hide_log !== null && row.hide_log !== 1) row.hide_log = null;
   if (table === 'tracker' && row.manual !== null && row.manual !== 0 && row.manual !== 1) row.manual = null;
   if (table === 'tracker_field' && row.sort_order === null) row.sort_order = 0;
   if (table === 'event' && row.measures !== null) {

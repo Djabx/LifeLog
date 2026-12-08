@@ -338,6 +338,32 @@ describe('home screen', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /Try with demo data/ })).not.toBeInTheDocument());
   });
 
+  it('hides the +1 button on tiles and rows when the tracker asks for it', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    localStorage.removeItem('lifelog.homeModes');
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
+      void api.saveTracker({ ...base, name: 'Weight', polarity: 'neutral', hide_log: 1 }, []);
+    });
+    expect(await screen.findByRole('button', { name: '+1 Cigarette' })).toBeInTheDocument();
+    expect(screen.getByText('Weight')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+1 Weight' })).not.toBeInTheDocument();
+  });
+
+  it('hides the +1 button on list rows too', async () => {
+    localStorage.setItem('lifelog.homeGroup', '\u0001all');
+    localStorage.setItem('lifelog.homeModes', JSON.stringify({ '\u0001all': 'list' }));
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
+      void api.saveTracker({ ...base, name: 'Weight', polarity: 'neutral', hide_log: 1 }, []);
+    });
+    await screen.findByRole('region', { name: 'List' });
+    expect(within(screen.getByRole('region', { name: 'List' })).queryByRole('button', { name: /\+1 Weight/ })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'List' })).getByRole('button', { name: /\+1 Cigarette/ })).toBeInTheDocument();
+    localStorage.removeItem('lifelog.homeGroup');
+    localStorage.removeItem('lifelog.homeModes');
+  });
+
   it('logs an event with +1 and undoes it', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
