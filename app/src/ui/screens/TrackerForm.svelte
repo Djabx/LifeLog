@@ -56,10 +56,10 @@
       : // New measures get their id now, so that the tile can already show one of them.
         (tpl?.fields ?? []).map((f) => ({ id: uuidv7(), name: t(f.name), unit: f.unit })),
   );
-  /** Trophées : null = selon le type (désactivés pour un compteur neutre). */
+  /** Trophies: null = by type (disabled for a neutral tracker). */
   let trophies = $state<number | null>(existing?.achievements ?? tpl?.achievements ?? null);
   const trophiesOn = $derived(achievementsEnabled({ achievements: trophies, polarity }));
-  /** Taille de la tuile : null = automatique. */
+  /** Tile size: null = automatic. */
   let tile = $state<TileSize | null>(existing?.tile ?? null);
 
   // svelte-ignore state_referenced_locally
@@ -175,7 +175,7 @@
       : t('hook.sum.none'),
   );
 
-  /** Schéma 6 × 2 de chaque taille : cases remplies. */
+  /** 6 × 2 pattern of each size: filled cells. */
   const MINI: Record<TileSize | 'auto', number[]> = {
     auto: [], small: [0, 1], normal: [0, 1, 2], wide: [0, 1, 2, 3, 4, 5], tall: [0, 1, 2, 6, 7, 8],
   };

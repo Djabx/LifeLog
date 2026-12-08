@@ -47,7 +47,7 @@
     try {
       outHooks = (await api<{ hooks: OutHook[] }>('/api/v1/outhooks')).hooks;
     } catch {
-      /* hors ligne, ou serveur sans webhooks sortants */
+      /* offline, or server without outgoing webhooks */
     }
   }
   $effect(() => {
@@ -57,7 +57,7 @@
   async function createToken(e: SubmitEvent) {
     e.preventDefault();
     await run(async () => {
-      await syncNow(); // le compteur doit exister côté serveur
+      await syncNow(); // the tracker must exist on the server side
       const r = await api<{ secret: string; webhook_url: string | null }>('/api/v1/tokens', {
         method: 'POST',
         json: { name: newName, scope: newScope, tracker_id: null },
@@ -88,7 +88,7 @@
   const scopeLabel = (s: TokenInfo['scope']) =>
     t(s === 'webhook' ? 'sync.token.scope.webhook' : s === 'export:read' ? 'sync.token.scope.export' : 'sync.token.scope.events');
   const linked = $derived(new Set(sync.identities.filter((i) => i.kind === 'oidc').map((i) => i.provider)));
-  /** Nom du compte, sinon l'e-mail d'un moyen de connexion. */
+  /** Account name, otherwise the e-mail of a sign-in method. */
   const signedInName = $derived(sync.user?.display_name || sync.identities.find((i) => i.label)?.label || null);
 </script>
 

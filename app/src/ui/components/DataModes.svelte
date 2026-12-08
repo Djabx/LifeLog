@@ -1,9 +1,9 @@
 <script lang="ts">
-  /** « Où sont tes données ? » : les deux versions de LifeLog, celle en cours surlignée. */
+  /** « Où sont tes données ? »: the two versions of LifeLog, the current one highlighted. */
   import { sync } from '../../lib/sync/sync.svelte';
   import { t } from '../../lib/i18n/index.svelte';
 
-  /** Textes courts (accueil, connexion) ou détaillés (À propos). */
+  /** Short texts (home, sign-in) or detailed ones (About). */
   let { short = true }: { short?: boolean } = $props();
 
   const current = $derived(sync.mode === 'server' ? 'server' : 'solo');

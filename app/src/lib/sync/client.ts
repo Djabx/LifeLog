@@ -28,7 +28,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
     try {
       msg = (await res.json()).error ?? msg;
     } catch {
-      /* corps non JSON */
+      /* body is not JSON */
     }
     throw new HttpError(res.status, msg);
   }
@@ -36,7 +36,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   return (await res.json()) as T;
 }
 
-// ---------- compte ----------
+// ---------- account ----------
 
 export async function loadMe(): Promise<void> {
   try {
@@ -58,7 +58,7 @@ export async function passkeyLogin(): Promise<void> {
   await afterLogin();
 }
 
-/** Crée un compte (déconnecté) ou ajoute une passkey au compte courant (connecté). */
+/** Creates an account (signed out) or adds a passkey to the current account (signed in). */
 export async function passkeyRegister(displayName?: string, label?: string): Promise<void> {
   const { key, options } = await api<{ key: string; options: unknown }>('/auth/passkey/register/start', {
     method: 'POST',
@@ -80,7 +80,7 @@ async function afterLogin() {
   if (sync.user) void syncNow();
 }
 
-// ---------- synchronisation ----------
+// ---------- sync ----------
 
 const PUSH_CHUNK = 2000;
 let running: Promise<void> | null = null;
@@ -107,7 +107,7 @@ async function syncOnce(): Promise<void> {
   let st = await db.call('getSyncState');
   if (st.userId !== user.id) st = { cursor: 0, pushedHlc: '', lastSyncAt: null, userId: user.id };
 
-  // 1. Push des modifications locales.
+  // 1. Push local changes.
   const upTo = await db.call('maxHlc');
   if (upTo > st.pushedHlc) {
     const changes = await db.call('changesSince', st.pushedHlc);
@@ -118,7 +118,7 @@ async function syncOnce(): Promise<void> {
     await db.call('setSyncState', st);
   }
 
-  // 2. Pull des modifications distantes.
+  // 2. Pull remote changes.
   let changed = false;
   for (;;) {
     const r = await api<{ changes: ChangeSet; cursor: number; has_more: boolean }>(`/api/v1/changes?since=${st.cursor}&limit=1000`);
@@ -171,7 +171,7 @@ export async function fetchFile(sha256: string): Promise<Uint8Array | null> {
   }
 }
 
-/** Lance une synchronisation (une seule à la fois ; relance si demandée pendant). */
+/** Starts a sync (only one at a time; reruns if requested meanwhile). */
 export function syncNow(): Promise<void> {
   if (sync.mode !== 'server' || !sync.user || app.displaced) return Promise.resolve();
   if (running) {
@@ -208,7 +208,7 @@ function schedule(ms = 1500) {
   timer = setTimeout(() => void syncNow(), ms);
 }
 
-/** Démarre la synchronisation si la PWA est servie par un serveur LifeLog. */
+/** Starts syncing if the PWA is served by a LifeLog server. */
 export async function startSync(): Promise<void> {
   try {
     await detect();
@@ -227,7 +227,7 @@ async function detect(): Promise<void> {
     sync.health = health;
     sync.mode = 'server';
   } catch {
-    // Hors ligne au démarrage : on reste en mode serveur si on l'était déjà.
+    // Offline at startup: we stay in server mode if we already were.
     const st = await db.call('getSyncState');
     if (!st.userId) return;
     sync.mode = 'server';

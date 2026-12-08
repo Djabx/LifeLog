@@ -6,8 +6,8 @@
   import type { DeletedEvent } from '../../lib/db/store';
 
   /**
-   * Événements à la corbeille, restaurables ou effaçables un par un. Dans la corbeille
-   * générale, chaque ligne nomme son compteur ; dans celle d'un compteur, seulement la date.
+   * Events in the trash, restorable or erasable one by one. In the general
+   * trash, each row names its tracker; in a tracker's own trash, only the date.
    */
   let { events, withTracker = true }: { events: DeletedEvent[]; withTracker?: boolean } = $props();
 

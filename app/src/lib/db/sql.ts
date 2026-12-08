@@ -1,16 +1,16 @@
 import type { Row } from '../types';
 
-/** Accès SQL synchrone minimal, implémenté au-dessus de SQLite WASM. */
+/** Minimal synchronous SQL access, implemented on top of SQLite WASM. */
 export interface Sql {
   all<T = Row>(sql: string, params?: unknown[]): T[];
   run(sql: string, params?: unknown[]): number;
   exec(sql: string): void;
-  /** Sérialise la base entière en fichier SQLite. */
+  /** Serializes the whole database into a SQLite file. */
   serialize(): Uint8Array;
   close(): void;
 }
 
-// Typage volontairement lâche : l'API oo1 de sqlite-wasm.
+// Deliberately loose typing: the oo1 API of sqlite-wasm.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Sqlite3 = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -44,12 +44,12 @@ export class SqliteSql implements Sql {
     this.db.close();
   }
 
-  /** Base en mémoire vide. */
+  /** Empty in-memory database. */
   static memory(sqlite3: Sqlite3): SqliteSql {
     return new SqliteSql(sqlite3, new sqlite3.oo1.DB(':memory:', 'c'));
   }
 
-  /** Ouvre un fichier SQLite (octets) en mémoire, pour lecture. */
+  /** Opens a SQLite file (bytes) in memory, for reading. */
   static fromBytes(sqlite3: Sqlite3, bytes: Uint8Array): SqliteSql {
     const db = new sqlite3.oo1.DB(':memory:', 'c');
     const p = sqlite3.wasm.allocFromTypedArray(bytes);

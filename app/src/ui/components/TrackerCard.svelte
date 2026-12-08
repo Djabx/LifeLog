@@ -178,7 +178,7 @@
     transform: scale(1.05) rotate(-1.5deg);
     box-shadow: 0 4px 10px rgb(20 10 60 / 0.12), 0 20px 44px color-mix(in srgb, var(--c) 45%, transparent);
   }
-  /* La place dans la grille (colonnes, lignes) est donnée par Dashboard. */
+  /* The place in the grid (columns, rows) is given by Dashboard. */
   .tracker.small { padding: 12px; gap: 8px; }
   .tracker.wide { grid-template-rows: none; grid-template-columns: 1fr auto; align-items: center; }
   .wide .body { grid-column: 1; grid-row: 1; }

@@ -1,4 +1,4 @@
-/** Propose un fichier au téléchargement. */
+/** Offers a file for download. */
 export function download(data: BlobPart, filename: string, type: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement('a');

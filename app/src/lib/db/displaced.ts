@@ -1,2 +1,2 @@
-/** Erreur renvoyée par le worker une fois la base cédée à un autre onglet. */
+/** Error returned by the worker once the database has been handed over to another tab. */
 export const DISPLACED = 'lifelog:displaced';

@@ -63,7 +63,7 @@
   const sv = $derived((tracker && hiddenOrigins.length ? viewOf(tracker, clock.now, undefined, fromShown, entries.events) : view) as NonNullable<typeof view>);
 
   let chartPeriod = $state<ChartPeriod>('week');
-  /** Nombre de fenêtres remontées dans le passé (0 = jusqu'à la période en cours). */
+  /** Number of windows gone back into the past (0 = up to the current period). */
   let chartOffset = $state(0);
   $effect.pre(() => {
     if (tracker?.goal_period) chartPeriod = tracker.goal_period;
@@ -86,12 +86,12 @@
   /** A goal of a span tracker is in minutes: « 7 h ». */
   const goalAmount = (n: number) => (sv?.span ? clockDuration(n * 60_000) : String(n));
 
-  /** Ce que montre le graphique : le nombre d'événements, une mesure, ou toutes les mesures. */
+  /** What the chart shows: the number of events, one measure, or all measures. */
   let chartShow = $state<'count' | 'all' | string>('count');
   const shownFields = $derived(
     !sv ? [] : chartShow === 'all' ? sv.fields : sv.fields.filter((f) => f.id === chartShow),
   );
-  /** Couleurs des courbes : celle du compteur d'abord, puis la palette. */
+  /** Curve colours: the tracker's first, then the palette. */
   const lineColors = $derived([tracker?.color ?? PALETTE[0], ...PALETTE.filter((c) => c !== tracker?.color)]);
   const lineSeries = $derived(
     shownFields.map((f, i) => ({
@@ -100,13 +100,13 @@
       points: measureSeries(sv?.events ?? [], f.id, chartPeriod, series.map((d) => d.key)),
     })),
   );
-  /** Moyenne, min, max et total de chaque mesure sur la plage affichée. */
+  /** Average, min, max and total of each measure over the displayed range. */
   const rangeSummaries = $derived(
     sv && series.length
       ? fieldSummaries(sv.fields, eventsInRange(sv.events, chartPeriod, series[0].key, series[series.length - 1].key))
       : [],
   );
-  /** Il reste des événements avant la fenêtre affichée. */
+  /** There are events left before the displayed window. */
   const hasOlder = $derived(
     chartOffset < 0 || (!!sv && !!series.length && sv.events.some((e) => periodKey(evDay(e), chartPeriod) < series[0].key)),
   );
@@ -126,7 +126,7 @@
     if (chartPeriod === 'year') return `${first} – ${last}`;
     const fmt = fmtKey;
     if (chartPeriod === 'month') return `${fmt(first, { month: 'short', year: 'numeric' })} – ${fmt(last, { month: 'short', year: 'numeric' })}`;
-    // Semaine : du lundi de la première au dimanche de la dernière.
+    // Week: from the Monday of the first to the Sunday of the last.
     const end = chartPeriod === 'week' ? new Date(Date.parse(last + 'T12:00:00Z') + 6 * 86_400_000).toISOString().slice(0, 10) : last;
     return `${fmt(first, { day: 'numeric', month: 'short' })} – ${fmt(end, { day: 'numeric', month: 'short', year: 'numeric' })}`;
   }
@@ -161,7 +161,7 @@
   });
   const todoIds = $derived(new Set(view?.todo.map((e) => e.id) ?? []));
   let allAch = $state(false);
-  /** Succès obtenus + les 3 prochains de chaque famille. */
+  /** Achievements obtained + the next 3 of each family. */
   const visibleAch = $derived.by(() => {
     if (!view) return [];
     const next = new Map<string, number>();

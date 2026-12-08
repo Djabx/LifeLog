@@ -28,7 +28,7 @@ import type {
 
 export const APP_VERSION = '0.20.0'; // x-release-please-version
 
-/** Format JSON d'export. */
+/** JSON export format. */
 export interface JsonExport {
   format: 'lifelog';
   schema_version: number;
@@ -41,21 +41,21 @@ export interface JsonExport {
 const nowIso = () => new Date().toISOString();
 
 /**
- * Ancienne marque des compteurs supprimés définitivement (lignes vidées mais conservées).
- * Ces lignes sont désormais effacées pour de bon au démarrage.
+ * Old marker of permanently deleted trackers (rows emptied but kept).
+ * Those rows are now erased for good at startup.
  */
 const LEGACY_PURGED_NAME = '∅';
 
-/** Événement supprimé (corbeille), avec le compteur auquel il appartient. */
+/** Deleted event (trash), with the tracker it belongs to. */
 export type DeletedEvent = LifeEvent & { tracker_name: string; tracker_icon: string | null };
 
-/** Durée de séjour dans la corbeille avant suppression définitive automatique. */
+/** How long things stay in the trash before being deleted permanently and automatically. */
 export const TRASH_DAYS = 30;
 
 /** When something trashed at `deletedAt` is erased for good (ISO). */
 export const purgeDate = (deletedAt: string) => new Date(Date.parse(deletedAt) + TRASH_DAYS * 86_400_000).toISOString();
 
-/** Décalage horaire local en minutes (ex. +60 pour Paris en hiver). */
+/** Local time offset in minutes (e.g. +60 for Paris in winter). */
 export const localOffset = (d: Date = new Date()) => -d.getTimezoneOffset();
 
 /** What the screens keep of each event in memory: the sync stamps stay in the database. */
@@ -68,8 +68,8 @@ function toEvent(r: Row): LifeEvent {
 }
 
 /**
- * Accès aux données de LifeLog. Toutes les écritures passent par ici,
- * reçoivent une estampille HLC, et sont fusionnables (last-writer-wins par ligne).
+ * Access to LifeLog data. All writes go through here,
+ * get an HLC timestamp, and are mergeable (last-writer-wins per row).
  */
 export class Store {
   readonly deviceId: string;
@@ -124,7 +124,7 @@ export class Store {
     this.sql.run('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
   }
 
-  // ---------- compteurs ----------
+  // ---------- trackers ----------
 
   listTrackers(opts: { includeArchived?: boolean } = {}): Tracker[] {
     const where = opts.includeArchived ? 'deleted_at IS NULL' : 'deleted_at IS NULL AND archived_at IS NULL';
@@ -157,7 +157,7 @@ export class Store {
       : this.sql.all<TrackerField>('SELECT * FROM tracker_field WHERE deleted_at IS NULL ORDER BY sort_order, created_at');
   }
 
-  /** Crée ou modifie un compteur et ses champs de mesure. */
+  /** Creates or modifies a tracker and its measure fields. */
   saveTracker(input: TrackerInput, fields: FieldInput[] = []): Tracker {
     const stamp = this.hlc.now();
     const existing = input.id ? this.getTracker(input.id) : null;
@@ -300,7 +300,7 @@ export class Store {
     this.upsert('tracker', this.stamp(t, { manual: manual ? null : 0 }));
   }
 
-  /** Suppression logique du compteur et de ses événements. */
+  /** Soft deletion of the tracker and its events. */
   deleteTracker(id: string): void {
     const t = this.getTracker(id);
     if (!t) return;
@@ -332,9 +332,9 @@ export class Store {
     return (r?.m ?? -1) + 1;
   }
 
-  // ---------- événements ----------
+  // ---------- events ----------
 
-  /** Événements non supprimés d'un compteur, du plus récent au plus ancien. */
+  /** Non-deleted events of a tracker, newest first. */
   listEvents(trackerId: string, opts: { limit?: number } = {}): LifeEvent[] {
     const rows = this.sql.all<Row>(
       `SELECT * FROM event WHERE tracker_id = ? AND deleted_at IS NULL ORDER BY occurred_at DESC${opts.limit ? ' LIMIT ' + Math.floor(opts.limit) : ''}`,
@@ -343,7 +343,7 @@ export class Store {
     return rows.map(toEvent);
   }
 
-  /** Tous les événements non supprimés (pour le tableau de bord), du plus ancien au plus récent. */
+  /** All non-deleted events (for the dashboard), oldest first. */
   listAllEvents(): LifeEvent[] {
     return this.sql
       .all<Row>(`SELECT ${LIST_COLUMNS} FROM event WHERE deleted_at IS NULL ORDER BY occurred_at`)
@@ -757,7 +757,7 @@ export class Store {
     });
   }
 
-  /** Corbeille : compteurs supprimés, du plus récent au plus ancien. */
+  /** Trash: deleted trackers, newest first. */
   listDeletedTrackers(): (Tracker & { event_count: number })[] {
     return this.sql.all<Tracker & { event_count: number }>(
       `SELECT t.*, (SELECT COUNT(*) FROM event e WHERE e.tracker_id = t.id AND e.deleted_at = t.deleted_at) AS event_count
@@ -766,7 +766,7 @@ export class Store {
     );
   }
 
-  /** Corbeille : événements supprimés un par un (leur compteur existe toujours). */
+  /** Trash: events deleted one by one (their tracker still exists). */
   listDeletedEvents(): DeletedEvent[] {
     return this.sql
       .all<Row>(
@@ -777,8 +777,8 @@ export class Store {
   }
 
   /**
-   * Efface physiquement une ligne (et, pour un compteur, ses champs et événements).
-   * Seul son identifiant est noté dans `purge`, pour propager l'effacement.
+   * Physically erases a row (and, for a tracker, its fields and events).
+   * Only its id is recorded in `purge`, to propagate the erasure.
    */
   private erase(tbl: (typeof PURGE_TABLES)[number], id: string): void {
     this.tx(() => {
@@ -800,35 +800,35 @@ export class Store {
     }
   }
 
-  /** Supprime définitivement un compteur de la corbeille, avec ses champs et événements. */
+  /** Permanently deletes a tracker from the trash, with its fields and events. */
   purgeTracker(id: string): void {
     const [t] = this.sql.all<Row>('SELECT id FROM tracker WHERE id = ? AND deleted_at IS NOT NULL', [id]);
     if (t) this.erase('tracker', id);
   }
 
-  /** Supprime définitivement un événement de la corbeille. */
+  /** Permanently deletes an event from the trash. */
   purgeEvent(id: string): void {
     const [e] = this.sql.all<Row>('SELECT id FROM event WHERE id = ? AND deleted_at IS NOT NULL', [id]);
     if (e) this.erase('event', id);
   }
 
   /**
-   * Supprime définitivement ce qui est resté plus de `days` jours dans la corbeille :
-   * compteurs, événements et champs de mesure retirés d'un compteur.
+   * Permanently deletes what has stayed in the trash for more than `days` days:
+   * trackers, events and measure fields removed from a tracker.
    */
   purgeExpiredTrash(days = TRASH_DAYS, now = Date.now()): number {
     return this.purgeTrash(new Date(now - days * 86_400_000).toISOString());
   }
 
   /**
-   * Vide la corbeille d'un coup : tout ce qui est supprimé est effacé définitivement.
-   * Avec `trackerId`, seulement la corbeille de ce compteur (ses événements et champs retirés).
+   * Empties the trash at once: everything deleted is erased for good.
+   * With `trackerId`, only that tracker's trash (its events and removed fields).
    */
   emptyTrash(trackerId?: string): number {
     return this.purgeTrash(null, trackerId);
   }
 
-  /** Efface ce qui est à la corbeille depuis avant `limit` (tout, si `limit` est nul). */
+  /** Erases what has been in the trash since before `limit` (everything, if `limit` is null). */
   private purgeTrash(limit: string | null, trackerId?: string): number {
     const before = (limit === null ? '' : ' AND deleted_at < ?') + (trackerId ? ' AND tracker_id = ?' : '');
     const args = [...(limit === null ? [] : [limit]), ...(trackerId ? [trackerId] : [])];
@@ -852,9 +852,9 @@ export class Store {
   }
 
   /**
-   * Restaure un compteur supprimé, avec les champs et événements supprimés en même temps
-   * (même deleted_at). Les événements supprimés un par un avant restent supprimés.
-   * Les lignes reçoivent une nouvelle estampille : la restauration gagne la fusion et se synchronise.
+   * Restores a deleted tracker, with the fields and events deleted at the same time
+   * (same deleted_at). Events deleted one by one earlier stay deleted.
+   * The rows get a new timestamp: the restore wins the merge and syncs.
    */
   restoreTracker(id: string): void {
     const [t] = this.sql.all<Row>('SELECT * FROM tracker WHERE id = ? AND deleted_at IS NOT NULL', [id]);
@@ -876,7 +876,7 @@ export class Store {
     this.upsert('event', this.stamp(r, { deleted_at: nowIso() }));
   }
 
-  /** Restaure un événement supprimé (si son compteur n'est pas lui-même à la corbeille). */
+  /** Restores a deleted event (if its tracker is not itself in the trash). */
   restoreEvent(id: string): void {
     const [r] = this.sql.all<Row>(
       `SELECT e.* FROM event e JOIN tracker t ON t.id = e.tracker_id
@@ -887,9 +887,9 @@ export class Store {
     this.upsert('event', this.stamp(r, { deleted_at: null }));
   }
 
-  // ---------- fusion (import, sync) ----------
+  // ---------- merge (import, sync) ----------
 
-  /** Lignes modifiées après une estampille HLC (exclue), pour la sync. */
+  /** Rows modified after an HLC timestamp (excluded), for sync. */
   changesSince(hlc: string): ChangeSet {
     const out = this.dataSince(hlc);
     out.purge = this.sql.all<Row>('SELECT * FROM purge WHERE updated_at > ? ORDER BY updated_at', [hlc]);
@@ -905,7 +905,7 @@ export class Store {
     return out;
   }
 
-  /** Plus grande estampille HLC connue localement. */
+  /** Greatest HLC timestamp known locally. */
   maxHlc(): string {
     let max = '';
     for (const t of [...SYNC_TABLES, 'purge', 'attachment']) {
@@ -916,14 +916,14 @@ export class Store {
   }
 
   /**
-   * Fusionne des lignes venues d'ailleurs (fichier, serveur).
-   * Règle : une ligne entrante remplace la locale si son updated_at est plus grand.
-   * Idempotent et commutatif.
+   * Merges rows that came from elsewhere (file, server).
+   * Rule: an incoming row replaces the local one if its updated_at is greater.
+   * Idempotent and commutative.
    */
   merge(changes: Partial<ChangeSet>): MergeSummary {
     const summary: MergeSummary = { inserted: 0, updated: 0, ignored: 0, stillDeleted: 0, byTable: {} };
     this.tx(() => {
-      // Les effacements d'abord : une ligne effacée ne revient jamais, même plus récente.
+      // Erasures first: an erased row never comes back, even a newer one.
       const p = { inserted: 0, updated: 0, ignored: 0 };
       for (const raw of changes.purge ?? []) {
         const row = sanitizePurge(raw);
@@ -1014,7 +1014,7 @@ export class Store {
     return s;
   }
 
-  /** La ligne, ou son compteur, a-t-elle été effacée définitivement ? */
+  /** Has the row, or its tracker, been erased permanently? */
   private isPurged(row: Row): boolean {
     const ids = [row.id, row.tracker_id].filter((v): v is string => typeof v === 'string');
     return this.sql.all(`SELECT 1 FROM purge WHERE id IN (${ids.map(() => '?').join(', ')})`, ids).length > 0;
@@ -1051,7 +1051,7 @@ export class Store {
 
   // ---------- export ----------
 
-  /** Toutes les lignes synchronisables (y compris supprimées, pour propager les suppressions). */
+  /** All syncable rows (including deleted ones, to propagate the deletions). */
   snapshot(): ChangeSet {
     return this.dataSince('');
   }
@@ -1068,7 +1068,7 @@ export class Store {
     };
   }
 
-  /** Remplit une base vide (fichier d'export) avec les données. */
+  /** Fills an empty database (export file) with the data. */
   writeExport(target: Sql): void {
     target.exec(DATA_SCHEMA);
     const meta = new Store.Meta(target);
@@ -1096,7 +1096,7 @@ export class Store {
   };
 }
 
-/** Lit un fichier d'export SQLite ouvert en mémoire. */
+/** Reads a SQLite export file opened in memory. */
 export function readSqliteExport(src: Sql): ChangeSet {
   const tables = new Set(src.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name));
   if (!tables.has('tracker') || !tables.has('event')) throw new Error('Ce fichier n\'est pas un export LifeLog.');
@@ -1111,7 +1111,7 @@ export function readSqliteExport(src: Sql): ChangeSet {
   return out;
 }
 
-/** Lit un export JSON. */
+/** Reads a JSON export. */
 export function readJsonExport(data: unknown): ChangeSet {
   const d = data as Partial<JsonExport>;
   if (!d || d.format !== 'lifelog') throw new Error('Ce fichier n\'est pas un export LifeLog.');
@@ -1143,7 +1143,7 @@ function sanitizePurge(raw: Row): Row | null {
   return { id, tbl, updated_at, device_id };
 }
 
-/** Ne garde que les colonnes connues, vérifie le minimum vital. */
+/** Keeps only the known columns, checks the bare minimum. */
 function sanitize(table: SyncTable, raw: Row): Row | null {
   if (!raw || typeof raw !== 'object') return null;
   const row: Row = {};

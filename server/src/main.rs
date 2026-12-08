@@ -1,12 +1,12 @@
 use clap::Parser;
 use tracing_subscriber::EnvFilter;
 
-/// Serveur auto-hébergé LifeLog. La configuration passe par les variables
-/// d'environnement LIFELOG_* et, en option, un fichier TOML (LIFELOG_CONFIG).
+/// Self-hosted LifeLog server. Configuration goes through the LIFELOG_*
+/// environment variables and, optionally, a TOML file (LIFELOG_CONFIG).
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
-    /// Vérifie la configuration et la base, puis quitte.
+    /// Checks the configuration and the database, then exits.
     #[arg(long)]
     check: bool,
 }

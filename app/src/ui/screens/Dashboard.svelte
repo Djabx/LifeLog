@@ -26,10 +26,10 @@
 
   let lifted = $state<string | null>(null);
   let liveOrder = $state<string[]>([]);
-  /** Ordre gardé à l'écran le temps que l'enregistrement revienne (pas de saut). */
+  /** Order kept on screen until the save comes back (no jump). */
   let settling = $state(false);
   const allViews = $derived(app.trackers.map((tr) => summaryOf(tr, clock.now)));
-  /** Pendant un glisser-déposer, les tuiles suivent l'ordre en cours. */
+  /** During a drag-and-drop, the tiles follow the order in progress. */
   const views = $derived(
     lifted || settling ? liveOrder.map((id) => allViews.find((v) => v.tracker.id === id)).filter((v) => v !== undefined) : allViews,
   );
@@ -159,9 +159,9 @@
   }
   let logging = $state<{ view: TrackerView; mode?: 'done' | 'plan' | 'stop'; event?: LifeEvent } | null>(null);
 
-  // ---------- réorganisation ----------
+  // ---------- reordering ----------
   let reordering = $state(false);
-  /** Ordre en cours d'édition (ids). */
+  /** Order being edited (ids). */
   let order = $state<string[]>([]);
   let dragging = $state<string | null>(null);
   const byId = $derived(new Map(app.trackers.map((tr) => [tr.id, tr])));
@@ -206,7 +206,7 @@
     void save();
   }
 
-  /** Glisser-déposer à la souris ou au doigt, par la poignée. */
+  /** Drag-and-drop with the mouse or a finger, by the handle. */
   function grab(e: PointerEvent, id: string) {
     e.preventDefault();
     dragging = id;
@@ -455,7 +455,7 @@
         </select>
       </div>
     {/if}
-    <!-- svelte-ignore a11y_no_static_element_interactions (le clavier passe par ↕️ Réorganiser) -->
+    <!-- svelte-ignore a11y_no_static_element_interactions (the keyboard goes through ↕️ Réorganiser) -->
     <div
       class="grid"
       class:dragging={lifted}
@@ -538,7 +538,7 @@
 {/if}
 
 <style>
-  /* 6 colonnes : petite tuile = 2, normale ou haute = 3, large = toute la ligne. 12 sur grand écran. */
+  /* 6 columns: small tile = 2, normal or tall = 3, wide = the whole row. 12 on a large screen. */
   /* position: relative makes the grid the offsetParent of its cells (see slots()). */
   .grid { position: relative; display: grid; gap: 12px; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-flow: row dense; }
   @media (min-width: 760px) { .grid { grid-template-columns: repeat(12, minmax(0, 1fr)); } }
@@ -576,7 +576,7 @@
   .list .lab { margin: 0; padding: 10px 14px 6px; font-size: 0.85rem; color: var(--muted); font-weight: 800; }
   .list :global(.row:first-of-type) { border-top: 0; }
   .chip.on small { color: inherit; opacity: 0.8; }
-  /* Tailles des tuiles : 6 colonnes (12 sur grand écran). */
+  /* Tile sizes: 6 columns (12 on a large screen). */
   .cell { grid-column: span 3; display: grid; min-width: 0; }
   .cell.small { grid-column: span 2; }
   .cell.wide { grid-column: 1 / -1; }

@@ -2,9 +2,9 @@
   import type { Snippet } from 'svelte';
 
   /**
-   * Tuile repliable des réglages, dans le style des tuiles de l'accueil : seul le titre
-   * (et un court résumé) est visible ; un clic déplie le contenu. C'est la page qui décide
-   * quelle tuile est ouverte, pour n'en garder qu'une à la fois.
+   * Collapsible settings tile, in the style of the home tiles: only the title
+   * (and a short summary) is visible; a click unfolds the content. The page decides
+   * which tile is open, to keep only one at a time.
    */
   let {
     id,
@@ -30,8 +30,8 @@
 
   let tile: HTMLElement;
 
-  // En dépliant, la tuile précédente se replie en même temps : la tuile ouverte peut alors
-  // remonter hors de l'écran. Une fois l'animation finie, on la ramène sous la barre du haut.
+  // When unfolding, the previous tile folds at the same time: the open tile may then
+  // end up off screen. Once the animation is over, we bring it back under the top bar.
   $effect(() => {
     if (!open) return;
     const timer = setTimeout(() => {
@@ -53,8 +53,8 @@
       <span class="chevron" aria-hidden="true"></span>
     </button>
   </h2>
-  <!-- Le contenu reste monté une fois replié (un secret de jeton affiché n'est pas perdu),
-       mais il est inerte : ni focus clavier ni lecteur d'écran. -->
+  <!-- The content stays mounted once folded (a displayed token secret is not lost),
+       but it is inert: no keyboard focus and no screen reader. -->
   <div class="panel" id="fold-{id}" role="region" aria-labelledby="fold-{id}-head" inert={!open}>
     <div class="inner">
       <div class="content">{@render children()}</div>
@@ -94,7 +94,7 @@
   }
   .open .chevron { transform: rotate(180deg); }
 
-  /* Dépliage animé sans connaître la hauteur du contenu. */
+  /* Animated unfolding without knowing the content's height. */
   .panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.25s ease; }
   .open .panel { grid-template-rows: 1fr; }
   .inner { overflow: hidden; min-height: 0; }

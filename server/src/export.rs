@@ -1,4 +1,4 @@
-//! Fichiers d'export / import : SQLite (identique à la PWA) et JSON.
+//! Export / import files: SQLite (identical to the PWA) and JSON.
 
 use crate::db::{sanitize, ChangeSet, Row, TABLES};
 use anyhow::{bail, Context, Result};
@@ -13,7 +13,7 @@ fn temp_path() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("lifelog-{}.sqlite", uuid::Uuid::new_v4()))
 }
 
-/// Retire les colonnes propres au serveur, garde le format client.
+/// Removes the server-only columns, keeps the client format.
 fn client_row(table: &str, r: &Row) -> Row {
     sanitize(table, r).unwrap_or_else(|| r.clone())
 }
@@ -171,7 +171,7 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
             if !tables.iter().any(|t| t == table) {
                 continue;
             }
-            // Colonnes présentes : un export plus ancien n'a pas les colonnes ajoutées depuis.
+            // Columns present: an older export lacks the columns added since.
             let present: Vec<String> =
                 sqlx::query(sqlx::AssertSqlSafe(format!("PRAGMA table_info({table})")))
                     .fetch_all(&pool)
@@ -179,7 +179,7 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
                     .iter()
                     .map(|r| r.get::<String, _>("name"))
                     .collect();
-            // Lecture en JSON côté SQLite : types préservés sans dépendre du pilote.
+            // Reading as JSON on the SQLite side: types preserved without depending on the driver.
             let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "SELECT json_object({}) AS j FROM {table}",
                 json_cols(table, &present)

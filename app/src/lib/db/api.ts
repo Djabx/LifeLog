@@ -20,7 +20,7 @@ export interface SyncState {
   userId: string | null;
 }
 
-/** API exposée par le worker de base de données (appelée par RPC depuis l'UI). */
+/** API exposed by the database worker (called over RPC from the UI). */
 export interface StorageProblem {
   issue: 'locked' | 'unsupported' | 'error';
   detail: string;
@@ -81,7 +81,7 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     getMeta: (key: string) => store.getMeta(key),
     setMeta: (key: string, value: string) => store.setMeta(key, value),
 
-    // Fichiers joints
+    // Attached files
     listAttachments: (eventId: string) => attachments.list(eventId),
     attachmentCounts: (eventIds: string[]) => attachments.counts(eventIds),
     addAttachment: (eventId: string, file: { name: string; mime: string; bytes: Uint8Array; thumb?: string | null }) => attachments.add(eventId, file),
@@ -107,7 +107,7 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     exportJson: () => store.exportJson(),
     exportCsv: () => toCsv(store.listTrackers({ includeArchived: true }), store.listFields(), store.listAllEvents()),
 
-    /** Importe un fichier (SQLite ou JSON) par fusion. */
+    /** Imports a file (SQLite or JSON) by merging. */
     importFile: (bytes: Uint8Array) => {
       const isSqlite = new TextDecoder().decode(bytes.slice(0, 15)) === 'SQLite format 3';
       let changes: ChangeSet;
@@ -130,7 +130,7 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
       return erasing(() => store.merge(changes));
     },
 
-    // Synchronisation
+    // Synchronization
     changesSince: (hlc: string) => store.changesSince(hlc),
     maxHlc: () => store.maxHlc(),
     merge: (changes: ChangeSet) => erasing(() => store.merge(changes)),

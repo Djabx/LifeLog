@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Courbes de moyennes par période (une par mesure), avec des trous là où il n'y a pas de valeur. */
+  /** Curves of averages per period (one per measure), with gaps where there is no value. */
   import type { MeasurePoint } from '../../lib/domain/stats';
 
   let { series, labelOf, fmt }: {
@@ -30,7 +30,7 @@
   const x = (i: number) => PAD.left + (n <= 1 ? (W - PAD.left - PAD.right) / 2 : (i * (W - PAD.left - PAD.right)) / (n - 1));
   const y = (v: number) => PAD.top + (1 - (v - bounds.lo) / (bounds.hi - bounds.lo)) * (H - PAD.top - PAD.bottom);
 
-  /** Segments continus (sans valeur manquante) d'une série. */
+  /** Continuous segments (without a missing value) of a series. */
   function segments(points: MeasurePoint[]): string[] {
     const out: string[] = [];
     let cur: string[] = [];

@@ -1,10 +1,10 @@
-/** Catalogue d'unités UCUM proposées dans le formulaire de compteur. */
+/** Catalog of UCUM units offered in the tracker form. */
 import type { Key } from './i18n/fr';
 
 export interface UnitDef {
-  /** Code UCUM (les annotations {…} sont des unités « sans dimension » nommées). */
+  /** UCUM code (the {…} annotations are named « dimensionless » units). */
   code: string;
-  /** Libellé affiché, s'il diffère du code. */
+  /** Label shown, if it differs from the code. */
   label?: string | Key;
 }
 

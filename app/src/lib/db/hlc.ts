@@ -1,7 +1,7 @@
 /**
- * Horloge logique hybride (HLC).
- * Format : "<ms sur 13 chiffres>-<compteur sur 4 chiffres>-<device_id>",
- * comparable comme une simple chaîne.
+ * Hybrid logical clock (HLC).
+ * Format: "<ms on 13 digits>-<counter on 4 digits>-<device_id>",
+ * comparable as a plain string.
  */
 export class Hlc {
   private ms = 0;
@@ -12,7 +12,7 @@ export class Hlc {
     private readonly clock: () => number = Date.now,
   ) {}
 
-  /** Nouvelle estampille pour une écriture locale. */
+  /** New timestamp for a local write. */
   now(): string {
     const wall = this.clock();
     if (wall > this.ms) {
@@ -28,7 +28,7 @@ export class Hlc {
     return format(this.ms, this.counter, this.deviceId);
   }
 
-  /** Avance l'horloge après réception d'une estampille distante. */
+  /** Advances the clock after receiving a remote timestamp. */
   receive(remote: string): void {
     const parsed = parse(remote);
     if (!parsed) return;

@@ -1,4 +1,4 @@
-// Conversion des options WebAuthn (JSON base64url de webauthn-rs) vers l'API du navigateur, et retour.
+// Conversion of WebAuthn options (base64url JSON from webauthn-rs) to the browser API, and back.
 
 const b64urlToBuf = (s: string): ArrayBuffer => {
   const pad = '='.repeat((4 - (s.length % 4)) % 4);
@@ -21,13 +21,13 @@ export function supported(): boolean {
   return typeof window !== 'undefined' && !!window.PublicKeyCredential && !!navigator.credentials;
 }
 
-/** Crée une passkey (identifiant découvrable) à partir des options du serveur. */
+/** Creates a passkey (discoverable credential) from the server's options. */
 export async function create(options: Json): Promise<Json> {
   const pk = structuredClone(options.publicKey);
   pk.challenge = b64urlToBuf(pk.challenge);
   pk.user.id = b64urlToBuf(pk.user.id);
   pk.excludeCredentials = (pk.excludeCredentials ?? []).map((c: Json) => ({ ...c, id: b64urlToBuf(c.id) }));
-  // Passkey découvrable : nécessaire pour se connecter sans identifiant.
+  // Discoverable passkey: needed to sign in without an identifier.
   pk.authenticatorSelection = { ...(pk.authenticatorSelection ?? {}), residentKey: 'required', requireResidentKey: true, userVerification: 'required' };
   const cred = (await navigator.credentials.create({ publicKey: pk })) as PublicKeyCredential | null;
   if (!cred) throw new Error('Annulé');
@@ -45,7 +45,7 @@ export async function create(options: Json): Promise<Json> {
   };
 }
 
-/** Authentification par passkey découvrable. */
+/** Authentication with a discoverable passkey. */
 export async function get(options: Json): Promise<Json> {
   const pk = structuredClone(options.publicKey);
   pk.challenge = b64urlToBuf(pk.challenge);

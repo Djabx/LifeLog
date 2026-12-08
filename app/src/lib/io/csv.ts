@@ -6,7 +6,7 @@ function cell(v: string | number | null | undefined): string {
   return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-/** Heure locale de l'événement au format ISO avec décalage, ex. 2026-11-25T09:58:00+01:00. */
+/** Local time of the event in ISO format with offset, e.g. 2026-11-25T09:58:00+01:00. */
 export function localIso(e: Pick<LifeEvent, 'occurred_at' | 'tz_offset'>): string {
   const ms = Date.parse(e.occurred_at) + e.tz_offset * 60_000;
   const sign = e.tz_offset >= 0 ? '+' : '-';
@@ -15,7 +15,7 @@ export function localIso(e: Pick<LifeEvent, 'occurred_at' | 'tz_offset'>): strin
   return new Date(ms).toISOString().slice(0, 19) + off;
 }
 
-/** Export CSV « lecture seule » : une ligne par événement, une colonne par mesure. Les périodes ont une fin et une durée (minutes). */
+/** « Read-only » CSV export: one row per event, one column per measure. Spans have an end and a duration (minutes). */
 export function toCsv(trackers: Tracker[], fields: TrackerField[], events: LifeEvent[]): string {
   const byId = new Map(trackers.map((t) => [t.id, t]));
   const cols = fields.filter((f) => byId.has(f.tracker_id));

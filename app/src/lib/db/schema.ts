@@ -1,7 +1,7 @@
-/** Version du schéma de données (base locale et fichiers d'export). */
+/** Data schema version (local database and export files). */
 export const SCHEMA_VERSION = 1;
 
-/** Tables synchronisées et exportées, dans l'ordre d'insertion (clés étrangères). */
+/** Tables that are synced and exported, in insertion order (foreign keys). */
 export const SYNC_TABLES = ['tracker', 'tracker_field', 'event'] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
@@ -21,7 +21,7 @@ export const COLUMNS: Record<SyncTable, readonly string[]> = {
   ],
 };
 
-/** Schéma commun : base locale, fichier d'export. */
+/** Common schema: local database, export file. */
 export const DATA_SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
@@ -40,13 +40,13 @@ CREATE TABLE IF NOT EXISTS tracker (
   goal_period  TEXT CHECK (goal_period IN ('day','week','month')),
   sort_order   REAL NOT NULL DEFAULT 0,
   archived_at  TEXT,
-  -- Trophées : NULL = selon le type de compteur, 0 = non, 1 = oui.
+  -- Trophies: NULL = by tracker type, 0 = no, 1 = yes.
   achievements INTEGER,
-  -- Taille de la tuile : NULL = automatique, sinon small, normal, wide ou tall.
+  -- Tile size: NULL = automatic, otherwise small, normal, wide or tall.
   tile         TEXT,
-  -- Mettre en avant le prochain événement prévu (compte à rebours) : NULL ou 0 = non, 1 = oui.
+  -- Highlight the next planned event (countdown): NULL or 0 = no, 1 = yes.
   show_next    INTEGER,
-  -- Compteur de périodes, avec un début et une fin (sommeil, jeûne) : NULL ou 0 = non, 1 = oui.
+  -- Span tracker, with a start and an end (sleep, fasting): NULL or 0 = no, 1 = yes.
   span         INTEGER,
   -- What the tile shows big: NULL = automatic, else since, count, span, next, avg, goal,
   -- or measure:<field id>:last / measure:<field id>:sum:<day|week|month>.
@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS event (
   tz_offset    INTEGER NOT NULL,
   measures     TEXT,
   note         TEXT,
-  -- Fin d'une période (instant UTC), pour un compteur de périodes. NULL : instant, ou période en cours.
+  -- End of a span (UTC instant), for a span tracker. NULL: an instant, or a span in progress.
   ended_at     TEXT,
   -- Calendar an event comes from (JSON: feed, cal, uid, note). NULL: entered in LifeLog.
   source       TEXT,
@@ -98,7 +98,7 @@ CREATE INDEX IF NOT EXISTS event_by_tracker_time ON event(tracker_id, occurred_a
 CREATE INDEX IF NOT EXISTS event_by_updated ON event(updated_at);
 `;
 
-/** Colonnes ajoutées après la création du schéma : ajoutées aux bases existantes. */
+/** Columns added after the schema was created: added to existing databases. */
 export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[] = [
   { table: 'tracker', column: 'achievements', type: 'INTEGER' },
   { table: 'tracker', column: 'tile', type: 'TEXT' },
@@ -114,9 +114,9 @@ export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[]
 ];
 
 /**
- * Effacements définitifs : seul l'identifiant de la ligne effacée reste (avec la table et
- * l'estampille), pour que l'effacement se propage et qu'aucun appareil ne la ressuscite.
- * Synchronisée, mais jamais exportée : un export ne contient que des données.
+ * Permanent erasures: only the id of the erased row remains (with the table and
+ * the timestamp), so that the erasure propagates and no device brings it back.
+ * Synced, but never exported: an export contains only data.
  */
 export const PURGE_TABLES = ['tracker', 'tracker_field', 'event', 'attachment'] as const;
 export const PURGE_COLUMNS = ['id', 'tbl', 'updated_at', 'device_id'] as const;
@@ -140,7 +140,7 @@ export const ATTACHMENT_ADDED = [
   { column: 'held', type: 'INTEGER NOT NULL DEFAULT 1' },
 ] as const;
 
-/** Tables locales (les fichiers joints se synchronisent à part, leurs lignes seulement). */
+/** Local tables (attached files sync separately, only their rows do). */
 export const LOCAL_SCHEMA = `
 -- Files attached to entries (their content lives in the blob store, named by sha256).
 CREATE TABLE IF NOT EXISTS attachment (

@@ -41,7 +41,7 @@ pub fn new_secret() -> String {
     let mut bytes = [0u8; 24];
     rand::rngs::SysRng
         .try_fill_bytes(&mut bytes)
-        .expect("générateur aléatoire du système indisponible");
+        .expect("system random generator unavailable");
     format!(
         "whsec_{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)

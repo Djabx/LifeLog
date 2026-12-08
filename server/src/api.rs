@@ -1,4 +1,4 @@
-//! Routes HTTP de l'API.
+//! HTTP routes of the API.
 
 use crate::auth::{self, bearer, require_user, ApiToken, SESSION_COOKIE};
 use crate::db::{now, ChangeSet, Row};
@@ -70,7 +70,7 @@ pub async fn delete_identity(
     }
 }
 
-// ---------- synchronisation ----------
+// ---------- sync ----------
 
 #[derive(Deserialize)]
 pub struct ChangesQuery {
@@ -120,7 +120,7 @@ pub async fn push(
 
 // ---------- import / export ----------
 
-/// Session, ou jeton avec la portée demandée.
+/// Session, or token with the requested scope.
 async fn user_or_token(
     state: &AppState,
     jar: &CookieJar,
@@ -202,7 +202,7 @@ pub async fn export_data(
     }
 }
 
-// ---------- événements poussés de l'extérieur ----------
+// ---------- events pushed from outside ----------
 
 /// What an incoming event does on a span tracker (sleep, fasting).
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -223,7 +223,7 @@ pub struct NewEvent {
     ended_at: Option<String>,
     tz_offset: Option<i64>,
     note: Option<String>,
-    /// Clés : id du champ ou nom (insensible à la casse).
+    /// Keys: field id or name (case-insensitive).
     measures: Option<Map<String, Value>>,
     /// Span trackers only: start or end a period in two calls.
     action: Option<SpanAction>,
@@ -441,7 +441,7 @@ fn parse_body(body: &Bytes, q: EventQuery) -> Result<NewEvent, AppError> {
     Ok(ev)
 }
 
-/// POST /api/v1/trackers/{id}/events — session ou jeton `events:write`.
+/// POST /api/v1/trackers/{id}/events — session or `events:write` token.
 pub async fn add_event(
     State(state): State<AppState>,
     jar: CookieJar,
@@ -492,7 +492,7 @@ pub async fn hook_url(
     hook_inner(&state, &token, q, &body).await
 }
 
-/// POST /hooks avec `Authorization: Bearer lt_…` (le jeton n'apparaît pas dans les logs d'accès).
+/// POST /hooks with `Authorization: Bearer lt_…` (the token does not appear in the access logs).
 pub async fn hook_header(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -503,7 +503,7 @@ pub async fn hook_header(
     hook_inner(&state, &token, q, &body).await
 }
 
-// ---------- jetons ----------
+// ---------- tokens ----------
 
 pub async fn list_tokens(
     State(state): State<AppState>,

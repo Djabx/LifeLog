@@ -18,10 +18,10 @@ export interface Identity {
   last_used_at: string | null;
 }
 
-/** État de la synchronisation (rempli par le client de sync en mode auto-hébergé). */
+/** Sync state (filled by the sync client in self-hosted mode). */
 export const sync = $state({
   mode: 'solo' as 'solo' | 'server',
-  /** Détection du serveur et de la session terminée (évite d'afficher l'accueil puis la connexion). */
+  /** Detection of the server and of the finished session (avoids showing the home screen then sign-in). */
   checked: false,
   health: null as Health | null,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,

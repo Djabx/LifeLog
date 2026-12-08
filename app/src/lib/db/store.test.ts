@@ -96,8 +96,8 @@ describe('Store', () => {
     const t = a.saveTracker({ name: 'Eau', icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null });
     b.merge(a.snapshot());
     a.saveTracker({ ...t, name: 'Eau (A)' });
-    await new Promise((r) => setTimeout(r, 5)); // sinon même milliseconde : départage par appareil
-    b.saveTracker({ ...t, name: 'Eau (B)' }); // plus récent
+    await new Promise((r) => setTimeout(r, 5)); // otherwise same millisecond: tie broken by device
+    b.saveTracker({ ...t, name: 'Eau (B)' }); // newer
     const sa = a.snapshot();
     const sb = b.snapshot();
     const first = a.merge(sb);
@@ -164,7 +164,7 @@ describe('Store', () => {
     await new Promise((r) => setTimeout(r, 5));
     a.deleteTracker(t.id);
     const b = await newStore();
-    b.merge(a.snapshot()); // autre appareil : voit la suppression
+    b.merge(a.snapshot()); // other device: sees the deletion
     expect(b.getTracker(t.id)).toBeNull();
     const sum = a.merge(backup);
     expect(sum.stillDeleted).toBe(1);
@@ -173,10 +173,10 @@ describe('Store', () => {
 
     a.restoreTracker(t.id);
     expect(a.getTracker(t.id)?.name).toBe('Cigarette');
-    expect(a.listEvents(t.id).map((e) => e.id)).toEqual([kept.id]); // l'événement supprimé avant reste supprimé
+    expect(a.listEvents(t.id).map((e) => e.id)).toEqual([kept.id]); // the event deleted earlier stays deleted
     expect(a.listDeletedTrackers()).toHaveLength(0);
 
-    // La restauration gagne la fusion sur l'appareil qui avait vu la suppression.
+    // The restore wins the merge on the device that had seen the deletion.
     b.merge(a.snapshot());
     expect(b.listEvents(t.id)).toHaveLength(1);
     expect(b.getTracker(t.id)?.name).toBe('Cigarette');
@@ -207,11 +207,11 @@ describe('Store', () => {
       for (const table of ['tracker', 'tracker_field', 'event']) expect(count(sql, table)).toBe(0);
       expect(sql.all('SELECT * FROM purge')).toEqual([expect.objectContaining({ id: t.id, tbl: 'tracker' })]);
     }
-    // Un appareil en retard renvoie les anciennes lignes : elles ne reviennent pas.
+    // A late device sends back the old rows: they do not come back.
     const sum = a.merge(stale);
     expect(sum.inserted + sum.updated).toBe(0);
     expect(count(sqlA, 'event')).toBe(0);
-    // L'export ne contient que des données.
+    // The export contains only data.
     expect(a.snapshot()).toEqual({ tracker: [], tracker_field: [], event: [] });
   });
 
@@ -233,7 +233,7 @@ describe('Store', () => {
     b.merge(a.changesSince(''));
     expect(b.listDeletedEvents()).toHaveLength(1);
     a.purgeEvent(e2.id);
-    a.purgeEvent(e1.id); // pas à la corbeille : ignoré
+    a.purgeEvent(e1.id); // not in the trash: ignored
     expect(sqlA.all('SELECT id FROM event')).toEqual([{ id: e1.id }]);
     b.merge(a.changesSince(''));
     expect(b.listDeletedEvents()).toHaveLength(0);
@@ -330,7 +330,7 @@ describe('Store', () => {
     expect(b.getTracker(t.id)!.achievements).toBe(1);
     a.saveTracker({ id: t.id, name: 'Tension', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null });
     expect(a.getTracker(t.id)!.achievements).toBe(1);
-    // La taille de la tuile arrive de la même façon sur une ancienne base.
+    // The tile size arrives the same way on an old database.
     expect(a.getTracker(t.id)!.tile).toBeNull();
   });
 

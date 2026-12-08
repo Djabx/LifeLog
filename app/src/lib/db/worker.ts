@@ -7,22 +7,22 @@ import { MemoryBlobs, OpfsBlobs } from './blobs';
 
 type Req = { id: number; method: keyof Api; args: unknown[] };
 
-/** Pourquoi la base n'a pas pu s'ouvrir sur l'appareil. */
+/** Why the database could not be opened on the device. */
 export type StorageIssue = 'locked' | 'unsupported' | 'error';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Canal entre les onglets LifeLog de cette adresse. Un seul onglet à la fois peut ouvrir la base
- * sur l'appareil (OPFS) : le nouvel onglet demande la main (« claim ») et celui qui la tient la
- * lui cède (voir `handOver`), au lieu de laisser l'utilisateur chercher l'onglet fautif.
+ * Channel between the LifeLog tabs of this address. Only one tab at a time can open the database
+ * on the device (OPFS): the new tab asks to take over (« claim ») and the one holding it
+ * hands it over (see `handOver`), instead of leaving the user to hunt for the offending tab.
  */
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('lifelog-db');
 
 /**
- * Ouvre la base sur l'appareil. Si un autre onglet la tient, on lui demande de la céder et on
- * réessaie quelques secondes (le temps qu'il la ferme, ou que l'onglet précédent finisse de se
- * fermer au rechargement). Un onglet en veille peut ne pas répondre : on abandonne alors.
+ * Opens the database on the device. If another tab holds it, ask it to hand it over and
+ * retry for a few seconds (the time it takes to close it, or for the previous tab to finish
+ * closing on reload). A sleeping tab may not answer: we then give up.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function openPool(sqlite3: any) {
@@ -45,7 +45,7 @@ function issueOf(e: unknown): StorageIssue {
   return 'error';
 }
 
-/** Vrai quand cet onglet a cédé la base à un autre : il ne peut plus rien lire ni écrire. */
+/** True once this tab has handed the database to another: it can no longer read or write anything. */
 let displaced = false;
 
 const ready = (async () => {
@@ -61,7 +61,7 @@ const ready = (async () => {
   }
 })();
 
-/** Un autre onglet vient d'ouvrir LifeLog : on ferme la base pour la lui laisser. */
+/** Another tab has just opened LifeLog: we close the database to leave it to that tab. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function handOver(db: any, pool: any) {
   if (displaced) return;

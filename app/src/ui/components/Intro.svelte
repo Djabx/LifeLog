@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Présentation de LifeLog : l'idée. Écran de connexion et À propos. */
+  /** Presentation of LifeLog: the idea. Sign-in screen and About. */
   import { t } from '../../lib/i18n/index.svelte';
 
   let { more = true }: { more?: boolean } = $props();
