@@ -36,7 +36,7 @@ describe('spanFigure', () => {
       NOW,
     );
     expect(f.live).toBeUndefined();
-    expect(f.sub).toContain('ended');
+    expect(f.sub).toMatch(/^ended .* · next period in 9 days$/);
     expect(f.sub).toContain('next period in 9 days');
     expect(f.sub).not.toContain('average');
   });
