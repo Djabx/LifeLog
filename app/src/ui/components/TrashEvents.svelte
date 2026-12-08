@@ -1,6 +1,6 @@
 <script lang="ts">
   import { db } from '../../lib/db/client';
-  import { TRASH_DAYS } from '../../lib/db/store';
+  import { purgeDate } from '../../lib/db/store';
   import { fmtDate, fmtDateTime, t } from '../../lib/i18n/index.svelte';
   import { toast } from '../../lib/state.svelte';
   import type { DeletedEvent } from '../../lib/db/store';
@@ -11,7 +11,6 @@
    */
   let { events, withTracker = true }: { events: DeletedEvent[]; withTracker?: boolean } = $props();
 
-  const purgeDate = (deletedAt: string) => new Date(Date.parse(deletedAt) + TRASH_DAYS * 86_400_000).toISOString();
 </script>
 
 <ul class="list">

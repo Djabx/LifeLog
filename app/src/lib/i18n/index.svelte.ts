@@ -27,6 +27,12 @@ export function setLang(lang: Lang) {
   document.documentElement.lang = lang;
 }
 
+/** The translation of `key`, or `fallback` when the key does not exist. */
+export function tOr(key: string, fallback: string): string {
+  const v = t(key as Key);
+  return v === key ? fallback : v;
+}
+
 export function t(key: Key, params: Record<string, string | number> = {}): string {
   const s = dicts[i18n.lang][key] ?? fr[key] ?? key;
   return s.replace(/\{(\w+)\}/g, (_, k) => (k in params ? String(params[k]) : `{${k}}`));
