@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.1](https://github.com/Djabx/LifeLog/compare/v0.20.0...v0.20.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **server:** delete a forge account and its links in one transaction ([a3b6959](https://github.com/Djabx/LifeLog/commit/a3b6959c0a0e932772f84b97360cf511898070f8))
+* **server:** keep serving after a panic poisoned an in-memory lock ([ff9e78d](https://github.com/Djabx/LifeLog/commit/ff9e78deeb16bcc048801a3e70b9def1dc8fc594))
+
 ## [0.20.0](https://github.com/Djabx/LifeLog/compare/v0.19.0...v0.20.0) (2026-12-08)
 
 
