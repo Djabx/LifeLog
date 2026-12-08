@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/Djabx/LifeLog/compare/v0.19.0...v0.20.0) (2026-12-08)
+
+
+### Features
+
+* **app:** hide the +1 button on the home tile per tracker ([df53e3c](https://github.com/Djabx/LifeLog/commit/df53e3c25dc8a7fbc238bca72749be0667e1c81d))
+
 ## [0.19.0](https://github.com/Djabx/LifeLog/compare/v0.18.0...v0.19.0) (2026-12-08)
 
 
