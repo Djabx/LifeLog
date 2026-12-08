@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { CHART_WINDOW, rangeLabel } from '../../lib/chart-range';
   import { acceptsManual } from '../../lib/domain/logbutton';
   import type { ForgeKind } from '../../lib/forges';
   import { HAND, originOf, type Origin } from '../../lib/origin';
@@ -68,17 +69,16 @@
   $effect.pre(() => {
     if (tracker?.goal_period) chartPeriod = tracker.goal_period;
   });
-  const WINDOW: Record<ChartPeriod, number> = { day: 14, week: 12, month: 12, year: 10 };
   /** Span trackers chart hours per period; the others count events. */
   const hours = (e: LifeEvent) => durationOf(e) / 3_600_000;
   /** Up to half the chart goes to the periods ahead that hold planned events. */
-  const lead = $derived(sv ? leadPeriods(sv.upcoming, chartPeriod, clock.now, localOffset(), Math.floor(WINDOW[chartPeriod] / 2)) : 0);
+  const lead = $derived(sv ? leadPeriods(sv.upcoming, chartPeriod, clock.now, localOffset(), Math.floor(CHART_WINDOW[chartPeriod] / 2)) : 0);
   const series = $derived(
-    sv ? periodSeries(sv.events, chartPeriod, WINDOW[chartPeriod], clock.now, localOffset(), chartOffset, sv.span ? hours : undefined, lead) : [],
+    sv ? periodSeries(sv.events, chartPeriod, CHART_WINDOW[chartPeriod], clock.now, localOffset(), chartOffset, sv.span ? hours : undefined, lead) : [],
   );
   /** Planned events of the same periods, drawn on top of the bars. */
   const plannedSeries = $derived(
-    sv ? periodSeries(sv.upcoming, chartPeriod, WINDOW[chartPeriod], clock.now, localOffset(), chartOffset, sv.span ? hours : undefined, lead) : [],
+    sv ? periodSeries(sv.upcoming, chartPeriod, CHART_WINDOW[chartPeriod], clock.now, localOffset(), chartOffset, sv.span ? hours : undefined, lead) : [],
   );
   const bars = $derived(series.map((d, i) => ({ ...d, planned: plannedSeries[i]?.count ?? 0 })));
   const seriesTotal = $derived(series.reduce((n, d) => n + d.count, 0));
@@ -117,18 +117,6 @@
   function setPeriod(p: ChartPeriod) {
     chartPeriod = p;
     chartOffset = 0;
-  }
-  /** « 3 – 16 nov. 2026 », « déc. 2025 – nov. 2026 », « 2017 – 2026 ». */
-  function rangeLabel(): string {
-    if (!series.length) return '';
-    const first = series[0].key;
-    const last = series[series.length - 1].key;
-    if (chartPeriod === 'year') return `${first} – ${last}`;
-    const fmt = fmtKey;
-    if (chartPeriod === 'month') return `${fmt(first, { month: 'short', year: 'numeric' })} – ${fmt(last, { month: 'short', year: 'numeric' })}`;
-    // Week: from the Monday of the first to the Sunday of the last.
-    const end = chartPeriod === 'week' ? new Date(Date.parse(last + 'T12:00:00Z') + 6 * 86_400_000).toISOString().slice(0, 10) : last;
-    return `${fmt(first, { day: 'numeric', month: 'short' })} – ${fmt(end, { day: 'numeric', month: 'short', year: 'numeric' })}`;
   }
   /** The calendar follows the measure picked for the chart; « all measures » keeps the count. */
   const calField = $derived(sv?.fields.find((f) => f.id === chartShow) ?? null);
@@ -387,7 +375,7 @@
         <div class="row chart-nav">
           <button class="icon-btn" disabled={!hasOlder} onclick={() => chartOffset++} aria-label={t('detail.chart.older')} title={t('detail.chart.older')}>‹</button>
           <div class="grow range">
-            <div>{rangeLabel()}</div>
+            <div>{series.length ? rangeLabel(series[0].key, series[series.length - 1].key, chartPeriod) : ''}</div>
             <div class="small muted">{sv.span ? t('span.total', { d: clockDuration(seriesTotal * 3_600_000) }) : t('detail.chart.total', { n: seriesTotal })}{#if plannedTotal}{' · '}{sv.span ? t('span.planned', { d: clockDuration(plannedTotal * 3_600_000) }) : t('detail.chart.planned', { n: plannedTotal })}{/if}</div>
             {#if chartOffset !== 0}
               <button class="linkish small" onclick={() => (chartOffset = 0)}>{t('detail.chart.latest')}</button>
