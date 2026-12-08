@@ -47,7 +47,7 @@ describe('stats', () => {
 
   it('séries de jours et jour local', () => {
     const t = tracker({ display_mode: 'frequency', polarity: 'good' });
-    // 23h30 UTC = 00h30 à Paris : compte pour le lendemain.
+    // 23:30 UTC = 00:30 in Paris: counts for the next day.
     const base = Date.parse('2026-03-01T23:30:00Z');
     const events = [ev(base), ev(base + DAY), ev(base + 2 * DAY), ev(base + 5 * DAY)];
     const s = computeStats(t, events, base + 5 * DAY + 3600_000, 60);
@@ -61,10 +61,10 @@ describe('stats', () => {
     const created = Date.parse('2026-11-02T08:00:00Z'); // lundi
     const t = tracker({ created_at: new Date(created).toISOString(), goal_kind: 'max', goal_count: 2, goal_period: 'week' });
     const events = [
-      ev(created + 1 * DAY), ev(created + 2 * DAY), ev(created + 3 * DAY), // semaine 1 : 3 > 2
-      ev(created + 8 * DAY), // semaine 2 : ok
-      // semaine 3 : 0, ok
-      ev(created + 22 * DAY), // semaine 4 (en cours) : 1
+      ev(created + 1 * DAY), ev(created + 2 * DAY), ev(created + 3 * DAY), // week 1: 3 > 2
+      ev(created + 8 * DAY), // week 2: ok
+      // week 3: 0, ok
+      ev(created + 22 * DAY), // week 4 (in progress): 1
     ];
     const g = goalStatus(t, events, created + 23 * DAY, 60)!;
     expect(g.current).toBe(1);

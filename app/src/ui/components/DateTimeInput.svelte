@@ -1,10 +1,10 @@
 <script lang="ts">
   /**
-   * Sélecteur date + heure : un bouton qui affiche l'instant choisi, et qui ouvre un
-   * calendrier (semaine du lundi ; les jours futurs servent aux événements prévus) et deux grilles à toucher pour
-   * l'heure (00 à 23) et les minutes (de 5 en 5). Même rendu dans tous les navigateurs,
-   * toujours jour/mois et 24 h, quelle que soit la langue du navigateur.
-   * value : instant en millisecondes, interprété en heure locale.
+   * Date + time picker: a button that shows the chosen instant, and opens a
+   * calendar (week starting Monday; future days are used for planned events) and two tap grids for
+   * the hour (00 to 23) and the minutes (in steps of 5). Same rendering in every browser,
+   * always day/month and 24 h, whatever the browser's language.
+   * value: instant in milliseconds, interpreted in local time.
    */
   import { locale, t } from '../../lib/i18n/index.svelte';
 
@@ -17,15 +17,15 @@
   let open = $state(false);
   const pad = (n: number) => String(n).padStart(2, '0');
   const sel = $derived(new Date(value));
-  /** Mois affiché dans le calendrier (1er du mois). */
+  /** Month shown in the calendar (1st of the month). */
   let shown = $state(new Date());
   /**
-   * Vue du calendrier : les jours d'un mois, les 12 mois d'une année, ou une page
-   * d'années. Toucher le titre remonte d'un niveau, pour aller loin dans le passé
-   * (une date de naissance) sans défiler mois par mois.
+   * Calendar view: the days of a month, the 12 months of a year, or a page
+   * of years. Tapping the title goes up one level, to reach far into the past
+   * (a birth date) without scrolling month by month.
    */
   let view = $state<'days' | 'months' | 'years'>('days');
-  /** Page d'années affichée : 0 = les YEARS_PER_PAGE années jusqu'à l'année en cours, 1 = les précédentes, -1 = les suivantes. */
+  /** Year page shown: 0 = the YEARS_PER_PAGE years up to the current year, 1 = the previous ones, -1 = the next ones. */
   let yearPage = $state(0);
   const YEARS_PER_PAGE = 20;
   $effect(() => {
@@ -40,7 +40,7 @@
       ` · ${pad(sel.getHours())}:${pad(sel.getMinutes())}`,
   );
   const monthTitle = $derived(new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(shown));
-  /** Initiales des jours, du lundi au dimanche (5 janvier 2026 est un lundi). */
+  /** Day initials, Monday to Sunday (5 January 2026 is a Monday). */
   const weekdays = $derived(
     Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(locale(), { weekday: 'narrow' }).format(new Date(2026, 0, 5 + i))),
   );
@@ -56,12 +56,12 @@
   const monthNames = $derived(
     Array.from({ length: 12 }, (_, m) => new Intl.DateTimeFormat(locale(), { month: 'short' }).format(new Date(2026, m, 1))),
   );
-  /** Années de la page courante, de la plus ancienne à la plus récente. */
+  /** Years of the current page, from the oldest to the newest. */
   const years = $derived(
     Array.from({ length: YEARS_PER_PAGE }, (_, i) => thisYear - yearPage * YEARS_PER_PAGE - (YEARS_PER_PAGE - 1) + i),
   );
 
-  /** 6 semaines à partir du lundi qui précède (ou est) le 1er du mois. */
+  /** 6 weeks starting from the Monday that precedes (or is) the 1st of the month. */
   const days = $derived.by(() => {
     const first = shown;
     const start = new Date(first.getFullYear(), first.getMonth(), 1 - ((first.getDay() + 6) % 7));

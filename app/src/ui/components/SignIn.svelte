@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Connexion à un serveur LifeLog : passkey, fournisseurs OIDC, création de compte. */
+  /** Sign-in to a LifeLog server: passkey, OIDC providers, account creation. */
   import { sync } from '../../lib/sync/sync.svelte';
   import { passkeyLogin, passkeyRegister } from '../../lib/sync/client';
   import { supported } from '../../lib/sync/webauthn';
@@ -7,7 +7,7 @@
   import { toast } from '../../lib/state.svelte';
   import { hashParams } from '../../lib/router.svelte';
 
-  /** Phrase d'invitation : inutile sur l'écran de connexion, qui a déjà la sienne. */
+  /** Invitation sentence: useless on the sign-in screen, which already has its own. */
   let { intro = true }: { intro?: boolean } = $props();
 
   let busy = $state(false);
@@ -31,7 +31,7 @@
 <div class="card stack">
   {#if authError}<p class="banner warn" style="margin:0">{authError}</p>{/if}
   {#if intro}<p style="margin:0">{t('sync.signedOut')}</p>{/if}
-  <!-- Le fournisseur d'identité d'abord : c'est la voie normale sur un serveur qui en a un. -->
+  <!-- The identity provider first: it is the normal route on a server that has one. -->
   {#each sync.health?.auth.oidc ?? [] as p (p.id)}
     <a class="btn primary" href="/auth/oidc/{p.id}/start">🔐 {t('sync.signInWith', { name: p.name })}</a>
   {/each}

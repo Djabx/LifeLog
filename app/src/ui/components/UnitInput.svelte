@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Choix d'une unité : liste classée (codes UCUM), ou saisie libre avec « Autre… ». */
+  /** Choice of a unit: sorted list (UCUM codes), or free entry with « Autre… ». */
   import { ALL_UNITS, UNIT_GROUPS } from '../../lib/catalog';
   import { t } from '../../lib/i18n/index.svelte';
   import { unitLabel } from '../../lib/templates';

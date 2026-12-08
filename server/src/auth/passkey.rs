@@ -1,4 +1,4 @@
-//! Connexion et inscription par passkey (WebAuthn, identifiants découvrables).
+//! Sign-in and sign-up with a passkey (WebAuthn, discoverable credentials).
 
 use super::{may_register, optional_user, session_cookie};
 use crate::error::AppError;
@@ -43,7 +43,7 @@ pub struct RegisterStart {
     pub display_name: Option<String>,
 }
 
-/// Démarre l'ajout d'une passkey : à un compte connecté, ou pour créer un compte.
+/// Starts adding a passkey: to a signed-in account, or to create an account.
 pub async fn register_start(
     State(state): State<AppState>,
     jar: CookieJar,
@@ -120,7 +120,7 @@ pub async fn register_finish(
     else {
         return Err(AppError::BadRequest("défi expiré, recommence".into()));
     };
-    // Un ajout à un compte existant exige toujours la même session.
+    // Adding to an existing account always requires the same session.
     if !new_user
         && optional_user(&state, &jar).await?.as_deref() != Some(user_id.to_string().as_str())
     {

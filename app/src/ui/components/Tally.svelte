@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
-   * Bâtons de comptage : `target` bâtons groupés par cinq (quatre + un barré),
-   * les `current` premiers pleins. Au-delà de la cible, les bâtons en trop
-   * prennent la couleur `overColor`.
+   * Tally sticks: `target` sticks grouped by five (four + one crossing them),
+   * the first `current` filled. Beyond the target, the extra sticks
+   * take the `overColor` colour.
    */
   let { current, target, color, overColor = color, label }: {
     current: number; target: number; color: string; overColor?: string; label: string;

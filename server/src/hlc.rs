@@ -1,4 +1,4 @@
-//! Horloge logique hybride côté serveur (événements créés par webhook ou API).
+//! Hybrid logical clock on the server side (events created by webhook or API).
 use std::sync::Mutex;
 
 pub const SERVER_DEVICE: &str = "server";

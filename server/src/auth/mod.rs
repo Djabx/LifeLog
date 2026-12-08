@@ -1,4 +1,4 @@
-//! Comptes, sessions et jetons d'API. Aucun mot de passe : passkeys ou OIDC uniquement.
+//! Accounts, sessions and API tokens. No password: passkeys or OIDC only.
 
 pub mod oidc;
 pub mod passkey;
@@ -21,12 +21,12 @@ use std::time::{Duration, Instant};
 pub const SESSION_COOKIE: &str = "lifelog_session";
 const SESSION_DAYS: i64 = 90;
 
-/// 256 bits aléatoires, encodés en base64url.
+/// 256 random bits, base64url-encoded.
 pub fn random_token(prefix: &str) -> String {
     let mut bytes = [0u8; 32];
     rand::rngs::SysRng
         .try_fill_bytes(&mut bytes)
-        .expect("générateur aléatoire du système indisponible");
+        .expect("system random generator unavailable");
     format!(
         "{prefix}{}",
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
@@ -64,7 +64,7 @@ pub struct TokenInfo {
     pub last_used_at: Option<String>,
 }
 
-/// Jeton d'API authentifié.
+/// Authenticated API token.
 #[derive(Debug, Clone)]
 pub struct ApiToken {
     pub id: String,
@@ -127,8 +127,8 @@ impl Db {
         Ok(())
     }
 
-    /// Utilisateur lié à une identité (fournisseur, sujet), et met à jour sa date d'utilisation.
-    /// Renseigne le nom du compte et le libellé de l'identité s'ils sont encore vides.
+    /// User linked to an identity (provider, subject), and updates its last-used date.
+    /// Fills in the account name and the identity label if they are still empty.
     pub async fn fill_profile(
         &self,
         user_id: &str,
@@ -230,7 +230,7 @@ impl Db {
         .collect())
     }
 
-    /// Supprime une identité, sauf la dernière (on ne peut pas se bloquer dehors).
+    /// Removes an identity, except the last one (you cannot lock yourself out).
     pub async fn delete_identity(&self, user_id: &str, id: &str) -> Result<bool> {
         let count: i64 = sqlx::query("SELECT COUNT(*) AS n FROM identity WHERE user_id = $1")
             .bind(user_id)
@@ -373,7 +373,7 @@ impl Db {
     }
 }
 
-/// Cookie de session.
+/// Session cookie.
 pub fn session_cookie(state: &AppState, token: String) -> Cookie<'static> {
     Cookie::build((SESSION_COOKIE, token))
         .path("/")
@@ -401,7 +401,7 @@ pub async fn require_user_limited(
     Ok(uid)
 }
 
-/// Utilisateur connecté (cookie de session), ou 401.
+/// Signed-in user (session cookie), or 401.
 pub async fn require_user(state: &AppState, jar: &CookieJar) -> Result<String, AppError> {
     let Some(c) = jar.get(SESSION_COOKIE) else {
         return Err(AppError::Unauthorized);
@@ -429,7 +429,7 @@ pub fn bearer(headers: &HeaderMap) -> Option<&str> {
         .map(str::trim)
 }
 
-/// Peut-on créer un compte par ce moyen ?
+/// Can an account be created this way?
 pub fn may_register(state: &AppState, provider: Option<&str>) -> bool {
     if !state.config.registration_enabled {
         return false;
@@ -445,7 +445,7 @@ pub fn may_register(state: &AppState, provider: Option<&str>) -> bool {
     }
 }
 
-/// Petit stockage en mémoire à durée limitée (défis WebAuthn, états OIDC).
+/// Small in-memory store with limited lifetime (WebAuthn challenges, OIDC states).
 pub struct Ephemeral<T> {
     items: Mutex<HashMap<String, (Instant, T)>>,
     ttl: Duration,
@@ -475,7 +475,7 @@ impl<T> Ephemeral<T> {
     }
 }
 
-/// Limiteur de débit simple par clé (fenêtre glissante d'une minute).
+/// Simple per-key rate limiter (sliding one-minute window).
 pub struct RateLimiter {
     hits: Mutex<HashMap<String, Vec<Instant>>>,
     per_minute: usize,

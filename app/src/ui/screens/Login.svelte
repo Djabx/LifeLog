@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Écran de connexion, affiché avant tout le reste quand l'app est servie par un serveur LifeLog. */
+  /** Sign-in screen, shown before everything else when the app is served by a LifeLog server. */
   import { t } from '../../lib/i18n/index.svelte';
   import SignIn from '../components/SignIn.svelte';
   import Intro from '../components/Intro.svelte';

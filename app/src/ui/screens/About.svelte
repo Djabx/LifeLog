@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Page « À propos » : l'idée de LifeLog et où sont les données. */
+  /** « À propos » page: the idea of LifeLog and where the data lives. */
   import { t } from '../../lib/i18n/index.svelte';
   import { back } from '../../lib/router.svelte';
   import AboutContent from '../components/AboutContent.svelte';

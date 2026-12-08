@@ -1,4 +1,4 @@
-/** UUIDv7 (RFC 9562) : 48 bits de timestamp ms + aléa. Triable dans le temps. */
+/** UUIDv7 (RFC 9562): 48-bit ms timestamp + randomness. Sortable by time. */
 export function uuidv7(now: number = Date.now()): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
@@ -39,7 +39,7 @@ export async function nameUuid(prefix: string, ...parts: string[]): Promise<stri
   return formatUuid(b);
 }
 
-/** Identifiant court d'appareil (aléatoire, persistant dans meta). */
+/** Short device identifier (random, persisted in meta). */
 export function newDeviceId(): string {
   const bytes = new Uint8Array(8);
   crypto.getRandomValues(bytes);

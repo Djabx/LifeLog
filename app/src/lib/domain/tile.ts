@@ -3,14 +3,14 @@ import type { Display } from './display';
 
 export const TILE_SIZES: readonly TileSize[] = ['small', 'normal', 'wide', 'tall'];
 
-/** Objectif assez petit pour être montré en bâtons (voir la tuile). */
+/** Goal small enough to be shown as tally sticks (see the tile). */
 export const TALLY_MAX = 15;
 
 /**
- * Taille de la tuile d'un compteur sur l'accueil. Choisie par l'utilisateur, ou
- * automatiquement selon ce que la tuile affiche : large pour le temps depuis la dernière
- * fois, les périodes et la dernière mesure (avec sa courbe), haute pour un petit objectif
- * (les bâtons), normale sinon.
+ * Size of a tracker's tile on the home screen. Chosen by the user, or
+ * automatically from what the tile shows: wide for the time since the last
+ * time, spans and the last measure (with its curve), tall for a small goal
+ * (the sticks), normal otherwise.
  */
 export function tileSize(tracker: Pick<Tracker, 'tile' | 'goal_count' | 'span'>, display: Display): TileSize {
   if (tracker.tile && TILE_SIZES.includes(tracker.tile)) return tracker.tile;

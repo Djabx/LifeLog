@@ -1,5 +1,5 @@
-//! Accès base de données (PostgreSQL ou SQLite) via le pilote `Any` de sqlx.
-//! Le SQL est commun aux deux moteurs (placeholders `$1`, `ON CONFLICT`, `RETURNING`).
+//! Database access (PostgreSQL or SQLite) through sqlx's `Any` driver.
+//! The SQL is common to both engines (placeholders `$1`, `ON CONFLICT`, `RETURNING`).
 
 use anyhow::{Context, Result};
 use serde::Serialize;
@@ -30,7 +30,7 @@ pub const TABLES: [&str; 3] = ["tracker", "tracker_field", "event"];
 /// export files do not carry).
 pub const SYNC_TABLES: [&str; 4] = ["tracker", "tracker_field", "event", "attachment"];
 
-/// Effacement définitif : identifiant de la ligne effacée, sans aucun contenu.
+/// Permanent erasure: id of the erased row, with no content.
 const PURGE_COLUMNS: &[(&str, Ty)] = &[
     ("id", Ty::Text),
     ("tbl", Ty::Text),
@@ -110,7 +110,7 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
     }
 }
 
-/// Lot de lignes, par table.
+/// Batch of rows, per table.
 #[derive(Debug, Default, Clone, Serialize, serde::Deserialize)]
 pub struct ChangeSet {
     #[serde(default)]
@@ -122,7 +122,7 @@ pub struct ChangeSet {
     /// Files attached to entries (the row only: contents go through `/blobs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachment: Vec<Row>,
-    /// Effacements définitifs (synchronisés, jamais exportés).
+    /// Permanent erasures (synced, never exported).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub purge: Vec<Row>,
 }
@@ -165,7 +165,7 @@ pub struct MergeSummary {
     pub ignored: u64,
 }
 
-/// Normalise une ligne entrante : colonnes connues, types attendus. `None` si invalide.
+/// Normalizes an incoming row: known columns, expected types. `None` if invalid.
 pub fn sanitize(table: &str, raw: &Row) -> Option<Row> {
     let mut out = Map::new();
     for (col, ty) in columns(table) {
@@ -313,7 +313,7 @@ impl Db {
         };
         let mut opts = AnyPoolOptions::new();
         if backend == Backend::Sqlite {
-            // SQLite : un seul écrivain, et les clés étrangères à activer par connexion.
+            // SQLite: a single writer, and foreign keys to enable per connection.
             opts = opts.max_connections(1).after_connect(|conn, _| {
                 Box::pin(async move {
                     sqlx::query("PRAGMA foreign_keys = ON")
@@ -336,7 +336,7 @@ impl Db {
 
     async fn migrate(&self) -> Result<()> {
         let mut conn = self.pool.acquire().await?;
-        // PostgreSQL : un seul processus migre à la fois.
+        // PostgreSQL: only one process migrates at a time.
         if self.backend == Backend::Postgres {
             sqlx::query("SELECT pg_advisory_lock(7419221)")
                 .execute(&mut *conn)
@@ -389,9 +389,9 @@ impl Db {
         Ok(())
     }
 
-    // ---------- synchronisation ----------
+    // ---------- sync ----------
 
-    /// Fusionne des lignes (règle last-writer-wins par `updated_at`) et renvoie le résumé.
+    /// Merges rows (last-writer-wins rule by `updated_at`) and returns the summary.
     /// The outgoing webhooks of the changed events are queued in the same transaction.
     pub async fn apply(&self, user_id: &str, changes: &ChangeSet) -> Result<MergeSummary> {
         self.apply_with(user_id, changes, true).await
@@ -407,12 +407,12 @@ impl Db {
         let mut sum = MergeSummary::default();
         let mut events: Vec<crate::outhooks::Change> = Vec::new();
         let mut tx = self.pool.begin().await?;
-        // Verrouille le compteur de séquence : les poussées sont sérialisées, et l'ordre
-        // des server_seq suit l'ordre de validation (aucune ligne « sautée » au pull).
+        // Locks the sequence counter: pushes are serialized, and the order
+        // of server_seq follows the commit order (no row « skipped » on pull).
         sqlx::query("UPDATE seq_counter SET value = value WHERE id = 1")
             .execute(&mut *tx)
             .await?;
-        // Les effacements d'abord : une ligne effacée ne revient jamais, même plus récente.
+        // Erasures first: an erased row never comes back, even a newer one.
         for raw in &changes.purge {
             let Some(row) = sanitize("purge", raw) else {
                 sum.ignored += 1;
@@ -614,7 +614,7 @@ impl Db {
         Ok(sum)
     }
 
-    /// Lignes de l'utilisateur avec `server_seq > cursor`, par ordre de séquence.
+    /// The user's rows with `server_seq > cursor`, in sequence order.
     pub async fn changes_since(
         &self,
         user_id: &str,
@@ -651,7 +651,7 @@ impl Db {
         Ok((out, new_cursor, has_more))
     }
 
-    /// Toutes les lignes de l'utilisateur (export).
+    /// All the user's rows (export).
     pub async fn snapshot(&self, user_id: &str) -> Result<ChangeSet> {
         let mut out = ChangeSet::default();
         for table in TABLES {
@@ -716,7 +716,7 @@ impl Db {
         row.map(|r| decode("event", &r)).transpose()
     }
 
-    /// Champs de mesure d'un compteur : (id, nom).
+    /// Measure fields of a tracker: (id, name).
     pub async fn tracker_fields(
         &self,
         user_id: &str,

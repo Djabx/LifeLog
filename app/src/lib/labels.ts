@@ -2,7 +2,7 @@ import { t } from './i18n/index.svelte';
 import { fr, type Key } from './i18n/fr';
 import type { Achievement } from './domain/achievements';
 
-/** Singulier (clé « .one ») quand n = 1 et que la clé existe. */
+/** Singular (key « .one ») when n = 1 and the key exists. */
 function plural(key: Key, n: number): string {
   const one = `${key}.one`;
   return t(n === 1 && one in fr ? (one as Key) : key, { n });

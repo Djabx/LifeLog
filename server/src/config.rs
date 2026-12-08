@@ -1,5 +1,5 @@
-//! Configuration : variables d'environnement + fichier TOML facultatif (LIFELOG_CONFIG).
-//! Les secrets sont lus depuis des fichiers (`*_file`), compatible sops-nix / agenix.
+//! Configuration: environment variables + optional TOML file (LIFELOG_CONFIG).
+//! Secrets are read from files (`*_file`), compatible with sops-nix / agenix.
 
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
@@ -84,7 +84,7 @@ impl Default for WebhooksConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Registration {
-    /// Autorise la création de nouveaux comptes.
+    /// Allows the creation of new accounts.
     pub enabled: bool,
 }
 impl Default for Registration {
@@ -104,7 +104,7 @@ pub struct AuthConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct PasskeyConfig {
     pub enabled: bool,
-    /// Une passkey seule peut créer un compte (si `registration.enabled`).
+    /// A passkey alone can create an account (if `registration.enabled`).
     pub allow_registration: bool,
 }
 impl Default for PasskeyConfig {
@@ -119,13 +119,13 @@ impl Default for PasskeyConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OidcProvider {
-    /// Nom affiché (« Google »). Par défaut : la clé.
+    /// Display name (« Google »). Default: the key.
     pub display_name: Option<String>,
     pub issuer: String,
     pub client_id: String,
     pub client_secret: Option<String>,
     pub client_secret_file: Option<PathBuf>,
-    /// Ce fournisseur peut créer de nouveaux comptes (si `registration.enabled`).
+    /// This provider can create new accounts (if `registration.enabled`).
     #[serde(default = "yes")]
     pub allow_registration: bool,
     #[serde(default = "default_scopes")]
@@ -189,7 +189,7 @@ impl Config {
         let public_url = env("LIFELOG_PUBLIC_URL")
             .or(file.public_url)
             .unwrap_or_else(|| {
-                // Les passkeys exigent un nom d'hôte (pas une IP) : localhost par défaut.
+                // Passkeys require a host name (not an IP): localhost by default.
                 let port = listen.rsplit(':').next().unwrap_or("8080");
                 format!("http://localhost:{port}")
             });

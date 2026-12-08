@@ -1,4 +1,4 @@
-//! Tests d'intégration de l'API, sur SQLite (toujours) et PostgreSQL (si LIFELOG_TEST_PG est défini).
+//! Integration tests of the API, on SQLite (always) and PostgreSQL (if LIFELOG_TEST_PG is set).
 
 mod common;
 
@@ -46,7 +46,7 @@ async fn sync_push_pull_merge() {
         assert_eq!(v["summary"]["inserted"], 0, "{url}");
         assert_eq!(v["summary"]["ignored"], 5, "{url}");
 
-        // Une version plus ancienne ne remplace pas, une plus récente oui.
+        // An older version does not replace, a newer one does.
         let older = json!({ "changes": { "tracker": [tracker("t1", "Vieux", "1795500000000-0000-dev2")] } });
         let (_, v, _) = c.req("POST", "/api/v1/changes", Some(older), None).await;
         assert_eq!(v["summary"]["ignored"], 1);
@@ -56,7 +56,7 @@ async fn sync_push_pull_merge() {
         let (_, v, _) = c.req("POST", "/api/v1/changes", Some(newer), None).await;
         assert_eq!(v["summary"]["updated"], 1);
 
-        // Pull paginé : tout arrive, dans l'ordre, sans doublon.
+        // Paginated pull: everything arrives, in order, without duplicates.
         let mut cursor = 0;
         let mut seen = Vec::new();
         loop {
@@ -87,7 +87,7 @@ async fn sync_push_pull_merge() {
         assert_eq!(v["changes"]["tracker"][0]["goal_count"], 3);
         assert_eq!(v["changes"]["tracker"][0]["achievements"], 0, "{url}");
 
-        // Isolation entre utilisateurs.
+        // Isolation between users.
         let other = login(&state).await;
         let (_, v, _) = other
             .req("GET", "/api/v1/changes?since=0", None, None)
@@ -114,7 +114,7 @@ async fn purge_erases_rows_for_good() {
         let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
         let cursor = v["cursor"].as_i64().unwrap();
 
-        // Compteur t1 (avec champ et événement) et événement e3 effacés.
+        // Tracker t1 (with field and event) and event e3 erased.
         let purge = json!({ "changes": { "purge": [
             {"id": "t1", "tbl": "tracker", "updated_at": "1795600000010-0000-dev1", "device_id": "dev1"},
             {"id": "e3", "tbl": "event", "updated_at": "1795600000011-0000-dev1", "device_id": "dev1"},
@@ -125,7 +125,7 @@ async fn purge_erases_rows_for_good() {
         assert_eq!(v["summary"]["inserted"], 2, "{url}");
         assert_eq!(v["summary"]["ignored"], 1, "{url}");
 
-        // Plus aucune ligne en base, à part l'identifiant effacé.
+        // No row left in the database, apart from the erased id.
         let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
         let uid = me["user"]["id"].as_str().unwrap().to_string();
         for (table, n) in [
@@ -144,7 +144,7 @@ async fn purge_erases_rows_for_good() {
             assert_eq!(count, n, "{url} {table}");
         }
 
-        // Les autres appareils reçoivent l'effacement.
+        // The other devices receive the erasure.
         let (_, v, _) = c
             .req(
                 "GET",
@@ -162,7 +162,7 @@ async fn purge_erases_rows_for_good() {
         assert_eq!(ids, vec!["t1", "e3"], "{url}");
         assert!(v["changes"]["purge"][0].get("user_id").is_none());
 
-        // Un appareil en retard qui renvoie les anciennes lignes, même plus récentes, ne les fait pas revenir.
+        // A late device that sends back the old rows, even newer ones, does not bring them back.
         let stale = json!({ "changes": {
             "tracker": [tracker("t1", "Cigarette", "1795700000000-0000-dev2")],
             "tracker_field": [field("f1", "t1", "Nombre", "")],
@@ -207,12 +207,12 @@ async fn tokens_webhooks_export_import() {
             app: router(state.clone()),
             cookie: None,
         };
-        // Webhook par URL, corps vide.
+        // Webhook by URL, empty body.
         let (s, _, _) = anon
             .req("POST", &format!("/hooks/{secret}"), None, None)
             .await;
         assert_eq!(s, StatusCode::CREATED, "{url}");
-        // Webhook par en-tête, mesures par nom.
+        // Webhook by header, measures by name.
         let (s, v, _) = anon
             .req("POST", "/hooks", Some(json!({"measures": {"systolique": 12.5, "Diastolique": "8,2"}, "note": "matin"})), Some(&secret))
             .await;
@@ -220,7 +220,7 @@ async fn tokens_webhooks_export_import() {
         let m: Value = serde_json::from_str(v["measures"].as_str().unwrap()).unwrap();
         assert_eq!(m["sys"], 12.5);
         assert_eq!(m["dia"], 8.2);
-        // Mauvais jeton, mesure inconnue, portée insuffisante.
+        // Wrong token, unknown measure, insufficient scope.
         assert_eq!(
             anon.req("POST", "/hooks/lt_nope", None, None).await.0,
             StatusCode::NOT_FOUND
@@ -243,7 +243,7 @@ async fn tokens_webhooks_export_import() {
             StatusCode::FORBIDDEN
         );
 
-        // Jeton d'export.
+        // Export token.
         let (_, v, _) = c
             .req(
                 "POST",
@@ -265,7 +265,7 @@ async fn tokens_webhooks_export_import() {
         assert_eq!(s, StatusCode::OK);
         assert!(sqlite.starts_with(b"SQLite format 3\0"));
 
-        // Import du fichier SQLite par un autre utilisateur : tout arrive.
+        // Import of the SQLite file by another user: everything arrives.
         let other = login(&state).await;
         let req = Request::builder()
             .method("POST")
@@ -279,13 +279,13 @@ async fn tokens_webhooks_export_import() {
             serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
         assert_eq!(st, StatusCode::OK, "{url} {body}");
         assert_eq!(body["summary"]["inserted"], 5, "{url} {body}");
-        // Et l'import JSON est idempotent.
+        // And the JSON import is idempotent.
         let (_, v, _) = other
             .req("POST", "/api/v1/import", Some(json_export), None)
             .await;
         assert_eq!(v["summary"]["inserted"], 0, "{url} {v}");
 
-        // Révocation.
+        // Revocation.
         let (_, v, _) = c.req("GET", "/api/v1/tokens", None, None).await;
         let id = v["tokens"][0]["id"].as_str().unwrap().to_string();
         assert!(v["tokens"][0]["last_used_at"].is_string());
@@ -600,7 +600,7 @@ async fn health_and_registration_config() {
     assert_eq!(v["auth"]["registration"], false);
     assert_eq!(v["auth"]["passkey_registration"], false);
     assert_eq!(v["auth"]["oidc"][0]["name"], "Pocket ID");
-    // Inscription par passkey refusée quand fermée.
+    // Passkey sign-up refused when closed.
     assert_eq!(
         c.req(
             "POST",
@@ -612,7 +612,7 @@ async fn health_and_registration_config() {
         .0,
         StatusCode::FORBIDDEN
     );
-    // Connexion par passkey : le défi est généré.
+    // Passkey sign-in: the challenge is generated.
     let (s, v, _) = c.req("POST", "/auth/passkey/login/start", None, None).await;
     assert_eq!(s, StatusCode::OK);
     assert!(v["options"]["publicKey"]["challenge"].is_string());

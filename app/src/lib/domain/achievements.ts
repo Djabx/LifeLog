@@ -7,21 +7,21 @@ export type AchievementKind = 'abstinence' | 'count' | 'streak' | 'goal';
 export interface Achievement {
   id: string;
   kind: AchievementKind;
-  /** Valeur du palier (jours, mois, nombre, périodes). */
+  /** Milestone value (days, months, count, spans). */
   value: number;
   unit: 'day' | 'month' | 'year' | 'event' | 'period';
   unlocked: boolean;
-  /** Abstinence : palier tenu par l'écart en cours. */
+  /** Abstinence: milestone held by the current gap. */
   active: boolean;
-  /** Progression vers le palier, entre 0 et 1. */
+  /** Progress towards the milestone, between 0 and 1. */
   progress: number;
 }
 
 type Threshold = { value: number; unit: 'day' | 'month' | 'year' };
 
 /**
- * Trophées activés pour ce compteur ? Par défaut oui, sauf pour les compteurs
- * « neutres » (mesures comme la tension ou le poids), où ils n'ont pas de sens.
+ * Trophies enabled for this tracker? Yes by default, except for
+ * « neutral » trackers (measures like blood pressure or weight), where they make no sense.
  */
 export function achievementsEnabled(tracker: Pick<Tracker, 'achievements' | 'polarity'>): boolean {
   if (tracker.achievements === 0 || tracker.achievements === 1) return tracker.achievements === 1;
@@ -29,8 +29,8 @@ export function achievementsEnabled(tracker: Pick<Tracker, 'achievements' | 'pol
 }
 
 /**
- * Paliers d'abstinence au-delà d'un an : 2, 3, 5, 10 ans, puis tous les 5 ans
- * (pas un trophée chaque année pendant 20 ans).
+ * Abstinence milestones beyond a year: 2, 3, 5, 10 years, then every 5 years
+ * (not a trophy every year for 20 years).
  */
 export function yearMilestones(upTo: number): number[] {
   const out = [2, 3, 5, 10];
@@ -75,16 +75,16 @@ function ratio(th: Threshold, from: number, to: number): number {
   return Math.min(1, Math.max(0, (to - from) / (target - from)));
 }
 
-/** Liste des succès d'un compteur, calculés à partir des statistiques. */
+/** List of a tracker's achievements, computed from the statistics. */
 export function achievements(tracker: Tracker, stats: TrackerStats, goal: GoalStatus | null): Achievement[] {
   const out: Achievement[] = [];
   if (!achievementsEnabled(tracker)) return out;
-  // Compter ou enchaîner les occurrences n'est une réussite que pour un « bon » compteur :
-  // fumer 10 cigarettes ou prendre sa tension 10 fois ne mérite pas de trophée.
+  // Counting or chaining occurrences is only an achievement for a « good » tracker:
+  // smoking 10 cigarettes or taking your blood pressure 10 times does not deserve a trophy.
   const good = tracker.polarity === 'good';
 
   if (abstinenceCounts(tracker)) {
-    // Paliers fixes, puis 2, 3, 5, 10 ans et tous les 5 ans, jusqu'au prochain après le record.
+    // Fixed milestones, then 2, 3, 5, 10 years and every 5 years, up to the next one after the record.
     const longest = stats.longestGap;
     const years = longest ? Math.floor((longest.to - longest.from) / (365.25 * DAY)) : 0;
     const thresholds = [...ABSTINENCE, ...yearMilestones(years).map((value) => ({ value, unit: 'year' as const }))];

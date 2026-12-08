@@ -4,7 +4,7 @@ export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 
-/** Jour local "AAAA-MM-JJ" d'un instant, selon un décalage en minutes. */
+/** Local day "YYYY-MM-DD" of an instant, for an offset in minutes. */
 export function dayKey(ms: number, tzOffset: number): string {
   return keyFromDayNumber(Math.floor((ms + tzOffset * MINUTE) / DAY));
 }
@@ -14,7 +14,7 @@ export function dayKey(ms: number, tzOffset: number): string {
 const keys = new Map<number, string>();
 const numbers = new Map<string, number>();
 
-/** Numéro de jour (entier) d'une clé "AAAA-MM-JJ" (jours depuis l'epoch). */
+/** Day number (integer) of a "YYYY-MM-DD" key (days since the epoch). */
 export function dayNumber(key: string): number {
   let n = numbers.get(key);
   if (n === undefined) numbers.set(key, (n = Math.round(Date.parse(key + 'T00:00:00Z') / DAY)));
@@ -27,7 +27,7 @@ export function keyFromDayNumber(n: number): string {
   return k;
 }
 
-/** Clé de période d'une clé de jour : jour, semaine ISO (lundi), mois. */
+/** Period key from a day key: day, ISO week (Monday), month. */
 export function periodKey(day: string, period: ChartPeriod): string {
   if (period === 'day') return day;
   if (period === 'year') return day.slice(0, 4);
@@ -37,7 +37,7 @@ export function periodKey(day: string, period: ChartPeriod): string {
   return keyFromDayNumber(n - weekday);
 }
 
-/** Période précédente (clé). */
+/** Previous period (key). */
 export function previousPeriod(key: string, period: ChartPeriod): string {
   if (period === 'year') return String(Number(key) - 1);
   if (period === 'day') return keyFromDayNumber(dayNumber(key) - 1);
@@ -56,7 +56,7 @@ export function nextPeriod(key: string, period: ChartPeriod): string {
   return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
 }
 
-/** Ajoute des mois calendaires (le 31 janvier + 1 mois = fin février). */
+/** Adds calendar months (31 January + 1 month = end of February). */
 export function addMonths(ms: number, months: number): number {
   const d = new Date(ms);
   const day = d.getUTCDate();
@@ -67,7 +67,7 @@ export function addMonths(ms: number, months: number): number {
   return d.getTime();
 }
 
-/** Décomposition calendaire d'un intervalle : années, mois, jours, heures, minutes, secondes. */
+/** Calendar breakdown of an interval: years, months, days, hours, minutes, seconds. */
 export interface Breakdown {
   years: number;
   months: number;

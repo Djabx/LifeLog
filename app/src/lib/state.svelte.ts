@@ -17,15 +17,15 @@ class AppState {
   ready = $state(false);
   error = $state('');
   persistent = $state(true);
-  /** Si la base n'a pas pu s'ouvrir sur l'appareil : pourquoi (détail technique en plus). */
+  /** If the database could not be opened on the device: why (technical detail on top). */
   storageProblem = $state<null | { issue: 'locked' | 'unsupported' | 'error'; detail: string }>(null);
-  /** Un autre onglet a ouvert LifeLog et a pris la base : cet onglet est en pause. */
+  /** Another tab has opened LifeLog and taken the database: this tab is paused. */
   displaced = $state(false);
   trackers = $state.raw<Tracker[]>([]);
   archived = $state.raw<Tracker[]>([]);
-  /** Corbeille : compteurs supprimés, restaurables. */
+  /** Trash: deleted trackers, restorable. */
   deleted = $state.raw<(Tracker & { event_count: number })[]>([]);
-  /** Corbeille : événements supprimés un par un, restaurables. */
+  /** Trash: events deleted one by one, restorable. */
   deletedEvents = $state.raw<DeletedEvent[]>([]);
   fields = $state.raw<TrackerField[]>([]);
   /**
@@ -38,13 +38,13 @@ class AppState {
 }
 export const app = new AppState();
 
-/** Horloge partagée, rafraîchie chaque seconde. */
+/** Shared clock, refreshed every second. */
 export const clock = $state({ now: Date.now() });
-// Rien ne s'affiche à la seconde : un rafraîchissement toutes les 15 s suffit.
+// Nothing is shown to the second: a refresh every 15 s is enough.
 setInterval(() => (clock.now = Date.now()), 15_000);
 
 /**
- * Calcule la vue d'un compteur à un instant donné. `ownFields`: the measures to use instead
+ * Computes a tracker's view at a given instant. `ownFields`: the measures to use instead
  * of the saved ones (the tracker form previews unsaved changes).
  */
 export function viewOf(tracker: Tracker, now: number, ownFields?: TrackerField[], keep?: (e: LifeEvent) => boolean, events: readonly LifeEvent[] = []): TrackerView {
@@ -113,7 +113,7 @@ export function dismiss(id: number) {
   toasts.list = toasts.list.filter((t) => t.id !== id);
 }
 
-// ---------- chargement ----------
+// ---------- loading ----------
 
 let unlocked: Set<string> | null = null;
 let onUnlock: ((tracker: Tracker, a: Achievement, others: number) => void) | null = null;
@@ -122,7 +122,7 @@ export function onAchievement(fn: (tracker: Tracker, a: Achievement, others: num
   onUnlock = fn;
 }
 
-/** Repère les succès nouvellement débloqués (appelé après chaque changement et chaque minute). */
+/** Spots newly unlocked achievements (called after each change and every minute). */
 export function checkAchievements(notify = true) {
   const current = new Set<string>();
   const fresh: [Tracker, Achievement][] = [];
@@ -134,10 +134,10 @@ export function checkAchievements(notify = true) {
       if (notify && unlocked && !unlocked.has(key)) fresh.push([tr, a]);
     }
   }
-  // Union : un succès déjà annoncé ne l'est pas de nouveau (compteur restauré depuis la corbeille, événement supprimé puis recréé).
+  // Union: an achievement already announced is not announced again (tracker restored from the trash, event deleted then recreated).
   unlocked = new Set([...(unlocked ?? []), ...current]);
-  // Un seul toast par compteur : le dernier palier atteint, et le nombre des autres
-  // (sinon un événement antidaté de 20 ans débloque une vingtaine de toasts d'un coup).
+  // A single toast per tracker: the last milestone reached, and the number of the others
+  // (otherwise an event backdated by 20 years unlocks twenty toasts at once).
   const byTracker = new Map<string, { tr: Tracker; list: Achievement[] }>();
   for (const [tr, a] of fresh) {
     const entry = byTracker.get(tr.id) ?? { tr, list: [] };
@@ -145,7 +145,7 @@ export function checkAchievements(notify = true) {
     byTracker.set(tr.id, entry);
   }
   for (const { tr, list } of byTracker.values()) {
-    // Les paliers sont dans l'ordre croissant ; la durée sans l'emporte sur les autres types.
+    // Milestones are in ascending order; the time-without type wins over the others.
     const best = [...list].reverse().find((a) => a.kind === 'abstinence') ?? list[list.length - 1];
     onUnlock?.(tr, best, list.length - 1);
   }
@@ -162,7 +162,7 @@ export async function refresh(notify = true) {
   ]);
   app.deleted = deleted;
   app.deletedEvents = deletedEvents;
-  clock.now = Date.now(); // l'horloge ne tique que toutes les 15 s : un compteur tout juste créé doit déjà être « dans le passé »
+  clock.now = Date.now(); // the clock only ticks every 15 s: a tracker just created must already be « in the past »
   app.trackers = trackers;
   app.archived = all.filter((t) => t.archived_at);
   app.fields = fields;

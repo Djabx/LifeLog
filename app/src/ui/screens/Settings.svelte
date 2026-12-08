@@ -24,7 +24,7 @@
   let busy = $state(false);
   let persisted = $state<boolean | null>(null);
   const host = location.host;
-  /** Où sont les données : seulement ce navigateur, ou aussi le serveur. */
+  /** Where the data lives: only this browser, or the server too. */
   const storageMessage = $derived(
     !app.persistent
       ? memoryWarning(app.storageProblem, sync.mode === 'server' && !!sync.user)
@@ -37,7 +37,7 @@
             : t('settings.storage.ok'),
   );
   const dataWarn = $derived(!app.persistent || (sync.mode === 'server' ? !sync.user : persisted === false));
-  /** Résumés affichés sous le titre des tuiles repliées. */
+  /** Summaries shown under the title of folded tiles. */
   const dataSummary = $derived(
     !app.persistent
       ? t('settings.sum.atRisk')
@@ -54,7 +54,7 @@
   );
 
   const LANGS = [['fr', 'Français'], ['en', 'English']] as const;
-  /** Une seule tuile ouverte à la fois : en ouvrir une referme la précédente. */
+  /** Only one tile open at a time: opening one closes the previous. */
   let open = $state<string | null>(null);
   const fold = (id: string) => ({ open: open === id, ontoggle: () => (open = open === id ? null : id) });
   $effect(() => {

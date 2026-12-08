@@ -16,7 +16,7 @@ export interface Template {
   span?: boolean;
   goal?: { kind: GoalKind; count: number; period: Period };
   fields?: { name: Key; unit: string }[];
-  /** Trophées forcés (sinon : selon le type). */
+  /** Forced trophies (otherwise: by type). */
   achievements?: number;
 }
 
@@ -48,7 +48,7 @@ export const TEMPLATES: Template[] = [
   { id: 'reading', name: 'tpl.reading', icon: '📚', color: '#0090ff', polarity: 'good', display_mode: 'frequency', fields: [{ name: 'tpl.pages', unit: '{page}' }] },
 ];
 
-/** Affichage lisible d'une unité UCUM (« mm[Hg] » → « mmHg », « {steps} » → « pas »). */
+/** Readable display of a UCUM unit (« mm[Hg] » → « mmHg », « {steps} » → « pas »). */
 export function unitLabel(u: string | null): string {
   if (!u) return '';
   const def = ALL_UNITS.find((d) => d.code === u);

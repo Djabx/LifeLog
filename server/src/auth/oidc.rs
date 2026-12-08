@@ -1,4 +1,4 @@
-//! Connexion par OpenID Connect, avec autant de fournisseurs que configuré.
+//! Sign-in through OpenID Connect, with as many providers as configured.
 
 use super::{may_register, optional_user, session_cookie};
 use crate::error::AppError;
@@ -56,7 +56,7 @@ async fn metadata(state: &AppState, provider: &str) -> Result<CoreProviderMetada
     Ok(m)
 }
 
-/// Redirige vers le fournisseur. Si l'utilisateur est connecté, l'identité sera liée à son compte.
+/// Redirects to the provider. If the user is signed in, the identity will be linked to their account.
 pub async fn start(
     State(state): State<AppState>,
     jar: CookieJar,
@@ -133,7 +133,7 @@ fn error_redirect(msg: &str) -> Redirect {
     Redirect::to(&format!("/#/settings?auth_error={enc}"))
 }
 
-/// Renvoie l'utilisateur à connecter (ou None si l'identité a seulement été liée).
+/// Returns the user to sign in (or None if the identity was only linked).
 async fn finish(state: &AppState, q: &Callback) -> Result<Option<String>, AppError> {
     if let Some(e) = &q.error {
         return Err(AppError::BadRequest(format!(
@@ -182,8 +182,8 @@ async fn finish(state: &AppState, q: &Callback) -> Result<Option<String>, AppErr
         .and_then(|n| n.get(None))
         .map(|n| n.to_string())
         .or_else(|| claims.preferred_username().map(|u| u.to_string()));
-    // Certains fournisseurs (Authelia par défaut) ne mettent le nom et l'e-mail que dans
-    // la réponse userinfo, pas dans le jeton d'identité.
+    // Some providers (Authelia by default) only put the name and e-mail in
+    // the userinfo response, not in the identity token.
     if name.is_none() || email.is_none() {
         match client.user_info(token.access_token().clone(), Some(claims.subject().clone())) {
             Ok(req) => match async {
@@ -208,7 +208,7 @@ async fn finish(state: &AppState, q: &Callback) -> Result<Option<String>, AppErr
     let provider = pending.provider;
 
     if let Some((uid, _)) = state.db.find_identity(&provider, &subject).await? {
-        // Complète le profil des comptes créés avant que le nom soit connu.
+        // Completes the profile of accounts created before the name was known.
         state
             .db
             .fill_profile(&uid, &provider, &subject, name.as_deref(), email.as_deref())

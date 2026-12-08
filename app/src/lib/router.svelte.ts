@@ -23,7 +23,7 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
 });
 
-/** Paramètres après « ? » dans le hash (#/settings?auth_error=…). */
+/** Parameters after « ? » in the hash (#/settings?auth_error=…). */
 export function hashParams(): URLSearchParams {
   const i = location.hash.indexOf('?');
   return new URLSearchParams(i >= 0 ? location.hash.slice(i + 1) : '');
@@ -33,7 +33,7 @@ export function go(path: string) {
   location.hash = '#/' + path.replace(/^\//, '');
 }
 
-/** Change d'écran sans ajouter d'entrée à l'historique (la flèche retour l'ignore). */
+/** Changes screen without adding a history entry (the back arrow ignores it). */
 export function replace(path: string) {
   location.replace('#/' + path.replace(/^\//, ''));
 }

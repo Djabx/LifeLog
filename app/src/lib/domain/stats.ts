@@ -5,14 +5,14 @@ import { DAY, addMonths, dayKey, dayNumber, keyFromDayNumber, nextPeriod, period
 export interface Gap {
   from: number;
   to: number;
-  /** Écart en cours (jusqu'à maintenant). */
+  /** Current gap (up to now). */
   current: boolean;
 }
 
 export interface TrackerStats {
   count: number;
   lastAt: number | null;
-  /** Début de l'écart en cours (dernier événement, ou création du compteur). */
+  /** Start of the current gap (last event, or the tracker's creation). */
   currentGapFrom: number;
   longestGap: Gap | null;
   gaps: Gap[];
@@ -22,7 +22,7 @@ export interface TrackerStats {
   thisWeek: number;
   thisMonth: number;
   thisYear: number;
-  /** Comptes par jour local "AAAA-MM-JJ". */
+  /** Counts per local day "YYYY-MM-DD". */
   perDay: Map<string, number>;
 }
 
@@ -35,13 +35,13 @@ const evMs = (e: LifeEvent) => {
 };
 export const evDay = (e: LifeEvent) => dayKey(evMs(e), e.tz_offset);
 
-/** Statistiques d'un compteur. `events` : non supprimés, dans n'importe quel ordre. */
+/** Statistics of a tracker. `events`: non-deleted, in any order. */
 export function computeStats(tracker: Tracker, events: LifeEvent[], now: number, tzOffset: number): TrackerStats {
   const sorted = [...events].sort((a, b) => evMs(a) - evMs(b));
   const stamps = sorted.map(evMs);
   const created = Date.parse(tracker.created_at);
 
-  // Écarts entre événements consécutifs (et depuis la création si elle précède le premier).
+  // Gaps between consecutive events (and since creation if it precedes the first one).
   const gaps: Gap[] = [];
   let prev: number | null = stamps.length && created < stamps[0] ? created : null;
   for (const t of stamps) {
@@ -52,11 +52,11 @@ export function computeStats(tracker: Tracker, events: LifeEvent[], now: number,
   if (now > currentGapFrom) gaps.push({ from: currentGapFrom, to: now, current: true });
   const longestGap = gaps.reduce<Gap | null>((m, g) => (!m || g.to - g.from > m.to - m.from ? g : m), null);
 
-  // Comptes par jour local.
+  // Counts per local day.
   const perDay = new Map<string, number>();
   for (const e of sorted) perDay.set(evDay(e), (perDay.get(evDay(e)) ?? 0) + 1);
 
-  // Séries de jours consécutifs.
+  // Runs of consecutive days.
   const days = [...perDay.keys()].map(dayNumber).sort((a, b) => a - b);
   let longestStreak = 0;
   let run = 0;
@@ -67,7 +67,7 @@ export function computeStats(tracker: Tracker, events: LifeEvent[], now: number,
   const todayKey = dayKey(now, tzOffset);
   const todayN = dayNumber(todayKey);
   let currentStreak = 0;
-  // La série reste en cours si le dernier jour est aujourd'hui ou hier.
+  // The run is still in progress if the last day is today or yesterday.
   let cursor = perDay.has(todayKey) ? todayN : todayN - 1;
   while (perDay.has(keyFromDayNumber(cursor))) {
     currentStreak++;
@@ -99,8 +99,8 @@ export function countInPeriod(events: LifeEvent[], key: string, period: ChartPer
 }
 
 /**
- * Comptes de N périodes consécutives, de la plus ancienne à la plus récente.
- * offset = nombre de fenêtres de N périodes à remonter (0 : la fenêtre finit sur la période en cours).
+ * Counts of N consecutive periods, from the oldest to the newest.
+ * offset = number of windows of N periods to go back (0: the window ends on the current period).
  * A negative offset goes ahead, to the periods of planned events.
  */
 export function periodSeries(
@@ -150,16 +150,16 @@ export function leadPeriods(upcoming: LifeEvent[], period: ChartPeriod, now: num
   return n;
 }
 
-// ---------- objectifs ----------
+// ---------- goals ----------
 
 export interface GoalStatus {
   kind: 'max' | 'min';
   target: number;
   period: Period;
   current: number;
-  /** max : encore sous la limite ; min : objectif déjà atteint. */
+  /** max: still under the limit; min: goal already reached. */
   met: boolean;
-  /** Périodes terminées consécutives où l'objectif a été tenu. */
+  /** Consecutive finished periods where the goal was met. */
   streak: number;
   bestStreak: number;
   /** The last finished period missed the goal (min: not reached; max: exceeded). A « min » goal already met in the running period is back on track. */
@@ -181,7 +181,7 @@ export function goalStatus(tracker: Tracker, events: LifeEvent[], now: number, t
   const currentKey = periodKey(dayKey(now, tzOffset), period);
   const current = counts.get(currentKey) ?? 0;
 
-  // Périodes terminées, depuis la création du compteur (ou le premier événement).
+  // Finished periods, since the tracker's creation (or the first event).
   const created = Date.parse(tracker.created_at);
   const first = events.reduce((m, e) => Math.min(m, evMs(e)), created);
   const startKey = periodKey(dayKey(first, tzOffset), period);
@@ -200,7 +200,7 @@ export function goalStatus(tracker: Tracker, events: LifeEvent[], now: number, t
   return { kind, target, period, current, met: ok(current), streak: run, bestStreak, lapsed: keys.length > 0 && run === 0 && !(kind === 'min' && ok(current)), unit: minutes ? 'minutes' : 'count' };
 }
 
-// ---------- mesures ----------
+// ---------- measures ----------
 
 export interface FieldSummary {
   field: TrackerField;
@@ -230,7 +230,7 @@ export function fieldSummaries(fields: TrackerField[], events: readonly LifeEven
 }
 
 
-/** Événements dont la période (au sens de `period`) tombe entre deux clés incluses. */
+/** Events whose period (in the sense of `period`) falls between two inclusive keys. */
 export function eventsInRange(events: LifeEvent[], period: ChartPeriod, firstKey: string, lastKey: string): LifeEvent[] {
   return events.filter((e) => {
     const k = periodKey(evDay(e), period);
@@ -240,14 +240,14 @@ export function eventsInRange(events: LifeEvent[], period: ChartPeriod, firstKey
 
 export interface MeasurePoint {
   key: string;
-  /** Moyenne des valeurs de la période, null s'il n'y en a pas. */
+  /** Average of the period's values, null if there are none. */
   avg: number | null;
   min: number | null;
   max: number | null;
   count: number;
 }
 
-/** Moyenne d'une mesure par période, alignée sur les clés d'une série de périodes. */
+/** Average of a measure per period, aligned on the keys of a series of periods. */
 export function measureSeries(events: LifeEvent[], fieldId: string, period: ChartPeriod, keys: string[]): MeasurePoint[] {
   const byKey = new Map<string, number[]>();
   for (const e of events) {

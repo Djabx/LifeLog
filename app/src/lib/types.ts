@@ -2,9 +2,9 @@ export type Polarity = 'good' | 'bad' | 'neutral';
 export type DisplayMode = 'abstinence' | 'frequency';
 export type GoalKind = 'max' | 'min';
 export type Period = 'day' | 'week' | 'month';
-/** Périodes d'affichage : celles des objectifs, plus l'année. */
+/** Display periods: those of the goals, plus the year. */
 export type ChartPeriod = Period | 'year';
-/** Taille d'une tuile sur l'accueil. */
+/** Size of a tile on the home screen. */
 export type TileSize = 'small' | 'normal' | 'wide' | 'tall';
 
 export interface SyncMeta {
@@ -26,9 +26,9 @@ export interface Tracker extends SyncMeta {
   goal_period: Period | null;
   sort_order: number;
   archived_at: string | null;
-  /** Trophées : null = selon le type de compteur, 0 = non, 1 = oui. */
+  /** Trophies: null = by tracker type, 0 = no, 1 = yes. */
   achievements?: number | null;
-  /** Taille de la tuile : null = automatique (selon le type). */
+  /** Tile size: null = automatic (by type). */
   tile?: TileSize | null;
   /** Show the next planned event big on the tile (a countdown), rather than the past. */
   show_next?: number | null;
@@ -54,7 +54,7 @@ export interface TrackerField extends SyncMeta {
   sort_order: number;
 }
 
-/** Mesures d'un événement : id du champ → valeur. */
+/** Measures of an event: field id → value. */
 export type Measures = Record<string, number>;
 
 /**
@@ -74,7 +74,7 @@ export interface LifeEvent extends Partial<SyncMeta> {
   source?: string | null;
 }
 
-/** Ligne brute telle que stockée / échangée (measures en JSON texte). */
+/** Raw row as stored / exchanged (measures as JSON text). */
 export type Row = Record<string, string | number | null>;
 
 export interface ChangeSet {
@@ -83,7 +83,7 @@ export interface ChangeSet {
   event: Row[];
   /** Files attached to entries (rows only: contents go through the server's blob routes). Not in exports. */
   attachment?: Row[];
-  /** Effacements définitifs (identifiants seulement). Absent des exports. */
+  /** Permanent erasures (ids only). Absent from exports. */
   purge?: Row[];
 }
 
@@ -91,7 +91,7 @@ export interface MergeSummary {
   inserted: number;
   updated: number;
   ignored: number;
-  /** Compteurs présents dans le fichier mais supprimés ici depuis : ils restent dans la corbeille. */
+  /** Trackers present in the file but deleted here since: they stay in the trash. */
   stillDeleted: number;
   byTable: Record<string, { inserted: number; updated: number; ignored: number }>;
 }

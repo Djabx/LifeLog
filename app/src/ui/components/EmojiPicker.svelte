@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
-   * Choix d'une icône : champ libre (clavier emoji du système, notamment sur mobile)
-   * + sélecteur complet avec recherche (emoji-picker-element), données embarquées
-   * dans l'application pour fonctionner hors ligne.
+   * Icon choice: free field (the system's emoji keyboard, notably on mobile)
+   * + full picker with search (emoji-picker-element), data embedded
+   * in the app to work offline.
    */
   import 'emoji-picker-element';
   import type { EmojiClickEvent } from 'emoji-picker-element/shared';
