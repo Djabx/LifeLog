@@ -6,6 +6,7 @@
  * calendar on the server, updates events instead of duplicating them. Recurring events
  * (RRULE) count as their first occurrence only, plus occurrences listed on their own.
  */
+import { nameUuid } from '../db/ids';
 
 export interface CalEvent {
   uid: string;
@@ -55,12 +56,7 @@ export function calendarNote(e: Pick<CalEvent, 'summary' | 'location'>): string 
 
 /** Id of the LifeLog event made from a calendar event (same recipe as the server). */
 export async function calendarEventId(trackerId: string, uid: string, recurrence: string | null): Promise<string> {
-  const data = new TextEncoder().encode(`lifelog-calendar\n${trackerId}\n${uid}\n${recurrence ?? ''}`);
-  const b = new Uint8Array(await crypto.subtle.digest('SHA-256', data)).slice(0, 16);
-  b[6] = (b[6] & 0x0f) | 0x80;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const hex = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return nameUuid('lifelog-calendar', trackerId, uid, recurrence ?? '');
 }
 
 interface Prop {
