@@ -23,7 +23,6 @@ use chrono::{DateTime, Utc};
 use ics::CalEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use sqlx::Row as _;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -45,18 +44,10 @@ pub fn event_id_at(tracker_id: &str, uid: &str, recurrence: Option<&str>, epoch:
     } else {
         String::new()
     };
-    let d = Sha256::digest(
-        format!(
-            "lifelog-calendar\n{tracker_id}\n{uid}\n{}{at}",
-            recurrence.unwrap_or("")
-        )
-        .as_bytes(),
-    );
-    let mut b = [0u8; 16];
-    b.copy_from_slice(&d[..16]);
-    b[6] = (b[6] & 0x0f) | 0x80; // UUID version 8 (custom)
-    b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
-    uuid::Uuid::from_bytes(b).to_string()
+    crate::name_uuid(&format!(
+        "lifelog-calendar\n{tracker_id}\n{uid}\n{}{at}",
+        recurrence.unwrap_or("")
+    ))
 }
 
 /// Where to read a calendar. Kept encrypted in `calendar_feed.secret`.
