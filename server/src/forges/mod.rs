@@ -22,7 +22,6 @@ use chrono::{DateTime, Offset, TimeZone, Utc};
 use remote::{Commit, Kind, Remote};
 use serde::Serialize;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use sqlx::Row as _;
 use std::collections::HashSet;
 use std::time::Duration;
@@ -47,14 +46,10 @@ pub fn event_id_at(tracker_id: &str, sha: &str, epoch: i64) -> String {
     } else {
         String::new()
     };
-    let d = Sha256::digest(
-        format!("lifelog-commit\n{tracker_id}\n{}{at}", sha.to_lowercase()).as_bytes(),
-    );
-    let mut b = [0u8; 16];
-    b.copy_from_slice(&d[..16]);
-    b[6] = (b[6] & 0x0f) | 0x80; // UUID version 8 (custom)
-    b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
-    uuid::Uuid::from_bytes(b).to_string()
+    crate::name_uuid(&format!(
+        "lifelog-commit\n{tracker_id}\n{}{at}",
+        sha.to_lowercase()
+    ))
 }
 
 /// A forge account of a user, as the app sees it. The token never leaves the server.

@@ -230,3 +230,15 @@ pub fn router(state: AppState) -> Router {
 pub fn iso(t: chrono::DateTime<chrono::Utc>) -> String {
     t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
+
+/// Name-based UUIDv8 (SHA-256 of `name`), the recipe shared with the app (`nameUuid`): the
+/// same input gives the same id on both sides.
+pub fn name_uuid(name: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let d = Sha256::digest(name.as_bytes());
+    let mut b = [0u8; 16];
+    b.copy_from_slice(&d[..16]);
+    b[6] = (b[6] & 0x0f) | 0x80; // UUID version 8 (custom)
+    b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
+    uuid::Uuid::from_bytes(b).to_string()
+}
