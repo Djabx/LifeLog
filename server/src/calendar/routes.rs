@@ -1,8 +1,8 @@
 //! HTTP routes for linked calendars (signed-in user only, never with an API token).
 
 use super::{fetch, ics, select, sync_with, Feed, NewFeed, Source};
-use crate::auth::require_user;
-use crate::error::AppError;
+use crate::auth::{require_user, require_user_limited};
+use crate::error::{bad, AppError};
 use crate::forges::routes::Removal;
 use crate::AppState;
 use axum::extract::{Path, Query, State};
@@ -12,10 +12,6 @@ use axum_extra::extract::CookieJar;
 use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{json, Value};
-
-fn bad(e: anyhow::Error) -> AppError {
-    AppError::BadRequest(format!("{e:#}"))
-}
 
 /// GET /api/v1/calendars
 pub async fn list(State(state): State<AppState>, jar: CookieJar) -> Result<Json<Value>, AppError> {
@@ -48,10 +44,7 @@ pub async fn add_account(
     jar: CookieJar,
     Json(b): Json<AccountBody>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let uid = require_user(&state, &jar).await?;
-    if !state.rate_limit.check(&format!("caldav:{uid}")) {
-        return Err(AppError::TooManyRequests);
-    }
+    let uid = require_user_limited(&state, &jar, "caldav").await?;
     let acc = fetch::Account {
         server: b.server.trim(),
         username: b.username.trim(),
@@ -83,10 +76,7 @@ pub async fn account_calendars(
     jar: CookieJar,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    let uid = require_user(&state, &jar).await?;
-    if !state.rate_limit.check(&format!("caldav:{uid}")) {
-        return Err(AppError::TooManyRequests);
-    }
+    let uid = require_user_limited(&state, &jar, "caldav").await?;
     let a = state
         .db
         .caldav_account(&uid, &id)
@@ -159,10 +149,7 @@ pub async fn preview(
     jar: CookieJar,
     Json(b): Json<PreviewBody>,
 ) -> Result<Json<Value>, AppError> {
-    let uid = require_user(&state, &jar).await?;
-    if !state.rate_limit.check(&format!("caldav:{uid}")) {
-        return Err(AppError::TooManyRequests);
-    }
+    let uid = require_user_limited(&state, &jar, "caldav").await?;
     let (name, events) = b.source.read(&state, &uid).await.map_err(bad)?;
     let mut events: Vec<_> = select(events, None, b.title_filter.as_deref())
         .into_iter()
@@ -285,10 +272,7 @@ pub async fn sync_now(
     jar: CookieJar,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    let uid = require_user(&state, &jar).await?;
-    if !state.rate_limit.check(&format!("caldav:{uid}")) {
-        return Err(AppError::TooManyRequests);
-    }
+    let uid = require_user_limited(&state, &jar, "caldav").await?;
     let feed = state.db.feed(&uid, &id).await?.ok_or(AppError::NotFound)?;
     synced(&state, &uid, &feed, false).await
 }
@@ -301,10 +285,7 @@ pub async fn reimport(
     jar: CookieJar,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    let uid = require_user(&state, &jar).await?;
-    if !state.rate_limit.check(&format!("caldav:{uid}")) {
-        return Err(AppError::TooManyRequests);
-    }
+    let uid = require_user_limited(&state, &jar, "caldav").await?;
     state.db.feed(&uid, &id).await?.ok_or(AppError::NotFound)?;
     // What this calendar brought and was erased for good is forgotten: it can come back.
     state.db.bump_feed_epoch(&uid, &id).await?;

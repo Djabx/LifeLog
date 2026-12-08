@@ -388,6 +388,19 @@ fn time_days(d: i64) -> time::Duration {
     time::Duration::days(d)
 }
 
+/// Signed-in user, rate-limited per `scope` (429 beyond the quota).
+pub async fn require_user_limited(
+    state: &AppState,
+    jar: &CookieJar,
+    scope: &str,
+) -> Result<String, AppError> {
+    let uid = require_user(state, jar).await?;
+    if !state.rate_limit.check(&format!("{scope}:{uid}")) {
+        return Err(AppError::TooManyRequests);
+    }
+    Ok(uid)
+}
+
 /// Utilisateur connecté (cookie de session), ou 401.
 pub async fn require_user(state: &AppState, jar: &CookieJar) -> Result<String, AppError> {
     let Some(c) = jar.get(SESSION_COOKIE) else {

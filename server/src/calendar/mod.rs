@@ -16,9 +16,10 @@ pub mod routes;
 pub mod secret;
 
 use crate::db::{now, ChangeSet, Db, Row};
+use crate::iso;
 use crate::AppState;
 use anyhow::{anyhow, bail, Context, Result};
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, Utc};
 use ics::CalEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -56,10 +57,6 @@ pub fn event_id_at(tracker_id: &str, uid: &str, recurrence: Option<&str>, epoch:
     b[6] = (b[6] & 0x0f) | 0x80; // UUID version 8 (custom)
     b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
     uuid::Uuid::from_bytes(b).to_string()
-}
-
-fn iso(t: DateTime<Utc>) -> String {
-    t.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
 /// Where to read a calendar. Kept encrypted in `calendar_feed.secret`.
