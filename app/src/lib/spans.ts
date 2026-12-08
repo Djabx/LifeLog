@@ -17,7 +17,7 @@ export async function startSpan(tr: Tracker): Promise<void> {
 /** Ends the running period now. */
 export async function stopSpan(tr: Tracker, running: LifeEvent): Promise<void> {
   const end = new Date();
-  await db.write('saveEvent', { ...running, measures: running.measures, ended_at: end.toISOString() });
+  await db.write('saveEvent', { ...running, ended_at: end.toISOString() });
   navigator.vibrate?.(20);
   toast(t('span.stopped', { name: tr.name, d: clockDuration(end.getTime() - Date.parse(running.occurred_at)) }), {
     icon: tr.icon ?? undefined,

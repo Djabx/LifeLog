@@ -3,6 +3,7 @@
  * set them in the server's settings. Entries only say which source they come from, so the
  * journal and the statistics look the source up here. Kept on the device for offline use.
  */
+import { readJson, writeJson } from './local-json';
 import { t } from './i18n/index.svelte';
 import { forgeIcon, forgeName, type ForgeAccount, type ForgeKind } from './forges';
 import { api } from './sync/client';
@@ -12,15 +13,11 @@ export interface SourceLook {
   label: string;
 }
 
+
 const KEY = 'lifelog.sources';
 
 function cached(): Record<string, SourceLook> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return raw && typeof raw === 'object' ? raw : {};
-  } catch {
-    return {};
-  }
+  return readJson(KEY, {});
 }
 
 export const sources = $state<{ looks: Record<string, SourceLook> }>({ looks: cached() });
@@ -44,9 +41,5 @@ export async function loadSources(): Promise<void> {
   if (c.status === 'fulfilled') for (const f of c.value.calendars) looks[`cal:${f.id}`] = { icon: f.icon?.trim() || '📆', label: f.name };
   if (a.status === 'rejected' && c.status === 'rejected') return;
   sources.looks = looks;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(looks));
-  } catch {
-    /* private mode: the names are fetched again next time */
-  }
+  writeJson(KEY, looks);
 }

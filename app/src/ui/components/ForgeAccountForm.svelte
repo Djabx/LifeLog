@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { kindLabel } from '../../lib/account-names';
   import { t } from '../../lib/i18n/index.svelte';
   import { api } from '../../lib/sync/client';
   import { defaultInstance, FORGE_ICONS, FORGE_KINDS, host, normalizeInstance, tokenPage, type ForgeAccount, type ForgeKind } from '../../lib/forges';
@@ -15,7 +16,6 @@
   let busy = $state(false);
   let error = $state('');
 
-  const kindLabel = (k: ForgeKind) => t(`forge.kind.${k}`);
   const tokenUrl = $derived(tokenPage(kind, instance));
 
   function pickKind(k: ForgeKind) {

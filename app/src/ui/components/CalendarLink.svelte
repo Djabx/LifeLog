@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { calName as accountName } from '../../lib/account-names';
   import { db } from '../../lib/db/client';
   import { fmtDate, fmtDateTime, fmtRelative, t } from '../../lib/i18n/index.svelte';
   import { calendarItems, parseIcs, type Calendar } from '../../lib/io/ics';
@@ -74,7 +75,6 @@
     }
   });
 
-  const accountName = (a: CaldavAccount) => caldavName(a, t('cal.dav.icloud'));
 
   async function loadFeeds() {
     try {
