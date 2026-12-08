@@ -101,6 +101,10 @@ export function figureOf(view: TrackerView, d: Display, now: number, size: TileS
       const f = fields[0];
       if (!f) return count(view);
       const dg = digestFor(view, d, now);
+      if (d.agg === 'avg' && d.period) {
+        const big = dg.avg === null ? '—' : withUnit(dg.avg, f);
+        return { big, sub: `${f.name} · ${t(`period.avg.${d.period}`)}`, small: big, none: dg.avg === null };
+      }
       if (d.agg === 'sum' && d.period) {
         const big = withUnit(dg.sum ?? 0, f);
         return { big, sub: t(`period.this.${d.period}`), small: big };

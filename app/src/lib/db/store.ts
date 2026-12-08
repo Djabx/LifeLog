@@ -13,6 +13,7 @@ import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
 import { readHealthSource, type HealthImportSummary, type HealthItem } from '../health/plan';
 import { readTraceSource, type TraceItem } from '../io/trace-import';
+import type { LichessItem } from '../io/lichess';
 import { readSource, type CalendarImportSummary, type CalendarItem, type EventSource } from '../io/ics';
 import type {
   ChangeSet,
@@ -628,6 +629,37 @@ export class Store {
         if (!dryRun) {
           this.upsert('event', this.stamp(row, { occurred_at: it.start, tz_offset: it.tz_offset, measures, ended_at: it.end, source }));
         }
+      }
+    });
+    return out;
+  }
+
+  /**
+   * Brings Lichess games or puzzles into a tracker, `items` already mapped to the tracker's fields
+   * (`measures`) with their note. Only adds: an entry already there (also in the trash, or erased for
+   * good) stays as it is, so reading the same history again changes nothing.
+   */
+  importLichess(trackerId: string, items: (Pick<LichessItem, 'id' | 'lichess' | 'uid' | 'user' | 'start' | 'tz_offset'> & { measures: Record<string, number> | null; note: string | null })[]): { added: number; unchanged: number; skipped: number } {
+    this.liveTracker(trackerId);
+    const out = { added: 0, unchanged: 0, skipped: 0 };
+    this.tx(() => {
+      for (const it of items) {
+        const [row] = this.sql.all<Row>('SELECT deleted_at FROM event WHERE id = ?', [it.id]);
+        if (row) {
+          out[row.deleted_at ? 'skipped' : 'unchanged']++;
+          continue;
+        }
+        if (this.sql.all('SELECT 1 FROM purge WHERE id = ?', [it.id]).length) {
+          out.skipped++;
+          continue;
+        }
+        out.added++;
+        this.upsert('event', {
+          id: it.id, tracker_id: trackerId, occurred_at: it.start, tz_offset: it.tz_offset,
+          measures: it.measures ? JSON.stringify(it.measures) : null, note: it.note, ended_at: null,
+          source: JSON.stringify({ lichess: it.lichess, uid: it.uid, user: it.user }),
+          created_at: nowIso(), updated_at: this.hlc.now(), deleted_at: null, device_id: this.deviceId,
+        });
       }
     });
     return out;

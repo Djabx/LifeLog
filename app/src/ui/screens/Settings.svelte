@@ -16,6 +16,8 @@
   import Fold from '../components/Fold.svelte';
   import AboutContent from '../components/AboutContent.svelte';
   import DemoButton from '../components/DemoButton.svelte';
+  import LichessPanel from '../components/LichessPanel.svelte';
+  import { readAccount } from '../../lib/lichess';
   import HealthImport from '../components/HealthImport.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { memoryWarning } from '../../lib/storage';
@@ -225,6 +227,10 @@
           </div>
         {/if}
       </div>
+    </Fold>
+
+    <Fold id="lichess" icon="♟️" color="#3d3a37" title={t('lichess.title')} summary={readAccount().username || t('lichess.summary.none')} {...fold('lichess')}>
+      <LichessPanel />
     </Fold>
 
     {#if app.archived.length}

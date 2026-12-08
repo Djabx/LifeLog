@@ -73,6 +73,7 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     loadDemo: (demo: DemoTracker[]) => store.loadDemo(demo),
     importCalendar: (trackerId: string, cal: string, items: CalendarItem[]) => store.importCalendar(trackerId, cal, items),
     importTraces: (trackerId: string, items: TraceItem[], dryRun?: boolean) => store.importTraces(trackerId, items, dryRun),
+    importLichess: (trackerId: string, items: Parameters<Store['importLichess']>[1]) => store.importLichess(trackerId, items),
     importHealth: (trackerId: string, items: HealthItem[], dryRun?: boolean) => store.importHealth(trackerId, items, dryRun),
     listDeletedEvents: () => store.listDeletedEvents(),
     restoreEvent: (id: string) => store.restoreEvent(id),
