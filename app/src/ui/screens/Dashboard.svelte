@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { readJson, writeJson } from '../../lib/local-json';
   import Welcome from '../components/Welcome.svelte';
   import { memoryWarning } from '../../lib/storage';
   import { sync } from '../../lib/sync/sync.svelte';
-  import { app, clock, summaryOf, toast, type TrackerView } from '../../lib/state.svelte';
+  import { app, clock, toast, trackerView, type TrackerView } from '../../lib/state.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { go } from '../../lib/router.svelte';
   import { db } from '../../lib/db/client';
@@ -28,7 +29,7 @@
   let liveOrder = $state<string[]>([]);
   /** Order kept on screen until the save comes back (no jump). */
   let settling = $state(false);
-  const allViews = $derived(app.trackers.map((tr) => summaryOf(tr, clock.now)));
+  const allViews = $derived(app.trackers.map((tr) => trackerView(tr, clock.now)));
   /** During a drag-and-drop, the tiles follow the order in progress. */
   const views = $derived(
     lifted || settling ? liveOrder.map((id) => allViews.find((v) => v.tracker.id === id)).filter((v) => v !== undefined) : allViews,
@@ -49,25 +50,19 @@
   });
   const MODE_KEY = 'lifelog.homeModes';
   /** Tiles or list, per chip (remembered on this device). Missing: a default by chip. */
-  let modes = $state<Record<string, HomeMode>>(readModes());
-  function readModes(): Record<string, HomeMode> {
-    try { return JSON.parse(localStorage.getItem(MODE_KEY) ?? '{}') as Record<string, HomeMode>; } catch { return {}; }
-  }
+  let modes = $state<Record<string, HomeMode>>(readJson(MODE_KEY, {}));
   const mode = $derived<HomeMode>(modes[homeKey] ?? defaultViewMode(home, inView(app.trackers, home)));
   function pickMode(m: HomeMode) {
     modes = { ...modes, [homeKey]: m };
-    try { localStorage.setItem(MODE_KEY, JSON.stringify(modes)); } catch { /* private mode */ }
+    writeJson(MODE_KEY, modes);
   }
   const SORT_KEY = 'lifelog.homeSorts';
   /** The sort per chip (remembered on this device). Missing: a default by display mode. */
-  let sorts = $state<Record<string, SortMode>>(readSorts());
-  function readSorts(): Record<string, SortMode> {
-    try { return JSON.parse(localStorage.getItem(SORT_KEY) ?? '{}') as Record<string, SortMode>; } catch { return {}; }
-  }
+  let sorts = $state<Record<string, SortMode>>(readJson(SORT_KEY, {}));
   const sort = $derived<SortMode>(sorts[homeKey] ?? defaultSort(mode));
   function pickSort(e: Event) {
     sorts = { ...sorts, [homeKey]: (e.currentTarget as HTMLSelectElement).value as SortMode };
-    try { localStorage.setItem(SORT_KEY, JSON.stringify(sorts)); } catch { /* private mode */ }
+    writeJson(SORT_KEY, sorts);
   }
   // ---------- « Organiser »: tick trackers to act on several at once ----------
   let picked = $state<string[]>([]);

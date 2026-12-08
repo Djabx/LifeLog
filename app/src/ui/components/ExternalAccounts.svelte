@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { calName, kindLabel, nameOf } from '../../lib/account-names';
   import { t } from '../../lib/i18n/index.svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { api } from '../../lib/sync/client';
@@ -20,9 +21,6 @@
   let feeds = $state<{ id: string; tracker_id: string; account_id: string | null; name: string; last_error: string | null }[]>([]);
   let adding = $state<'forge' | 'caldav' | null>(null);
 
-  const kindLabel = (k: ForgeKind) => t(`forge.kind.${k}`);
-  const nameOf = (a: ForgeAccount) => forgeName(a, kindLabel(a.kind));
-  const calName = (a: CaldavAccount) => caldavName(a, t('cal.dav.icloud'));
   /** The forge account whose name and icon are being changed. */
   let looking = $state<string | null>(null);
   async function saveLook(a: ForgeAccount, name: string, icon: string) {

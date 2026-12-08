@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { kindLabel, nameOf } from '../../lib/account-names';
   import { fmtDate, fmtRelative, t } from '../../lib/i18n/index.svelte';
   import { clock, toast } from '../../lib/state.svelte';
   import { api, syncNow } from '../../lib/sync/client';
@@ -35,8 +36,6 @@
   let editing = $state<string | null>(null);
   let editEmails = $state('');
 
-  const kindLabel = (k: ForgeKind) => t(`forge.kind.${k}`);
-  const nameOf = (a: Pick<ForgeAccount, 'kind' | 'base_url' | 'login'>) => forgeName(a, kindLabel(a.kind));
   /** Accounts not feeding this tracker yet. */
   const free = $derived(accounts.filter((a) => !links.some((l) => l.account_id === a.id)));
 

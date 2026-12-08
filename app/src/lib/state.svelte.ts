@@ -89,7 +89,7 @@ export function trackerEvents(id: () => string | undefined) {
 }
 
 /** The tile summary of a tracker (see `AppState.summaries`), or an empty view while it is being computed. */
-export function summaryOf(tracker: Tracker, now: number): TrackerView {
+export function trackerView(tracker: Tracker, now: number): TrackerView {
   return app.summaries.get(tracker.id) ?? viewOf(tracker, now);
 }
 
