@@ -60,6 +60,12 @@ export function fmtDate(iso: string | number): string {
   return new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }).format(new Date(iso));
 }
 
+/** A period key (`2026-11-30` or `2026-11`) formatted in UTC, so the day never shifts with the time zone. */
+export function fmtKey(key: string, o: Intl.DateTimeFormatOptions): string {
+  const d = new Date(key.length === 7 ? key + '-15T12:00:00Z' : key + 'T12:00:00Z');
+  return new Intl.DateTimeFormat(locale(), { ...o, timeZone: 'UTC' }).format(d);
+}
+
 export function fmtRelative(ms: number, now = Date.now()): string {
   const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' });
   const diff = (ms - now) / 1000;

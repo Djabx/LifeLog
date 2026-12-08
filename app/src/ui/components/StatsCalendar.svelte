@@ -2,7 +2,7 @@
   import { addMonth, calendarGrid, dayWeights, futureWeeks, levelScale, monthGrid, type CalendarDay } from '../../lib/domain/calendar';
   import { evDay } from '../../lib/domain/stats';
   import { dayNumber, keyFromDayNumber } from '../../lib/domain/time';
-  import { locale, t } from '../../lib/i18n/index.svelte';
+  import { fmtKey, t } from '../../lib/i18n/index.svelte';
   import type { LifeEvent } from '../../lib/types';
 
   let {
@@ -33,8 +33,7 @@
     onpick: (e: LifeEvent) => void;
   } = $props();
 
-  const asDate = (key: string) => new Date(key.length === 7 ? key + '-15T12:00:00Z' : key + 'T12:00:00Z');
-  const fmt = (key: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale(), { ...o, timeZone: 'UTC' }).format(asDate(key));
+  const fmt = fmtKey;
 
   const weights = $derived(dayWeights(events, weight));
   const scale = $derived(levelScale(weights.values()));
