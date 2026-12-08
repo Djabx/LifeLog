@@ -133,6 +133,18 @@ export class Store {
     return t ?? null;
   }
 
+  /** The tracker, or a throw when it is missing or in the trash. */
+  private liveTracker(id: string): Tracker {
+    const t = this.getTracker(id);
+    if (!t) throw new Error('Compteur introuvable');
+    return t;
+  }
+
+  /** `row` with `patch` applied and stamped as changed now by this device. */
+  private stamp<T extends object>(row: T, patch: Record<string, unknown> = {}): Row {
+    return { ...row, ...patch, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row;
+  }
+
   listFields(trackerId?: string): TrackerField[] {
     return trackerId
       ? this.sql.all<TrackerField>(
@@ -200,7 +212,7 @@ export class Store {
       });
       for (const c of current) {
         if (!keep.has(c.id)) {
-          this.upsert('tracker_field', { ...c, deleted_at: nowIso(), updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+          this.upsert('tracker_field', this.stamp(c, { deleted_at: nowIso() }));
         }
       }
     });
@@ -210,7 +222,7 @@ export class Store {
   setArchived(id: string, archived: boolean): void {
     const t = this.getTracker(id);
     if (!t) return;
-    this.upsert('tracker', { ...t, archived_at: archived ? nowIso() : null, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+    this.upsert('tracker', this.stamp(t, { archived_at: archived ? nowIso() : null }));
   }
 
   /** Archives or unarchives several trackers in one transaction. */
@@ -236,7 +248,7 @@ export class Store {
         const t = this.getTracker(id);
         if (!t || (t.pinned === 1) === pinned) continue;
         changed.push(id);
-        this.upsert('tracker', { ...t, pinned: pinned ? 1 : null, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+        this.upsert('tracker', this.stamp(t, { pinned: pinned ? 1 : null }));
       }
     });
     return changed;
@@ -247,7 +259,7 @@ export class Store {
     const t = this.getTracker(id);
     if (!t) return;
     const d = validDisplay(display);
-    this.upsert('tracker', { ...t, ...displayFlags(d, t.display_mode), display: d, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+    this.upsert('tracker', this.stamp(t, { ...displayFlags(d, t.display_mode), display: d }));
   }
 
   /** Puts several trackers in a group at once (null: out of any group). Returns what changed, to undo it. */
@@ -259,7 +271,7 @@ export class Store {
         const t = this.getTracker(id);
         if (!t || (t.grp ?? null) === name) continue;
         before.push({ id, grp: t.grp ?? null });
-        this.upsert('tracker', { ...t, grp: name, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+        this.upsert('tracker', this.stamp(t, { grp: name }));
       }
     });
     return before;
@@ -282,7 +294,7 @@ export class Store {
   setManual(id: string, manual: boolean): void {
     const t = this.getTracker(id);
     if (!t || (t.manual !== 0) === manual) return;
-    this.upsert('tracker', { ...t, manual: manual ? null : 0, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+    this.upsert('tracker', this.stamp(t, { manual: manual ? null : 0 }));
   }
 
   /** Suppression logique du compteur et de ses événements. */
@@ -291,12 +303,12 @@ export class Store {
     if (!t) return;
     const at = nowIso();
     this.tx(() => {
-      this.upsert('tracker', { ...t, deleted_at: at, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+      this.upsert('tracker', this.stamp(t, { deleted_at: at }));
       for (const f of this.listFields(id)) {
-        this.upsert('tracker_field', { ...f, deleted_at: at, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+        this.upsert('tracker_field', this.stamp(f, { deleted_at: at }));
       }
       for (const e of this.sql.all<Row>('SELECT * FROM event WHERE tracker_id = ? AND deleted_at IS NULL', [id])) {
-        this.upsert('event', { ...e, deleted_at: at, updated_at: this.hlc.now(), device_id: this.deviceId });
+        this.upsert('event', this.stamp(e, { deleted_at: at }));
       }
     });
   }
@@ -306,7 +318,7 @@ export class Store {
       ids.forEach((id, i) => {
         const t = this.getTracker(id);
         if (t && t.sort_order !== i) {
-          this.upsert('tracker', { ...t, sort_order: i, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row);
+          this.upsert('tracker', this.stamp(t, { sort_order: i }));
         }
       });
     });
@@ -450,8 +462,7 @@ export class Store {
    * only part of a calendar.
    */
   importCalendar(trackerId: string, cal: string, items: CalendarItem[], now = Date.now()): CalendarImportSummary {
-    const tracker = this.getTracker(trackerId);
-    if (!tracker || tracker.deleted_at) throw new Error('Compteur introuvable');
+    const tracker = this.liveTracker(trackerId);
     const span = !!tracker.span;
     const sum: CalendarImportSummary = { added: 0, updated: 0, removed: 0, upcoming: 0, past: 0 };
     const seen = new Set<string>();
@@ -464,7 +475,7 @@ export class Store {
         const future = Date.parse(it.start) > now;
         if (it.cancelled) {
           if (row && !row.deleted_at && future) {
-            this.upsert('event', { ...row, deleted_at: nowIso(), updated_at: this.hlc.now(), device_id: this.deviceId });
+            this.upsert('event', this.stamp(row, { deleted_at: nowIso() }));
             sum.removed++;
           }
           continue;
@@ -495,7 +506,7 @@ export class Store {
           row.note === next.note &&
           JSON.stringify(readSource(row.source as string)) === JSON.stringify(readSource(source));
         if (!same) {
-          this.upsert('event', { ...next, updated_at: this.hlc.now(), device_id: this.deviceId });
+          this.upsert('event', this.stamp(next));
           sum.updated++;
         }
       }
@@ -511,8 +522,7 @@ export class Store {
    * `dryRun` nothing is written: the summary says what would happen.
    */
   importHealth(trackerId: string, items: HealthItem[], dryRun = false): HealthImportSummary {
-    const tracker = this.getTracker(trackerId);
-    if (!tracker || tracker.deleted_at) throw new Error('Compteur introuvable');
+    const tracker = this.liveTracker(trackerId);
     const sum: HealthImportSummary = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
     const seen = new Set<string>();
     // Samples already in this tracker, by origin, read once (a lookup per item would scan the
@@ -582,8 +592,7 @@ export class Store {
    * happened to it, so the caller can attach the file to the entries that exist.
    */
   importTraces(trackerId: string, items: TraceItem[], dryRun = false): { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] {
-    const tracker = this.getTracker(trackerId);
-    if (!tracker || tracker.deleted_at) throw new Error('Compteur introuvable');
+    const tracker = this.liveTracker(trackerId);
     const out: { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] = [];
     this.tx(() => {
       for (const it of items) {
@@ -614,7 +623,7 @@ export class Store {
         }
         out.push({ id: it.id, status: 'updated' });
         if (!dryRun) {
-          this.upsert('event', { ...row, occurred_at: it.start, tz_offset: it.tz_offset, measures, ended_at: it.end, source, updated_at: this.hlc.now(), device_id: this.deviceId });
+          this.upsert('event', this.stamp(row, { occurred_at: it.start, tz_offset: it.tz_offset, measures, ended_at: it.end, source }));
         }
       }
     });
@@ -652,8 +661,7 @@ export class Store {
    * now on, so the next import lands there.
    */
   mergeTrackers(targetId: string, sources: MergeSource[]): MergeResult {
-    const target = this.getTracker(targetId);
-    if (!target || target.deleted_at) throw new Error('Compteur introuvable');
+    const target = this.liveTracker(targetId);
     const ids = sources.map((s) => s.id).filter((id) => id !== targetId);
     const undoEvents: Row[] = [];
     const addedFields: string[] = [];
@@ -704,7 +712,7 @@ export class Store {
               if (to) (next ??= {})[to] = Math.round(v * (factors[fid] ?? 1) * 1e6) / 1e6;
             }
           }
-          this.upsert('event', { ...e, tracker_id: targetId, measures: next ? JSON.stringify(next) : null, updated_at: this.hlc.now(), device_id: this.deviceId });
+          this.upsert('event', this.stamp(e, { tracker_id: targetId, measures: next ? JSON.stringify(next) : null }));
           moved++;
         }
       }
@@ -735,11 +743,11 @@ export class Store {
   undoMerge(undo: MergeResult['undo']): void {
     this.tx(() => {
       for (const e of undo.events as Row[]) {
-        this.upsert('event', { ...e, updated_at: this.hlc.now(), device_id: this.deviceId });
+        this.upsert('event', this.stamp(e));
       }
       for (const id of undo.addedFields) {
         const [f] = this.sql.all<Row>('SELECT * FROM tracker_field WHERE id = ?', [id]);
-        if (f) this.upsert('tracker_field', { ...f, deleted_at: nowIso(), updated_at: this.hlc.now(), device_id: this.deviceId });
+        if (f) this.upsert('tracker_field', this.stamp(f, { deleted_at: nowIso() }));
       }
       this.restoreTrackers(undo.sources);
       if (undo.rules !== null) this.setMeta('health.rules', undo.rules);
@@ -850,10 +858,10 @@ export class Store {
     if (!t) return;
     const at = t.deleted_at;
     this.tx(() => {
-      this.upsert('tracker', { ...t, deleted_at: null, updated_at: this.hlc.now(), device_id: this.deviceId });
+      this.upsert('tracker', this.stamp(t, { deleted_at: null }));
       for (const table of ['tracker_field', 'event'] as const) {
         for (const r of this.sql.all<Row>(`SELECT * FROM ${table} WHERE tracker_id = ? AND deleted_at = ?`, [id, at])) {
-          this.upsert(table, { ...r, deleted_at: null, updated_at: this.hlc.now(), device_id: this.deviceId });
+          this.upsert(table, this.stamp(r, { deleted_at: null }));
         }
       }
     });
@@ -862,7 +870,7 @@ export class Store {
   deleteEvent(id: string): void {
     const [r] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND deleted_at IS NULL', [id]);
     if (!r) return;
-    this.upsert('event', { ...r, deleted_at: nowIso(), updated_at: this.hlc.now(), device_id: this.deviceId });
+    this.upsert('event', this.stamp(r, { deleted_at: nowIso() }));
   }
 
   /** Restaure un événement supprimé (si son compteur n'est pas lui-même à la corbeille). */
@@ -873,7 +881,7 @@ export class Store {
       [id],
     );
     if (!r) return;
-    this.upsert('event', { ...r, deleted_at: null, updated_at: this.hlc.now(), device_id: this.deviceId });
+    this.upsert('event', this.stamp(r, { deleted_at: null }));
   }
 
   // ---------- fusion (import, sync) ----------
