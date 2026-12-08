@@ -52,6 +52,9 @@ export type DeletedEvent = LifeEvent & { tracker_name: string; tracker_icon: str
 /** Durée de séjour dans la corbeille avant suppression définitive automatique. */
 export const TRASH_DAYS = 30;
 
+/** When something trashed at `deletedAt` is erased for good (ISO). */
+export const purgeDate = (deletedAt: string) => new Date(Date.parse(deletedAt) + TRASH_DAYS * 86_400_000).toISOString();
+
 /** Décalage horaire local en minutes (ex. +60 pour Paris en hiver). */
 export const localOffset = (d: Date = new Date()) => -d.getTimezoneOffset();
 

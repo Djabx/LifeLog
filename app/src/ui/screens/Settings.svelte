@@ -9,7 +9,7 @@
   import { exportBackup, importBackup, isBackup } from '../../lib/io/backup';
   import { readZipEntries } from '../../lib/io/zip';
   import { download, stamp } from '../../lib/io/download';
-  import { APP_VERSION, TRASH_DAYS } from '../../lib/db/store';
+  import { APP_VERSION, TRASH_DAYS, purgeDate } from '../../lib/db/store';
   import { APP_COMMIT } from '../../lib/pwa.svelte';
   import SyncPanel from '../components/SyncPanel.svelte';
   import Fold from '../components/Fold.svelte';
@@ -57,7 +57,6 @@
   /** Une seule tuile ouverte à la fois : en ouvrir une referme la précédente. */
   let open = $state<string | null>(null);
   const fold = (id: string) => ({ open: open === id, ontoggle: () => (open = open === id ? null : id) });
-  const purgeDate = (deletedAt: string) => new Date(Date.parse(deletedAt) + TRASH_DAYS * 86_400_000).toISOString();
   $effect(() => {
     navigator.storage?.persisted?.().then((p) => (persisted = p));
   });

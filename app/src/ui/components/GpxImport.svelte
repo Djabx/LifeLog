@@ -2,7 +2,7 @@
   import { app, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
   import { attachAll, readFile } from '../../lib/attach';
-  import { fmtDateTime, fmtNumber, humanDuration, t } from '../../lib/i18n/index.svelte';
+  import { fmtDateTime, fmtNumber, humanDuration, t, tOr } from '../../lib/i18n/index.svelte';
   import { newTracker } from '../../lib/health/plan';
   import { matchTraceFields, readTraceFile, TRACE_SLOTS, traceItems, type FieldTarget, type TraceFileInfo, type TraceSlot } from '../../lib/io/trace-import';
   import type { Key } from '../../lib/i18n/fr';
@@ -54,11 +54,7 @@
     })();
   });
 
-  const slotName = (id: TraceSlot, fallback: string) => {
-    const k = `trace.slot.${id}` as Key;
-    const v = t(k);
-    return v === k ? fallback : v;
-  };
+  const slotName = (id: string, fallback: string) => tOr(`trace.slot.${id}`, fallback);
 
   async function run() {
     busy = true;

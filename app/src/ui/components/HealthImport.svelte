@@ -1,7 +1,7 @@
 <script lang="ts">
   import { app, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
-  import { fmtDate, fmtDateTime, fmtNumber, fmtTime, t } from '../../lib/i18n/index.svelte';
+  import { fmtDate, fmtDateTime, fmtNumber, fmtTime, t, tOr } from '../../lib/i18n/index.svelte';
   import { HealthFileError, readHealthFile } from '../../lib/io/health';
   import { Scanner, Collector, type HealthEntry, type TypeSummary } from '../../lib/health/collect';
   import { KNOWN, humanize, kindOfKey, slotsOf, type Aggregation } from '../../lib/health/catalog';
@@ -42,11 +42,7 @@
 
   const label = (key: string) => (KNOWN[key] ? t(`health.type.${KNOWN[key]}` as Key) : humanize(key));
   const kindText = (key: string) => t(`health.kind.${kindOfKey(key)}` as Key);
-  const slotName = (id: string, fallback: string) => {
-    const k = `health.slot.${id}` as Key;
-    const v = t(k);
-    return v === k ? fallback : v;
-  };
+  const slotName = (id: string, fallback: string) => tOr(`health.slot.${id}`, fallback);
   const fieldsOf = (id: string | null) => (id ? app.fields.filter((f) => f.tracker_id === id) : []);
   const trackerOf = (key: string) => app.trackers.find((x) => x.id === rules[key]?.tracker);
 
