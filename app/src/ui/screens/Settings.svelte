@@ -229,9 +229,11 @@
       </div>
     </Fold>
 
+    {#if sync.mode !== 'server' || !sync.user}
     <Fold id="lichess" icon="♟️" color="#3d3a37" title={t('lichess.title')} summary={readAccount().username || t('lichess.summary.none')} {...fold('lichess')}>
       <LichessPanel />
     </Fold>
+    {/if}
 
     {#if app.archived.length}
       <Fold id="archived" icon="📦" color="#f76b15" title={t('settings.archived')} summary={t('settings.sum.archived', { n: app.archived.length })} {...fold('archived')}>

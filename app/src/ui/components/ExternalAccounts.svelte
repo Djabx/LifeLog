@@ -8,6 +8,7 @@
   import ForgeAccountForm from './ForgeAccountForm.svelte';
   import { caldavName, type CaldavAccount, type RemoteCalendar } from '../../lib/caldav';
   import CaldavAccountForm from './CaldavAccountForm.svelte';
+  import LichessServer from './LichessServer.svelte';
   import SourceLookForm from './SourceLookForm.svelte';
   import { loadSources } from '../../lib/sources.svelte';
 
@@ -132,6 +133,7 @@
 {:else if !adding}
   <p class="small muted">{t('forge.overview.none')}</p>
 {/if}
+<LichessServer />
 {#if adding === 'forge'}
   <div class="card add"><ForgeAccountForm oncreated={created} oncancel={() => (adding = null)} /></div>
 {:else if adding === 'caldav'}
