@@ -71,7 +71,7 @@ const SPEC = {
 } as const;
 
 /** The tracker of a kind, made (with its measures, showing this month's success rate) when it is not there. */
-async function trackerFor(kind: Kind, id: string | null, db: Backend): Promise<{ id: string; fields: TrackerField[] }> {
+export async function trackerFor(kind: Kind, id: string | null, db: Backend): Promise<{ id: string; fields: TrackerField[] }> {
   const spec = SPEC[kind];
   if (id) {
     const tr = await db.getTracker(id);

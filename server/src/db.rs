@@ -279,6 +279,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0016_pinned.sql"),
     include_str!("../migrations/postgres/0017_attachment.sql"),
     include_str!("../migrations/postgres/0018_hide_log.sql"),
+    include_str!("../migrations/postgres/0019_lichess.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -299,6 +300,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0016_pinned.sql"),
     include_str!("../migrations/sqlite/0017_attachment.sql"),
     include_str!("../migrations/sqlite/0018_hide_log.sql"),
+    include_str!("../migrations/sqlite/0019_lichess.sql"),
 ];
 
 impl Db {
@@ -487,6 +489,16 @@ impl Db {
                     .bind(&id)
                     .execute(&mut *tx)
                     .await?;
+                // The Lichess account keeps the token but stops pointing at a tracker that is gone.
+                for col in ["games_tracker", "puzzles_tracker"] {
+                    sqlx::query(sqlx::AssertSqlSafe(format!(
+                        "UPDATE lichess_account SET {col} = NULL WHERE user_id = $1 AND {col} = $2"
+                    )))
+                    .bind(user_id)
+                    .bind(&id)
+                    .execute(&mut *tx)
+                    .await?;
+                }
                 // Its calendars and webhooks go with it: nothing of it is left behind.
                 for child in [
                     "calendar_feed",

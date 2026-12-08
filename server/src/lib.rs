@@ -10,6 +10,7 @@ pub mod error;
 pub mod export;
 pub mod forges;
 pub mod hlc;
+pub mod lichess;
 pub mod look;
 pub mod outhooks;
 
@@ -44,6 +45,7 @@ pub struct Inner {
     pub hooks_http: reqwest::Client,
     /// Forge accounts being read right now (one reading at a time per account).
     pub forges_running: std::sync::Mutex<std::collections::HashSet<String>>,
+    pub lichess_running: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 impl std::ops::Deref for AppState {
@@ -81,6 +83,7 @@ impl AppState {
             http,
             hooks_http: outhooks::send::client(),
             forges_running: Default::default(),
+            lichess_running: Default::default(),
             config,
         }));
         if state.secrets.is_some() {
@@ -170,6 +173,13 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/forges/{id}/sync", post(forges::routes::sync_now))
         .route("/forges/{id}/reimport", post(forges::routes::reimport))
+        .route(
+            "/lichess",
+            get(lichess::routes::get)
+                .put(lichess::routes::put)
+                .delete(lichess::routes::remove),
+        )
+        .route("/lichess/sync", post(lichess::routes::sync_now))
         .route(
             "/outhooks",
             get(outhooks::routes::list).post(outhooks::routes::create),
