@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { createFolds } from '../../lib/folds.svelte';
   import { app, clock, trackerEvents, viewOf } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
   import { groupNames } from '../../lib/domain/groups';
@@ -98,8 +99,8 @@
   /** `?fold=goal`: the setting a greyed-out display choice of the tile needs (see DisplayPicker); `?fold=webhook` from the outgoing webhooks overview, `?fold=forges` from the forge accounts one. */
   const asked = hashParams().get('fold');
   const askedFold = asked === 'forges' || asked === 'calendar' ? 'sources' : asked;
-  let open = $state<string | null>(existing ? (askedFold && ['type', 'fields', 'goal', 'webhook', 'sources'].includes(askedFold) ? askedFold : null) : 'name');
-  const fold = (id: string) => ({ open: open === id, ontoggle: () => (open = open === id ? null : id) });
+  const folds = createFolds(existing ? (askedFold && ['type', 'fields', 'goal', 'webhook', 'sources'].includes(askedFold) ? askedFold : null) : 'name');
+  const fold = folds.fold;
   const sumName = $derived(name.trim() ? `${icon.trim() ? icon.trim() + ' ' : ''}${name.trim()}` : t('form.sum.unnamed'));
   const sumType = $derived(`${t(`form.polarity.${polarity}`)} · ${t(span ? 'form.kind.span' : 'form.kind.instant').toLocaleLowerCase()}`);
   const sumFields = $derived(draftFields.length ? draftFields.map((f) => f.name).join(', ') : t('form.sum.noFields'));
@@ -217,7 +218,7 @@
       );
       // A calendar checked in its fold but not linked yet is linked now, not dropped.
       if (calLink && !(await calLink.finish())) {
-        open = 'calendar';
+        folds.open = 'calendar';
         return;
       }
       if (existing) back();
@@ -362,7 +363,7 @@
         <Fold id="t-display" icon="👁️" color="#f76b15" title={t('form.fold.display')} summary={sumDisplay} {...fold('display')}>
           <div class="field">
             <span>{t('display.big')}</span>
-            <DisplayPicker view={preview} value={chosen} now={clock.now} onpick={(d) => (display = d)} onunlock={(u) => (open = u === 'span' ? 'type' : u)} />
+            <DisplayPicker view={preview} value={chosen} now={clock.now} onpick={(d) => (display = d)} onunlock={(u) => (folds.open = u === 'span' ? 'type' : u)} />
             <span class="small muted">{t('display.help')}</span>
           </div>
           <div class="field">

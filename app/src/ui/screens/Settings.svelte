@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { createFolds } from '../../lib/folds.svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
   import { fmtDate, i18n, setLang, t, type Lang } from '../../lib/i18n/index.svelte';
@@ -55,8 +56,7 @@
 
   const LANGS = [['fr', 'Français'], ['en', 'English']] as const;
   /** Only one tile open at a time: opening one closes the previous. */
-  let open = $state<string | null>(null);
-  const fold = (id: string) => ({ open: open === id, ontoggle: () => (open = open === id ? null : id) });
+  const fold = createFolds().fold;
   $effect(() => {
     navigator.storage?.persisted?.().then((p) => (persisted = p));
   });
