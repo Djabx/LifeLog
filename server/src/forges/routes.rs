@@ -3,8 +3,8 @@
 
 use super::remote::{self, clean_emails, Kind, Remote};
 use super::{running, sync_with, Link, NewAccount};
-use crate::auth::require_user;
-use crate::error::AppError;
+use crate::auth::{require_user, require_user_limited};
+use crate::error::{bad, AppError};
 use crate::AppState;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -13,18 +13,6 @@ use axum_extra::extract::CookieJar;
 use chrono::DateTime;
 use serde::Deserialize;
 use serde_json::{json, Value};
-
-fn bad(e: anyhow::Error) -> AppError {
-    AppError::BadRequest(format!("{e:#}"))
-}
-
-async fn limited(state: &AppState, jar: &CookieJar) -> Result<String, AppError> {
-    let uid = require_user(state, jar).await?;
-    if !state.rate_limit.check(&format!("forge:{uid}")) {
-        return Err(AppError::TooManyRequests);
-    }
-    Ok(uid)
-}
 
 // ---------- accounts (general settings) ----------
 
@@ -81,7 +69,7 @@ pub async fn add_account(
     jar: CookieJar,
     Json(b): Json<TokenBody>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let uid = limited(&state, &jar).await?;
+    let uid = require_user_limited(&state, &jar, "forge").await?;
     let (kind, url, me, repos) = ask(&state, &b).await?;
     let sealed = state
         .secrets()
@@ -229,7 +217,7 @@ pub async fn create(
     jar: CookieJar,
     Json(b): Json<CreateBody>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let uid = limited(&state, &jar).await?;
+    let uid = require_user_limited(&state, &jar, "forge").await?;
     if !state.db.tracker_exists(&uid, &b.tracker_id).await? {
         return Err(AppError::BadRequest(
             "compteur inconnu (synchronise d'abord)".into(),
@@ -299,7 +287,7 @@ pub async fn sync_now(
     jar: CookieJar,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let uid = limited(&state, &jar).await?;
+    let uid = require_user_limited(&state, &jar, "forge").await?;
     let link = state
         .db
         .forge_link(&uid, &id)
@@ -320,7 +308,7 @@ pub async fn reimport(
     jar: CookieJar,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    let uid = limited(&state, &jar).await?;
+    let uid = require_user_limited(&state, &jar, "forge").await?;
     let link = state
         .db
         .forge_link(&uid, &id)

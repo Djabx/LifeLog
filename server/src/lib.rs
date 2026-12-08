@@ -225,3 +225,8 @@ pub fn router(state: AppState) -> Router {
     app.layer(tower_http::trace::TraceLayer::new_for_http())
         .with_state(state)
 }
+
+/// RFC 3339 UTC timestamp with millisecond precision, the format used everywhere on the wire.
+pub fn iso(t: chrono::DateTime<chrono::Utc>) -> String {
+    t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}

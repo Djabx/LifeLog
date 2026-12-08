@@ -15,8 +15,9 @@ pub mod send;
 pub mod text;
 
 use crate::db::Row;
+use crate::iso;
 use anyhow::Result;
-use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::Row as _;
@@ -80,10 +81,6 @@ pub fn classify(
     } else {
         "entry.updated"
     })
-}
-
-pub(crate) fn iso(t: DateTime<Utc>) -> String {
-    t.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
 fn parse(s: &str) -> Option<DateTime<Utc>> {

@@ -2,6 +2,11 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
+/// Turns a validation failure into a 400 carrying its whole error chain.
+pub fn bad(e: anyhow::Error) -> AppError {
+    AppError::BadRequest(format!("{e:#}"))
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     #[error("non authentifié")]

@@ -4,6 +4,7 @@ use crate::auth::{self, bearer, require_user, ApiToken, SESSION_COOKIE};
 use crate::db::{now, ChangeSet, Row};
 use crate::error::AppError;
 use crate::export;
+use crate::iso;
 use crate::AppState;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -238,10 +239,6 @@ fn parse_time(field: &str, s: &str) -> Result<chrono::DateTime<chrono::Utc>, App
     chrono::DateTime::parse_from_rfc3339(s)
         .map(|d| d.with_timezone(&chrono::Utc))
         .map_err(|_| AppError::BadRequest(format!("{field} : date RFC 3339 attendue")))
-}
-
-fn iso(d: chrono::DateTime<chrono::Utc>) -> String {
-    d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 /// Maps measures given by field id or name (case-insensitive) to field ids.

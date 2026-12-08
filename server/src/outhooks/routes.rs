@@ -1,8 +1,8 @@
 //! HTTP routes of the outgoing webhooks (signed-in user only, never with an API token).
 
 use super::{hook_of, iso, send, Hook, EVENTS, FORMATS, HOOK_COLUMNS};
-use crate::auth::require_user;
-use crate::error::AppError;
+use crate::auth::{require_user, require_user_limited};
+use crate::error::{bad, AppError};
 use crate::AppState;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -14,10 +14,6 @@ use serde_json::{json, Value};
 
 /// Webhooks a tracker may have.
 pub const MAX_PER_TRACKER: i64 = 10;
-
-fn bad(e: anyhow::Error) -> AppError {
-    AppError::BadRequest(format!("{e:#}"))
-}
 
 async fn hooks(state: &AppState, user_id: &str, id: Option<&str>) -> Result<Vec<Hook>, AppError> {
     let only = if id.is_some() { " AND h.id = $2" } else { "" };
@@ -281,10 +277,7 @@ pub async fn test(
     jar: CookieJar,
     Path(id): Path<String>,
 ) -> Result<Json<send::Delivery>, AppError> {
-    let uid = require_user(&state, &jar).await?;
-    if !state.rate_limit.check(&format!("outhook-test:{uid}")) {
-        return Err(AppError::TooManyRequests);
-    }
+    let uid = require_user_limited(&state, &jar, "outhook-test").await?;
     let d = send::test(&state, &uid, &id)
         .await?
         .ok_or(AppError::NotFound)?;
