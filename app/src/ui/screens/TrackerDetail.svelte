@@ -5,7 +5,7 @@
   import { loadSources, lookOf } from '../../lib/sources.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
   import { app, clock, trackerEvents, viewOf } from '../../lib/state.svelte';
-  import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtEnd, fmtNumber, fmtRelative, humanDuration, locale, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
+  import { clockDuration, fmtMinuteOfDay, fmtTime, fmtDate, fmtDateTime, fmtEnd, fmtKey, fmtNumber, fmtRelative, humanDuration, sinceLabel, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
   import { figureOf, spanFigure } from '../../lib/figure';
   import { evDay, eventsInRange, fieldSummaries, leadPeriods, measureSeries, periodSeries } from '../../lib/domain/stats';
@@ -124,7 +124,7 @@
     const first = series[0].key;
     const last = series[series.length - 1].key;
     if (chartPeriod === 'year') return `${first} – ${last}`;
-    const fmt = (k: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale(), o).format(new Date((k.length === 7 ? k + '-15' : k) + 'T12:00:00Z'));
+    const fmt = fmtKey;
     if (chartPeriod === 'month') return `${fmt(first, { month: 'short', year: 'numeric' })} – ${fmt(last, { month: 'short', year: 'numeric' })}`;
     // Semaine : du lundi de la première au dimanche de la dernière.
     const end = chartPeriod === 'week' ? new Date(Date.parse(last + 'T12:00:00Z') + 6 * 86_400_000).toISOString().slice(0, 10) : last;
@@ -176,8 +176,8 @@
 
   function periodLabel(key: string): string {
     if (chartPeriod === 'year') return key;
-    if (chartPeriod === 'month') return new Intl.DateTimeFormat(locale(), { month: 'short' }).format(new Date(key + '-15T12:00:00Z'));
-    return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'numeric' }).format(new Date(key + 'T12:00:00Z'));
+    if (chartPeriod === 'month') return fmtKey(key, { month: 'short' });
+    return fmtKey(key, { day: 'numeric', month: 'numeric' });
   }
 
   function plan() {
