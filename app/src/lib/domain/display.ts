@@ -17,8 +17,8 @@ export interface Display {
   kind: DisplayKind;
   /** measure: the field. None: the last values of all measures (the automatic choice). */
   field?: string;
-  /** measure: the last value, or the total over `period`. */
-  agg?: 'last' | 'sum';
+  /** measure: the last value, the total over `period`, or its average over `period` (a success rate). */
+  agg?: 'last' | 'sum' | 'avg';
   period?: Period;
 }
 
@@ -29,16 +29,18 @@ const SIMPLE: readonly DisplayKind[] = ['since', 'count', 'span', 'next', 'avg',
 export function parseDisplay(s: string | null | undefined): Display | null {
   if (!s) return null;
   if ((SIMPLE as readonly string[]).includes(s)) return { kind: s as DisplayKind };
-  const m = /^measure:([\w-]{1,64}):(last|sum:(day|week|month))$/.exec(s);
+  const m = /^measure:([\w-]{1,64}):(last|(?:sum|avg):(?:day|week|month))$/.exec(s);
   if (!m) return null;
-  return m[2] === 'last' ? { kind: 'measure', field: m[1], agg: 'last' } : { kind: 'measure', field: m[1], agg: 'sum', period: m[3] as Period };
+  if (m[2] === 'last') return { kind: 'measure', field: m[1], agg: 'last' };
+  const [agg, period] = m[2].split(':');
+  return { kind: 'measure', field: m[1], agg: agg as 'sum' | 'avg', period: period as Period };
 }
 
 export function formatDisplay(d: Display | null): string | null {
   if (!d) return null;
   if (d.kind !== 'measure') return d.kind;
   if (!d.field) return null;
-  return d.agg === 'sum' && d.period && PERIODS.includes(d.period) ? `measure:${d.field}:sum:${d.period}` : `measure:${d.field}:last`;
+  return (d.agg === 'sum' || d.agg === 'avg') && d.period && PERIODS.includes(d.period) ? `measure:${d.field}:${d.agg}:${d.period}` : `measure:${d.field}:last`;
 }
 
 /** A stored value as it should be kept: the canonical form, or null. */

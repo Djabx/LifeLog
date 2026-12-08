@@ -6,6 +6,7 @@ import { FORGE_ICONS, host, type ForgeKind } from './forges';
 import { readHealthSource } from './health/plan';
 import { t } from './i18n/index.svelte';
 import { readSource } from './io/ics';
+import { readLichessSource } from './io/lichess';
 import { readTraceSource } from './io/trace-import';
 import type { LifeEvent } from './types';
 
@@ -19,6 +20,7 @@ export interface Origin {
 
 export const HAND: Origin = { key: 'hand', icon: '✍️', label: '' };
 const TRACE = (): Origin => ({ key: 'trace', icon: '🗺️', label: t('trace.origin') });
+const LICHESS = (): Origin => ({ key: 'lichess', icon: '♟️', label: t('lichess.origin') });
 const HEALTH = (): Origin => ({ key: 'health', icon: '❤️', label: t('health.origin') });
 
 const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
@@ -55,6 +57,7 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
   }
   if (readHealthSource(e.source)) return HEALTH();
   if (readTraceSource(e.source)) return TRACE();
+  if (readLichessSource(e.source)) return LICHESS();
   const cal = readSource(e.source);
   if (cal) return { key: `cal:${cal.feed ?? cal.cal}`, icon: '📆', label: cal.cal };
   return HAND;

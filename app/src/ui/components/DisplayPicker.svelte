@@ -39,9 +39,9 @@
   const key = (d: Display) => (d.kind === 'measure' ? `measure:${d.field}` : d.kind);
   const selected = $derived(value ? key(value) : 'auto');
 
-  function setAgg(agg: 'last' | 'sum', period: Period = value?.period ?? 'week') {
+  function setAgg(agg: 'last' | 'sum' | 'avg', period: Period = value?.period ?? 'week') {
     if (value?.kind !== 'measure') return;
-    onpick(agg === 'last' ? { kind: 'measure', field: value.field, agg: 'last' } : { kind: 'measure', field: value.field, agg: 'sum', period });
+    onpick(agg === 'last' ? { kind: 'measure', field: value.field, agg: 'last' } : { kind: 'measure', field: value.field, agg, period });
   }
 </script>
 
@@ -68,12 +68,13 @@
     <span class="small">{t('display.measure.count')}</span>
     <div class="segmented">
       <button type="button" aria-pressed={value.agg === 'sum'} onclick={() => setAgg('sum')}>{t('display.measure.sum')}</button>
-      <button type="button" aria-pressed={value.agg !== 'sum'} onclick={() => setAgg('last')}>{t('display.measure.last')}</button>
+      <button type="button" aria-pressed={value.agg === 'avg'} onclick={() => setAgg('avg')}>{t('display.measure.avg')}</button>
+      <button type="button" aria-pressed={value.agg !== 'sum' && value.agg !== 'avg'} onclick={() => setAgg('last')}>{t('display.measure.last')}</button>
     </div>
-    {#if value.agg === 'sum'}
+    {#if value.agg === 'sum' || value.agg === 'avg'}
       <label class="row">
         {t('display.measure.per')}
-        <select value={value.period ?? 'week'} onchange={(e) => setAgg('sum', (e.currentTarget as HTMLSelectElement).value as Period)} style="width:auto">
+        <select value={value.period ?? 'week'} onchange={(e) => setAgg(value.agg === 'avg' ? 'avg' : 'sum', (e.currentTarget as HTMLSelectElement).value as Period)} style="width:auto">
           <option value="day">{t('period.day')}</option>
           <option value="week">{t('period.week')}</option>
           <option value="month">{t('period.month')}</option>

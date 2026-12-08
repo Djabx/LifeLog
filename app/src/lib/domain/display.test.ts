@@ -7,10 +7,12 @@ const f = [{ id: 'glasses' }];
 
 describe('display choice', () => {
   it('reads and writes the stored value', () => {
-    for (const s of ['since', 'count', 'span', 'next', 'avg', 'goal', 'measure:glasses:last', 'measure:glasses:sum:week']) {
+    for (const s of ['since', 'count', 'span', 'next', 'avg', 'goal', 'measure:glasses:last', 'measure:glasses:sum:week', 'measure:glasses:avg:month']) {
       expect(formatDisplay(parseDisplay(s))).toBe(s);
     }
     expect(parseDisplay('measure:glasses:sum:week')).toEqual({ kind: 'measure', field: 'glasses', agg: 'sum', period: 'week' });
+    expect(parseDisplay('measure:glasses:avg:month')).toEqual({ kind: 'measure', field: 'glasses', agg: 'avg', period: 'month' });
+    expect(validDisplay('measure:x:avg:year')).toBeNull();
     expect(validDisplay('nonsense')).toBeNull();
     expect(validDisplay('measure:x:sum:year')).toBeNull();
     expect(validDisplay(3)).toBeNull();

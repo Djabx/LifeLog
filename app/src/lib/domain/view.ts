@@ -18,6 +18,8 @@ export interface Digest {
   recent: LifeEvent[];
   /** « measure » tiles that total a period: the total of the current one. */
   sum: number | null;
+  /** « measure » tiles that average a period (a success rate): the average of the current one, null when it has no entry. */
+  avg: number | null;
   /** « avg » tiles: the summary of the first measure. */
   summary: FieldSummary | null;
   /** Time of the first entry (null: none). */
@@ -67,6 +69,21 @@ export function periodSum(events: readonly LifeEvent[], fieldId: string, period:
   return total;
 }
 
+/** Average of a measure over the period of `now`, over the entries that carry it (null: none yet). */
+export function periodAvg(events: readonly LifeEvent[], fieldId: string, period: NonNullable<Display['period']>, now: number, tz: number): number | null {
+  const key = periodKey(dayKey(now, tz), period);
+  let total = 0;
+  let n = 0;
+  for (const e of events) {
+    const v = e.measures?.[fieldId];
+    if (v !== undefined && periodKey(evDay(e), period) === key) {
+      total += v;
+      n++;
+    }
+  }
+  return n ? total / n : null;
+}
+
 export function digestOf(events: readonly LifeEvent[], fields: TrackerField[], display: Display, spanTracker: boolean, now: number, tz: number): Digest {
   let firstAt: number | null = null;
   for (const e of events) {
@@ -78,6 +95,7 @@ export function digestOf(events: readonly LifeEvent[], fields: TrackerField[], d
   return {
     recent: measure ? measuredEvents(events, own) : [],
     sum: measure && display.agg === 'sum' && display.period ? periodSum(events, own[0].id, display.period, now, tz) : null,
+    avg: measure && display.agg === 'avg' && display.period ? periodAvg(events, own[0].id, display.period, now, tz) : null,
     summary: display.kind === 'avg' && !spanTracker && fields[0] ? fieldSummaries([fields[0]], events)[0] : null,
     firstAt,
   };

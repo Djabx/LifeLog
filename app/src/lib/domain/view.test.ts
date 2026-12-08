@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildView, digestOf, measuredEvents, periodSum, summaryOf, RECENT } from './view';
+import { buildView, digestOf, measuredEvents, periodAvg, periodSum, summaryOf, RECENT } from './view';
 import type { LifeEvent, Tracker, TrackerField } from '../types';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
@@ -59,6 +59,12 @@ describe('digest', () => {
 
   it('sums the period of now only', () => {
     expect(periodSum([...runs, ev('2026-11-30T10:00:00Z', { km: 100 })], 'km', 'month', NOW, 0)).toBe(6);
+  });
+
+  it('averages the measure over the period of now only, and says nothing when there is no entry', () => {
+    expect(periodAvg([...runs, ev('2026-11-30T10:00:00Z', { km: 100 })], 'km', 'month', NOW, 0)).toBe(2);
+    expect(periodAvg(runs, 'other', 'month', NOW, 0)).toBeNull();
+    expect(digestOf(runs, [f], { kind: 'measure', field: 'km', agg: 'avg', period: 'month' }, false, NOW, 0).avg).toBe(2);
   });
 });
 
