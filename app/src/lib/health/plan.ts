@@ -2,6 +2,7 @@
  * From the types the person selected to rows in trackers: which tracker each type feeds, which
  * measure each value goes into, and the stable id of every entry.
  */
+import { nameUuid } from '../db/ids';
 import type { FieldInput, TrackerField, TrackerInput } from '../types';
 import { defaultAggregation, iconOf, kindOfKey, slotsOf, type Aggregation } from './catalog';
 import type { HealthEntry } from './collect';
@@ -82,12 +83,7 @@ export function defaultRule(key: string): Rule {
 
 /** Id of the entry made from a sample (same recipe as calendar events, other prefix). */
 export async function healthEventId(trackerId: string, uid: string): Promise<string> {
-  const data = new TextEncoder().encode(`lifelog-health\n${trackerId}\n${uid}`);
-  const b = new Uint8Array(await crypto.subtle.digest('SHA-256', data)).slice(0, 16);
-  b[6] = (b[6] & 0x0f) | 0x80;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const hex = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return nameUuid('lifelog-health', trackerId, uid);
 }
 
 /** An entry ready for the store. */

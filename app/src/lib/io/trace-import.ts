@@ -4,6 +4,7 @@
  * importing the same file again changes nothing.
  */
 import type { TrackerField } from '../types';
+import { nameUuid, sha256Hex } from '../db/ids';
 import { parseTrack, traceFormat, trackStats } from './track';
 
 /** What is kept in `event.source` for an entry made from a trace file. */
@@ -100,11 +101,6 @@ export interface TraceFileInfo {
   title: string | null;
 }
 
-export async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as unknown as ArrayBuffer));
-  return [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 /** Reads a file for the list. Throws `track:unsupported` / `track:empty`. */
 export async function readTraceFile(name: string, bytes: Uint8Array, lastModified: number): Promise<TraceFileInfo> {
   const trace = traceFormat(bytes);
@@ -128,11 +124,7 @@ export async function readTraceFile(name: string, bytes: Uint8Array, lastModifie
 
 /** Same recipe as the other imports (a name-based uuid), other prefix. */
 export async function traceEventId(trackerId: string, uid: string): Promise<string> {
-  const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`lifelog-trace\n${trackerId}\n${uid}`))).slice(0, 16);
-  b[6] = (b[6] & 0x0f) | 0x80;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const hex = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return nameUuid('lifelog-trace', trackerId, uid);
 }
 
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;

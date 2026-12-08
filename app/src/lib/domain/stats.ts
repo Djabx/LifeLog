@@ -229,7 +229,6 @@ export function fieldSummaries(fields: TrackerField[], events: readonly LifeEven
   });
 }
 
-export { addMonths };
 
 /** Événements dont la période (au sens de `period`) tombe entre deux clés incluses. */
 export function eventsInRange(events: LifeEvent[], period: ChartPeriod, firstKey: string, lastKey: string): LifeEvent[] {

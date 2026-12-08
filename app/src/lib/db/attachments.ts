@@ -1,5 +1,5 @@
 import type { BlobStore } from './blobs';
-import { uuidv7 } from './ids';
+import { sha256Hex, uuidv7 } from './ids';
 import type { Sql } from './sql';
 
 /** What an attached file is, for the screens: an activity trace, a photo, or anything else. */
@@ -52,11 +52,6 @@ export function kindOf(name: string, mime: string): AttachmentKind {
   if (TRACE_EXT.test(name)) return 'trace';
   if (mime.startsWith('image/')) return 'photo';
   return 'file';
-}
-
-async function sha256(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', bytes as unknown as ArrayBuffer);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /**
@@ -112,7 +107,7 @@ export class Attachments {
     if (!ev) throw new AttachmentError('noEvent');
     const size = file.bytes.byteLength;
     if (size > MAX_FILE) throw new AttachmentError('tooBig', MAX_FILE);
-    const sha = await sha256(file.bytes);
+    const sha = await sha256Hex(file.bytes);
     const [same] = this.sql.all<Attachment>('SELECT * FROM attachment WHERE event_id = ? AND sha256 = ?', [eventId, sha]);
     if (same) {
       // The row came from the sync and this device never held the content: keep it now.
@@ -172,7 +167,7 @@ export class Attachments {
   async restore(row: Attachment, bytes: Uint8Array): Promise<boolean> {
     const [have] = this.sql.all('SELECT 1 FROM attachment WHERE id = ?', [row.id]);
     const [ev] = this.sql.all('SELECT 1 FROM event WHERE id = ? AND deleted_at IS NULL', [row.event_id]);
-    if (have || !ev || bytes.byteLength > MAX_FILE || (await sha256(bytes)) !== row.sha256) return false;
+    if (have || !ev || bytes.byteLength > MAX_FILE || (await sha256Hex(bytes)) !== row.sha256) return false;
     const known = this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? AND held = 1 LIMIT 1', [row.sha256]).length > 0;
     if (!known) {
       if (this.used() + bytes.byteLength > this.cap()) return false;
