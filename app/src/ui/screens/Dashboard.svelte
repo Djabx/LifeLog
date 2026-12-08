@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { readJson, writeJson } from '../../lib/local-json';
+  import { chipPref } from '../../lib/chip-pref.svelte';
   import Welcome from '../components/Welcome.svelte';
   import { memoryWarning } from '../../lib/storage';
   import { sync } from '../../lib/sync/sync.svelte';
@@ -50,19 +50,17 @@
   });
   const MODE_KEY = 'lifelog.homeModes';
   /** Tiles or list, per chip (remembered on this device). Missing: a default by chip. */
-  let modes = $state<Record<string, HomeMode>>(readJson(MODE_KEY, {}));
-  const mode = $derived<HomeMode>(modes[homeKey] ?? defaultViewMode(home, inView(app.trackers, home)));
+  const modes = chipPref<HomeMode>(MODE_KEY);
+  const mode = $derived<HomeMode>(modes.get(homeKey) ?? defaultViewMode(home, inView(app.trackers, home)));
   function pickMode(m: HomeMode) {
-    modes = { ...modes, [homeKey]: m };
-    writeJson(MODE_KEY, modes);
+    modes.set(homeKey, m);
   }
   const SORT_KEY = 'lifelog.homeSorts';
   /** The sort per chip (remembered on this device). Missing: a default by display mode. */
-  let sorts = $state<Record<string, SortMode>>(readJson(SORT_KEY, {}));
-  const sort = $derived<SortMode>(sorts[homeKey] ?? defaultSort(mode));
+  const sorts = chipPref<SortMode>(SORT_KEY);
+  const sort = $derived<SortMode>(sorts.get(homeKey) ?? defaultSort(mode));
   function pickSort(e: Event) {
-    sorts = { ...sorts, [homeKey]: (e.currentTarget as HTMLSelectElement).value as SortMode };
-    writeJson(SORT_KEY, sorts);
+    sorts.set(homeKey, (e.currentTarget as HTMLSelectElement).value as SortMode);
   }
   // ---------- « Organiser »: tick trackers to act on several at once ----------
   let picked = $state<string[]>([]);
