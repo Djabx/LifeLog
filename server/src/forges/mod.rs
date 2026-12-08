@@ -601,20 +601,21 @@ impl Db {
 
     /// Removes an account and every link to it. The entries already added stay.
     pub async fn delete_forge_account(&self, user_id: &str, id: &str) -> Result<bool> {
+        let mut tx = self.pool.begin().await?;
         sqlx::query("DELETE FROM forge_link WHERE user_id = $1 AND account_id = $2")
             .bind(user_id)
             .bind(id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
-        Ok(
-            sqlx::query("DELETE FROM forge_account WHERE user_id = $1 AND id = $2")
-                .bind(user_id)
-                .bind(id)
-                .execute(&self.pool)
-                .await?
-                .rows_affected()
-                > 0,
-        )
+        let gone = sqlx::query("DELETE FROM forge_account WHERE user_id = $1 AND id = $2")
+            .bind(user_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            > 0;
+        tx.commit().await?;
+        Ok(gone)
     }
 
     pub async fn insert_forge_link(
