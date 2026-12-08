@@ -74,6 +74,11 @@ describe('tracker page', () => {
     await waitFor(() => expect(m.app.deletedEvents).toHaveLength(0));
   });
 
+  it('keeps the +1 button on the tracker page when it is hidden on the home tile', async () => {
+    await open((api) => api.saveTracker({ ...base, hide_log: 1 }, []));
+    expect(screen.getByRole('button', { name: '+1' })).toBeInTheDocument();
+  });
+
   it('logs from the hero, and plans', async () => {
     const user = userEvent.setup();
     const m = await open((api) => api.saveTracker({ ...base, goal_kind: null, goal_count: null, goal_period: null }, []));

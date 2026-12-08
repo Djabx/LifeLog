@@ -1,6 +1,7 @@
 <script lang="ts">
   import { figureOf } from '../../lib/figure';
   import { quickLog } from '../../lib/quicklog';
+  import { showsLogButton } from '../../lib/domain/logbutton';
   import { go } from '../../lib/router.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import type { TrackerView } from '../../lib/state.svelte';
@@ -9,8 +10,8 @@
   let { view, now, onlog }: { view: TrackerView; now: number; onlog: (v: TrackerView, mode?: 'done' | 'plan' | 'stop', event?: LifeEvent) => void } = $props();
   const tr = $derived(view.tracker);
   const fig = $derived(figureOf(view, view.display, now, 'small'));
-  /** Fed only by external data: nothing to press. */
-  const readOnly = $derived(tr.manual === 0);
+  /** Fed only by external data, or the +1 button is switched off: nothing to press. */
+  const readOnly = $derived(!showsLogButton(tr));
 </script>
 
 <div class="row" style:--c={tr.color ?? 'var(--accent)'}>

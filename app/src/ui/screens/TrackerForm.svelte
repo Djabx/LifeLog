@@ -62,6 +62,8 @@
   /** Taille de la tuile : null = automatique. */
   let tile = $state<TileSize | null>(existing?.tile ?? null);
 
+  // svelte-ignore state_referenced_locally
+  let hideLog = $state(existing?.hide_log === 1);
   // ---------- the tracker as it would be saved, for the preview and the display choice ----------
   const goalTotal = $derived(goalKind ? (span ? Math.round(goalHours * 60) : goalCount) : null);
   // svelte-ignore state_referenced_locally
@@ -79,6 +81,7 @@
     achievements: trophies,
     tile,
     display: formatDisplay(display),
+    hide_log: hideLog ? 1 : null,
   });
   const draftFields: TrackerField[] = $derived(
     fields
@@ -207,6 +210,7 @@
           manual: manual ? null : 0,
           grp: group,
           pinned: pinned ? 1 : null,
+          hide_log: hideLog ? 1 : null,
           goal_period: draft.goal_period,
         },
         $state.snapshot(fields).map((f) => ({ id: f.id, name: f.name, unit: f.unit || null })),
@@ -375,6 +379,10 @@
             </div>
             <span class="small muted">{tile ? t('form.tile.help') : t('form.tile.autoHelp', { size: t(`form.tile.${autoTile}`).toLowerCase() })}</span>
           </div>
+          <label class="toggle pin">
+            <span>{t('form.hideLog')}<br /><span class="small muted">{t('form.hideLogHelp')}</span></span>
+            <input type="checkbox" bind:checked={hideLog} />
+          </label>
         </Fold>
 
         <Fold id="t-sources" icon="📥" color="#0090ff" title={t('sources.fold')} summary={sumSources} {...fold('sources')}>
