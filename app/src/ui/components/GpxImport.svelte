@@ -4,11 +4,12 @@
   import { attachAll, readFile } from '../../lib/attach';
   import { fmtDateTime, fmtNumber, humanDuration, t, tOr } from '../../lib/i18n/index.svelte';
   import { newTracker } from '../../lib/health/plan';
+  import { gunzip } from '../../lib/io/fit';
   import { matchTraceFields, readTraceFile, TRACE_SLOTS, traceItems, type FieldTarget, type TraceFileInfo, type TraceSlot } from '../../lib/io/trace-import';
   import type { Key } from '../../lib/i18n/fr';
 
   /**
-   * Import of GPX / TCX files (a Komoot or Strava export, a watch, an app): one entry per file,
+   * Import of GPX / TCX / FIT files (a Komoot or Strava export, a watch, an app): one entry per file,
    * the file attached to it so its route can be viewed. Everything is read on this device.
    */
   let { files, onclose }: { files: File[]; onclose: () => void } = $props();
@@ -81,7 +82,10 @@
         if (r.status !== 'added' && r.status !== 'updated') continue;
         const info = byId.get(r.id);
         const file = info && bytesOf.get(info.uid);
-        if (file) await attachAll(r.id, [await readFile(file)]);
+        if (!file || !info) continue;
+        // A compressed trace is attached inflated (inflated again here, rather than kept in memory for the whole list).
+        const toAttach = info.gz ? new File([(await gunzip(new Uint8Array(await file.arrayBuffer()))) as unknown as BlobPart], info.name) : file;
+        await attachAll(r.id, [await readFile(toAttach)]);
       }
       const n = (s: string) => result.filter((r) => r.status === s).length;
       toast(t('trace.done', { added: n('added'), updated: n('updated'), unchanged: n('unchanged'), skipped: n('skipped') }), { icon: '🗺️' }, 8000);

@@ -591,7 +591,7 @@ export class Store {
   }
 
   /**
-   * Brings entries made from GPX / TCX files into a tracker. An entry is recognised by its id
+   * Brings entries made from GPX / TCX / FIT files into a tracker. An entry is recognised by its id
    * (from the file's content), so importing a file again adds nothing. Each item says what
    * happened to it, so the caller can attach the file to the entries that exist.
    */

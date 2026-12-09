@@ -1,4 +1,6 @@
-/** GPS traces (GPX, TCX): parsed on demand for the viewer, never kept in memory. */
+import { isFit, readFit } from './fit';
+
+/** GPS traces (GPX, TCX, FIT): parsed on demand for the viewer, never kept in memory. */
 
 export interface TrackPoint {
   lat: number;
@@ -103,18 +105,29 @@ function parseTcx(doc: Document): Track {
   return { name: null, points };
 }
 
-/** What a trace file is, from its first bytes: 'gpx', 'tcx' or null. */
-export function traceFormat(bytes: Uint8Array): 'gpx' | 'tcx' | null {
+/** What a trace file is, from its first bytes: 'gpx', 'tcx', 'fit' or null. */
+export function traceFormat(bytes: Uint8Array): 'gpx' | 'tcx' | 'fit' | null {
+  if (isFit(bytes)) return 'fit';
   const head = new TextDecoder().decode(bytes.subarray(0, 2048));
   if (/<gpx[\s>]/i.test(head)) return 'gpx';
   if (/<TrainingCenterDatabase[\s>]/.test(head)) return 'tcx';
   return null;
 }
 
-/** Reads a GPX or TCX file. Throws `track:unsupported` for anything else, `track:empty` without a single position. */
+/** Reads a GPX, TCX or FIT file. Throws `track:unsupported` for anything else, `track:empty` without a single position. */
 export function parseTrack(bytes: Uint8Array): Track {
   const format = traceFormat(bytes);
   if (!format) throw new Error('track:unsupported');
+  if (format === 'fit') {
+    let points: TrackPoint[];
+    try {
+      points = readFit(bytes);
+    } catch {
+      throw new Error('track:unsupported');
+    }
+    if (!points.length) throw new Error('track:empty');
+    return { name: null, points };
+  }
   const doc = new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('track:unsupported');
   const track = format === 'gpx' ? parseGpx(doc) : parseTcx(doc);

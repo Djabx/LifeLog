@@ -3,6 +3,10 @@ import { screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { loadApp } from '../../test/app.svelte';
 import { rawApi } from '../../test/db';
+import { goTo } from '../../test/app.svelte';
+import { sample } from '../../test/fit';
+
+const gzip = async (b: Uint8Array) => new Uint8Array(await new Response(new Blob([b as unknown as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
 
 const pt = (lat: number, ele: number, min: number, day = 1) =>
   `<trkpt lat="${lat}" lon="2"><ele>${ele}</ele><time>2026-12-0${day}T08:${String(min).padStart(2, '0')}:00Z</time></trkpt>`;
@@ -80,7 +84,7 @@ describe('GPX import in Settings', () => {
   it('tells when several files are not all tracks', async () => {
     const { user, input } = await openImport();
     await user.upload(input, [gpx('A', 1), new File(['x'], 'b.txt')]);
-    expect(await screen.findByText(/not all GPX \/ TCX tracks/)).toBeInTheDocument();
+    expect(await screen.findByText(/not all GPX \/ TCX \/ FIT tracks/)).toBeInTheDocument();
   });
 
   it('lists what it cannot read, and can be cancelled', async () => {
@@ -95,5 +99,32 @@ describe('GPX import in Settings', () => {
     const { user, input } = await openImport();
     await user.upload(input, [new File(['<gpx><trk><trkseg/></trk></gpx>'], 'empty.gpx')]);
     expect(await screen.findByText(/No readable track/)).toBeInTheDocument();
+  });
+
+  it('imports a gzip-compressed FIT file, attaches it inflated, and shows its route', async () => {
+    const { user, m, input } = await openImport();
+    await user.upload(input, new File([await gzip(sample())], '123456.fit.gz'));
+    expect(await screen.findByText('123456.fit')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Import 1 track(s)' }));
+    await waitFor(() => expect(m.app.trackers).toHaveLength(1));
+    const api = await rawApi();
+    await waitFor(() => expect(api.listEvents(m.app.trackers[0].id)).toHaveLength(1));
+    const [ev] = api.listEvents(m.app.trackers[0].id);
+    await waitFor(() => expect(api.listAttachments(ev.id)).toHaveLength(1));
+    const [att] = api.listAttachments(ev.id);
+    expect(att).toMatchObject({ name: '123456.fit', kind: 'trace' });
+    expect(att.size).toBe(sample().byteLength);
+
+    goTo(`#/t/${m.app.trackers[0].id}`);
+    await waitFor(() => expect(document.querySelector('button.ev')).not.toBeNull());
+    await user.click(document.querySelector('button.ev')!);
+    await user.click(await screen.findByRole('button', { name: /^View track/ }));
+    expect(await screen.findByRole('img', { name: 'Route outline' })).toBeInTheDocument();
+  });
+
+  it('leaves a compressed file that is not a trace to the usual "unrecognized" message', async () => {
+    const { user, input } = await openImport();
+    await user.upload(input, new File([await gzip(new TextEncoder().encode('hello'))], 'notes.txt.gz'));
+    expect(await screen.findByText(/Unrecognized file/)).toBeInTheDocument();
   });
 });

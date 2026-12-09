@@ -17,7 +17,7 @@
   /** The trace currently shown (one at a time, its bytes dropped when closed). */
   let open = $state<{ id: string; bytes: Uint8Array | null | undefined } | null>(null);
 
-  const viewable = (a: Attachment) => a.kind === 'trace' && /\.(gpx|tcx)$/i.test(a.name);
+  const viewable = (a: Attachment) => a.kind === 'trace' && /\.(gpx|tcx|fit)$/i.test(a.name);
 
   async function toggle(a: Attachment) {
     if (open?.id === a.id) {
