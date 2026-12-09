@@ -26,7 +26,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Activities written to the database per call.
-const BATCH: usize = 25;
+const BATCH: usize = 10;
+/// More files than this in a zip is not a Strava export.
+const MAX_ENTRIES: usize = 20_000;
 /// Unreadable activities named in the summary (the others are only counted).
 const NAMED: usize = 20;
 /// Column of the file name in `activities.csv`.
@@ -214,6 +216,12 @@ fn read_entry(path: &Path, name: &str, limit: u64) -> Result<Vec<u8>> {
 
 /// Opens an uploaded zip: it must hold `activities.csv`.
 pub fn open_export(path: &Path) -> Result<Vec<Activity>> {
+    let n = zip::ZipArchive::new(std::fs::File::open(path)?)
+        .map_err(|_| anyhow!("not a Strava export"))?
+        .len();
+    if n > MAX_ENTRIES {
+        bail!("not a Strava export: too many files");
+    }
     let csv = read_entry(path, "activities.csv", 64 * 1024 * 1024)
         .map_err(|_| anyhow!("not a Strava export"))?;
     read_csv(&csv)
@@ -486,7 +494,11 @@ pub async fn run(state: AppState, job: Arc<Mutex<Job>>, req: RunRequest) {
             p.error = Some(format!("{e:#}"));
         }
     });
-    let path = lock(&job).path.clone();
+    let path = {
+        let mut j = lock(&job);
+        j.activities = Vec::new();
+        j.path.clone()
+    };
     let _ = std::fs::remove_file(path);
 }
 
@@ -524,6 +536,9 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
             setup.tracker.push(t);
             setup.tracker_field.extend(fs);
         } else if let Some(t) = &m.tracker_id {
+            if !state.db.tracker_exists(&uid, t).await? {
+                bail!("unknown tracker for {kind}");
+            }
             targets.insert(kind.clone(), (t.clone(), m.fields.clone(), m.span));
         }
     }
@@ -582,7 +597,7 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
             let ext = trace.format.as_str();
             files.push((
                 e.row["id"].as_str().unwrap_or_default().to_string(),
-                data,
+                if req.keep_files { data } else { Vec::new() },
                 trace.format,
                 format!("{}.{ext}", a.id),
             ));

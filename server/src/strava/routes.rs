@@ -40,7 +40,7 @@ pub async fn upload(
         .iter()
         .filter(|(_, j)| {
             let j = lock(j);
-            j.user_id == uid && j.progress.state == "analyzed"
+            j.user_id == uid && j.progress.state != "running"
         })
         .map(|(k, j)| (k.clone(), j.clone()))
         .collect();
@@ -101,7 +101,9 @@ pub async fn start(
     {
         let mut j = lock(&job);
         if j.progress.state != "analyzed" {
-            return Err(AppError::Conflict("cet import a déjà été lancé".into()));
+            return Err(AppError::Conflict(
+                "this import has already been started".into(),
+            ));
         }
         j.progress.state = "running".into();
     }
