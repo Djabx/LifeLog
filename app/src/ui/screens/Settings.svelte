@@ -5,6 +5,7 @@
   import { fmtDate, i18n, setLang, t, type Lang } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
   import { sniff } from '../../lib/io/sniff';
+  import { gunzip, isGzip } from '../../lib/io/fit';
   import { traceFormat } from '../../lib/io/track';
   import GpxImport from '../components/GpxImport.svelte';
   import { exportBackup, importBackup, isBackup } from '../../lib/io/backup';
@@ -85,9 +86,20 @@
   /** GPX / TCX files waiting for a tracker. */
   let traceFiles = $state<File[] | null>(null);
 
-  /** True when every file is a GPX or TCX trace. */
+  /** True when every file is a GPX, TCX or FIT trace (possibly gzip-compressed). */
   async function allTraces(files: File[]): Promise<boolean> {
-    for (const f of files) if ((await sniff(f)) !== 'xml' || !traceFormat(new Uint8Array(await f.slice(0, 2048).arrayBuffer()))) return false;
+    for (const f of files) {
+      let head: Uint8Array = new Uint8Array(await f.slice(0, 2048).arrayBuffer());
+      if (isGzip(head)) {
+        // A compressed file counts when what is inside is a trace.
+        try {
+          head = (await gunzip(new Uint8Array(await f.arrayBuffer()))).subarray(0, 2048);
+        } catch {
+          return false;
+        }
+      }
+      if (!traceFormat(head)) return false;
+    }
     return files.length > 0;
   }
 

@@ -5,11 +5,12 @@
  */
 import type { TrackerField } from '../types';
 import { nameUuid, sha256Hex } from '../db/ids';
+import { gunzip, isGzip } from './fit';
 import { parseTrack, traceFormat, trackStats } from './track';
 
 /** What is kept in `event.source` for an entry made from a trace file. */
 export interface TraceSource {
-  trace: 'gpx' | 'tcx';
+  trace: 'gpx' | 'tcx' | 'fit';
   /** SHA-256 of the file. */
   uid: string;
   h: string;
@@ -75,7 +76,7 @@ export function matchTraceFields(fields: Pick<TrackerField, 'id' | 'name' | 'uni
 /** An entry ready for the store. */
 export interface TraceItem {
   id: string;
-  trace: 'gpx' | 'tcx';
+  trace: 'gpx' | 'tcx' | 'fit';
   uid: string;
   start: string;
   end: string | null;
@@ -88,8 +89,10 @@ export interface TraceItem {
 /** What a file says, before anything is written (the screen lists it). */
 export interface TraceFileInfo {
   name: string;
+  /** True when the file was gzip-compressed: what gets attached is the inflated trace, named without `.gz`. */
+  gz: boolean;
   uid: string;
-  trace: 'gpx' | 'tcx';
+  trace: 'gpx' | 'tcx' | 'fit';
   /** Epoch ms: the first timed point, else the file's own date. */
   start: number;
   end: number | null;
@@ -102,7 +105,18 @@ export interface TraceFileInfo {
 }
 
 /** Reads a file for the list. Throws `track:unsupported` / `track:empty`. */
-export async function readTraceFile(name: string, bytes: Uint8Array, lastModified: number): Promise<TraceFileInfo> {
+export async function readTraceFile(name: string, raw: Uint8Array, lastModified: number): Promise<TraceFileInfo> {
+  // A gzip-compressed trace (Strava's `.fit.gz`) is read, and kept, inflated.
+  const gz = isGzip(raw);
+  let bytes = raw;
+  if (gz) {
+    try {
+      bytes = await gunzip(raw);
+    } catch {
+      throw new Error('track:unsupported');
+    }
+    name = name.replace(/\.gz$/i, '');
+  }
   const trace = traceFormat(bytes);
   const track = parseTrack(bytes);
   const stats = trackStats(track.points);
@@ -110,6 +124,7 @@ export async function readTraceFile(name: string, bytes: Uint8Array, lastModifie
   const start = times.length ? times[0] : lastModified;
   return {
     name,
+    gz,
     uid: await sha256Hex(bytes),
     trace: trace ?? 'gpx',
     start,
