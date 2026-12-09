@@ -13,6 +13,7 @@ pub mod hlc;
 pub mod lichess;
 pub mod look;
 pub mod outhooks;
+pub mod traces;
 
 use axum::extract::Request;
 use axum::http::{header, HeaderValue};
