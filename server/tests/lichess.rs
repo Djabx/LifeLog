@@ -33,6 +33,17 @@ fn lichess(seen: Seen) -> Router {
             let path = req.uri().path().to_string();
             seen.lock().unwrap().push((format!("{path}?{}", req.uri().query().unwrap_or("")), auth.clone()));
             match path.as_str() {
+                "/api/games/user/many" => (0..1200)
+                    .map(|i| game(&format!("m{i:04}"), Some("white"), 1_795_000_000_000 + i * 1000).replace("\"id\":\"alex\"", "\"id\":\"many\""))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+                    .into_response(),
+                "/api/games/user/blank" => format!(
+                    "{}{}\n",
+                    "\n".repeat(1200),
+                    game("b1", Some("white"), 1_795_000_000_000).replace("\"id\":\"alex\"", "\"id\":\"blank\"")
+                )
+                .into_response(),
                 "/api/games/user/alex" => format!(
                     "{}\n{}\n{}\n",
                     game("g1", Some("white"), 1_795_000_000_000),
@@ -326,4 +337,55 @@ async fn deleting_a_tracker_unlinks_it_from_the_account() {
     c.req("POST", "/api/v1/changes", Some(json!({ "changes": { "tracker": [gone], "purge": [{ "tbl": "tracker", "id": "games", "updated_at": "1999999999999-0000-dev1", "device_id": "dev1" }] } })), None).await;
     let (_, v, _) = c.req("GET", "/api/v1/lichess", None, None).await;
     assert_eq!(v["account"]["games_tracker"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_long_history_is_read_oldest_first_in_batches() {
+    let (server, seen, _state, c) = setup().await;
+    c.req(
+        "PUT",
+        "/api/v1/lichess",
+        Some(body(&server, json!({ "username": "many" }))),
+        None,
+    )
+    .await;
+    let acc = settled(&c).await;
+    assert_eq!(acc["last_error"], Value::Null);
+    assert_eq!(acc["stats"]["games"], 1200);
+    assert_eq!(acc["stats"]["added"], 1200);
+    assert!(
+        seen.lock()
+            .unwrap()
+            .iter()
+            .any(|(p, _)| p.contains("sort=dateAsc")),
+        "oldest first, so a stopped reading can resume"
+    );
+}
+
+#[tokio::test]
+async fn blank_lines_do_not_end_the_reading_and_an_empty_reading_keeps_the_cursor() {
+    let (server, _seen, state, c) = setup().await;
+    c.req(
+        "PUT",
+        "/api/v1/lichess",
+        Some(body(&server, json!({ "username": "blank" }))),
+        None,
+    )
+    .await;
+    let acc = settled(&c).await;
+    assert_eq!(
+        acc["stats"]["added"], 1,
+        "a game after 1200 blank lines is still read"
+    );
+    let cursor = |state: &lifelog_server::AppState| {
+        let state = state.clone();
+        async move { state.db.all_lichess_accounts().await.unwrap()[0].games_since }
+    };
+    let first = cursor(&state).await;
+    assert_eq!(first, Some(1_795_000_000_000 - 86_400_000));
+    // Nothing is new (the fake answers the same game): reading again does not push the cursor back.
+    c.req("POST", "/api/v1/lichess/sync", None, None).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    settled(&c).await;
+    assert_eq!(cursor(&state).await, first);
 }
