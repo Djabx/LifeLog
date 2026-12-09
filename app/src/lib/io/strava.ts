@@ -2,6 +2,7 @@
  * Import of a Strava export (zip). The zip is big (hundreds of traces): it is sent to the server,
  * which reads it and writes the entries; this device only chooses where each type of activity goes.
  */
+import { t } from '../i18n/index.svelte';
 import type { ZipEntry } from './zip';
 import type { Tracker, TrackerField } from '../types';
 import { matchTraceFields, TRACE_SLOTS, type FieldTarget, type TraceSlot } from './trace-import';
@@ -93,14 +94,15 @@ async function json<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Sends the zip (with the progress of the upload) and gets what it holds. */
-export function upload(file: Blob, onprogress: (fraction: number) => void): Promise<{ id: string; summary: Summary }> {
+/** Sends the zip (with the progress of the upload) and gets what it holds; `signal` stops it. */
+export function upload(file: Blob, onprogress: (fraction: number) => void, signal?: AbortSignal): Promise<{ id: string; summary: Summary }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/v1/import/strava');
     xhr.withCredentials = true;
     xhr.upload.onprogress = (e) => e.lengthComputable && onprogress(e.loaded / e.total);
-    xhr.onerror = () => reject(new Error('network'));
+    xhr.onerror = () => reject(new Error(t('strava.network')));
+    xhr.onabort = () => reject(new Error('aborted'));
     xhr.onload = () => {
       let body: { error?: string } = {};
       try {
@@ -111,6 +113,7 @@ export function upload(file: Blob, onprogress: (fraction: number) => void): Prom
       if (xhr.status >= 200 && xhr.status < 300) resolve(body as { id: string; summary: Summary });
       else reject(new Error(body.error ?? xhr.statusText));
     };
+    signal?.addEventListener('abort', () => xhr.abort());
     xhr.send(file);
   });
 }

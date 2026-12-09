@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { buildMapping, defaultChoices, isStravaExport } from './strava';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildMapping, defaultChoices, isStravaExport, run, status, upload } from './strava';
 
 const slot = (_: string, f: string) => f;
 
@@ -32,5 +32,64 @@ describe('Strava export', () => {
     expect(m.Run.span).toBe(true);
     expect(m.Run.fields?.distance).toEqual({ id: 'f1', factor: 1000 });
     expect(m.Ride.create).toEqual({ name: 'Ride', icon: '🗺️', group: null, fields: ['Distance', 'Duration', 'Elevation gain'] });
+  });
+});
+
+describe('server calls', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  class FakeXhr {
+    static last: FakeXhr;
+    status = 201;
+    statusText = 'x';
+    responseText = '{"id":"j","summary":{}}';
+    upload: { onprogress?: (e: unknown) => void } = {};
+    onload?: () => void;
+    onerror?: () => void;
+    onabort?: () => void;
+    withCredentials = false;
+    constructor() {
+      FakeXhr.last = this;
+    }
+    open() {}
+    abort() {
+      this.onabort?.();
+    }
+    send() {}
+  }
+
+  it('sends the zip and tells the progress', async () => {
+    vi.stubGlobal('XMLHttpRequest', FakeXhr);
+    const seen: number[] = [];
+    const p = upload(new Blob(['x']), (f) => seen.push(f));
+    FakeXhr.last.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 4 });
+    FakeXhr.last.onload?.();
+    expect((await p).id).toBe('j');
+    expect(seen).toEqual([0.25]);
+  });
+
+  it('reports the server error, a lost network and an abort', async () => {
+    vi.stubGlobal('XMLHttpRequest', FakeXhr);
+    const a = upload(new Blob(['x']), () => {});
+    Object.assign(FakeXhr.last, { status: 400, responseText: '{"error":"not a Strava export"}' });
+    FakeXhr.last.onload?.();
+    await expect(a).rejects.toThrow('not a Strava export');
+    const b = upload(new Blob(['x']), () => {});
+    FakeXhr.last.onerror?.();
+    await expect(b).rejects.toThrow();
+    const ctl = new AbortController();
+    const c = upload(new Blob(['x']), () => {}, ctl.signal);
+    ctl.abort();
+    await expect(c).rejects.toThrow('aborted');
+  });
+
+  it('starts a run and reads its progress', async () => {
+    const f = vi.fn(async (_url: string, init?: RequestInit) => new Response(init?.method === 'POST' ? null : '{"state":"done"}', { status: init?.method === 'POST' ? 202 : 200 }));
+    vi.stubGlobal('fetch', f);
+    await run('j', {}, false);
+    expect(JSON.parse(f.mock.calls[0][1]!.body as string)).toEqual({ mapping: {}, keep_files: false });
+    expect((await status('j')).state).toBe('done');
+    vi.stubGlobal('fetch', async () => new Response('{"error":"already started"}', { status: 409 }));
+    await expect(run('j', {}, true)).rejects.toThrow('already started');
   });
 });
