@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.21.0](https://github.com/Djabx/LifeLog/compare/v0.20.1...v0.21.0) (2026-12-09)
+
+
+### Features
+
+* **app:** add an automatic "No group" chip on the home screen ([5519a9e](https://github.com/Djabx/LifeLog/commit/5519a9efed75a329adcede42e090018b50797c17))
+* **app:** group Account and sync into coloured sections, add accounts from one picker ([1c01de3](https://github.com/Djabx/LifeLog/commit/1c01de36f6d3947f61055eed58ef604f8c251813))
+* **app:** read Lichess games and puzzles, with a win and success rate ([f2240e0](https://github.com/Djabx/LifeLog/commit/f2240e04d873a22eea2fe092d29aa5419c6c6892))
+* **server:** read the Lichess account on the server, token sealed ([b7de056](https://github.com/Djabx/LifeLog/commit/b7de05626ba5d6601068238fcd7403094e613266))
+
 ## [0.20.1](https://github.com/Djabx/LifeLog/compare/v0.20.0...v0.20.1) (2026-12-08)
 
 
