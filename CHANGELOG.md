@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.22.0](https://github.com/Djabx/LifeLog/compare/v0.21.0...v0.22.0) (2026-12-09)
+
+
+### Features
+
+* **app:** read FIT and gzipped FIT traces ([4d99dc2](https://github.com/Djabx/LifeLog/commit/4d99dc26d576fd1bf0ae5671dbc6b2de0d7e8a15))
+* **server:** import a Strava export ([c762d22](https://github.com/Djabx/LifeLog/commit/c762d22bb7c8aefccf4e3af98b2a070fde464fc6))
+* **server:** read GPX, TCX and FIT traces ([4ac6c67](https://github.com/Djabx/LifeLog/commit/4ac6c675189ad7b5eea5a3293c61279e9754a6b3))
+
+
+### Bug Fixes
+
+* **app:** treat a favorite as grouped in the "No group" chip ([ef317d3](https://github.com/Djabx/LifeLog/commit/ef317d386908ae4beba1f7f555f62e5c7f33b228))
+* **server:** harden the Strava import ([04879ee](https://github.com/Djabx/LifeLog/commit/04879ee6a2d21a422e9535f67d93d6cdc1b594e9))
+* **server:** read a long Lichess history oldest first, in batches ([e8720df](https://github.com/Djabx/LifeLog/commit/e8720df755846a80d9f3e67a072ad6b5765ba427))
+
 ## [0.21.0](https://github.com/Djabx/LifeLog/compare/v0.20.1...v0.21.0) (2026-12-09)
 
 
