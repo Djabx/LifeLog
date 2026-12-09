@@ -55,15 +55,20 @@ export function resolveView(stored: string | null, groups: readonly string[], ha
   return hasPinned && stored === null ? { kind: 'favorites' } : { kind: 'all' };
 }
 
-/** The « No group » chip only appears when it has something to show and there are real groups to tell it apart from. */
-export function showsUngrouped(trackers: readonly Pick<Tracker, 'grp'>[]): boolean {
-  return groupNames(trackers).length > 0 && trackers.some((tr) => !tr.grp);
+/** The « No group » chip (trackers found only under All) only appears when it has something to show and there are real groups to tell it apart from. */
+export function showsUngrouped(trackers: readonly Pick<Tracker, 'grp' | 'pinned'>[]): boolean {
+  return groupNames(trackers).length > 0 && trackers.some(isUngrouped);
+}
+
+/** Only in All: no group, and not a favorite (a favorite counts as being in a group, since it is found under Favorites). */
+export function isUngrouped(tr: Pick<Tracker, 'grp' | 'pinned'>): boolean {
+  return !tr.grp && tr.pinned !== 1;
 }
 
 /** The trackers a chip shows. */
 export function inView<T extends Pick<Tracker, 'grp' | 'pinned'>>(trackers: readonly T[], view: HomeView): T[] {
   if (view.kind === 'favorites') return trackers.filter((tr) => tr.pinned === 1);
-  if (view.kind === 'ungrouped') return trackers.filter((tr) => !tr.grp);
+  if (view.kind === 'ungrouped') return trackers.filter(isUngrouped);
   return view.kind === 'all' ? [...trackers] : inGroup(trackers, view.name);
 }
 
