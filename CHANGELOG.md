@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.23.0](https://github.com/Djabx/LifeLog/compare/v0.22.0...v0.23.0) (2026-12-09)
+
+
+### Features
+
+* **app:** import a Strava export through the server ([7a95118](https://github.com/Djabx/LifeLog/commit/7a95118b71222ab8feca7934e95a756a3207f90c))
+
+
+### Bug Fixes
+
+* **app:** cancel a Strava upload and cover the server calls ([219e0d8](https://github.com/Djabx/LifeLog/commit/219e0d88ffc73b1937d714cf8702cd1b10ea0570))
+
 ## [0.22.0](https://github.com/Djabx/LifeLog/compare/v0.21.0...v0.22.0) (2026-12-09)
 
 
