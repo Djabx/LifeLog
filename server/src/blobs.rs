@@ -118,14 +118,24 @@ pub async fn put(
             "le contenu ne correspond pas à l'empreinte".into(),
         ));
     }
-    if state.db.blob_size(&uid, &sha).await?.is_some() {
-        return Ok(StatusCode::NO_CONTENT);
+    Ok(if store(&state, &uid, &sha, &body).await? {
+        StatusCode::CREATED
+    } else {
+        StatusCode::NO_CONTENT
+    })
+}
+
+/// Keeps a content for a user (already checked against its hash and the per-file limit). Gives
+/// `false` when it was already there, `QuotaFull` when it would not fit.
+pub async fn store(state: &AppState, uid: &str, sha: &str, body: &[u8]) -> Result<bool, AppError> {
+    if state.db.blob_size(uid, sha).await?.is_some() {
+        return Ok(false);
     }
     let max = state.config.attachments_max_per_user;
-    if max > 0 && state.db.blobs_used(&uid).await? + body.len() as u64 > max {
+    if max > 0 && state.db.blobs_used(uid).await? + body.len() as u64 > max {
         return Err(AppError::QuotaFull);
     }
-    let path = path_of(&state, &uid, &sha);
+    let path = path_of(state, uid, sha);
     let dir = path
         .parent()
         .ok_or_else(|| AppError::Internal("chemin".into()))?;
@@ -134,14 +144,14 @@ pub async fn put(
         .map_err(|e| AppError::Internal(e.to_string()))?;
     // Written aside then renamed: a crash never leaves half a file under its final name.
     let tmp = dir.join(format!(".{sha}.{}", uuid::Uuid::new_v4()));
-    tokio::fs::write(&tmp, &body)
+    tokio::fs::write(&tmp, body)
         .await
         .map_err(|e| AppError::Internal(e.to_string()))?;
     tokio::fs::rename(&tmp, &path)
         .await
         .map_err(|e| AppError::Internal(e.to_string()))?;
-    state.db.blob_add(&uid, &sha, body.len() as i64).await?;
-    Ok(StatusCode::CREATED)
+    state.db.blob_add(uid, sha, body.len() as i64).await?;
+    Ok(true)
 }
 
 /// Serves a content (with `Range`, for large traces and videos to come).

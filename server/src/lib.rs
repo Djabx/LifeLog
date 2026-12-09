@@ -13,6 +13,7 @@ pub mod hlc;
 pub mod lichess;
 pub mod look;
 pub mod outhooks;
+pub mod strava;
 pub mod traces;
 
 use axum::extract::Request;
@@ -47,6 +48,8 @@ pub struct Inner {
     /// Forge accounts being read right now (one reading at a time per account).
     pub forges_running: std::sync::Mutex<std::collections::HashSet<String>>,
     pub lichess_running: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// Strava exports being imported (or waiting to be), by id.
+    pub strava_jobs: strava::Jobs,
 }
 
 impl std::ops::Deref for AppState {
@@ -85,8 +88,10 @@ impl AppState {
             hooks_http: outhooks::send::client(),
             forges_running: Default::default(),
             lichess_running: Default::default(),
+            strava_jobs: Default::default(),
             config,
         }));
+        strava::routes::cleanup(&state);
         if state.secrets.is_some() {
             if let Err(e) = calendar::accounts::adopt(&state).await {
                 tracing::warn!("CalDAV accounts: {e:#}");
@@ -129,6 +134,9 @@ pub fn router(state: AppState) -> Router {
         .route("/blobs", get(blobs::usage))
         .route("/blobs/{sha}", get(blobs::get).put(blobs::put))
         .route("/import", post(api::import))
+        .route("/import/strava", post(strava::routes::upload))
+        .route("/import/strava/{id}", get(strava::routes::status))
+        .route("/import/strava/{id}/run", post(strava::routes::start))
         .route("/export", get(api::export_data))
         .route("/trackers/{id}/events", post(api::add_event))
         .route("/tokens", get(api::list_tokens).post(api::create_token))
