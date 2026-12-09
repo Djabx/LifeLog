@@ -322,6 +322,9 @@ JSON HTTP API, versioned under `/api/v1`. Authentication described in 5.5.
 | `POST` `PATCH` `DELETE` | `/api/v1/calendars/{id}/sync`, `/api/v1/calendars/{id}/reimport`, `/api/v1/calendars/{id}` | Re-read now; read again and rebuild its entries (trashed ones come back, those the calendar lost are erased for good); change its name and icon (`PATCH`); unlink (the events stay, or go to the trash with `?entries=trash`) |
 | `GET` | `/api/v1/blobs` | What the user stores and may store: `{ used, max, max_file }` in bytes (`max` 0 = unlimited) |
 | `PUT` `GET` | `/api/v1/blobs/{sha256}` | Store the content of an attached file (the body must hash to the name; 25 MB max; `413` too big, `507` room full); read it, with `Range` (5.7) |
+| `POST` | `/api/v1/import/strava` | Send a Strava export zip (raw body, 64 MB max); answers `{ id, summary }` with the activity types found. One waiting import per user |
+| `POST` | `/api/v1/import/strava/{id}/run` | Start it: `{ mapping: { <type>: { tracker_id, fields } or { create } }, keep_files }`; `202`, `409` if already started. Entry ids are deterministic, so re-importing never duplicates, and trashed or erased entries stay gone |
+| `GET` | `/api/v1/import/strava/{id}` | Progress: state (`analyzed`, `running`, `done`, `failed`), counts, files kept or dropped (room full) |
 | `GET` `POST` | `/api/v1/outhooks` | Outgoing webhooks (without their secrets); add one (5.6) |
 | `PATCH` `DELETE` | `/api/v1/outhooks/{id}` | Change (pause with `enabled: false`), delete with its history |
 | `POST` `GET` | `/api/v1/outhooks/{id}/test`, `/api/v1/outhooks/{id}/deliveries` | Call now with a sample; the latest attempts |
