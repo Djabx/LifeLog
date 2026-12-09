@@ -429,3 +429,79 @@ async fn an_entry_put_in_the_trash_or_erased_for_good_is_not_brought_back() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_second_run_is_refused_and_an_unknown_tracker_fails_the_import() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let up = |c: &Client| {
+            let c = Client {
+                app: c.app.clone(),
+                cookie: c.cookie.clone(),
+            };
+            async move {
+                let (_, _, v) = c.raw("POST", "/api/v1/import/strava", export(), &[]).await;
+                serde_json::from_slice::<Value>(&v).unwrap()["id"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            }
+        };
+        let id = up(&c).await;
+        let m = json!({ "mapping": { "Course à pied": { "tracker_id": "nope", "fields": {} } }});
+        let run = format!("/api/v1/import/strava/{id}/run");
+        assert_eq!(
+            c.req("POST", &run, Some(m.clone()), None).await.0,
+            StatusCode::ACCEPTED,
+            "{url}"
+        );
+        assert_eq!(
+            c.req("POST", &run, Some(m), None).await.0,
+            StatusCode::CONFLICT,
+            "{url}"
+        );
+        let p = wait_done(&c, &id).await;
+        assert_eq!(p["state"], "failed", "{url} {p}");
+        assert!(
+            pull(&c).await["event"]
+                .as_array()
+                .is_none_or(|e| e.is_empty()),
+            "{url}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn names_leaving_the_zip_are_just_missing_files() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let header = "ID,Date,Nom,Type,Description,Temps,Distance,a,b,c,d,e,Fichier";
+        let row = r#"1,"1 déc. 2026, 08:00:00",Evil,Run,"",1,1,,,,,,../../etc/passwd"#;
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        zip.start_file("activities.csv", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(format!("{header}\n{row}\n").as_bytes())
+            .unwrap();
+        let body = zip.finish().unwrap().into_inner();
+        let (s, _, v) = c.raw("POST", "/api/v1/import/strava", body, &[]).await;
+        assert!(s.is_success(), "{url}");
+        let id = serde_json::from_slice::<Value>(&v).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let m = json!({ "mapping": { "Run": { "create": { "name": "Run", "icon": null, "group": null, "fields": ["D", "T", "E"] } } }});
+        c.req(
+            "POST",
+            &format!("/api/v1/import/strava/{id}/run"),
+            Some(m),
+            None,
+        )
+        .await;
+        let p = wait_done(&c, &id).await;
+        assert_eq!(
+            (p["state"].as_str(), p["added"].as_u64()),
+            (Some("done"), Some(0)),
+            "{url} {p}"
+        );
+    }
+}
