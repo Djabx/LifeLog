@@ -184,6 +184,7 @@ export const en: Record<Key, string> = {
   'dash.archive.done': '{n} tracker(s) archived, find them in Settings',
   'dash.all': 'All',
   'dash.favorites': 'Favorites',
+  'dash.ungrouped': 'No group',
   'health.group': 'Apple Health',
   'form.name': 'Name',
   'form.namePlaceholder': 'Cigarette, run, glass of water…',

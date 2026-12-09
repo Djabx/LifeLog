@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultMode, defaultViewMode, EVERYTHING, FAVORITES, inView, resolveView, groupNames, inGroup, searchTrackers, splitHome, defaultSort, sortTrackers } from './groups';
+import { defaultMode, defaultViewMode, EVERYTHING, FAVORITES, UNGROUPED, showsUngrouped, inView, resolveView, groupNames, inGroup, searchTrackers, splitHome, defaultSort, sortTrackers } from './groups';
 
 const trs = [{ grp: null }, { grp: 'Santé' }, { grp: 'Sport' }, { grp: 'Santé' }];
 
@@ -42,6 +42,16 @@ describe('groups', () => {
     expect(resolveView(EVERYTHING, ['G'], true)).toEqual({ kind: 'all' });
     expect(resolveView('G', ['G'], true)).toEqual({ kind: 'group', name: 'G' });
     expect(resolveView('Gone', ['G'], true)).toEqual({ kind: 'all' });
+  });
+
+  it('shows No group only when it is non-empty and real groups exist', () => {
+    expect(showsUngrouped([{ grp: null }, { grp: null }])).toBe(false);
+    expect(showsUngrouped([{ grp: 'G' }, { grp: 'H' }])).toBe(false);
+    expect(showsUngrouped([{ grp: 'G' }, { grp: null }])).toBe(true);
+    expect(resolveView(UNGROUPED, ['G'], false, true)).toEqual({ kind: 'ungrouped' });
+    expect(resolveView(UNGROUPED, ['G'], false, false)).toEqual({ kind: 'all' });
+    const ts = [{ grp: 'G', pinned: 0 }, { grp: null, pinned: 0 }];
+    expect(inView(ts, { kind: 'ungrouped' })).toEqual([ts[1]]);
   });
 
   it('filters by chip and picks a default layout', () => {

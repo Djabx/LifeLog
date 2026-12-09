@@ -19,7 +19,7 @@
   import { originLabels } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
   import type { ForgeKind } from '../../lib/forges';
-  import { defaultViewMode, EVERYTHING, FAVORITES, groupNames, inGroup, inView, resolveView, searchTrackers, defaultSort, SORT_MODES, sortTrackers, splitHome, type HomeMode, type SortMode } from '../../lib/domain/groups';
+  import { defaultViewMode, EVERYTHING, FAVORITES, UNGROUPED, groupNames, showsUngrouped, inGroup, inView, resolveView, searchTrackers, defaultSort, SORT_MODES, sortTrackers, splitHome, type HomeMode, type SortMode } from '../../lib/domain/groups';
   import { tileSize } from '../../lib/domain/tile';
   import { moveTo, slotAt, type Slot } from '../../lib/domain/reorder';
   import { haptic, prefersReducedMotion } from '../../lib/haptics';
@@ -39,9 +39,10 @@
   let chosen = $state<string | null>(typeof localStorage === 'undefined' ? null : localStorage.getItem(GROUP_KEY));
   const groups = $derived(groupNames(app.trackers));
   const hasPinned = $derived(app.trackers.some((tr) => tr.pinned === 1));
+  const hasUngrouped = $derived(showsUngrouped(app.trackers));
   /** A chip that no longer exists falls back to the default. */
-  const home = $derived(resolveView(chosen, groups, hasPinned));
-  const homeKey = $derived(home.kind === 'favorites' ? FAVORITES : home.kind === 'all' ? EVERYTHING : home.name);
+  const home = $derived(resolveView(chosen, groups, hasPinned, hasUngrouped));
+  const homeKey = $derived(home.kind === 'favorites' ? FAVORITES : home.kind === 'all' ? EVERYTHING : home.kind === 'ungrouped' ? UNGROUPED : home.name);
   const visible = $derived.by(() => {
     const ids = new Set(inView(views.map((v) => v.tracker), home).map((tr) => tr.id));
     const shown = views.filter((v) => ids.has(v.tracker.id));
@@ -436,6 +437,9 @@
         {#each groups as g (g)}
           <button class="chip" class:on={home.kind === 'group' && home.name === g} aria-pressed={home.kind === 'group' && home.name === g} onclick={() => pickGroup(g)}>{g} <small>{inGroup(allViews.map((v) => v.tracker), g).length}</small></button>
         {/each}
+        {#if hasUngrouped}
+          <button class="chip" class:on={home.kind === 'ungrouped'} aria-pressed={home.kind === 'ungrouped'} onclick={() => pickGroup(UNGROUPED)}>{t('dash.ungrouped')} <small>{allViews.filter((v) => !v.tracker.grp).length}</small></button>
+        {/if}
         <button class="chip" class:on={home.kind === 'all'} aria-pressed={home.kind === 'all'} onclick={() => pickGroup(EVERYTHING)}>{t('dash.all')} <small>{views.length}</small></button>
       </nav>
       <div class="modebar">
