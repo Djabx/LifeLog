@@ -91,7 +91,11 @@ pub fn format_of(b: &[u8]) -> Option<Format> {
 /// Reads a trace file (inflating it first when it is gzip-compressed). Gives the inflated bytes too,
 /// since that is what gets kept.
 pub fn read(bytes: &[u8]) -> Result<(Vec<u8>, Trace), TraceError> {
-    let data = if is_gzip(bytes) { gunzip(bytes, MAX_INFLATED)? } else { bytes.to_vec() };
+    let data = if is_gzip(bytes) {
+        gunzip(bytes, MAX_INFLATED)?
+    } else {
+        bytes.to_vec()
+    };
     let trace = parse(&data)?;
     Ok((data, trace))
 }
@@ -103,29 +107,43 @@ pub fn parse(data: &[u8]) -> Result<Trace, TraceError> {
         Format::Gpx | Format::Tcx => {
             let text = std::str::from_utf8(data).map_err(|_| TraceError::Unsupported)?;
             let doc = roxmltree::Document::parse(text).map_err(|_| TraceError::Unsupported)?;
-            if format == Format::Gpx { parse_gpx(&doc) } else { (None, parse_tcx(&doc)) }
+            if format == Format::Gpx {
+                parse_gpx(&doc)
+            } else {
+                (None, parse_tcx(&doc))
+            }
         }
     };
     if points.is_empty() {
         return Err(TraceError::Empty);
     }
-    Ok(Trace { format, name, points })
+    Ok(Trace {
+        format,
+        name,
+        points,
+    })
 }
 
 fn num(s: Option<&str>) -> Option<f64> {
-    s.and_then(|s| s.trim().parse::<f64>().ok()).filter(|v| v.is_finite())
+    s.and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite())
 }
 
 fn time(s: Option<&str>) -> Option<i64> {
-    s.and_then(|s| DateTime::parse_from_rfc3339(s.trim()).ok()).map(|d| d.timestamp_millis())
+    s.and_then(|s| DateTime::parse_from_rfc3339(s.trim()).ok())
+        .map(|d| d.timestamp_millis())
 }
 
 fn child_text<'a>(n: roxmltree::Node<'a, 'a>, name: &str) -> Option<&'a str> {
-    n.children().find(|c| c.is_element() && c.tag_name().name() == name).and_then(|c| c.text())
+    n.children()
+        .find(|c| c.is_element() && c.tag_name().name() == name)
+        .and_then(|c| c.text())
 }
 
 fn descendant_text<'a>(n: roxmltree::Node<'a, 'a>, name: &str) -> Option<&'a str> {
-    n.descendants().find(|c| c.is_element() && c.tag_name().name() == name).and_then(|c| c.text())
+    n.descendants()
+        .find(|c| c.is_element() && c.tag_name().name() == name)
+        .and_then(|c| c.text())
 }
 
 fn parse_gpx(doc: &roxmltree::Document) -> (Option<String>, Vec<Point>) {
@@ -161,7 +179,9 @@ fn parse_tcx(doc: &roxmltree::Document) -> Vec<Point> {
         .filter(|n| n.is_element() && n.tag_name().name() == "Trackpoint")
         .filter_map(|n| {
             // A point with no position (an indoor lap) is skipped.
-            let pos = n.descendants().find(|c| c.is_element() && c.tag_name().name() == "Position")?;
+            let pos = n
+                .descendants()
+                .find(|c| c.is_element() && c.tag_name().name() == "Position")?;
             Some(Point {
                 lat: num(descendant_text(pos, "LatitudeDegrees"))?,
                 lon: num(descendant_text(pos, "LongitudeDegrees"))?,
@@ -201,7 +221,12 @@ fn parse_fit(data: &[u8]) -> Result<Vec<Point>, TraceError> {
         }
         if let (Some(lat), Some(lon)) = (lat, lon) {
             if lat.abs() <= 90.0 && lon.abs() <= 180.0 {
-                points.push(Point { lat, lon, ele, time: t });
+                points.push(Point {
+                    lat,
+                    lon,
+                    ele,
+                    time: t,
+                });
             }
         }
     }
@@ -230,7 +255,15 @@ pub struct Stats {
 }
 
 pub fn stats(points: &[Point]) -> Stats {
-    let mut s = Stats { distance_m: 0.0, ascent_m: 0.0, descent_m: 0.0, min_ele: None, max_ele: None, duration_ms: None, start: None };
+    let mut s = Stats {
+        distance_m: 0.0,
+        ascent_m: 0.0,
+        descent_m: 0.0,
+        min_ele: None,
+        max_ele: None,
+        duration_ms: None,
+        start: None,
+    };
     let mut reference: Option<f64> = None;
     let (mut first, mut last) = (None, None);
     for (i, p) in points.iter().enumerate() {
@@ -269,7 +302,9 @@ mod tests {
 
     fn gpx() -> Vec<u8> {
         let pt = |lat: f64, ele: u32, min: u32| {
-            format!(r#"<trkpt lat="{lat}" lon="2.0"><ele>{ele}</ele><time>2026-12-01T08:{min:02}:00Z</time></trkpt>"#)
+            format!(
+                r#"<trkpt lat="{lat}" lon="2.0"><ele>{ele}</ele><time>2026-12-01T08:{min:02}:00Z</time></trkpt>"#
+            )
         };
         format!(
             r#"<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Boucle</name><trkseg>{}{}{}{}</trkseg></trk></gpx>"#,
@@ -281,7 +316,10 @@ mod tests {
     #[test]
     fn reads_a_gpx_track_and_measures_it() {
         let t = parse(&gpx()).unwrap();
-        assert_eq!((t.format, t.name.as_deref(), t.points.len()), (Format::Gpx, Some("Boucle"), 4));
+        assert_eq!(
+            (t.format, t.name.as_deref(), t.points.len()),
+            (Format::Gpx, Some("Boucle"), 4)
+        );
         let s = stats(&t.points);
         assert!((330.0..337.0).contains(&s.distance_m), "{}", s.distance_m);
         // 100 -> 110 counts; 110 -> 111 is noise; 111 -> 95 is a 15 m descent from the 110 reference.
@@ -295,7 +333,10 @@ mod tests {
     fn falls_back_to_a_route() {
         let t = parse(br#"<gpx><rte><name>Plan</name><rtept lat="1" lon="2"/><rtept lat="1.1" lon="2"><ele>5</ele></rtept></rte></gpx>"#).unwrap();
         assert_eq!(t.name.as_deref(), Some("Plan"));
-        assert_eq!(t.points.iter().map(|p| p.ele).collect::<Vec<_>>(), vec![None, Some(5.0)]);
+        assert_eq!(
+            t.points.iter().map(|p| p.ele).collect::<Vec<_>>(),
+            vec![None, Some(5.0)]
+        );
     }
 
     #[test]
@@ -306,23 +347,35 @@ mod tests {
           <Trackpoint><Time>2026-12-01T08:02:00Z</Time><Position><LatitudeDegrees>48.001</LatitudeDegrees><LongitudeDegrees>2</LongitudeDegrees></Position></Trackpoint>
         </Track></Lap></Activity></Activities></TrainingCenterDatabase>"#;
         let t = parse(tcx.as_bytes()).unwrap();
-        assert_eq!((t.format, t.points.len(), t.points[0].ele, t.points[1].ele), (Format::Tcx, 2, Some(50.0), None));
+        assert_eq!(
+            (t.format, t.points.len(), t.points[0].ele, t.points[1].ele),
+            (Format::Tcx, 2, Some(50.0), None)
+        );
     }
 
     #[test]
     fn refuses_what_it_cannot_read() {
         assert_eq!(parse(b"hello").unwrap_err(), TraceError::Unsupported);
         assert_eq!(parse(b"<gpx><trk").unwrap_err(), TraceError::Unsupported);
-        assert_eq!(parse(b"<gpx><trk><trkseg/></trk></gpx>").unwrap_err(), TraceError::Empty);
+        assert_eq!(
+            parse(b"<gpx><trk><trkseg/></trk></gpx>").unwrap_err(),
+            TraceError::Empty
+        );
         // A DOCTYPE is refused (entity expansion).
-        assert_eq!(parse(b"<!DOCTYPE x [<!ENTITY a \"b\">]><gpx/>").unwrap_err(), TraceError::Unsupported);
+        assert_eq!(
+            parse(b"<!DOCTYPE x [<!ENTITY a \"b\">]><gpx/>").unwrap_err(),
+            TraceError::Unsupported
+        );
     }
 
     #[test]
     fn a_file_without_elevation_or_time_has_none() {
         let t = parse(br#"<gpx><trk><trkseg><trkpt lat="1" lon="1"/><trkpt lat="1" lon="1.001"/></trkseg></trk></gpx>"#).unwrap();
         let s = stats(&t.points);
-        assert_eq!((s.min_ele, s.duration_ms, s.start, s.ascent_m), (None, None, None, 0.0));
+        assert_eq!(
+            (s.min_ele, s.duration_ms, s.start, s.ascent_m),
+            (None, None, None, 0.0)
+        );
     }
 
     fn gzip(b: &[u8]) -> Vec<u8> {
@@ -341,12 +394,18 @@ mod tests {
         assert!(bomb.len() < 2_000);
         assert_eq!(gunzip(&bomb, 100_000).unwrap_err(), TraceError::TooBig);
         assert_eq!(gunzip(&bomb, 300_000).unwrap().len(), 200_000);
-        assert_eq!(gunzip(&[0x1f, 0x8b, 1, 2, 3], 10).unwrap_err(), TraceError::Unsupported);
+        assert_eq!(
+            gunzip(&[0x1f, 0x8b, 1, 2, 3], 10).unwrap_err(),
+            TraceError::Unsupported
+        );
     }
 
     /// The CRC-16 of the FIT specification.
     fn fit_crc(data: &[u8]) -> u16 {
-        const T: [u16; 16] = [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400];
+        const T: [u16; 16] = [
+            0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800,
+            0xB401, 0x5000, 0x9C01, 0x8801, 0x4400,
+        ];
         data.iter().fold(0u16, |mut crc, &b| {
             crc = (crc >> 4 & 0x0FFF) ^ T[(crc & 0xF) as usize] ^ T[(b & 0xF) as usize];
             (crc >> 4 & 0x0FFF) ^ T[(crc & 0xF) as usize] ^ T[(b >> 4 & 0xF) as usize]
@@ -355,9 +414,27 @@ mod tests {
 
     /// A tiny FIT writer (definition + data messages), the same one the app's tests use.
     fn fit(little: bool, points: &[(i64, f64, f64, f64)]) -> Vec<u8> {
-        let u32b = |n: u32| if little { n.to_le_bytes() } else { n.to_be_bytes() };
-        let i32b = |n: i32| if little { n.to_le_bytes() } else { n.to_be_bytes() };
-        let u16b = |n: u16| if little { n.to_le_bytes() } else { n.to_be_bytes() };
+        let u32b = |n: u32| {
+            if little {
+                n.to_le_bytes()
+            } else {
+                n.to_be_bytes()
+            }
+        };
+        let i32b = |n: i32| {
+            if little {
+                n.to_le_bytes()
+            } else {
+                n.to_be_bytes()
+            }
+        };
+        let u16b = |n: u16| {
+            if little {
+                n.to_le_bytes()
+            } else {
+                n.to_be_bytes()
+            }
+        };
         let mut body = vec![0x40, 0, if little { 0 } else { 1 }];
         body.extend(u16b(20));
         // record: timestamp(253,u32), lat(0,s32), lon(1,s32), altitude(2,u16)
@@ -381,7 +458,11 @@ mod tests {
     #[test]
     fn reads_a_fit_file_of_either_endianness() {
         let t0 = 1_796_112_000; // 2026-12-01T08:00:00Z
-        let pts = [(t0, 48.0, 2.0, 100.0), (t0 + 60, 48.01, 2.0, 130.0), (t0 + 120, 48.02, 2.0, 90.0)];
+        let pts = [
+            (t0, 48.0, 2.0, 100.0),
+            (t0 + 60, 48.01, 2.0, 130.0),
+            (t0 + 120, 48.02, 2.0, 90.0),
+        ];
         for little in [true, false] {
             let b = fit(little, &pts);
             assert_eq!(format_of(&b), Some(Format::Fit));

@@ -1,0 +1,431 @@
+//! Import of a Strava data export: the zip is sent, summarised, then imported in the background.
+
+mod common;
+
+use axum::http::StatusCode;
+use common::*;
+use serde_json::{json, Value};
+use std::io::Write;
+
+fn gpx(name: &str, lat0: f64, day: u32) -> String {
+    let pts: String = (0..4)
+        .map(|i| {
+            format!(
+                r#"<trkpt lat="{:.4}" lon="2.0"><ele>{}</ele><time>2026-12-{day:02}T08:{:02}:00Z</time></trkpt>"#,
+                lat0 + f64::from(i) * 0.001,
+                100 + i * 10,
+                i * 5
+            )
+        })
+        .collect();
+    format!(r#"<gpx><trk><name>{name}</name><trkseg>{pts}</trkseg></trk></gpx>"#)
+}
+
+fn gzip(b: &[u8]) -> Vec<u8> {
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    e.write_all(b).unwrap();
+    e.finish().unwrap()
+}
+
+/// A French export: 3 trace files (one gzip-compressed), a manual activity and a broken file.
+fn export() -> Vec<u8> {
+    let header = "ID de l'activité,Date de l'activité,Nom de l'activité,Type d'activité,Description de l'activité,Temps écoulé,Distance,Fréquence cardiaque max.,Effort relatif,Déplacement-transport,Note privée sur les activités,Matériel utilisé pour l'activité,Nom du fichier";
+    let rows = [
+        r#"101,"1 déc. 2026, 08:00:00","Course, le matin",Course à pied,"",900,"0,3",,,false,,,activities/101.gpx"#,
+        r#"102,"2 déc. 2026, 08:00:00",Footing,Course à pied,"",900,"0,3",,,false,,,activities/102.gpx.gz"#,
+        r#"103,"3 déc. 2026, 08:00:00",Sortie vélo,Vélo,"",900,"0,3",,,false,,,activities/103.gpx"#,
+        r#"104,"4 déc. 2026, 08:00:00",Yoga,Yoga,"",900,0,,,false,,,"#,
+        r#"105,"5 déc. 2026, 08:00:00",Cassée,Vélo,"",900,0,,,false,,,activities/105.gpx"#,
+    ];
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let opt = zip::write::SimpleFileOptions::default();
+    zip.start_file("activities.csv", opt).unwrap();
+    zip.write_all(format!("{header}\n{}\n", rows.join("\n")).as_bytes())
+        .unwrap();
+    for (name, data) in [
+        ("activities/101.gpx", gpx("Matin", 48.0, 1).into_bytes()),
+        (
+            "activities/102.gpx.gz",
+            gzip(gpx("Footing", 48.1, 2).as_bytes()),
+        ),
+        ("activities/103.gpx", gpx("Vélo", 48.2, 3).into_bytes()),
+        ("activities/105.gpx", b"not a trace".to_vec()),
+    ] {
+        zip.start_file(name, opt).unwrap();
+        zip.write_all(&data).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+async fn pull(c: &Client) -> Value {
+    c.req("GET", "/api/v1/changes?since=0&limit=2000", None, None)
+        .await
+        .1["changes"]
+        .clone()
+}
+
+async fn wait_done(c: &Client, id: &str) -> Value {
+    for _ in 0..200 {
+        let (s, v, _) = c
+            .req("GET", &format!("/api/v1/import/strava/{id}"), None, None)
+            .await;
+        assert_eq!(s, StatusCode::OK);
+        if v["state"] == "done" || v["state"] == "failed" {
+            return v;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("import did not finish");
+}
+
+fn mapping(existing: &str, field: &str) -> Value {
+    json!({
+        "keep_files": true,
+        "mapping": {
+            "Course à pied": { "create": { "name": "Course à pied", "icon": "🏃", "group": "Strava", "fields": ["Distance", "Durée", "Dénivelé"] } },
+            "Vélo": { "tracker_id": existing, "fields": { "distance": { "id": field, "factor": 1000.0 } } },
+            "Yoga": { "create": { "name": "Yoga", "icon": null, "group": "Strava", "fields": ["Distance", "Durée", "Dénivelé"] } }
+        }
+    })
+}
+
+#[tokio::test]
+async fn sends_summarises_and_imports_an_export() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let data = json!({ "changes": {
+            "tracker": [tracker("tv", "Vélo", "1795600000000-0000-dev1")],
+            "tracker_field": [field("fv", "tv", "Distance", "m")],
+        }});
+        assert_eq!(
+            c.req("POST", "/api/v1/changes", Some(data), None).await.0,
+            StatusCode::OK
+        );
+
+        let (s, _, v) = c.raw("POST", "/api/v1/import/strava", export(), &[]).await;
+        let v: Value = serde_json::from_slice(&v).unwrap();
+        assert_eq!(s, StatusCode::CREATED, "{url} {v}");
+        let id = v["id"].as_str().unwrap().to_string();
+        let sum = &v["summary"];
+        assert_eq!(
+            (sum["activities"].as_u64(), sum["with_file"].as_u64()),
+            (Some(5), Some(4)),
+            "{url}"
+        );
+        assert_eq!(
+            sum["types"][0],
+            json!({ "type": "Course à pied", "count": 2, "with_file": 2 }),
+            "{url}"
+        );
+        assert_eq!(sum["first"], "2026-12-01T08:00:00.000Z");
+
+        let (s, _, _) = c
+            .req(
+                "POST",
+                &format!("/api/v1/import/strava/{id}/run"),
+                Some(mapping("tv", "fv")),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::ACCEPTED, "{url}");
+        // Started twice: refused.
+        let (again, _, _) = c
+            .req(
+                "POST",
+                &format!("/api/v1/import/strava/{id}/run"),
+                Some(mapping("tv", "fv")),
+                None,
+            )
+            .await;
+        assert_eq!(again, StatusCode::CONFLICT, "{url}");
+        let p = wait_done(&c, &id).await;
+        assert_eq!(p["state"], "done", "{url} {p}");
+        assert_eq!(
+            (
+                p["added"].as_u64(),
+                p["no_file"].as_u64(),
+                p["unreadable"].as_u64()
+            ),
+            (Some(3), Some(1), Some(1)),
+            "{url} {p}"
+        );
+        assert_eq!(p["trackers_created"], 2, "{url}");
+        assert_eq!(p["files_kept"], 3, "{url}");
+        assert_eq!(p["unreadable_names"], json!(["105"]), "{url}");
+
+        let ch = pull(&c).await;
+        let events = ch["event"].as_array().unwrap();
+        assert_eq!(events.len(), 3, "{url}");
+        let first = events
+            .iter()
+            .find(|e| e["note"] == "Course, le matin")
+            .expect("named after the activity");
+        assert_eq!(first["occurred_at"], "2026-12-01T08:00:00.000Z");
+        assert_eq!(
+            first["tz_offset"], 0,
+            "{url}: the server zone (UTC by default) says the local time"
+        );
+        let measures: Value = serde_json::from_str(first["measures"].as_str().unwrap()).unwrap();
+        let values: Vec<f64> = measures
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|v| v.as_f64().unwrap())
+            .collect();
+        assert_eq!(
+            values.len(),
+            3,
+            "distance, duration, elevation gain: {measures}"
+        );
+        assert!(values.iter().any(|v| (0.3..0.5).contains(v)), "{measures}");
+        let src: Value = serde_json::from_str(first["source"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            (
+                src["trace"].as_str(),
+                src["uid"].as_str(),
+                src["from"].as_str()
+            ),
+            (Some("gpx"), Some("strava:101"), Some("strava"))
+        );
+        // The existing tracker got metres (factor 1000), and only the distance.
+        let bike = events.iter().find(|e| e["tracker_id"] == "tv").unwrap();
+        let m: Value = serde_json::from_str(bike["measures"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            m.as_object().unwrap().keys().collect::<Vec<_>>(),
+            vec!["fv"]
+        );
+        assert!(m["fv"].as_f64().unwrap() > 300.0, "{m}");
+        // The trackers it created hold three fields each, in a group.
+        let created: Vec<&Value> = ch["tracker"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["grp"] == "Strava")
+            .collect();
+        assert_eq!(created.len(), 2, "{url}");
+        assert_eq!(
+            ch["tracker_field"].as_array().unwrap().len(),
+            1 + 6,
+            "{url}"
+        );
+        // Each entry has its inflated trace attached, and the file is served back.
+        let atts = ch["attachment"].as_array().unwrap();
+        assert_eq!(atts.len(), 3, "{url}");
+        let a = atts
+            .iter()
+            .find(|a| a["name"] == "102.gpx")
+            .expect("the .gz is attached inflated");
+        let (s, _, body) = c
+            .raw(
+                "GET",
+                &format!("/api/v1/blobs/{}", a["sha256"].as_str().unwrap()),
+                vec![],
+                &[],
+            )
+            .await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(
+            String::from_utf8(body).unwrap().starts_with("<gpx>"),
+            "{url}"
+        );
+
+        // The same export again: nothing new, nothing duplicated.
+        let (_, _, v) = c.raw("POST", "/api/v1/import/strava", export(), &[]).await;
+        let id2 = serde_json::from_slice::<Value>(&v).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let mut map = mapping("tv", "fv");
+        // Same trackers this time (the entries are recognised by tracker and activity), with the fields they were given.
+        let course = created
+            .iter()
+            .find(|t| t["name"] == "Course à pied")
+            .unwrap()["id"]
+            .clone();
+        let fid = |name: &str| {
+            ch["tracker_field"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|f| f["tracker_id"] == course && f["name"] == name)
+                .unwrap()["id"]
+                .clone()
+        };
+        map["mapping"]["Course à pied"] = json!({ "tracker_id": course, "fields": {
+            "distance": { "id": fid("Distance") }, "duration": { "id": fid("Durée") }, "ascent": { "id": fid("Dénivelé") } } });
+        let (s, _, _) = c
+            .req(
+                "POST",
+                &format!("/api/v1/import/strava/{id2}/run"),
+                Some(map),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::ACCEPTED);
+        let p = wait_done(&c, &id2).await;
+        assert_eq!(p["state"], "done", "{url} {p}");
+        assert_eq!(
+            (p["added"].as_u64(), p["unchanged"].as_u64()),
+            (Some(0), Some(3)),
+            "{url} {p}"
+        );
+        assert_eq!(
+            pull(&c).await["event"].as_array().unwrap().len(),
+            3,
+            "{url}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn refuses_what_is_not_an_export_and_other_peoples_imports() {
+    let state = state_with(|_| {}).await;
+    let c = login(&state).await;
+    let (s, _, _) = c
+        .raw("POST", "/api/v1/import/strava", b"not a zip".to_vec(), &[])
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    zip.start_file("hello.txt", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"hi").unwrap();
+    let (s, _, _) = c
+        .raw(
+            "POST",
+            "/api/v1/import/strava",
+            zip.finish().unwrap().into_inner(),
+            &[],
+        )
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        Client::anonymous(&state)
+            .raw("POST", "/api/v1/import/strava", export(), &[])
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let (_, _, v) = c.raw("POST", "/api/v1/import/strava", export(), &[]).await;
+    let id = serde_json::from_slice::<Value>(&v).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let other = login(&state).await;
+    assert_eq!(
+        other
+            .req("GET", &format!("/api/v1/import/strava/{id}"), None, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        other
+            .req(
+                "POST",
+                &format!("/api/v1/import/strava/{id}/run"),
+                Some(json!({ "mapping": {} })),
+                None
+            )
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn files_that_do_not_fit_are_dropped_without_failing_the_import() {
+    let state =
+        state_with(|f| f.attachments.max_per_user = Some(lifelog_server::config::Size::Bytes(300)))
+            .await;
+    let c = login(&state).await;
+    let (_, _, v) = c.raw("POST", "/api/v1/import/strava", export(), &[]).await;
+    let id = serde_json::from_slice::<Value>(&v).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let m = json!({ "mapping": {
+        "Course à pied": { "create": { "name": "Course", "icon": null, "group": null, "fields": ["D", "T", "E"] } },
+        "Vélo": { "create": { "name": "Vélo", "icon": null, "group": null, "fields": ["D", "T", "E"] } }
+    }});
+    c.req(
+        "POST",
+        &format!("/api/v1/import/strava/{id}/run"),
+        Some(m),
+        None,
+    )
+    .await;
+    let p = wait_done(&c, &id).await;
+    // Entries are made whatever the space; the files that do not fit are dropped, not fatal.
+    assert_eq!(
+        (p["state"].as_str(), p["added"].as_u64()),
+        (Some("done"), Some(3)),
+        "{p}"
+    );
+    assert!(p["files_dropped"].as_u64().unwrap() >= 1, "{p}");
+    assert_eq!(
+        p["files_kept"].as_u64().unwrap() + p["files_dropped"].as_u64().unwrap(),
+        3,
+        "{p}"
+    );
+}
+
+#[tokio::test]
+async fn an_entry_put_in_the_trash_or_erased_for_good_is_not_brought_back() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let one = |c: &Client| {
+            let c = Client {
+                app: c.app.clone(),
+                cookie: c.cookie.clone(),
+            };
+            async move {
+                let (_, _, v) = c.raw("POST", "/api/v1/import/strava", export(), &[]).await;
+                serde_json::from_slice::<Value>(&v).unwrap()["id"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            }
+        };
+        let id = one(&c).await;
+        let m = json!({ "mapping": { "Course à pied": { "create": { "name": "Course", "icon": null, "group": null, "fields": ["D", "T", "E"] } } }});
+        c.req(
+            "POST",
+            &format!("/api/v1/import/strava/{id}/run"),
+            Some(m),
+            None,
+        )
+        .await;
+        assert_eq!(wait_done(&c, &id).await["added"], 2, "{url}");
+        let ch = pull(&c).await;
+        let tid = ch["tracker"][0]["id"].clone();
+        let events = ch["event"].as_array().unwrap().clone();
+        let mut trashed = events[0].clone();
+        trashed["deleted_at"] = json!("2026-12-09T10:00:00.000Z");
+        trashed["updated_at"] = json!("9999999999999-0000-dev1");
+        trashed["device_id"] = json!("dev1");
+        let purge = json!({ "id": events[1]["id"], "tbl": "event", "updated_at": "9999999999999-0001-dev1", "device_id": "dev1" });
+        let push = json!({ "changes": { "event": [trashed], "purge": [purge] }});
+        assert_eq!(
+            c.req("POST", "/api/v1/changes", Some(push), None).await.0,
+            StatusCode::OK,
+            "{url}"
+        );
+
+        let id2 = one(&c).await;
+        let m = json!({ "mapping": { "Course à pied": { "tracker_id": tid, "fields": {} } }});
+        c.req(
+            "POST",
+            &format!("/api/v1/import/strava/{id2}/run"),
+            Some(m),
+            None,
+        )
+        .await;
+        let p = wait_done(&c, &id2).await;
+        assert_eq!(
+            (p["added"].as_u64(), p["skipped"].as_u64()),
+            (Some(0), Some(2)),
+            "{url} {p}"
+        );
+    }
+}
