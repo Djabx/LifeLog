@@ -92,11 +92,11 @@
     content: ''; width: 8px; height: 8px; margin-top: -4px;
     border: solid var(--c); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg);
   }
-  .open .chevron { transform: rotate(180deg); }
+  .open > h2 .chevron { transform: rotate(180deg); }
 
   /* Animated unfolding without knowing the content's height. */
   .panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.25s ease; }
-  .open .panel { grid-template-rows: 1fr; }
+  .open > .panel { grid-template-rows: 1fr; }
   .inner { overflow: hidden; min-height: 0; }
   .content { padding: 0 14px 16px; }
   .content > :global(:first-child) { margin-top: 0; }

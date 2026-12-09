@@ -8,6 +8,8 @@
   import { go } from '../../lib/router.svelte';
   import { formatKey, hookHealth, type OutHook } from '../../lib/outhooks';
   import ExternalAccounts from './ExternalAccounts.svelte';
+  import Fold from './Fold.svelte';
+  import { createFolds } from '../../lib/folds.svelte';
 
   interface TokenInfo {
     id: string;
@@ -18,6 +20,9 @@
     last_used_at: string | null;
   }
 
+  /** One group open at a time, the accounts first: that is what people come here for. */
+  const folds = createFolds('accounts');
+  const fold = folds.fold;
   let busy = $state(false);
   let tokens = $state<TokenInfo[]>([]);
   let newName = $state('');
@@ -90,8 +95,12 @@
   const linked = $derived(new Set(sync.identities.filter((i) => i.kind === 'oidc').map((i) => i.provider)));
   /** Account name, otherwise the e-mail of a sign-in method. */
   const signedInName = $derived(sync.user?.display_name || sync.identities.find((i) => i.label)?.label || null);
+  const sessionSummary = $derived(
+    sync.mode === 'solo' ? t('settings.sum.solo') : !sync.user ? t('settings.sum.signedOut') : signedInName ?? t('sync.signedIn'),
+  );
 </script>
 
+<Fold id="session" icon="👤" color="#8e4ec6" title={t('sync.group.session')} summary={sessionSummary} warn={sync.mode === 'server' && !sync.user} {...fold('session')}>
 {#if sync.mode === 'solo'}
   <p class="card small muted" style="margin:0">{t('sync.solo')}</p>
 {:else if !sync.user}
@@ -114,7 +123,12 @@
     </div>
   </div>
 
-  <h3>{t('sync.passkeys')}</h3>
+{/if}
+</Fold>
+
+{#if sync.mode === 'server' && sync.user}
+<Fold id="login" icon="🔑" color="#0090ff" title={t('sync.group.login')} summary={t('sync.group.login.sum', { n: sync.identities.length })} {...fold('login')}>
+  <h3 style="margin-top:0">{t('sync.passkeys')}</h3>
   <ul class="list card" style="padding:0 16px">
     {#each sync.identities as i (i.id)}
       <li class="row" style="padding:8px 0">
@@ -138,6 +152,15 @@
     {/each}
   </div>
 
+</Fold>
+{/if}
+
+<Fold id="accounts" icon="📥" color="#46a758" title={t('accounts.title')} summary={t('sync.group.accounts.sum')} {...fold('accounts')}>
+  <ExternalAccounts />
+</Fold>
+
+{#if sync.mode === 'server' && sync.user}
+<Fold id="auto" icon="⚙️" color="#f76b15" title={t('sync.group.auto')} summary={t('sync.group.auto.sum', { hooks: outHooks.length, tokens: tokens.length })} {...fold('auto')}>
   <h3>{t('out.overview')}</h3>
   <p class="small muted">{t('out.overview.help')}</p>
   {#if outHooks.length}
@@ -156,8 +179,6 @@
   {:else}
     <p class="small muted">{t('out.overview.none')}</p>
   {/if}
-
-  <ExternalAccounts />
 
   <h3>{t('sync.tokens')}</h3>
   <p class="small muted">{t('sync.tokens.help')} {t('sync.tokens.hooksMoved')}</p>
@@ -195,6 +216,7 @@
     </select>
     <div><button class="btn primary small" disabled={busy}>{t('sync.token.new')}</button></div>
   </form>
+</Fold>
 {/if}
 
 <style>

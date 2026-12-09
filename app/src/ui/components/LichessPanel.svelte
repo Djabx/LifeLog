@@ -7,6 +7,8 @@
   import { forgetAccount, readAccount, saveAccount, syncLichess, type Backend, type Kind, type LichessAccount } from '../../lib/lichess';
   import type { Key } from '../../lib/i18n/fr';
 
+  let { onchange = () => {} }: { onchange?: (hasAccount: boolean) => void } = $props();
+
   /** The Lichess account: the games and puzzles are read from this device. See `lib/lichess.ts`. */
   let account = $state<LichessAccount>(readAccount());
   let name = $state(readAccount().username);
@@ -27,6 +29,7 @@
   function save() {
     account = { ...account, username: name.trim(), token: token.trim() };
     saveAccount(account);
+    onchange(!!account.username);
   }
 
   async function read(kind: Kind, full: boolean) {
@@ -50,6 +53,7 @@
     account = readAccount();
     name = token = '';
     toast(t('lichess.forgotten'));
+    onchange(false);
   }
 </script>
 

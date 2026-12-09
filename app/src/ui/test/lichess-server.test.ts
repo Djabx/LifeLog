@@ -47,7 +47,9 @@ describe('Lichess with a server', () => {
   it('is not offered as a section of its own, and makes the trackers the server fills', async () => {
     const { user, m } = await open();
     expect(screen.queryByRole('button', { name: /^Lichess/ })).toBeNull();
-    await user.click(await screen.findByRole('button', { name: /Lichess/ }));
+    await user.click(await screen.findByRole('button', { name: '＋ Add an account' }));
+    expect(screen.getByRole('button', { name: /^📆 Calendar/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^♟️ Lichess/ }));
     await user.type(screen.getByLabelText('Lichess username'), 'Alex');
     await user.type(screen.getByLabelText(/Personal token/), 'lip_x');
     await user.click(screen.getByRole('checkbox', { name: /Read my puzzles/ }));

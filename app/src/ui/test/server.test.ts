@@ -433,7 +433,8 @@ describe('linked calendars', () => {
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('The password is forgotten and these trackers stop following its calendars: Shows'));
     await waitFor(() => expect(screen.queryByText('iCloud · me@icloud.com')).not.toBeInTheDocument());
 
-    await user.click(screen.getByRole('button', { name: '＋ 📆 Add a calendar account' }));
+    await user.click(screen.getByRole('button', { name: '＋ Add an account' }));
+    await user.click(screen.getByRole('button', { name: /^📆 Calendar/ }));
     await user.click(screen.getByRole('button', { name: /^Other/ }));
     await user.type(screen.getByRole('textbox', { name: 'CalDAV server address' }), 'https://cloud.example.org/dav');
     await user.type(screen.getByRole('textbox', { name: 'Username' }), 'alex');
@@ -1087,7 +1088,8 @@ describe('forge accounts', () => {
     await waitFor(() => expect(screen.queryByText('GitHub · alex')).not.toBeInTheDocument());
 
     // Add one from the settings.
-    await user.click(screen.getByRole('button', { name: '＋ 🧑‍💻 Add a forge account' }));
+    await user.click(screen.getByRole('button', { name: '＋ Add an account' }));
+    await user.click(screen.getByRole('button', { name: /^🧑‍💻 GitHub, GitLab, Forgejo/ }));
     await user.type(screen.getByLabelText('Access token (read-only)'), 'gh-token');
     await user.click(screen.getByRole('button', { name: 'Add the account' }));
     expect(await screen.findByText(/Account GitHub · alex added/)).toBeInTheDocument();
@@ -1109,8 +1111,9 @@ describe('forge accounts', () => {
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
     expect(await screen.findByText('No account yet.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '＋ 🧑‍💻 Add a forge account' }));
+    await user.click(screen.getByRole('button', { name: '＋ Add an account' }));
+    await user.click(screen.getByRole('button', { name: /^🧑‍💻 GitHub, GitLab, Forgejo/ }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: '＋ 🧑‍💻 Add a forge account' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '＋ Add an account' })).toBeInTheDocument();
   });
 });
