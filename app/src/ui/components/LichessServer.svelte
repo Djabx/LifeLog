@@ -12,6 +12,8 @@
    * 30 minutes and keeps the token encrypted, so nothing is lost with a phone. The trackers are
    * made here, the server fills them.
    */
+  let { start = false, ondone = () => {} }: { start?: boolean; ondone?: () => void } = $props();
+
   interface Account {
     username: string;
     has_token: boolean;
@@ -47,6 +49,10 @@
   }
   $effect(() => void load());
 
+  $effect(() => {
+    if (start && !open) edit();
+  });
+
   function edit() {
     name = account?.username ?? '';
     token = '';
@@ -74,6 +80,7 @@
       });
       account = res.account;
       open = false;
+      ondone();
       toast(t('lichess.server.saved'), { icon: '♟️' });
       poll();
     } catch (e) {
@@ -146,16 +153,13 @@
     <p class="small muted">{t('lichess.rate.help')}</p>
     <div class="row">
       <button class="btn primary" disabled={busy || !name.trim() || needsToken || (!games && !puzzles)} onclick={save}>{t('lichess.save')}</button>
-      <button class="btn" disabled={busy} onclick={() => (open = false)}>{t('common.cancel')}</button>
+      <button class="btn" disabled={busy} onclick={() => { open = false; ondone(); }}>{t('common.cancel')}</button>
     </div>
   </div>
-{:else}
-  <div class="row add-btn"><button class="btn small" onclick={edit}>＋ ♟️ {t('lichess.server.add')}</button></div>
 {/if}
 
 <style>
   .lich { padding: 14px 16px; margin-top: 10px; }
   .lich .row { flex-wrap: wrap; align-items: center; }
   .check { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
-  .add-btn { margin-top: 6px; }
 </style>

@@ -9,6 +9,9 @@
   import { caldavName, type CaldavAccount, type RemoteCalendar } from '../../lib/caldav';
   import CaldavAccountForm from './CaldavAccountForm.svelte';
   import LichessServer from './LichessServer.svelte';
+  import LichessPanel from './LichessPanel.svelte';
+  import { readAccount } from '../../lib/lichess';
+  import { sync } from '../../lib/sync/sync.svelte';
   import SourceLookForm from './SourceLookForm.svelte';
   import { loadSources } from '../../lib/sources.svelte';
 
@@ -20,7 +23,10 @@
   let links = $state<ForgeLink[]>([]);
   let calAccounts = $state<CaldavAccount[]>([]);
   let feeds = $state<{ id: string; tracker_id: string; account_id: string | null; name: string; last_error: string | null }[]>([]);
-  let adding = $state<'forge' | 'caldav' | null>(null);
+  let adding = $state<'pick' | 'forge' | 'caldav' | 'lichess' | null>(null);
+  const server = $derived(sync.mode === 'server' && !!sync.user);
+  /** Without a server, Lichess is read by this device: it shows once an account is set. */
+  let soloLichess = $state(!!readAccount().username);
 
   /** The forge account whose name and icon are being changed. */
   let looking = $state<string | null>(null);
@@ -54,7 +60,9 @@
       /* offline, or a server without CalDAV accounts */
     }
   }
-  $effect(() => void load());
+  $effect(() => {
+    if (server) void load();
+  });
 
   function created(a: ForgeAccount, repos: number) {
     adding = null;
@@ -85,9 +93,8 @@
   }
 </script>
 
-<h3>{t('accounts.title')}</h3>
-<p class="small muted">{t('accounts.help')}</p>
-{#if accounts.length || calAccounts.length}
+<p class="small muted" style="margin-top:0">{server ? t('accounts.help') : t('accounts.helpSolo')}</p>
+{#if server && (accounts.length || calAccounts.length)}
   <ul class="list card accounts">
     {#each accounts as a (a.id)}
       {@const used = links.filter((l) => l.account_id === a.id)}
@@ -130,20 +137,34 @@
       </li>
     {/each}
   </ul>
-{:else if !adding}
+{:else if server && !adding}
   <p class="small muted">{t('forge.overview.none')}</p>
 {/if}
-<LichessServer />
+{#if server}
+  <LichessServer start={adding === 'lichess'} ondone={() => (adding = null)} />
+{:else if soloLichess || adding === 'lichess'}
+  <LichessPanel onchange={(has) => { soloLichess = has; adding = null; }} />
+{/if}
 {#if adding === 'forge'}
   <div class="card add"><ForgeAccountForm oncreated={created} oncancel={() => (adding = null)} /></div>
 {:else if adding === 'caldav'}
   <div class="card add"><CaldavAccountForm oncreated={calCreated} oncancel={() => (adding = null)} /></div>
-{:else}
+{:else if adding === 'pick'}
+  <div class="pick add" role="group" aria-label={t('accounts.pick')}>
+    <p class="small muted" style="margin:0">{t('accounts.pick')}</p>
+    {#if server}
+      <button class="opt" onclick={() => (adding = 'caldav')}>📆 <span><b>{t('accounts.kind.caldav')}</b><small>{t('accounts.kind.caldav.help')}</small></span></button>
+      <button class="opt" onclick={() => (adding = 'forge')}>🧑‍💻 <span><b>{t('accounts.kind.forge')}</b><small>{t('accounts.kind.forge.help')}</small></span></button>
+    {/if}
+    <button class="opt" onclick={() => (adding = 'lichess')}>♟️ <span><b>{t('lichess.title')}</b><small>{server ? t('accounts.kind.lichess.server') : t('accounts.kind.lichess.solo')}</small></span></button>
+    <button class="btn small" onclick={() => (adding = null)}>{t('common.cancel')}</button>
+  </div>
+{:else if adding === null && (server || !soloLichess)}
   <div class="row add-btn">
-    <button class="btn small" onclick={() => (adding = 'caldav')}>＋ 📆 {t('accounts.addCaldav')}</button>
-    <button class="btn small" onclick={() => (adding = 'forge')}>＋ 🧑‍💻 {t('accounts.addForge')}</button>
+    <button class="btn primary small" onclick={() => (adding = 'pick')}>＋ {t('accounts.addAny')}</button>
   </div>
 {/if}
+{#if !server}<p class="small muted">{t('accounts.soloHint')}</p>{/if}
 
 <style>
   .accounts { padding: 0 16px; }
@@ -152,4 +173,7 @@
   .accounts .row { flex-wrap: wrap; }
   .add { padding: 14px 16px; margin-top: 10px; }
   .add-btn { margin-top: 10px; flex-wrap: wrap; }
+  .pick { display: grid; gap: 8px; margin-top: 10px; }
+  .pick .opt { display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+  .pick .opt small { display: block; color: var(--muted); }
 </style>

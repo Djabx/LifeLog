@@ -10,7 +10,11 @@ const game = (id: string, winner: 'white' | 'black') =>
 async function open() {
   const user = userEvent.setup();
   const m = await loadApp('#/settings');
-  await user.click(await screen.findByRole('button', { name: /^Lichess/ }));
+  await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
+  await user.click(await screen.findByRole('button', { name: '＋ Add an account' }));
+  // Without a server only Lichess is offered, since only it can be read by the device.
+  expect(screen.queryByRole('button', { name: /^📆 Calendar/ })).toBeNull();
+  await user.click(screen.getByRole('button', { name: /^♟️ Lichess/ }));
   return { user, m };
 }
 
@@ -44,5 +48,33 @@ describe('Lichess in Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Forget this account' }));
     expect(localStorage.getItem('lifelog.lichess')).toBeNull();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('accounts panel without a server', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('says what a device can read alone, keeps the Lichess account in view, and hides the add button once it is set', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('')));
+    const { user } = await open();
+    expect(screen.getByText(/Calendars and forges need a LifeLog server/)).toBeInTheDocument();
+    expect(screen.getByText(/the account and its token stay on this device/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Lichess username'), 'Alex');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.queryByRole('button', { name: '＋ Add an account' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Forget this account' }));
+    expect(await screen.findByRole('button', { name: '＋ Add an account' })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('opens one group at a time, the accounts first', async () => {
+    const user = userEvent.setup();
+    await loadApp('#/settings');
+    await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
+    const expanded = () => screen.getAllByRole('button').filter((b) => b.getAttribute('aria-expanded') === 'true').map((b) => b.textContent ?? '');
+    expect(expanded().some((t) => /External accounts/.test(t))).toBe(true);
+    await user.click(screen.getByRole('button', { name: /^Session/ }));
+    expect(expanded().some((t) => /External accounts/.test(t))).toBe(false);
+    expect(expanded().some((t) => /Session/.test(t))).toBe(true);
   });
 });
