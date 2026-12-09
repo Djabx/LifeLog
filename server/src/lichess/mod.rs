@@ -16,7 +16,7 @@ pub mod routes;
 use crate::db::{now, ChangeSet, Db, Row};
 use crate::iso;
 use crate::AppState;
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, bail, Result};
 use chrono::{Offset, TimeZone, Utc};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -275,47 +275,105 @@ fn entry_row(
     row
 }
 
-/// GET a stream of JSON lines. A token is sent only when there is one.
-async fn lines(state: &AppState, url: url::Url, token: Option<&str>) -> Result<Vec<Value>> {
-    let mut req = state
-        .http
-        .get(url)
-        .header("Accept", "application/x-ndjson")
-        .header("User-Agent", "LifeLog");
-    if let Some(t) = token {
-        req = req.bearer_auth(t);
-    }
-    let res = req.send().await.map_err(|e| {
-        anyhow!(if e.is_timeout() {
-            "Lichess : délai dépassé"
-        } else {
-            "Lichess injoignable"
-        })
-    })?;
-    match res.status().as_u16() {
-        s if (200..300).contains(&s) => {}
-        404 => bail!("Lichess ne connaît pas ce nom d'utilisateur"),
-        401 | 403 => bail!("jeton refusé par Lichess (permission puzzle:read nécessaire)"),
-        429 => bail!("Lichess demande de patienter : nouvelle tentative plus tard"),
-        s => bail!("Lichess a répondu {s}"),
-    }
-    // A whole history is a few tens of megabytes: more than this is not Lichess.
-    const MAX_BYTES: usize = 256 * 1024 * 1024;
-    let mut res = res;
-    let mut body = Vec::new();
-    while let Some(chunk) = res.chunk().await.context("réponse de Lichess illisible")? {
-        if body.len() + chunk.len() > MAX_BYTES {
-            bail!("réponse de Lichess trop grande");
-        }
-        body.extend_from_slice(&chunk);
-    }
-    let text = String::from_utf8_lossy(&body);
-    Ok(text
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .filter_map(|l| serde_json::from_str(l).ok())
-        .collect())
+/// A stream of JSON lines being read: batches come out as they arrive, so a long history
+/// is never held whole (and a slow Lichess is not cut by a short timeout).
+struct Lines {
+    res: reqwest::Response,
+    buf: Vec<u8>,
+    /// Newlines in `buf`.
+    newlines: usize,
+    done: bool,
 }
+
+/// A line longer than this is not Lichess.
+const MAX_LINE: usize = 4 * 1024 * 1024;
+
+impl Lines {
+    async fn open(state: &AppState, url: url::Url, token: Option<&str>) -> Result<Self> {
+        let mut req = state
+            .http
+            .get(url)
+            .header("Accept", "application/x-ndjson")
+            .header("User-Agent", "LifeLog")
+            // Lichess sends about 30 games a second: a whole history takes a long while.
+            .timeout(Duration::from_secs(3 * 3600));
+        if let Some(t) = token {
+            req = req.bearer_auth(t);
+        }
+        let res = req.send().await.map_err(|e| {
+            anyhow!(if e.is_timeout() {
+                "Lichess : délai dépassé"
+            } else {
+                "Lichess injoignable"
+            })
+        })?;
+        match res.status().as_u16() {
+            s if (200..300).contains(&s) => {}
+            404 => bail!("Lichess ne connaît pas ce nom d'utilisateur"),
+            401 | 403 => bail!("jeton refusé par Lichess (permission puzzle:read nécessaire)"),
+            429 => bail!("Lichess demande de patienter : nouvelle tentative plus tard"),
+            s => bail!("Lichess a répondu {s}"),
+        }
+        Ok(Self::new(res))
+    }
+
+    fn new(res: reqwest::Response) -> Self {
+        Self {
+            res,
+            buf: Vec::new(),
+            newlines: 0,
+            done: false,
+        }
+    }
+
+    /// Everything was read and handed over.
+    fn finished(&self) -> bool {
+        self.done && self.buf.is_empty()
+    }
+
+    /// The next `n` lines (fewer at the end), parsed. Empty once everything was read.
+    async fn next_batch(&mut self, n: usize) -> Result<Vec<Value>> {
+        while !self.done && self.newlines < n {
+            match self.res.chunk().await {
+                Ok(Some(c)) => {
+                    self.newlines += c.iter().filter(|b| **b == b'\n').count();
+                    self.buf.extend_from_slice(&c);
+                    if self.newlines == 0 && self.buf.len() > MAX_LINE {
+                        bail!("réponse de Lichess inattendue");
+                    }
+                }
+                Ok(None) => self.done = true,
+                Err(e) if e.is_timeout() => bail!("Lichess : délai dépassé"),
+                Err(_) => bail!("réponse de Lichess interrompue"),
+            }
+        }
+        // Everything up to the n-th newline; at the very end, the rest too.
+        let mut cut = 0;
+        let mut seen = 0;
+        for (i, b) in self.buf.iter().enumerate() {
+            if *b == b'\n' {
+                seen += 1;
+                cut = i + 1;
+                if seen == n {
+                    break;
+                }
+            }
+        }
+        if self.done && seen < n {
+            cut = self.buf.len();
+        }
+        let taken: Vec<u8> = self.buf.drain(..cut).collect();
+        self.newlines -= seen.min(self.newlines);
+        Ok(String::from_utf8_lossy(&taken)
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .filter_map(|l| serde_json::from_str(l).ok())
+            .collect())
+    }
+}
+
+/// Lines read per round: each is added and remembered before the next.
+const BATCH: usize = 500;
 
 fn endpoint(
     acc: &Account,
@@ -373,6 +431,8 @@ async fn add(
 }
 
 /// One reading: new games, then new puzzles. Returns the figures and the cursors to keep.
+/// Games come oldest first and the cursor moves after every batch, so a reading that stops
+/// half way (a timeout, a restart) picks up where it was.
 async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Option<i64>)> {
     let notify = acc.last_sync_at.is_some();
     let token = if acc.secret.is_empty() {
@@ -391,6 +451,7 @@ async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Op
             &format!("/api/games/user/{}", acc.username),
             acc.games_since,
             &[
+                ("sort", "dateAsc"),
                 ("opening", "true"),
                 ("accuracy", "true"),
                 ("moves", "false"),
@@ -398,16 +459,30 @@ async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Op
                 ("evals", "false"),
             ],
         )?;
-        let games = lines(state, url, token.as_deref()).await?;
-        let items: Vec<Item> = games
-            .iter()
-            .filter_map(|g| game_item(g, &acc.username))
-            .collect();
-        stats.games = items.len() as u32;
-        let (added, erased) = add(state, acc, tr, &items, notify).await?;
-        stats.added += added;
-        stats.erased += erased;
-        let newest = games.iter().filter_map(|g| g["createdAt"].as_i64()).max();
+        let mut lines = Lines::open(state, url, token.as_deref()).await?;
+        let mut newest: Option<i64> = None;
+        // A batch can be only blank lines: the end is the end of the stream, not an empty batch.
+        while !lines.finished() {
+            let games = lines.next_batch(BATCH).await?;
+            let items: Vec<Item> = games
+                .iter()
+                .filter_map(|g| game_item(g, &acc.username))
+                .collect();
+            stats.games += items.len() as u32;
+            let (added, erased) = add(state, acc, tr, &items, notify).await?;
+            stats.added += added;
+            stats.erased += erased;
+            newest = games
+                .iter()
+                .filter_map(|g| g["createdAt"].as_i64())
+                .chain(newest)
+                .max();
+            // Oldest first: what was read is behind this moment (a day back for a game still running).
+            if let Some(n) = newest {
+                state.db.lichess_set_since(&acc.id, n - OVERLAP_MS).await?;
+            }
+        }
+        // A game still running when read gets its result on the next reading.
         games_since = newest.map(|n| n - OVERLAP_MS).or(acc.games_since);
     }
     if let (Some(tr), Some(token)) = (acc.puzzles_tracker.as_deref(), token.as_deref()) {
@@ -415,13 +490,21 @@ async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Op
             bail!("le compteur des problèmes n'existe plus");
         }
         let url = endpoint(acc, "/api/puzzle/activity", acc.puzzles_since, &[])?;
-        let acts = lines(state, url, Some(token)).await?;
-        let items: Vec<Item> = acts.iter().filter_map(puzzle_item).collect();
-        stats.puzzles = items.len() as u32;
-        let (added, erased) = add(state, acc, tr, &items, notify).await?;
-        stats.added += added;
-        stats.erased += erased;
-        let newest = acts.iter().filter_map(|a| a["date"].as_i64()).max();
+        let mut lines = Lines::open(state, url, Some(token)).await?;
+        let mut newest: Option<i64> = None;
+        while !lines.finished() {
+            let acts = lines.next_batch(BATCH).await?;
+            let items: Vec<Item> = acts.iter().filter_map(puzzle_item).collect();
+            stats.puzzles += items.len() as u32;
+            let (added, erased) = add(state, acc, tr, &items, notify).await?;
+            stats.added += added;
+            stats.erased += erased;
+            newest = acts
+                .iter()
+                .filter_map(|a| a["date"].as_i64())
+                .chain(newest)
+                .max();
+        }
         puzzles_since = newest.map(|n| n - OVERLAP_MS).or(acc.puzzles_since);
     }
     Ok((stats, games_since, puzzles_since))
@@ -445,13 +528,8 @@ pub async fn sync(state: &AppState, acc: &Account) -> Result<Option<Stats>> {
             tracing::warn!("lichess not read: {e:#}");
             state
                 .db
-                .lichess_synced(
-                    &acc.id,
-                    Some(&format!("{e:#}")),
-                    None,
-                    acc.games_since,
-                    acc.puzzles_since,
-                )
+                // A failed reading keeps how far it got.
+                .lichess_synced(&acc.id, Some(&format!("{e:#}")), None, None, None)
                 .await?;
         }
     }
@@ -594,12 +672,22 @@ impl Db {
         games_since: Option<i64>,
         puzzles_since: Option<i64>,
     ) -> Result<()> {
-        sqlx::query("UPDATE lichess_account SET last_sync_at = $1, last_error = $2, stats = COALESCE($3, stats), games_since = $4, puzzles_since = $5 WHERE id = $6")
+        sqlx::query("UPDATE lichess_account SET last_sync_at = $1, last_error = $2, stats = COALESCE($3, stats), games_since = COALESCE($4, games_since), puzzles_since = COALESCE($5, puzzles_since) WHERE id = $6")
             .bind(now())
             .bind(error)
             .bind(stats.map(Value::to_string))
             .bind(games_since)
             .bind(puzzles_since)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Remembers how far the games were read, before the reading ends.
+    pub async fn lichess_set_since(&self, id: &str, games_since: i64) -> Result<()> {
+        sqlx::query("UPDATE lichess_account SET games_since = $1 WHERE id = $2")
+            .bind(games_since)
             .bind(id)
             .execute(&self.pool)
             .await?;
