@@ -40,22 +40,30 @@ export function sortTrackers<T extends { tracker: Pick<Tracker, 'name'>; stats: 
 /** Home chips that are not groups. Stored as-is on the device, so they cannot clash with a group name. */
 export const FAVORITES = '\u0001favorites';
 export const EVERYTHING = '\u0001all';
-export type HomeView = { kind: 'favorites' } | { kind: 'all' } | { kind: 'group'; name: string };
+export const UNGROUPED = '\u0001ungrouped';
+export type HomeView = { kind: 'favorites' } | { kind: 'ungrouped' } | { kind: 'all' } | { kind: 'group'; name: string };
 
 /**
  * The home chip to show: the remembered one if it still exists, otherwise Favorites
  * when something is pinned, otherwise All. Favorites vanish when nothing is pinned any more.
  */
-export function resolveView(stored: string | null, groups: readonly string[], hasPinned: boolean): HomeView {
+export function resolveView(stored: string | null, groups: readonly string[], hasPinned: boolean, showUngrouped = false): HomeView {
   if (stored === FAVORITES && hasPinned) return { kind: 'favorites' };
+  if (stored === UNGROUPED && showUngrouped) return { kind: 'ungrouped' };
   if (stored === EVERYTHING) return { kind: 'all' };
   if (stored !== null && groups.includes(stored)) return { kind: 'group', name: stored };
   return hasPinned && stored === null ? { kind: 'favorites' } : { kind: 'all' };
 }
 
+/** The « No group » chip only appears when it has something to show and there are real groups to tell it apart from. */
+export function showsUngrouped(trackers: readonly Pick<Tracker, 'grp'>[]): boolean {
+  return groupNames(trackers).length > 0 && trackers.some((tr) => !tr.grp);
+}
+
 /** The trackers a chip shows. */
 export function inView<T extends Pick<Tracker, 'grp' | 'pinned'>>(trackers: readonly T[], view: HomeView): T[] {
   if (view.kind === 'favorites') return trackers.filter((tr) => tr.pinned === 1);
+  if (view.kind === 'ungrouped') return trackers.filter((tr) => !tr.grp);
   return view.kind === 'all' ? [...trackers] : inGroup(trackers, view.name);
 }
 

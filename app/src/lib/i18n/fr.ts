@@ -182,6 +182,7 @@ export const fr = {
   'dash.archive.done': '{n} compteur(s) archivé(s), à retrouver dans les Réglages',
   'dash.all': 'Tout',
   'dash.favorites': 'Favoris',
+  'dash.ungrouped': 'Sans groupe',
   'health.group': 'Apple Santé',
   'form.name': 'Nom',
   'form.namePlaceholder': 'Cigarette, course, verre d\'eau…',

@@ -86,6 +86,28 @@ describe('home screen', () => {
     expect(localStorage.getItem('lifelog.homeGroup')).toBe('\u0001all');
   });
 
+  it('adds a No group chip only when groups exist and some tracker has none', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const user = userEvent.setup();
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
+      void api.saveTracker({ ...base, name: 'Coffee', polarity: 'neutral', grp: 'Drinks' }, []);
+    });
+    const chip = await screen.findByRole('button', { name: /^No group/ });
+    await user.click(chip);
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Cigarette')).toBeInTheDocument();
+    expect(screen.queryByText('Coffee')).not.toBeInTheDocument();
+    expect(localStorage.getItem('lifelog.homeGroup')).toBe('\u0001ungrouped');
+  });
+
+  it('has no No group chip without any group', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    await loadApp('#/', (api) => { void api.saveTracker({ ...base, name: 'Cigarette' }, []); });
+    await screen.findByText('Cigarette');
+    expect(screen.queryByRole('button', { name: /No group/ })).not.toBeInTheDocument();
+  });
+
   it('lists everything under All, with a +1 on rows you type into', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     const user = userEvent.setup();
