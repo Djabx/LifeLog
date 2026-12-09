@@ -8,6 +8,8 @@
   import { gunzip, isGzip } from '../../lib/io/fit';
   import { traceFormat } from '../../lib/io/track';
   import GpxImport from '../components/GpxImport.svelte';
+  import StravaImport from '../components/StravaImport.svelte';
+  import { isStravaExport } from '../../lib/io/strava';
   import { exportBackup, importBackup, isBackup } from '../../lib/io/backup';
   import { readZipEntries } from '../../lib/io/zip';
   import { download, stamp } from '../../lib/io/download';
@@ -85,6 +87,7 @@
   let healthFile = $state<File | null>(null);
   /** GPX / TCX files waiting for a tracker. */
   let traceFiles = $state<File[] | null>(null);
+  let stravaFile = $state<File | null>(null);
 
   /** True when every file is a GPX, TCX or FIT trace (possibly gzip-compressed). */
   async function allTraces(files: File[]): Promise<boolean> {
@@ -118,12 +121,20 @@
     const kind = await sniff(file);
     if (kind === 'zip') {
       let own = false;
+      let isStravaZip = false;
       try {
-        own = isBackup(await readZipEntries(file));
+        const entries = await readZipEntries(file);
+        isStravaZip = isStravaExport(entries);
+        own = isBackup(entries);
       } catch {
         // not readable as a zip: the Health import reports it
       }
       if (own) return restoreBackup(file);
+      if (isStravaZip) {
+        if (sync.mode === 'server' && sync.user) stravaFile = file;
+        else toast(t('strava.needsServer'), {}, 8000);
+        return;
+      }
     }
     if (kind === 'zip' || kind === 'xml') {
       healthFile = file;
@@ -209,7 +220,9 @@
             </select>
           </label>
         </div>
-        {#if traceFiles}
+        {#if stravaFile}
+          <StravaImport file={stravaFile} onclose={() => (stravaFile = null)} />
+        {:else if traceFiles}
           <GpxImport files={traceFiles} onclose={() => (traceFiles = null)} />
         {:else if healthFile}
           <HealthImport file={healthFile} onclose={() => (healthFile = null)} />
@@ -219,7 +232,7 @@
             <b>{t('settings.import')}</b>
             <span class="small muted">{t('settings.import.help')}</span>
             <span class="formats">
-              <i>💾 {t('settings.import.fmt.backup')}</i><i>❤️ {t('settings.import.fmt.health')}</i><i>🗺️ {t('settings.import.fmt.trace')}</i>
+              <i>💾 {t('settings.import.fmt.backup')}</i><i>❤️ {t('settings.import.fmt.health')}</i><i>🗺️ {t('settings.import.fmt.trace')}</i><i>🚴 {t('settings.import.fmt.strava')}</i>
             </span>
             <!-- No accept attribute: iOS does not know the .sqlite extension and greys the file out in its picker.
                  What the file is gets read from its content. -->
@@ -227,7 +240,7 @@
           </label>
           <div class="demo-row"><DemoButton /></div>
         {/if}
-        {#if !healthFile && !traceFiles}
+        {#if !healthFile && !traceFiles && !stravaFile}
           <h3>{t('settings.export')}</h3>
           <div class="row">
             <button class="btn" disabled={busy} onclick={() => exportAs('zip')}>{t('settings.export.zip')}</button>
