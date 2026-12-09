@@ -19,7 +19,7 @@
   import { originLabels } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
   import type { ForgeKind } from '../../lib/forges';
-  import { defaultViewMode, EVERYTHING, FAVORITES, UNGROUPED, groupNames, showsUngrouped, inGroup, inView, resolveView, searchTrackers, defaultSort, SORT_MODES, sortTrackers, splitHome, type HomeMode, type SortMode } from '../../lib/domain/groups';
+  import { defaultViewMode, EVERYTHING, FAVORITES, UNGROUPED, groupNames, showsUngrouped, isUngrouped, inGroup, inView, resolveView, searchTrackers, defaultSort, SORT_MODES, sortTrackers, splitHome, type HomeMode, type SortMode } from '../../lib/domain/groups';
   import { tileSize } from '../../lib/domain/tile';
   import { moveTo, slotAt, type Slot } from '../../lib/domain/reorder';
   import { haptic, prefersReducedMotion } from '../../lib/haptics';
@@ -438,7 +438,7 @@
           <button class="chip" class:on={home.kind === 'group' && home.name === g} aria-pressed={home.kind === 'group' && home.name === g} onclick={() => pickGroup(g)}>{g} <small>{inGroup(allViews.map((v) => v.tracker), g).length}</small></button>
         {/each}
         {#if hasUngrouped}
-          <button class="chip" class:on={home.kind === 'ungrouped'} aria-pressed={home.kind === 'ungrouped'} onclick={() => pickGroup(UNGROUPED)}>{t('dash.ungrouped')} <small>{allViews.filter((v) => !v.tracker.grp).length}</small></button>
+          <button class="chip" class:on={home.kind === 'ungrouped'} aria-pressed={home.kind === 'ungrouped'} onclick={() => pickGroup(UNGROUPED)}>{t('dash.ungrouped')} <small>{allViews.filter((v) => isUngrouped(v.tracker)).length}</small></button>
         {/if}
         <button class="chip" class:on={home.kind === 'all'} aria-pressed={home.kind === 'all'} onclick={() => pickGroup(EVERYTHING)}>{t('dash.all')} <small>{views.length}</small></button>
       </nav>

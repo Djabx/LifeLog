@@ -45,12 +45,13 @@ describe('groups', () => {
   });
 
   it('shows No group only when it is non-empty and real groups exist', () => {
-    expect(showsUngrouped([{ grp: null }, { grp: null }])).toBe(false);
-    expect(showsUngrouped([{ grp: 'G' }, { grp: 'H' }])).toBe(false);
-    expect(showsUngrouped([{ grp: 'G' }, { grp: null }])).toBe(true);
+    expect(showsUngrouped([{ grp: null, pinned: 0 }, { grp: null, pinned: 0 }])).toBe(false);
+    expect(showsUngrouped([{ grp: 'G', pinned: 0 }, { grp: 'H', pinned: 0 }])).toBe(false);
+    expect(showsUngrouped([{ grp: 'G', pinned: 0 }, { grp: null, pinned: 1 }])).toBe(false);
+    expect(showsUngrouped([{ grp: 'G', pinned: 0 }, { grp: null, pinned: 0 }])).toBe(true);
     expect(resolveView(UNGROUPED, ['G'], false, true)).toEqual({ kind: 'ungrouped' });
     expect(resolveView(UNGROUPED, ['G'], false, false)).toEqual({ kind: 'all' });
-    const ts = [{ grp: 'G', pinned: 0 }, { grp: null, pinned: 0 }];
+    const ts = [{ grp: 'G', pinned: 0 }, { grp: null, pinned: 0 }, { grp: null, pinned: 1 }];
     expect(inView(ts, { kind: 'ungrouped' })).toEqual([ts[1]]);
   });
 

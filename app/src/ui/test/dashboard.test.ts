@@ -92,12 +92,14 @@ describe('home screen', () => {
     await loadApp('#/', (api) => {
       void api.saveTracker({ ...base, name: 'Cigarette' }, []);
       void api.saveTracker({ ...base, name: 'Coffee', polarity: 'neutral', grp: 'Drinks' }, []);
+      void api.saveTracker({ ...base, name: 'Water', polarity: 'neutral', pinned: 1 }, []);
     });
     const chip = await screen.findByRole('button', { name: /^No group/ });
     await user.click(chip);
     expect(chip).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Cigarette')).toBeInTheDocument();
     expect(screen.queryByText('Coffee')).not.toBeInTheDocument();
+    expect(screen.queryByText('Water')).not.toBeInTheDocument();
     expect(localStorage.getItem('lifelog.homeGroup')).toBe('\u0001ungrouped');
   });
 
