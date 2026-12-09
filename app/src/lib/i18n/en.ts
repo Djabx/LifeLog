@@ -569,6 +569,7 @@ export const en: Record<Key, string> = {
   'strava.dropped': '{n} trace(s) not kept: no room left for attachments.',
   'strava.needsServer': 'Importing a Strava export needs a LifeLog server: sign in first.',
   'settings.import.fmt.strava': 'Strava export (server)',
+  'strava.network': 'The server does not answer.',
   'settings.import.fmt.trace': 'GPX / TCX / FIT tracks',
   'trace.notKept': 'not kept (no suitable measure)',
   'settings.import.mixed': 'Several files were chosen, but they are not all GPX / TCX / FIT tracks: only the first one is imported.',

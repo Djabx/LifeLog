@@ -42,4 +42,24 @@ describe('StravaImport', () => {
     render(StravaImport, { file, onclose: () => {} });
     await screen.findByText('not a Strava export');
   });
+
+  it('follows a run that is still going, then shows a failure', async () => {
+    strava.upload.mockResolvedValue({ id: 'j1', summary });
+    strava.run.mockResolvedValue(undefined);
+    strava.status
+      .mockResolvedValueOnce({ ...progress, state: 'running', done: 1 })
+      .mockResolvedValue({ ...progress, state: 'failed', error: 'unknown tracker for Run' });
+    render(StravaImport, { file, onclose: () => {} });
+    await screen.findByText('Run');
+    await fireEvent.click(screen.getByRole('button', { name: /Importer|Import$/ }));
+    await screen.findByText('unknown tracker for Run', {}, { timeout: 4000 });
+  });
+
+  it('can be cancelled while the zip is being sent', async () => {
+    strava.upload.mockReturnValue(new Promise(() => {}));
+    const onclose = vi.fn();
+    render(StravaImport, { file, onclose });
+    await fireEvent.click(await screen.findByRole('button', { name: /Annuler|Cancel/ }));
+    expect(onclose).toHaveBeenCalled();
+  });
 });

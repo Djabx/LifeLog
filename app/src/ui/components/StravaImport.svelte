@@ -17,8 +17,10 @@
   let progress = $state<Progress | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
+  const cancel = new AbortController();
   onDestroy(() => {
     gone = true;
+    cancel.abort();
     clearTimeout(timer);
   });
 
@@ -26,12 +28,13 @@
     const f = file;
     void (async () => {
       try {
-        const r = await upload(f, (x) => (sent = x));
+        const r = await upload(f, (x) => (sent = x), cancel.signal);
+        if (gone) return;
         id = r.id;
         summary = r.summary;
         choices = defaultChoices(r.summary.types.map((x) => x.type), app.trackers);
       } catch (e) {
-        error = e instanceof Error ? e.message : String(e);
+        if (!gone) error = e instanceof Error ? e.message : String(e);
       }
     })();
   });
@@ -62,6 +65,7 @@
         return;
       }
       if (progress.state === 'running' || progress.state === 'analyzed') return poll();
+      if (progress.state === 'failed') void import('../../lib/sync/client').then((m) => m.syncNow());
       if (progress.state === 'done') {
         toast(t('strava.done', { added: progress.added, updated: progress.updated, unchanged: progress.unchanged, skipped: progress.skipped }), { icon: '🚴' }, 8000);
         // The server wrote the entries: the next sync brings them here.
@@ -89,6 +93,7 @@
   {:else if !summary}
     <progress max="1" value={sent}></progress>
     <p class="small muted">{t('strava.sending')}</p>
+    <button class="btn" onclick={onclose}>{t('common.cancel')}</button>
   {:else}
     <p class="small muted">
       {t('strava.found', { n: summary.activities, files: summary.with_file })}{#if summary.first && summary.last}{' · '}{fmtDate(Date.parse(summary.first))} → {fmtDate(Date.parse(summary.last))}{/if}
@@ -108,7 +113,7 @@
           >
             <option value="new">{t('strava.new')}</option>
             <option value="skip">{t('strava.skip')}</option>
-            {#each app.trackers as tr (tr.id)}<option value={tr.id}>{tr.icon ?? ''} {tr.name}</option>{/each}
+            {#each app.trackers.filter((x) => !x.archived_at || (c.kind === 'tracker' && c.id === x.id)) as tr (tr.id)}<option value={tr.id}>{tr.icon ?? ''} {tr.name}</option>{/each}
           </select>
           {#if c.kind === 'new'}<input type="text" bind:value={c.name} maxlength="80" aria-label={t('trace.newNameLabel')} />{/if}
         </li>
