@@ -73,5 +73,7 @@ describe('readSource', () => {
     expect(readSource(JSON.stringify({ lichess: 'game', uid: 'abc', user: 'alex' }))).toBeNull();
     expect(readSource(JSON.stringify({ trace: 'x', uid: 'strava:1', from: 'strava' }))).toBeNull();
     expect(readSource(JSON.stringify({ feed: null, cal: 'Cal', uid: 'u', note: null }))).not.toBeNull();
+    // A linked calendar entry written before the calendar's name was kept still is a calendar entry.
+    expect(readSource(JSON.stringify({ feed: 'f1', uid: 'u' }))).not.toBeNull();
   });
 });

@@ -547,6 +547,9 @@ export const fr = {
   'accounts.imported.last': 'Dernier import : {when} · {n} entrées',
   'accounts.imported.never': 'Jamais importé',
   'accounts.typed': 'Saisie',
+  'source.settings': 'Réglages de la source',
+  'source.feeds': 'Alimente :',
+  'source.settings.import': 'Pour importer ou réimporter, déposez un fichier dans Réglages › Données.',
   'accounts.lastRead': 'Lu le {when}',
   'accounts.neverRead': 'Pas encore lu',
   'accounts.pick': 'Quel compte ajouter ?',
@@ -882,6 +885,7 @@ export const fr = {
   'sources.health.count': "Apple Santé : {n} entrées importées, dernier import le {date}. Pour en ajouter, importe un fichier dans Réglages > Données.",
   'sources.health.none': "Les données Apple Santé arrivent par un fichier d'export, depuis Réglages > Données. Une fois importé, ce compteur est marqué comme alimenté par Apple Santé.",
   'sources.brought.count': "{n} entrées, dernière arrivée le {date}.",
+  'sources.brought.none': "Rien n'est encore arrivé de cette source.",
   'sources.strava.none': "Les activités Strava arrivent par un export importé sur le serveur, depuis Réglages > Données. Une fois importé, ce compteur est marqué comme alimenté par Strava.",
   'sources.lichess.none': "Les parties et problèmes Lichess sont lus depuis Réglages > Comptes externes. Une fois lus, ce compteur est marqué comme alimenté par Lichess.",
   'sources.kind': "Sources",
@@ -896,7 +900,6 @@ export const fr = {
   'accounts.removeConfirmCaldav': "Supprimer {name} ? Le mot de passe est oublié.",
   'accounts.removeConfirmCaldavUsed': "Supprimer {name} ? Le mot de passe est oublié et ces compteurs ne suivront plus ses calendriers : {trackers}.",
   'accounts.added': "Compte {name} ajouté : {repos} dépôts visibles",
-  'accounts.usedBy': "Alimente :",
   'accounts.unused': "N'alimente aucun compteur pour l'instant",
   'accounts.remove': "Supprimer",
   'accounts.removeConfirm': "Supprimer {name} ? Le jeton est oublié.",
@@ -962,7 +965,6 @@ export const fr = {
   'reimport.started': "Réimport de {name} en cours",
   'reimport.done': "{name} réimporté",
   'forge.overview.none': "Aucun compte pour l'instant.",
-  'forge.overview.open': "Réglages",
 
   // Apple Health import
   'health.title': 'Apple Santé',

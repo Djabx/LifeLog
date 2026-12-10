@@ -282,6 +282,37 @@ describe('tracker form', () => {
     expect(screen.getByText(/1 entries, last one arrived on/)).toBeVisible();
   });
 
+  it('gives every source the same header and the same way to its settings', async () => {
+    const user = userEvent.setup();
+    await edit((api) => {
+      const t = api.saveTracker({ ...base, name: 'Tension' }, []);
+      api.importHealth(t.id, [{ id: 'e1', key: 'bp', uid: 'u1', start: '2026-12-02T07:00:00.000Z', end: null, tz_offset: 60, measures: null, note: null, hash: 'h' }]);
+      return t;
+    });
+    await user.click(fold('External data'));
+    for (const n of ['📆 Calendar', '🧑‍💻 Commits', '❤️ Apple Health']) {
+      await user.click(screen.getByRole('button', { name: n }));
+      expect(screen.getAllByRole('button', { name: /Source settings/ }).length).toBeGreaterThan(0);
+    }
+    expect(screen.getAllByText('Nothing has arrived from this source yet.').length).toBeGreaterThan(0);
+    await user.click(screen.getAllByRole('button', { name: /Source settings/ })[0]);
+    expect(location.hash).toBe('#/settings?fold=accounts');
+  });
+
+  it('counts what calendars and forges brought like any other source', async () => {
+    const user = userEvent.setup();
+    await edit((api) => {
+      const t = api.saveTracker({ ...base, name: 'Shows' }, []);
+      api.importCalendar(t.id, 'Spectacles', [{ id: 'a', uid: 'a', start: '2026-01-01T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false }]);
+      return t;
+    });
+    await user.click(fold('External data'));
+    const cal = screen.getByRole('button', { name: '📆 Calendar' });
+    expect(cal).toHaveClass('on');
+    await user.click(cal);
+    expect(screen.getByText(/1 entries, last one arrived on/)).toBeVisible();
+  });
+
   it('has Strava and Lichess buttons, each explaining where its data comes from', async () => {
     const user = userEvent.setup();
     await edit((api) => api.saveTracker({ ...base }, []));

@@ -549,6 +549,9 @@ export const en: Record<Key, string> = {
   'accounts.imported.last': 'Last import: {when} · {n} entries',
   'accounts.imported.never': 'Never imported',
   'accounts.typed': 'Typing',
+  'source.settings': 'Source settings',
+  'source.feeds': 'Feeds:',
+  'source.settings.import': 'To import or import again, drop a file in Settings › Data.',
   'accounts.lastRead': 'Read {when}',
   'accounts.neverRead': 'Not read yet',
   'accounts.pick': 'Which account to add?',
@@ -884,6 +887,7 @@ export const en: Record<Key, string> = {
   'sources.health.count': "Apple Health: {n} entries imported, last import on {date}. To add more, import a file in Settings > Data.",
   'sources.health.none': "Apple Health data arrives from an export file, from Settings > Data. Once imported, this tracker is marked as fed by Apple Health.",
   'sources.brought.count': "{n} entries, last one arrived on {date}.",
+  'sources.brought.none': "Nothing has arrived from this source yet.",
   'sources.strava.none': "Strava activities arrive from an export imported on the server, from Settings > Data. Once imported, this tracker is marked as fed by Strava.",
   'sources.lichess.none': "Lichess games and puzzles are read from Settings > External accounts. Once read, this tracker is marked as fed by Lichess.",
   'sources.kind': "Sources",
@@ -898,7 +902,6 @@ export const en: Record<Key, string> = {
   'accounts.removeConfirmCaldav': "Remove {name}? The password is forgotten.",
   'accounts.removeConfirmCaldavUsed': "Remove {name}? The password is forgotten and these trackers stop following its calendars: {trackers}.",
   'accounts.added': "Account {name} added: {repos} repositories in sight",
-  'accounts.usedBy': "Feeds:",
   'accounts.unused': "Feeds no tracker yet",
   'accounts.remove': "Remove",
   'accounts.removeConfirm': "Remove {name}? The token is forgotten.",
@@ -964,7 +967,6 @@ export const en: Record<Key, string> = {
   'reimport.started': "Reimporting {name}",
   'reimport.done': "{name} reimported",
   'forge.overview.none': "No account yet.",
-  'forge.overview.open': "Settings",
 
   // Apple Health import
   'health.title': 'Apple Health',

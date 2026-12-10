@@ -12,9 +12,9 @@
   import LichessPanel from './LichessPanel.svelte';
   import { readAccount } from '../../lib/lichess';
   import { sync } from '../../lib/sync/sync.svelte';
-  import SourceLookForm from './SourceLookForm.svelte';
-  import { loadSources, chosenLook, setLook } from '../../lib/sources.svelte';
+  import { lookOf } from '../../lib/sources.svelte';
   import ImportedSources from './ImportedSources.svelte';
+  import SourceRow from './SourceRow.svelte';
   import { fmtDateTime } from '../../lib/i18n/index.svelte';
 
   /**
@@ -32,13 +32,11 @@
   /** Without a server, Lichess is read by this device: it shows once an account is set. */
   let soloLichess = $state(!!readAccount().username);
 
-  /** The forge account whose name and icon are being changed. */
-  let looking = $state<string | null>(null);
-  async function saveLook(a: ForgeAccount, name: string, icon: string) {
-    await setLook(`forge:${a.id}`, name, icon);
-    looking = null;
-    toast(t('look.saved'), { icon: icon || FORGE_ICONS[a.kind] });
-  }
+  /** « Read on 10/12 at 08:30 », from the last reading of the links of an account. */
+  const readSub = (used: { last_sync_at?: string | null }[]) => {
+    const last = used.reduce<string>((m, l) => (l.last_sync_at && l.last_sync_at > m ? l.last_sync_at : m), '');
+    return !used.length ? t('accounts.unused') : last ? t('accounts.lastRead', { when: fmtDateTime(last) }) : t('accounts.neverRead');
+  };
   const trackerName = (id: string) => app.trackers.find((x) => x.id === id)?.name ?? id;
 
   async function load() {
@@ -103,43 +101,41 @@
   <ul class="list card accounts">
     {#each accounts as a (a.id)}
       {@const used = links.filter((l) => l.account_id === a.id)}
-      <li>
-        <div>
-          {iconOf(a)} <strong>{nameOf(a)}</strong>
-          <br /><span class="small muted">{used.length ? t('accounts.usedBy') : t('accounts.unused')}</span>
-        </div>
-        {#each used as l (l.id)}
-          <div class="row use">
-            <span class="grow small">{trackerName(l.tracker_id)}<span class="muted"> · {l.last_sync_at ? t('accounts.lastRead', { when: fmtDateTime(l.last_sync_at) }) : t('accounts.neverRead')}</span>{#if l.last_error}<span class="muted"> · ⚠️ {l.last_error}</span>{/if}</span>
-            <button class="btn small" onclick={() => go(`t/${l.tracker_id}/edit?fold=forges`)}>✏️ {t('forge.overview.open')}</button>
-          </div>
-        {/each}
-        {#if looking === a.id}
-          <SourceLookForm name={chosenLook(`forge:${a.id}`)?.name ?? null} icon={chosenLook(`forge:${a.id}`)?.icon ?? null} defaultName={forgeDefaultName(a, kindLabel(a.kind))} defaultIcon={FORGE_ICONS[a.kind]} onsave={(n, i) => saveLook(a, n, i)} oncancel={() => (looking = null)} />
-        {/if}
-        <div class="row acts">
-          <button class="btn small" aria-expanded={looking === a.id} onclick={() => (looking = looking === a.id ? null : a.id)}>🎨 {t('look.edit')}</button>
+      <SourceRow
+        lookKey={`forge:${a.id}`}
+        icon={iconOf(a)}
+        name={nameOf(a)}
+        sub={readSub(used)}
+        feeds={used.map((l) => ({ id: l.tracker_id, name: trackerName(l.tracker_id), error: l.last_error }))}
+        defaultName={forgeDefaultName(a, kindLabel(a.kind))}
+        defaultIcon={FORGE_ICONS[a.kind]}
+      >
+        {#snippet settings()}
+          {#each used as l (l.id)}
+            <button class="btn small" onclick={() => go(`t/${l.tracker_id}/edit?fold=forges`)}>✏️ {trackerName(l.tracker_id)}</button>
+          {/each}
           <button class="btn small danger" onclick={() => remove(`/api/v1/forge-accounts/${a.id}`, used.length ? t('accounts.removeConfirmUsed', { name: nameOf(a), trackers: trackersOf(used) }) : t('accounts.removeConfirm', { name: nameOf(a) }), nameOf(a))}>{t('accounts.remove')}</button>
-        </div>
-      </li>
+        {/snippet}
+      </SourceRow>
     {/each}
     {#each calAccounts as a (a.id)}
       {@const used = feeds.filter((f) => f.account_id === a.id)}
-      <li>
-        <div class="row">
-          <span class="grow">
-            📆 <strong>{calName(a)}</strong>
-            <br /><span class="small muted">{used.length ? t('accounts.usedBy') : t('accounts.unused')}</span>
-          </span>
+      <SourceRow
+        lookKey={`caldav:${a.id}`}
+        icon={lookOf(`caldav:${a.id}`)?.icon || '📆'}
+        name={lookOf(`caldav:${a.id}`)?.label || calName(a)}
+        sub={readSub(used)}
+        feeds={used.map((f) => ({ id: f.tracker_id, name: `${trackerName(f.tracker_id)} · ${f.name}`, error: f.last_error }))}
+        defaultName={calName(a)}
+        defaultIcon="📆"
+      >
+        {#snippet settings()}
+          {#each used as f (f.id)}
+            <button class="btn small" onclick={() => go(`t/${f.tracker_id}/edit?fold=calendar`)}>✏️ {trackerName(f.tracker_id)}</button>
+          {/each}
           <button class="btn small danger" onclick={() => remove(`/api/v1/caldav-accounts/${a.id}`, used.length ? t('accounts.removeConfirmCaldavUsed', { name: calName(a), trackers: trackersOf(used) }) : t('accounts.removeConfirmCaldav', { name: calName(a) }), calName(a))}>{t('accounts.remove')}</button>
-        </div>
-        {#each used as f (f.id)}
-          <div class="row use">
-            <span class="grow small">{trackerName(f.tracker_id)} · {f.name}<span class="muted"> · {f.last_sync_at ? t('accounts.lastRead', { when: fmtDateTime(f.last_sync_at) }) : t('accounts.neverRead')}</span>{#if f.last_error}<span class="muted"> · ⚠️ {f.last_error}</span>{/if}</span>
-            <button class="btn small" onclick={() => go(`t/${f.tracker_id}/edit?fold=calendar`)}>✏️ {t('forge.overview.open')}</button>
-          </div>
-        {/each}
-      </li>
+        {/snippet}
+      </SourceRow>
     {/each}
     <LichessServer start={adding === 'lichess'} ondone={() => (adding = null)} bind:has={lichessHas} />
   </ul>
@@ -175,9 +171,6 @@
   .head { margin: 0 0 4px; font-size: 1rem; }
   .accounts { padding: 0 16px; }
   .accounts:not(:has(li)) { display: none; }
-  .accounts li { padding: 10px 0; display: grid; gap: 6px; }
-  .use { padding-left: 26px; }
-  .accounts .row { flex-wrap: wrap; }
   .add { padding: 14px 16px; margin-top: 10px; }
   .add-btn { margin-top: 10px; flex-wrap: wrap; }
   .pick { display: grid; gap: 8px; margin-top: 10px; }

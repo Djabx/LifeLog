@@ -98,6 +98,8 @@ describe('settings', () => {
     await user.click(await screen.findByRole('button', { name: /^External accounts/ }));
     expect(await screen.findByRole('heading', { name: 'Imported' })).toBeInTheDocument();
     expect(await screen.findByText(/Last import: .* · 1 entries/)).toBeInTheDocument();
+    // The trackers a source feeds are on its line.
+    expect(screen.getByRole('button', { name: 'Water' })).toBeInTheDocument();
     expect(screen.getAllByText('Never imported')).toHaveLength(2);
   });
 
@@ -113,6 +115,11 @@ describe('settings', () => {
     await user.type(name, 'Sorties');
     await user.click(within(row).getByRole('button', { name: /Save|OK/i }));
     expect(await screen.findByText('Sorties')).toBeInTheDocument();
+  });
+
+  it('opens the accounts when a tracker sends here with ?fold=accounts', async () => {
+    await loadApp('#/settings?fold=accounts');
+    expect(await screen.findByRole('heading', { name: 'Imported' })).toBeInTheDocument();
   });
 
   it('offers the demo data in the import zone, next to the other imports', async () => {

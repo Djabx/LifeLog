@@ -6,8 +6,8 @@
   import { PUZZLE_TOKEN_PAGE } from '../../lib/io/lichess';
   import { trackerFor, type Backend } from '../../lib/lichess';
   import { go } from '../../lib/router.svelte';
-  import { chosenLook, lookOf, setLook } from '../../lib/sources.svelte';
-  import SourceLookForm from './SourceLookForm.svelte';
+  import { lookOf } from '../../lib/sources.svelte';
+  import SourceRow from './SourceRow.svelte';
 
   /**
    * The Lichess account when there is a server: the server reads it (games and puzzles) every
@@ -32,8 +32,6 @@
     has = !!account;
   });
   let open = $state(false);
-  /** The name and icon of Lichess in the journal are being changed. */
-  let looking = $state(false);
   let name = $state('');
   let token = $state('');
   let games = $state(true);
@@ -129,28 +127,25 @@
 
 <!-- A row of the accounts list (it renders inside the list of ExternalAccounts). -->
 {#if account && !open}
-  <li class="lich">
-    <div class="row">
-      <b class="grow">{lookOf('lichess')?.icon || '♟️'} {t('lichess.server.connected', { name: account.username })}</b>
-      <button class="btn small" aria-expanded={looking} aria-label={t('look.edit')} onclick={() => (looking = !looking)}>🎨</button>
-      <button class="btn small" onclick={edit}>✏️</button>
-      <button class="btn small danger" onclick={forget}>{t('accounts.remove')}</button>
-    </div>
-    <p class="small muted" style="margin:4px 0">
-      {account.syncing ? t('lichess.reading', { n: '…' }) : account.last_sync_at ? t('lichess.server.lastRead', { when: fmtDateTime(account.last_sync_at) }) : t('lichess.server.never')}
-      {#if account.stats}· {t('lichess.server.counts', { games: account.stats.games, puzzles: account.stats.puzzles, added: account.stats.added })}{/if}
-    </p>
-    {#if looking}
-      <SourceLookForm name={chosenLook('lichess')?.name ?? null} icon={chosenLook('lichess')?.icon ?? null} defaultName={t('lichess.origin')} defaultIcon="♟️" onsave={async (n, i) => { await setLook('lichess', n, i); looking = false; }} oncancel={() => (looking = false)} />
-    {/if}
-    {#if account.last_error}<p class="small danger" style="margin:4px 0">⚠️ {account.last_error}</p>{/if}
-    <div class="row">
-      <button class="btn small" disabled={account.syncing} onclick={readNow}>{t('lichess.server.sync')}</button>
-      {#each [account.games_tracker, account.puzzles_tracker].map(trackerOf).filter((x) => !!x) as tr (tr.id)}
-        <button class="btn small" onclick={() => go(`t/${tr.id}`)}>{tr.icon ?? ''} {tr.name}</button>
-      {/each}
-    </div>
-  </li>
+  <SourceRow
+    lookKey="lichess"
+    icon={lookOf('lichess')?.icon || '♟️'}
+    name={lookOf('lichess')?.label || t('lichess.server.connected', { name: account.username })}
+    sub={(account.syncing ? t('lichess.reading', { n: '…' }) : account.last_sync_at ? t('lichess.server.lastRead', { when: fmtDateTime(account.last_sync_at) }) : t('lichess.server.never')) +
+      (account.stats ? ' · ' + t('lichess.server.counts', { games: account.stats.games, puzzles: account.stats.puzzles, added: account.stats.added }) : '')}
+    feeds={[account.games_tracker, account.puzzles_tracker].map(trackerOf).filter((x) => !!x).map((x) => ({ id: x.id, name: x.name, error: null }))}
+    defaultName={t('lichess.server.connected', { name: account.username })}
+    defaultIcon="♟️"
+  >
+    {#snippet settings()}
+      {#if account?.last_error}<p class="small danger" style="margin:0">⚠️ {account.last_error}</p>{/if}
+      <div class="row">
+        <button class="btn small" disabled={account?.syncing} onclick={readNow}>{t('lichess.server.sync')}</button>
+        <button class="btn small" onclick={edit}>✏️ {t('common.edit')}</button>
+        <button class="btn small danger" onclick={forget}>{t('accounts.remove')}</button>
+      </div>
+    {/snippet}
+  </SourceRow>
 {:else if open}
   <li class="lich">
     <p class="small muted" style="margin-top:0">{t('lichess.server.help')}</p>
