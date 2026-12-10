@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/Djabx/LifeLog/compare/v0.24.0...v0.24.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **app:** show every source of an entry the server merged ([c8b355f](https://github.com/Djabx/LifeLog/commit/c8b355f5357ba1e0438dab544e3d8589283687ab))
+
 ## [0.24.0](https://github.com/Djabx/LifeLog/compare/v0.23.0...v0.24.0) (2026-12-10)
 
 
