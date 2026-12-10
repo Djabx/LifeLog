@@ -22,8 +22,31 @@ function cached(): Record<string, SourceLook> {
 
 export const sources = $state<{ looks: Record<string, SourceLook> }>({ looks: cached() });
 
-/** The look of a source (`forge:<account>` or `cal:<calendar>`), if the server told us. */
-export const lookOf = (key: string): SourceLook | undefined => sources.looks[key];
+const FILE_KEY = 'lifelog.sourceLooks';
+/** The sources that are not accounts (Apple Health, Strava, Lichess): their look is chosen on this device. */
+export const FILE_SOURCES = ['health', 'strava', 'trace', 'lichess'] as const;
+const fileLooks = $state<{ looks: Record<string, Partial<SourceLook>> }>({ looks: readJson(FILE_KEY, {}) });
+
+/** The name and icon the user chose for a source that is not an account; empty fields are unset. */
+export function setFileLook(key: string, name: string, icon: string): void {
+  const next = { ...fileLooks.looks };
+  if (name || icon) next[key] = { ...(name ? { label: name } : {}), ...(icon ? { icon } : {}) };
+  else delete next[key];
+  fileLooks.looks = next;
+  writeJson(FILE_KEY, next);
+}
+export const fileLookOf = (key: string): Partial<SourceLook> | undefined => fileLooks.looks[key];
+
+/**
+ * The look of a source (`forge:<account>`, `cal:<calendar>`, or `health`, `strava`…), if one was
+ * chosen: by the server for accounts, on this device for the others. Half-set looks keep the default
+ * for the missing part, which the caller does by reading `undefined` as « use the default ».
+ */
+export const lookOf = (key: string): SourceLook | undefined => {
+  const mine = fileLooks.looks[key];
+  if (mine) return { icon: mine.icon ?? '', label: mine.label ?? '' };
+  return sources.looks[key];
+};
 
 /** Asks the server for the current names and icons. Silent when offline or without a server. */
 export async function loadSources(): Promise<void> {
