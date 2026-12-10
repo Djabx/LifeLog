@@ -353,6 +353,8 @@ The worst case for a leaked URL is therefore spurious events on one tracker. Del
 
 **Pushing events from outside.** An API token limited to one tracker gives a webhook URL, for example `https://lifelog.example.com/hooks/lt_9f3a…`. Uses: an iOS or Android "I smoked" shortcut on the home screen, a Home Assistant automation, an NFC button, a `curl` in a script. The created event goes through the same merge as sync, and reaches devices on the next pull.
 
+**Source looks.** The name and icon a user gives to a source of entries (`hand`, `health`, `strava`, `lichess`, `forge:<account id>`, `cal:<calendar id>`) are rows of `source_look` (`id` = the source key, `name`, `icon`, `updated_at`, `device_id`), synchronised in `changes.source_look` with the same last-write-wins rule, with or without a server. They are never erased (a look is overwritten, empty means the default), at most 60 characters of name and 16 of icon, and not carried by the `.sqlite` and `.json` exports. They overlay the name and icon the server knows for an account or a calendar. The `PATCH` routes that used to set a look on a calendar or a forge account are no longer used by the app.
+
 ### 5.5 Authentication (server mode)
 
 **No username, no password.** Solo mode has no authentication at all. In self-hosted mode, two methods, which can be combined:
