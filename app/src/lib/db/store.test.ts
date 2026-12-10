@@ -625,29 +625,20 @@ describe('Store.importHealth', () => {
     return { s, t, f: s.listFields(t.id)[0].id };
   };
 
-  it('tags untagged trackers fed by Apple Health, and leaves chosen tags alone', async () => {
+  it('gives each tracker one tag per source feeding it, next to its own tags', async () => {
     const { s, t } = await setup();
     const mine = s.saveTracker({ name: 'Pas', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null, grp: 'Sport' }, []);
     const hand = s.saveTracker({ name: 'Eau', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);
     s.importHealth(t.id, [item('g1')]);
     s.importHealth(mine.id, [item('g2')]);
-    expect(s.tagHealthTrackers('Apple Health')).toBe(1);
-    expect(s.getTracker(t.id)!.grp).toBe('Apple Health');
-    expect(s.getTracker(mine.id)!.grp).toBe('Sport');
-    expect(s.getTracker(hand.id)!.grp).toBeNull();
-    expect(s.tagHealthTrackers('Apple Health')).toBe(0);
-  });
-
-  it('tags untagged trackers holding Strava entries, and leaves the others alone', async () => {
-    const { s, t } = await setup();
-    const other = s.saveTracker({ name: 'Eau', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);
     const e = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T10:00:00Z' });
-    s.saveEvent({ tracker_id: other.id, occurred_at: '2026-01-01T10:00:00Z' });
     (s as unknown as { sql: { run(q: string, p: unknown[]): void } }).sql.run('UPDATE event SET source = ? WHERE id = ?', [JSON.stringify({ trace: 'gpx', uid: 'strava:1', from: 'strava', h: '' }), e.id]);
-    expect(s.tagStravaTrackers('Strava')).toBe(1);
-    expect(s.getTracker(t.id)!.grp).toBe('Strava');
-    expect(s.getTracker(other.id)!.grp).toBeNull();
-    expect(s.tagStravaTrackers('Strava')).toBe(0);
+    const tags = { health: 'Apple Health', strava: 'Strava', lichess: 'Lichess' };
+    expect(s.tagSources(tags)).toBe(2);
+    expect(tagsOf(s.getTracker(t.id)!)).toEqual(['Apple Health', 'Strava']);
+    expect(tagsOf(s.getTracker(mine.id)!)).toEqual(['Sport', 'Apple Health']);
+    expect(tagsOf(s.getTracker(hand.id)!)).toEqual([]);
+    expect(s.tagSources(tags)).toBe(0);
   });
 
   it('adds the entries with their origin, and adds nothing the second time', async () => {

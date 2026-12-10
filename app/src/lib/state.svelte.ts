@@ -180,21 +180,21 @@ export async function refreshSummaries() {
 
 db.onDisplaced = () => (app.displaced = true);
 
+/** Gives each tracker the tags of the sources feeding it (Apple Health, Strava, Lichess). */
+export async function tagSources() {
+  await db.write('tagSources', { health: t('health.group'), strava: t('strava.group'), lichess: 'Lichess' });
+}
+
 export async function init() {
   try {
     const info = await db.call('info');
     app.persistent = info.persistent;
     app.storageProblem = info.problem;
     if (info.persistent) rememberHolder();
-    // Trackers fed by Apple Health before the group existed (or reused ones) join it, once.
-    if ((await db.call('getMeta', 'health.grouped')) !== '1') {
-      await db.write('tagHealthTrackers', t('health.group'));
-      await db.write('setMeta', 'health.grouped', '1');
-    }
-    // Same for the trackers filled by a Strava import.
-    if ((await db.call('getMeta', 'strava.grouped')) !== '1') {
-      await db.write('tagStravaTrackers', t('strava.group'));
-      await db.write('setMeta', 'strava.grouped', '1');
+    // Each data source has its tag, on every tracker it feeds (done once here, then after each import).
+    if ((await db.call('getMeta', 'sources.tagged')) !== '1') {
+      await tagSources();
+      await db.write('setMeta', 'sources.tagged', '1');
     }
     await refresh();
     db.subscribe((remote) => void refresh(!remote));

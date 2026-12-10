@@ -335,30 +335,34 @@ export class Store {
   }
 
   /**
-   * Adds the tag to every untagged tracker that holds entries read from Apple Health. A tracker
-   * that has any tag (chosen by the user) is never touched. Returns the number of trackers tagged.
+   * One tag per data source: every tracker holding entries from a source gets that source's tag,
+   * next to the ones it has, so a tracker fed by Strava and Apple Health carries both. `tags` maps
+   * a source to the tag's text. Returns the number of trackers that gained a tag.
    */
-  tagHealthTrackers(tag: string): number {
-    return this.tagUntaggedBySource('%"health":%', tag);
-  }
-
-  /** Same for the trackers that hold entries imported from a Strava export. */
-  tagStravaTrackers(tag: string): number {
-    return this.tagUntaggedBySource('%"from":"strava"%', tag);
-  }
-
-  private tagUntaggedBySource(sourceLike: string, tag: string): number {
-    const rows = this.sql.all<{ tracker_id: string }>(
-      `SELECT DISTINCT e.tracker_id FROM event e JOIN tracker t ON t.id = e.tracker_id
-       WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL AND e.source LIKE ?`,
-      [sourceLike],
-    );
-    const untagged = rows.map((r) => r.tracker_id).filter((id) => {
-      const t = this.getTracker(id);
-      return t && tagsOf(t).length === 0;
+  tagSources(tags: Partial<Record<'health' | 'strava' | 'lichess', string>>): number {
+    const patterns: Record<string, string[]> = {
+      health: ['%"health":%', '%"also":%"health"%'],
+      strava: ['%"from":"strava"%', '%"also":%"strava"%'],
+      lichess: ['%"lichess":%'],
+    };
+    const gains = new Map<string, string[]>();
+    for (const [source, tag] of Object.entries(tags)) {
+      if (!tag) continue;
+      const likes = patterns[source];
+      const rows = this.sql.all<{ tracker_id: string }>(
+        `SELECT DISTINCT e.tracker_id FROM event e JOIN tracker t ON t.id = e.tracker_id
+         WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL AND (${likes.map(() => 'e.source LIKE ?').join(' OR ')})`,
+        likes,
+      );
+      for (const { tracker_id: id } of rows) {
+        const t = this.getTracker(id);
+        if (t && !tagsOf(t).some((x) => x.toLowerCase() === tag.toLowerCase())) gains.set(id, [...(gains.get(id) ?? []), tag]);
+      }
+    }
+    this.tx(() => {
+      for (const [id, add] of gains) this.setTags([id], { add });
     });
-    if (untagged.length) this.setTags(untagged, { add: [tag] });
-    return untagged.length;
+    return gains.size;
   }
 
   /** Whether entries are also typed by hand (the +1 button), next to external data. */

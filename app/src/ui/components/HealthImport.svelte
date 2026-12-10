@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tagSources } from '../../lib/state.svelte';
   import { onDestroy } from 'svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
@@ -172,7 +173,7 @@
       /* offline: the next sync brings the entries */
     }
     try {
-      await db.write('tagHealthTrackers', t('health.group'));
+      await tagSources();
     } catch {
       /* the next import groups them */
     }

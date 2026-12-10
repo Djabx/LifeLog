@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tagSources } from '../../lib/state.svelte';
   import { onDestroy } from 'svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
@@ -71,6 +72,7 @@
         // The server wrote the entries: the next sync brings them here.
         void import('../../lib/sync/client')
           .then((m) => m.syncNow())
+          .then(() => tagSources())
           .catch(() => {
             /* offline: the next sync brings the entries */
           });
