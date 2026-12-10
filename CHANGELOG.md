@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.26.0](https://github.com/Djabx/LifeLog/compare/v0.25.0...v0.26.0) (2026-12-10)
+
+
+### Features
+
+* **app:** choose the name and icon of Apple Health, Strava and Lichess ([d8c3d5f](https://github.com/Djabx/LifeLog/commit/d8c3d5ff5216571759777378e0a653652c442d4e))
+* **app:** one synced mechanism for the name and icon of every source ([067d09b](https://github.com/Djabx/LifeLog/commit/067d09b1ece4ba5c1c19ac97484a7303224b1c26))
+* **app:** one tag per data source on every tracker it feeds ([a9949f0](https://github.com/Djabx/LifeLog/commit/a9949f0c46dfbb8458433227d151d584789469c9))
+* **app:** show the Lichess account as a row of the external accounts list ([aa80d4e](https://github.com/Djabx/LifeLog/commit/aa80d4e0a03c46bab03cc794aa13d6d67e34928c))
+* **server:** synced source_look table for the name and icon of every source ([9876587](https://github.com/Djabx/LifeLog/commit/9876587250d803c4d8a96e758796695b02f579c1))
+
+
+### Bug Fixes
+
+* **app:** tag Lichess trackers after a read, label the look button ([efe7980](https://github.com/Djabx/LifeLog/commit/efe79801eb35d46df19fc657ae97d6d420e3bd29))
+
 ## [0.25.0](https://github.com/Djabx/LifeLog/compare/v0.24.1...v0.25.0) (2026-12-10)
 
 
