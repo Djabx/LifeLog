@@ -54,6 +54,17 @@ describe('tracker page', () => {
     expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
   });
 
+  it('marks every entry with its source, hand-typed ones too', async () => {
+    await open((api) => {
+      const t = api.saveTracker({ ...base }, []);
+      api.saveEvent({ tracker_id: t.id, occurred_at: ago(HOUR), note: 'typed' });
+      api.importHealth(t.id, [{ id: 'e1', key: 'bp', uid: 'u1', start: ago(2 * HOUR), end: null, tz_offset: 60, measures: null, note: null, hash: 'h' }]);
+      return t;
+    });
+    expect(screen.getAllByRole('img', { name: 'Typed by hand' })).toHaveLength(1);
+    expect(screen.getByRole('img', { name: 'Apple Health' })).toHaveTextContent('❤️');
+  });
+
   it('edits and deletes an event, and restores it', async () => {
     const user = userEvent.setup();
     const m = await open(runs);
