@@ -10,6 +10,7 @@
   import GpxImport from '../components/GpxImport.svelte';
   import StravaImport from '../components/StravaImport.svelte';
   import { isStravaExport } from '../../lib/io/strava';
+  import { looksLikeHealth } from '../../lib/io/health-server';
   import { exportBackup, importBackup, isBackup } from '../../lib/io/backup';
   import { readZipEntries } from '../../lib/io/zip';
   import { download, stamp } from '../../lib/io/download';
@@ -124,12 +125,18 @@
     if (kind === 'zip') {
       let own = false;
       let isStravaZip = false;
+      let notHealth = false;
       try {
         const entries = await readZipEntries(file);
         isStravaZip = isStravaExport(entries);
         own = isBackup(entries);
+        notHealth = !own && !isStravaZip && !looksLikeHealth(entries.map((e) => e.name));
       } catch {
-        // not readable as a zip: the Health import reports it
+        // not readable as a zip: the server says so if it is sent
+      }
+      if (notHealth) {
+        toast(t('health.err.notZip'), {}, 8000);
+        return;
       }
       if (own) return restoreBackup(file);
       if (isStravaZip) {
@@ -139,7 +146,9 @@
       }
     }
     if (kind === 'zip' || kind === 'xml') {
-      healthFile = file;
+      // An Apple Health export can weigh gigabytes: the server reads it.
+      if (sync.mode === 'server' && sync.user) healthFile = file;
+      else toast(t('health.needsServer'), {}, 8000);
       return;
     }
     if (kind !== 'sqlite' && kind !== 'json') {
