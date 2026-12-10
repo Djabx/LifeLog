@@ -2,7 +2,7 @@
   import { CHART_WINDOW, rangeLabel } from '../../lib/chart-range';
   import { acceptsManual } from '../../lib/domain/logbutton';
   import type { ForgeKind } from '../../lib/forges';
-  import { HAND, originOf, type Origin } from '../../lib/origin';
+  import { HAND, originOf, originsOf, type Origin } from '../../lib/origin';
   import { loadSources, lookOf } from '../../lib/sources.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
   import { app, clock, trackerEvents, viewOf } from '../../lib/state.svelte';
@@ -34,11 +34,8 @@
   const color = $derived(tracker?.color ?? 'var(--accent)');
 
   const originOfEvent = (e: LifeEvent) => originOf(e, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf);
-  /** The origin of an entry a source brought, none for what was typed by hand. */
-  const brought = (e: LifeEvent): Origin | null => {
-    const o = originOfEvent(e);
-    return o.key === HAND.key ? null : { ...o, label: o.label || t('origin.forge') };
-  };
+  /** One icon badge per source that saw the entry; typed by hand is a source like the others. */
+  const badges = (e: LifeEvent) => originsOf(e, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf).map((o) => ({ ...o, label: o.label || t(o.key === HAND.key ? 'origin.hand' : 'origin.forge') }));
   // The names and icons the user gave to the sources (server settings).
   $effect(() => {
     if (sync.mode === 'server' && sync.user) void loadSources();
@@ -254,7 +251,7 @@
         {#each view.upcoming as e (e.id)}
           <li>
             <button class="ev" onclick={() => (editing = e)}>
-              <span class="until">📅 {untilLabel(Date.parse(e.occurred_at), clock.now)} <span class="badge">{t('up.badge')}</span>{#if attachCounts[e.id]}{' '}<span class="badge" role="img" aria-label={t('attach.badge', { n: attachCounts[e.id] })}>📎 {attachCounts[e.id]}</span>{/if}{#if brought(e)}{' '}<span class="badge cal" title={brought(e)?.label}>{brought(e)?.icon}{#if origins.length}{' '}{brought(e)?.label}{/if}</span>{/if}</span>
+              <span class="until">📅 {untilLabel(Date.parse(e.occurred_at), clock.now)} <span class="badge">{t('up.badge')}</span>{#if attachCounts[e.id]}{' '}<span class="badge" role="img" aria-label={t('attach.badge', { n: attachCounts[e.id] })}>📎 {attachCounts[e.id]}</span>{/if}{#each badges(e) as o, i (o.key + i)}{' '}<span class="badge cal" role="img" title={o.label} aria-label={o.label}>{o.icon}</span>{/each}</span>
               <span class="small">{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtEnd(e.occurred_at, e.ended_at)} · {clockDuration(durationOf(e))}{/if}</span>
               {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
               {#if e.note}<span class="small muted">{e.note}</span>{/if}
@@ -283,7 +280,7 @@
           {#each history.slice(0, shown) as e (e.id)}
             <li>
               <button class="ev" onclick={() => (editing = e)}>
-                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtEnd(e.occurred_at, e.ended_at)} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}{#if attachCounts[e.id]}{' '}<span class="badge" role="img" aria-label={t('attach.badge', { n: attachCounts[e.id] })}>📎 {attachCounts[e.id]}</span>{/if}{#if brought(e)}{' '}<span class="badge cal" title={brought(e)?.label}>{brought(e)?.icon}{#if origins.length}{' '}{brought(e)?.label}{/if}</span>{/if}</span>
+                <span>{fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtEnd(e.occurred_at, e.ended_at)} · <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">✍️ {t('todo.badge')}</span>{/if}{#if attachCounts[e.id]}{' '}<span class="badge" role="img" aria-label={t('attach.badge', { n: attachCounts[e.id] })}>📎 {attachCounts[e.id]}</span>{/if}{#each badges(e) as o, i (o.key + i)}{' '}<span class="badge cal" role="img" title={o.label} aria-label={o.label}>{o.icon}</span>{/each}</span>
                 {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
                 {#if e.note}<span class="small muted">{e.note}</span>{/if}
               </button>

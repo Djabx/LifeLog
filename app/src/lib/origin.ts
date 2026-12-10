@@ -30,16 +30,21 @@ const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
  * `kindLabel` turns `github` into « GitHub ». `look` gives the name and icon the user chose
  * for a source (by its key), which win over the ones read from the entry.
  */
-export function originOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string, look?: (key: string) => { icon: string; label: string } | undefined): Origin {
+export function originsOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string, look?: (key: string) => { icon: string; label: string } | undefined): Origin[] {
   const o = read(e, kindLabel);
-  if (o.key === HAND.key) return o;
+  if (o.key === HAND.key) return [o];
   const style = (x: Origin): Origin => {
     const chosen = look?.(x.key);
     return chosen ? { key: x.key, ...chosen } : x;
   };
-  const all = [o, ...alsoOf(e, o.key)].map(style);
+  return [o, ...alsoOf(e, o.key)].map(style);
+}
+
+/** The origins of an entry as one: the first one's key, the names joined when a second source saw it too. */
+export function originOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string, look?: (key: string) => { icon: string; label: string } | undefined): Origin {
+  const all = originsOf(e, kindLabel, look);
   if (all.length === 1) return all[0];
-  return { key: o.key, icon: all.map((x) => x.icon).join(''), label: all.map((x) => x.label).join(' + ') };
+  return { key: all[0].key, icon: all.map((x) => x.icon).join(''), label: all.map((x) => x.label).join(' + ') };
 }
 
 /** The server merges the same outing brought by two sources: the entry keeps the other one in `also`. */

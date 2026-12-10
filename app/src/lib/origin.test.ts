@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { originLabels, originOf } from './origin';
+import { originLabels, originOf, originsOf } from './origin';
 
 const kind = (k: string) => ({ github: 'GitHub', gitlab: 'GitLab', forgejo: 'Forgejo' })[k] ?? k;
 const commit = (extra: object) => ({ source: JSON.stringify({ forge: 'a1', repo: 'r', sha: 'x', url: null, note: '', ...extra }) });
@@ -63,5 +63,14 @@ describe('originLabels', () => {
     const health = JSON.stringify({ health: 'bp', uid: 'u', h: 'x' });
     expect(originLabels([{ source: null }, { source: health }, { source: health }], kind)).toEqual(['Apple Health']);
     expect(originLabels([{ source: null }], kind)).toEqual([]);
+  });
+});
+
+describe('originsOf', () => {
+  const kind = (k: string) => k;
+  it('gives one origin per source that saw the entry, hand-typed ones included', () => {
+    expect(originsOf({ source: null }, kind).map((o) => o.key)).toEqual(['hand']);
+    const both = { source: JSON.stringify({ trace: 'gpx', uid: 'u', h: '', from: 'strava', also: ['health'] }) };
+    expect(originsOf(both, kind).map((o) => o.icon)).toEqual(['🚴', '❤️']);
   });
 });
