@@ -505,3 +505,93 @@ async fn names_leaving_the_zip_are_just_missing_files() {
         );
     }
 }
+
+#[tokio::test]
+async fn an_apple_health_entry_for_the_same_outing_is_merged_into_the_strava_one() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let send = |c: &Client| {
+            let c = Client {
+                app: c.app.clone(),
+                cookie: c.cookie.clone(),
+            };
+            async move {
+                let (_, _, v) = c.raw("POST", "/api/v1/import/strava", export(), &[]).await;
+                serde_json::from_slice::<Value>(&v).unwrap()["id"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            }
+        };
+        let id = send(&c).await;
+        let m = json!({ "mapping": { "Course à pied": { "create": { "name": "Course", "icon": null, "group": null, "fields": ["D", "T", "E"] } } }});
+        c.req(
+            "POST",
+            &format!("/api/v1/import/strava/{id}/run"),
+            Some(m),
+            None,
+        )
+        .await;
+        wait_done(&c, &id).await;
+        let ch = pull(&c).await;
+        let tid = ch["tracker"][0]["id"].as_str().unwrap().to_string();
+        let kcal = "00000000-0000-0000-0000-00000000kcal";
+        let strava = ch["event"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["note"] == "Course, le matin")
+            .unwrap()
+            .clone();
+        // Apple Health knew the same outing, with the energy.
+        let health = json!({
+            "id": "11111111-1111-1111-1111-111111111111", "tracker_id": tid,
+            "occurred_at": strava["occurred_at"], "tz_offset": 0, "measures": format!("{{\"{kcal}\":500}}"),
+            "note": null, "ended_at": null, "source": "{\"health\":\"w1\",\"h\":\"\"}",
+            "created_at": "2026-12-01T09:00:00.000Z", "updated_at": "1700000000000-0000-dev1", "deleted_at": null, "device_id": "dev1"
+        });
+        assert_eq!(
+            c.req(
+                "POST",
+                "/api/v1/changes",
+                Some(json!({ "changes": { "event": [health] }})),
+                None
+            )
+            .await
+            .0,
+            StatusCode::OK,
+            "{url}"
+        );
+        // The next import (nothing new in it) brings the two together.
+        let id2 = send(&c).await;
+        let m = json!({ "mapping": { "Course à pied": { "tracker_id": tid, "fields": {} } }});
+        c.req(
+            "POST",
+            &format!("/api/v1/import/strava/{id2}/run"),
+            Some(m),
+            None,
+        )
+        .await;
+        assert_eq!(wait_done(&c, &id2).await["state"], "done", "{url}");
+        let ch = pull(&c).await;
+        let events = ch["event"].as_array().unwrap();
+        let find = |id: &str| events.iter().rev().find(|e| e["id"] == id).unwrap().clone();
+        assert!(
+            !find("11111111-1111-1111-1111-111111111111")["deleted_at"].is_null(),
+            "{url}"
+        );
+        let kept = find(strava["id"].as_str().unwrap());
+        assert!(kept["deleted_at"].is_null(), "{url}");
+        assert!(
+            kept["measures"].as_str().unwrap().contains(kcal),
+            "{url} {kept}"
+        );
+        assert!(
+            kept["source"]
+                .as_str()
+                .unwrap()
+                .contains("\"also\":[\"health\"]"),
+            "{url} {kept}"
+        );
+    }
+}
