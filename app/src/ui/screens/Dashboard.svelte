@@ -376,7 +376,7 @@
   }
 </script>
 
-<div class="page">
+<div class="page home">
   <header class="topbar">
     <h1 class="brand"><img src="./favicon.svg" alt="" width="28" height="28" />{t('app.name')}</h1>
     <SyncBadge />
@@ -629,6 +629,10 @@
   /* Sticky, not fixed: on iOS (installed PWA) a fixed button was left mid-screen after a reload, because
      WebKit kept a stale layout viewport. Sticky is positioned against the scroll, which it cannot get wrong.
      The negative margin lets the dock overlap the page's bottom padding instead of adding height. */
+  /* The page is at least one screen tall (dvh follows Safari's toolbar), so with few trackers the dock's
+     in-flow position, pushed down by margin-top: auto, is the bottom of the screen, not right under the content. */
+  .home { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; box-sizing: border-box; }
+  .home > .fabdock { margin-top: auto; }
   .fabdock {
     position: sticky; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 15;
     display: flex; justify-content: flex-end; margin-bottom: -56px; pointer-events: none;

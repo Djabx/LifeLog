@@ -337,6 +337,9 @@ describe('home screen', () => {
     // Sticky dock inside the page: a fixed button was left mid-screen on iOS after a reload.
     expect(button.closest('.page')).not.toBeNull();
     expect(button.parentElement).toHaveClass('fabdock');
+    // The page fills the screen as a column, so the dock sits at the bottom even with a single tracker.
+    expect(button.closest('.page')).toHaveClass('home');
+    expect(button.parentElement?.parentElement).toBe(button.closest('.page'));
   });
 
   it('shows no chips without groups, and no menu on tiles fed by external data', async () => {
