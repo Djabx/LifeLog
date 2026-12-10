@@ -207,6 +207,27 @@ describe('syncNow', () => {
     expect(seen).toEqual([true]);
   });
 
+  it('tells the screens when another device emptied the trash', async () => {
+    const m = await signedIn();
+    // Both devices hold a trashed entry.
+    const other = new Store(await memorySql());
+    const t = other.saveTracker({ ...tracker, name: 'Shared' });
+    const e = other.saveEvent({ tracker_id: t.id });
+    other.deleteEvent(e.id);
+    server.seed(other.snapshot());
+    await m.syncNow();
+    expect(await m.db.call('listDeletedEvents')).toHaveLength(1);
+
+    // The other device empties its trash: only an erasure comes down.
+    other.emptyTrash();
+    server.seed({ purge: other.changesSince('').purge });
+    const seen: boolean[] = [];
+    m.db.subscribe((remote) => seen.push(remote));
+    await m.syncNow();
+    expect(await m.db.call('listDeletedEvents')).toHaveLength(0);
+    expect(seen).toEqual([true]);
+  });
+
   it('does not tell the screens when nothing changed', async () => {
     const m = await signedIn();
     const seen: boolean[] = [];

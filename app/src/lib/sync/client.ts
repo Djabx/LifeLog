@@ -123,7 +123,8 @@ async function syncOnce(): Promise<void> {
   for (;;) {
     const r = await api<{ changes: ChangeSet; cursor: number; has_more: boolean }>(`/api/v1/changes?since=${st.cursor}&limit=1000`);
     const sum = await db.call('merge', r.changes);
-    if (sum.inserted + sum.updated > 0) changed = true;
+    // An erasure alone (emptied trash on another device) changes what the screens show too.
+    if (sum.inserted + sum.updated + (sum.byTable.purge?.inserted ?? 0) > 0) changed = true;
     st.cursor = r.cursor;
     await db.call('setSyncState', st);
     if (!r.has_more) break;
