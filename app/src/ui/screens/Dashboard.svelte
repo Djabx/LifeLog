@@ -7,7 +7,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { go } from '../../lib/router.svelte';
   import { db } from '../../lib/db/client';
-  import GroupDialog from '../components/GroupDialog.svelte';
+  import TagDialog from '../components/TagDialog.svelte';
   import MergeDialog from '../components/MergeDialog.svelte';
   import type { FieldTarget, MergeResult } from '../../lib/domain/merge';
   import CompactRow from '../components/CompactRow.svelte';
@@ -19,7 +19,8 @@
   import { originLabels } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
   import type { ForgeKind } from '../../lib/forges';
-  import { defaultViewMode, EVERYTHING, FAVORITES, UNGROUPED, groupNames, showsUngrouped, isUngrouped, inGroup, inView, resolveView, searchTrackers, defaultSort, SORT_MODES, sortTrackers, splitHome, type HomeMode, type SortMode } from '../../lib/domain/groups';
+  import { tagsOf } from '../../lib/domain/tags';
+  import { defaultViewMode, EVERYTHING, FAVORITES, UNTAGGED, tagNames, showsUntagged, isUntagged, inTag, inView, resolveView, searchTrackers, defaultSort, SORT_MODES, sortTrackers, splitHome, type HomeMode, type SortMode } from '../../lib/domain/groups';
   import { tileSize } from '../../lib/domain/tile';
   import { moveTo, slotAt, type Slot } from '../../lib/domain/reorder';
   import { haptic, prefersReducedMotion } from '../../lib/haptics';
@@ -37,12 +38,12 @@
   const GROUP_KEY = 'lifelog.homeGroup';
   /** The chip selected on the home screen, remembered on this device (nothing stored = default). */
   let chosen = $state<string | null>(typeof localStorage === 'undefined' ? null : localStorage.getItem(GROUP_KEY));
-  const groups = $derived(groupNames(app.trackers));
+  const groups = $derived(tagNames(app.trackers));
   const hasPinned = $derived(app.trackers.some((tr) => tr.pinned === 1));
-  const hasUngrouped = $derived(showsUngrouped(app.trackers));
+  const hasUntagged = $derived(showsUntagged(app.trackers));
   /** A chip that no longer exists falls back to the default. */
-  const home = $derived(resolveView(chosen, groups, hasPinned, hasUngrouped));
-  const homeKey = $derived(home.kind === 'favorites' ? FAVORITES : home.kind === 'all' ? EVERYTHING : home.kind === 'ungrouped' ? UNGROUPED : home.name);
+  const home = $derived(resolveView(chosen, groups, hasPinned, hasUntagged));
+  const homeKey = $derived(home.kind === 'favorites' ? FAVORITES : home.kind === 'all' ? EVERYTHING : home.kind === 'untagged' ? UNTAGGED : home.name);
   const visible = $derived.by(() => {
     const ids = new Set(inView(views.map((v) => v.tracker), home).map((tr) => tr.id));
     const shown = views.filter((v) => ids.has(v.tracker.id));
@@ -78,16 +79,23 @@
     await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     try { await fn(); } finally { busy = false; }
   }
-  async function assignGroup(grp: string | null) {
+  /** How many selected trackers carry each tag (for the three-state boxes). */
+  const pickedCounts = $derived.by(() => {
+    const counts: Record<string, number> = {};
+    for (const tr of app.trackers) if (picked.includes(tr.id)) for (const tag of tagsOf(tr)) counts[tag] = (counts[tag] ?? 0) + 1;
+    return counts;
+  });
+  async function applyTags(change: { add: string[]; remove: string[] }) {
     const ids = $state.snapshot(picked);
     grouping = false;
+    if (!change.add.length && !change.remove.length) return;
     await working(async () => {
-      const before = await db.write('setGroup', ids, grp);
+      const before = await db.write('setTags', ids, change);
       stopSelecting();
       if (!before.length) return;
-      toast(t('dash.group.done', { n: before.length }), {
-        icon: '📁',
-        action: { label: t('common.undo'), run: () => void Promise.all([...new Set(before.map((b) => b.grp))].map((g) => db.write('setGroup', before.filter((b) => b.grp === g).map((b) => b.id), g))) },
+      toast(t('dash.tag.done', { n: before.length }), {
+        icon: '🏷️',
+        action: { label: t('common.undo'), run: () => void db.write('restoreTags', before) },
       });
     });
   }
@@ -430,15 +438,15 @@
       {#if searchActive && !found.length}<p class="muted center">{t('dash.search.none')}</p>{/if}
     {/if}
     {#if (groups.length || hasPinned) && !searchActive}
-      <nav class="chips" aria-label={t('form.group')}>
+      <nav class="chips" aria-label={t('form.tags')}>
         {#if hasPinned}
           <button class="chip" class:on={home.kind === 'favorites'} aria-pressed={home.kind === 'favorites'} onclick={() => pickGroup(FAVORITES)}>⭐ {t('dash.favorites')} <small>{allViews.filter((v) => v.tracker.pinned === 1).length}</small></button>
         {/if}
         {#each groups as g (g)}
-          <button class="chip" class:on={home.kind === 'group' && home.name === g} aria-pressed={home.kind === 'group' && home.name === g} onclick={() => pickGroup(g)}>{g} <small>{inGroup(allViews.map((v) => v.tracker), g).length}</small></button>
+          <button class="chip" class:on={home.kind === 'tag' && home.name === g} aria-pressed={home.kind === 'tag' && home.name === g} onclick={() => pickGroup(g)}>{g} <small>{inTag(allViews.map((v) => v.tracker), g).length}</small></button>
         {/each}
-        {#if hasUngrouped}
-          <button class="chip" class:on={home.kind === 'ungrouped'} aria-pressed={home.kind === 'ungrouped'} onclick={() => pickGroup(UNGROUPED)}>{t('dash.ungrouped')} <small>{allViews.filter((v) => isUngrouped(v.tracker)).length}</small></button>
+        {#if hasUntagged}
+          <button class="chip" class:on={home.kind === 'untagged'} aria-pressed={home.kind === 'untagged'} onclick={() => pickGroup(UNTAGGED)}>{t('dash.untagged')} <small>{allViews.filter((v) => isUntagged(v.tracker)).length}</small></button>
         {/if}
         <button class="chip" class:on={home.kind === 'all'} aria-pressed={home.kind === 'all'} onclick={() => pickGroup(EVERYTHING)}>{t('dash.all')} <small>{views.length}</small></button>
       </nav>
@@ -512,7 +520,7 @@
   <div class="actionbar" role="toolbar" aria-label={t('dash.reorder')} aria-busy={busy}>
     <span class="count" role="status">{busy ? `⏳ ${t('dash.busy', { n: picked.length })}` : t('dash.select.count', { n: picked.length })}</span>
     {#if busy}<div class="bar" aria-hidden="true"><i></i></div>{/if}
-    <button class="btn" disabled={busy} onclick={() => (grouping = true)}>📁 {t('dash.group.button')}</button>
+    <button class="btn" disabled={busy} onclick={() => (grouping = true)}>🏷️ {t('dash.tag.button')}</button>
     <button class="btn" disabled={busy} onclick={pinPicked}>📌 {allPinned ? t('dash.unpin.button') : t('dash.pin.button')}</button>
     <button class="btn" disabled={busy || picked.length < 2} onclick={() => (merging = true)}>🔀 {t('merge.button')}</button>
     <button class="btn" disabled={busy} onclick={archivePicked}>📦 {t('dash.archive.button')}</button>
@@ -526,7 +534,7 @@
 {/if}
 
 {#if grouping}
-  <GroupDialog groups={groups} count={picked.length} onpick={assignGroup} onclose={() => (grouping = false)} />
+  <TagDialog tags={groups} counts={pickedCounts} total={picked.length} onapply={applyTags} onclose={() => (grouping = false)} />
 {/if}
 
 {#if logging}

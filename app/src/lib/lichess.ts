@@ -87,7 +87,7 @@ export async function trackerFor(kind: Kind, id: string | null, db: Backend): Pr
   const fields = await db.listFields(made.id);
   // The first measure is the success rate: the tile shows its average over the month.
   const display = formatDisplay({ kind: 'measure', field: fields[0].id, agg: 'avg', period: 'month' });
-  await db.saveTracker({ ...base, id: made.id, display }, fields.map((f) => ({ id: f.id, name: f.name, unit: f.unit })));
+  await db.saveTracker({ ...base, grp: undefined, id: made.id, display }, fields.map((f) => ({ id: f.id, name: f.name, unit: f.unit })));
   return { id: made.id, fields };
 }
 

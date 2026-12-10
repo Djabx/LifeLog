@@ -20,6 +20,8 @@
   import AboutContent from '../components/AboutContent.svelte';
   import DemoButton from '../components/DemoButton.svelte';
   import HealthImport from '../components/HealthImport.svelte';
+  import { tagNames } from '../../lib/domain/groups';
+  import TagsManager from '../components/TagsManager.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { memoryWarning } from '../../lib/storage';
   import { fmtBytes } from '../../lib/attach';
@@ -250,6 +252,10 @@
           </div>
         {/if}
       </div>
+    </Fold>
+
+    <Fold id="tags" icon="🏷️" color="#8e4ec6" title={t('settings.tags')} summary={t('settings.sum.tags', { n: tagNames([...app.trackers, ...app.archived]).length })} {...fold('tags')}>
+      <TagsManager />
     </Fold>
 
     {#if app.archived.length}

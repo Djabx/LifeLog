@@ -2,7 +2,9 @@
   import { createFolds } from '../../lib/folds.svelte';
   import { app, clock, trackerEvents, viewOf } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
-  import { groupNames } from '../../lib/domain/groups';
+  import { tagNames } from '../../lib/domain/groups';
+  import { tagsOf } from '../../lib/domain/tags';
+  import TagInput from '../components/TagInput.svelte';
   import { uuidv7 } from '../../lib/db/ids';
   import { clockDuration, fmtDate, t } from '../../lib/i18n/index.svelte';
   import { back, go, hashParams, replace } from '../../lib/router.svelte';
@@ -158,7 +160,7 @@
   const fed = $derived(healthCount > 0 || forgeNames.length > 0 || sumCalendar !== t('cal.sum.none'));
   /** Entries also typed by hand (the +1 button). */
   // svelte-ignore state_referenced_locally
-  let group = $state(existing?.grp ?? '');
+  let tags = $state<string[]>(existing ? tagsOf(existing) : []);
   let pinned = $state(existing?.pinned === 1);
   let manual = $state(existing?.manual !== 0);
   /** Something was just linked: the +1 button goes, as the data now comes from outside. */
@@ -209,7 +211,7 @@
           show_next: draft.show_next,
           display: formatDisplay(chosen),
           manual: manual ? null : 0,
-          grp: group,
+          tagList: $state.snapshot(tags),
           pinned: pinned ? 1 : null,
           hide_log: hideLog ? 1 : null,
           goal_period: draft.goal_period,
@@ -277,12 +279,11 @@
             <span>{t('form.name')}</span>
             <input type="text" bind:value={name} required maxlength="80" placeholder={t('form.namePlaceholder')} />
           </label>
-          <label class="field">
-            <span>{t('form.group')}</span>
-            <input type="text" bind:value={group} maxlength="40" list="groups" placeholder={t('form.groupPlaceholder')} />
-            <datalist id="groups">{#each groupNames(app.trackers) as g (g)}<option value={g}></option>{/each}</datalist>
-            <span class="small muted">{t('form.groupHelp')}</span>
-          </label>
+          <div class="field">
+            <span>{t('form.tags')}</span>
+            <TagInput bind:value={tags} suggestions={tagNames(app.trackers)} />
+            <span class="small muted">{t('form.tagsHelp')}</span>
+          </div>
           <label class="toggle pin">
             <span>📌 {t('form.pin')}<br /><span class="small muted">{t('form.pinHelp')}</span></span>
             <input type="checkbox" bind:checked={pinned} />

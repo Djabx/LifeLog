@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/svelte';
+import { tagsOf } from '../../lib/domain/tags';
 import userEvent from '@testing-library/user-event';
 import { loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
@@ -86,7 +87,7 @@ describe('home screen', () => {
     expect(localStorage.getItem('lifelog.homeGroup')).toBe('\u0001all');
   });
 
-  it('adds a No group chip only when groups exist and some tracker has none', async () => {
+  it('adds a No tag chip only when groups exist and some tracker has none', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     const user = userEvent.setup();
     await loadApp('#/', (api) => {
@@ -94,7 +95,7 @@ describe('home screen', () => {
       void api.saveTracker({ ...base, name: 'Coffee', polarity: 'neutral', grp: 'Drinks' }, []);
       void api.saveTracker({ ...base, name: 'Water', polarity: 'neutral', pinned: 1 }, []);
     });
-    const chip = await screen.findByRole('button', { name: /^No group/ });
+    const chip = await screen.findByRole('button', { name: /^No tag/ });
     await user.click(chip);
     expect(chip).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Cigarette')).toBeInTheDocument();
@@ -103,11 +104,11 @@ describe('home screen', () => {
     expect(localStorage.getItem('lifelog.homeGroup')).toBe('\u0001ungrouped');
   });
 
-  it('has no No group chip without any group', async () => {
+  it('has no No tag chip without any group', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     await loadApp('#/', (api) => { void api.saveTracker({ ...base, name: 'Cigarette' }, []); });
     await screen.findByText('Cigarette');
-    expect(screen.queryByRole('button', { name: /No group/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /No tag/ })).not.toBeInTheDocument();
   });
 
   it('lists everything under All, with a +1 on rows you type into', async () => {
@@ -205,39 +206,59 @@ describe('home screen', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
-  it('puts the ticked trackers in an existing or a new group, with undo', async () => {
+  it('tags the ticked trackers with several tags at once, with three states and undo', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => {
-      void api.saveTracker({ ...base, name: 'Cigarette', pinned: 1, grp: 'Habits' }, []);
-      void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral', manual: 0 }, []);
+      void api.saveTracker({ ...base, name: 'Cigarette', pinned: 1, tagList: ['Habits', 'Health'] }, []);
+      void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral', manual: 0, grp: 'Habits' }, []);
       void api.saveTracker({ ...base, name: 'Weight', polarity: 'neutral', manual: 0 }, []);
     });
-    const grpOf = (n: string) => m.app.trackers.find((tr) => tr.name === n)?.grp ?? null;
+    const tagsOfName = (n: string) => tagsOf(m.app.trackers.find((tr) => tr.name === n)!);
     const tick = async (...names: string[]) => {
       for (const n of names) await user.click(screen.getByRole('checkbox', { name: `Select ${n}` }));
     };
     await user.click(await screen.findByRole('button', { name: 'Organize trackers' }));
-    await tick('Steps');
-    await user.click(screen.getByRole('button', { name: /Group$/ }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Habits' }));
-    await waitFor(() => expect(grpOf('Steps')).toBe('Habits'));
+    await tick('Cigarette', 'Steps', 'Weight');
+    await user.click(screen.getByRole('button', { name: /Tag$/ }));
+    let dlg = await screen.findByRole('dialog');
+    // Habits is on 2 of the 3 trackers: a mixed box; Health on 1 of 3.
+    expect(within(dlg).getByRole('checkbox', { name: /Habits/ })).toHaveAttribute('aria-checked', 'mixed');
+    await user.click(within(dlg).getByRole('checkbox', { name: /Habits/ }));
+    expect(within(dlg).getByRole('checkbox', { name: /Habits/ })).toHaveAttribute('aria-checked', 'true');
+    await user.click(within(dlg).getByRole('checkbox', { name: /Health/ }));
+    await user.click(within(dlg).getByRole('checkbox', { name: /Health/ })); // all, then none
+    await user.type(within(dlg).getByRole('textbox'), 'Daily');
+    await user.click(within(dlg).getByRole('button', { name: /Add/ }));
+    await user.click(within(dlg).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(tagsOfName('Weight')).toEqual(['Habits', 'Daily']));
+    expect(tagsOfName('Cigarette')).toEqual(['Habits', 'Daily']);
+    expect(tagsOfName('Steps')).toEqual(['Habits', 'Daily']);
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(grpOf('Steps')).toBeNull());
-    // A new group for two at once.
-    await tick('Steps', 'Weight');
-    await user.click(screen.getByRole('button', { name: /Group$/ }));
-    const dlg = await screen.findByRole('dialog');
-    expect(within(dlg).getByRole('button', { name: 'Assign' })).toBeDisabled();
-    await user.type(within(dlg).getByRole('textbox'), 'Health');
-    await user.click(within(dlg).getByRole('button', { name: 'Assign' }));
-    await waitFor(() => expect([grpOf('Steps'), grpOf('Weight')]).toEqual(['Health', 'Health']));
-    // And out of any group again.
-    await tick('Steps', 'Weight');
-    await user.click(screen.getByRole('button', { name: /Group$/ }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from group' }));
-    await waitFor(() => expect([grpOf('Steps'), grpOf('Weight')]).toEqual([null, null]));
+    await waitFor(() => expect(tagsOfName('Weight')).toEqual([]));
+    expect(tagsOfName('Cigarette')).toEqual(['Habits', 'Health']);
+    // Applying without any change writes nothing.
+    await tick('Weight');
+    await user.click(screen.getByRole('button', { name: /Tag$/ }));
+    dlg = await screen.findByRole('dialog');
+    await user.click(within(dlg).getByRole('button', { name: 'Apply' }));
+    expect(tagsOfName('Weight')).toEqual([]);
+  });
+
+  it('shows a tracker under each of its tags', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const user = userEvent.setup();
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Run', tagList: ['Sport', 'Health'] }, []);
+      void api.saveTracker({ ...base, name: 'Bike', tagList: ['Sport'] }, []);
+    });
+    await user.click(await screen.findByRole('button', { name: /^Health/ }));
+    expect(screen.getByText('Run')).toBeInTheDocument();
+    expect(screen.queryByText('Bike')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Sport/ }));
+    expect(screen.getByText('Run')).toBeInTheDocument();
+    expect(screen.getByText('Bike')).toBeInTheDocument();
   });
 
   it('pins, unpins and archives the ticked trackers, with undo', async () => {

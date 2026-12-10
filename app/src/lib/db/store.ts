@@ -7,6 +7,7 @@ import { TILE_SIZES } from '../domain/tile';
 import { buildView, summaryOf, type TrackerView } from '../domain/view';
 import { displayFlags, validDisplay } from '../domain/display';
 import { unitFactor } from '../domain/units';
+import { MAX_TAG_LENGTH, normalizeTags, tagColumns, tagsOf } from '../domain/tags';
 import type { MergePreviewSource, MergeResult, MergeSource } from '../domain/merge';
 import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
@@ -158,6 +159,18 @@ export class Store {
       : this.sql.all<TrackerField>('SELECT * FROM tracker_field WHERE deleted_at IS NULL ORDER BY sort_order, created_at');
   }
 
+  /**
+   * The tags a saved tracker ends up with: `tagList` when given; else `grp` (a single tag, as the importers
+   * pass it) unless the tracker already starts with it, in which case its tags are kept; else unchanged.
+   */
+  private tagsFromInput(input: TrackerInput, existing: Tracker | null): string[] {
+    const current = existing ? tagsOf(existing) : [];
+    if (input.tagList !== undefined) return input.tagList ?? [];
+    if (input.grp === undefined) return current;
+    const grp = input.grp?.trim() || null;
+    return grp === (current[0] ?? null) ? current : grp ? [grp] : [];
+  }
+
   /** Creates or modifies a tracker and its measure fields. */
   saveTracker(input: TrackerInput, fields: FieldInput[] = []): Tracker {
     const stamp = this.hlc.now();
@@ -184,7 +197,7 @@ export class Store {
       manual: input.manual === undefined ? (existing?.manual ?? null) : input.manual === 0 ? 0 : null,
       pinned: input.pinned === undefined ? (existing?.pinned ?? null) : input.pinned ? 1 : null,
       hide_log: input.hide_log === undefined ? (existing?.hide_log ?? null) : input.hide_log ? 1 : null,
-      grp: input.grp === undefined ? (existing?.grp ?? null) : input.grp?.trim().slice(0, 40) || null,
+      ...tagColumns(this.tagsFromInput(input, existing)),
       created_at: existing?.created_at ?? nowIso(),
       updated_at: stamp,
       deleted_at: null,
@@ -266,42 +279,86 @@ export class Store {
     this.upsert('tracker', this.stamp(t, { ...displayFlags(d, t.display_mode), display: d }));
   }
 
-  /** Puts several trackers in a group at once (null: out of any group). Returns what changed, to undo it. */
-  setGroup(ids: string[], grp: string | null): { id: string; grp: string | null }[] {
-    const name = grp?.trim().slice(0, 40) || null;
-    const before: { id: string; grp: string | null }[] = [];
+  /** Adds and removes tags on several trackers at once. Returns what each changed tracker had before, to undo it. */
+  setTags(ids: string[], change: { add?: string[]; remove?: string[] }): { id: string; tags: string[] }[] {
+    const add = normalizeTags(change.add ?? []);
+    const drop = new Set((change.remove ?? []).map((r) => r.trim().toLowerCase()));
+    const before: { id: string; tags: string[] }[] = [];
     this.tx(() => {
       for (const id of ids) {
         const t = this.getTracker(id);
-        if (!t || (t.grp ?? null) === name) continue;
-        before.push({ id, grp: t.grp ?? null });
-        this.upsert('tracker', this.stamp(t, { grp: name }));
+        if (!t) continue;
+        const old = tagsOf(t);
+        const next = normalizeTags([...old.filter((x) => !drop.has(x.toLowerCase())), ...add]);
+        if (next.join('\u0000') === old.join('\u0000')) continue;
+        before.push({ id, tags: old });
+        this.upsert('tracker', this.stamp(t, tagColumns(next)));
       }
     });
     return before;
   }
 
+  /** Puts back the tags returned by `setTags` (undo). */
+  restoreTags(before: { id: string; tags: string[] }[]): void {
+    this.tx(() => {
+      for (const b of before) {
+        const t = this.getTracker(b.id);
+        if (t) this.upsert('tracker', this.stamp(t, tagColumns(b.tags)));
+      }
+    });
+  }
+
+  /** Renames a tag on every tracker that has it (renaming onto an existing tag merges them). Returns the trackers changed. */
+  renameTag(from: string, to: string): number {
+    const target = to.trim().slice(0, MAX_TAG_LENGTH);
+    if (!target) return 0;
+    return this.rewriteTag(from, (tags) => normalizeTags(tags.map((x) => (x.toLowerCase() === from.trim().toLowerCase() ? target : x))));
+  }
+
+  /** Removes a tag from every tracker that has it (the trackers themselves stay). Returns the trackers changed. */
+  deleteTag(name: string): number {
+    return this.rewriteTag(name, (tags) => tags.filter((x) => x.toLowerCase() !== name.trim().toLowerCase()));
+  }
+
+  private rewriteTag(name: string, fn: (tags: string[]) => string[]): number {
+    const key = name.trim().toLowerCase();
+    let n = 0;
+    this.tx(() => {
+      for (const t of this.listTrackers({ includeArchived: true })) {
+        const tags = tagsOf(t);
+        if (!tags.some((x) => x.toLowerCase() === key)) continue;
+        this.upsert('tracker', this.stamp(t, tagColumns(fn(tags))));
+        n++;
+      }
+    });
+    return n;
+  }
+
   /**
-   * Puts in the group every ungrouped tracker that holds entries read from Apple Health. A group
-   * the user chose is never touched. Returns the number of trackers moved.
+   * Adds the tag to every untagged tracker that holds entries read from Apple Health. A tracker
+   * that has any tag (chosen by the user) is never touched. Returns the number of trackers tagged.
    */
-  groupHealthTrackers(grp: string): number {
-    const rows = this.sql.all<{ tracker_id: string }>(
-      `SELECT DISTINCT e.tracker_id FROM event e JOIN tracker t ON t.id = e.tracker_id
-       WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL AND (t.grp IS NULL OR t.grp = '') AND e.source LIKE '%"health":%'`,
-    );
-    if (rows.length) this.setGroup(rows.map((r) => r.tracker_id), grp);
-    return rows.length;
+  tagHealthTrackers(tag: string): number {
+    return this.tagUntaggedBySource('%"health":%', tag);
   }
 
   /** Same for the trackers that hold entries imported from a Strava export. */
-  groupStravaTrackers(grp: string): number {
+  tagStravaTrackers(tag: string): number {
+    return this.tagUntaggedBySource('%"from":"strava"%', tag);
+  }
+
+  private tagUntaggedBySource(sourceLike: string, tag: string): number {
     const rows = this.sql.all<{ tracker_id: string }>(
       `SELECT DISTINCT e.tracker_id FROM event e JOIN tracker t ON t.id = e.tracker_id
-       WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL AND (t.grp IS NULL OR t.grp = '') AND e.source LIKE '%"from":"strava"%'`,
+       WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL AND e.source LIKE ?`,
+      [sourceLike],
     );
-    if (rows.length) this.setGroup(rows.map((r) => r.tracker_id), grp);
-    return rows.length;
+    const untagged = rows.map((r) => r.tracker_id).filter((id) => {
+      const t = this.getTracker(id);
+      return t && tagsOf(t).length === 0;
+    });
+    if (untagged.length) this.setTags(untagged, { add: [tag] });
+    return untagged.length;
   }
 
   /** Whether entries are also typed by hand (the +1 button), next to external data. */
@@ -1185,6 +1242,14 @@ function sanitizePurge(raw: Row): Row | null {
   return { id, tbl, updated_at, device_id };
 }
 
+function isTagList(s: string): boolean {
+  try {
+    return Array.isArray(JSON.parse(s));
+  } catch {
+    return false;
+  }
+}
+
 /** Keeps only the known columns, checks the bare minimum. */
 function sanitize(table: SyncTable, raw: Row): Row | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -1207,6 +1272,7 @@ function sanitize(table: SyncTable, raw: Row): Row | null {
   if (table === 'tracker' && row.show_next !== null && row.show_next !== 0 && row.show_next !== 1) row.show_next = null;
   if (table === 'tracker') row.display = validDisplay(row.display);
   if (table === 'tracker' && row.grp !== null && (typeof row.grp !== 'string' || !row.grp.trim())) row.grp = null;
+  if (table === 'tracker' && row.tags !== null && (typeof row.tags !== 'string' || !isTagList(row.tags))) row.tags = null;
   if (table === 'tracker' && row.pinned !== null && row.pinned !== 1) row.pinned = null;
   if (table === 'tracker' && row.hide_log !== null && row.hide_log !== 1) row.hide_log = null;
   if (table === 'tracker' && row.manual !== null && row.manual !== 0 && row.manual !== 1) row.manual = null;

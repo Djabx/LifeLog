@@ -188,12 +188,12 @@ export async function init() {
     if (info.persistent) rememberHolder();
     // Trackers fed by Apple Health before the group existed (or reused ones) join it, once.
     if ((await db.call('getMeta', 'health.grouped')) !== '1') {
-      await db.write('groupHealthTrackers', t('health.group'));
+      await db.write('tagHealthTrackers', t('health.group'));
       await db.write('setMeta', 'health.grouped', '1');
     }
     // Same for the trackers filled by a Strava import.
     if ((await db.call('getMeta', 'strava.grouped')) !== '1') {
-      await db.write('groupStravaTrackers', t('strava.group'));
+      await db.write('tagStravaTrackers', t('strava.group'));
       await db.write('setMeta', 'strava.grouped', '1');
     }
     await refresh();
