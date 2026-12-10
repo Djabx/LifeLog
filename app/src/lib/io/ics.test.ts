@@ -67,3 +67,11 @@ describe('ics', () => {
     expect((await calendarItems('t', cal, { now, titleFilter: 'roi' })).map((i) => i.uid)).toEqual(['abc-1']);
   });
 });
+
+describe('readSource', () => {
+  it('leaves the sources of other kinds to their own readers', () => {
+    expect(readSource(JSON.stringify({ lichess: 'game', uid: 'abc', user: 'alex' }))).toBeNull();
+    expect(readSource(JSON.stringify({ trace: 'x', uid: 'strava:1', from: 'strava' }))).toBeNull();
+    expect(readSource(JSON.stringify({ feed: null, cal: 'Cal', uid: 'u', note: null }))).not.toBeNull();
+  });
+});
