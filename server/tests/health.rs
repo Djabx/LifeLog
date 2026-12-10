@@ -1,0 +1,287 @@
+//! Import of an Apple Health export: sent, summarised, then imported in the background.
+
+mod common;
+
+use axum::http::StatusCode;
+use common::*;
+use serde_json::{json, Value};
+use std::io::Write;
+
+const XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<HealthData locale="fr_FR">
+ <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Balance" unit="kg" startDate="2026-12-03 07:00:00 +0100" endDate="2026-12-03 07:00:00 +0100" value="80.5"/>
+ <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Balance" unit="lb" startDate="2026-12-04 07:00:00 +0100" endDate="2026-12-04 07:00:00 +0100" value="176"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count" startDate="2026-12-03 10:00:00 +0100" endDate="2026-12-03 10:05:00 +0100" value="100"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count" startDate="2026-12-03 11:00:00 +0100" endDate="2026-12-03 11:05:00 +0100" value="50"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Watch" unit="count" startDate="2026-12-03 10:00:00 +0100" endDate="2026-12-03 10:05:00 +0100" value="120"/>
+ <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="30" durationUnit="min" startDate="2026-12-03 18:00:00 +0100" endDate="2026-12-03 18:30:00 +0100" sourceName="Watch">
+  <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceWalkingRunning" sum="5000" unit="m"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierActiveEnergyBurned" sum="300" unit="kcal"/>
+ </Workout>
+</HealthData>"#;
+
+fn zip_of(xml: &str) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    zip.start_file(
+        "apple_health_export/export.xml",
+        zip::write::SimpleFileOptions::default(),
+    )
+    .unwrap();
+    zip.write_all(xml.as_bytes()).unwrap();
+    zip.finish().unwrap().into_inner()
+}
+
+async fn send(c: &Client, body: Vec<u8>) -> (StatusCode, Value) {
+    let (s, _, v) = c.raw("POST", "/api/v1/import/health", body, &[]).await;
+    (s, serde_json::from_slice(&v).unwrap_or(Value::Null))
+}
+
+async fn wait_done(c: &Client, id: &str) -> Value {
+    for _ in 0..200 {
+        let (s, v, _) = c
+            .req("GET", &format!("/api/v1/import/health/{id}"), None, None)
+            .await;
+        assert_eq!(s, StatusCode::OK);
+        if v["state"] == "done" || v["state"] == "failed" {
+            return v;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("import did not finish");
+}
+
+async fn pull(c: &Client) -> Value {
+    c.req("GET", "/api/v1/changes?since=0&limit=2000", None, None)
+        .await
+        .1["changes"]
+        .clone()
+}
+
+fn create(name: &str, slots: &[(&str, &str)]) -> Value {
+    let fields: Vec<Value> = slots
+        .iter()
+        .map(|(s, u)| json!({ "slot": s, "name": s, "unit": u }))
+        .collect();
+    json!({ "create": { "name": name, "icon": "❤️", "group": "Apple Health", "fields": fields } })
+}
+
+const STEPS: &str = "HKQuantityTypeIdentifierStepCount";
+const MASS: &str = "HKQuantityTypeIdentifierBodyMass";
+const RUN: &str = "workout:HKWorkoutActivityTypeRunning";
+
+#[tokio::test]
+async fn sends_summarises_and_imports_an_export() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let (s, v) = send(&c, zip_of(XML)).await;
+        assert_eq!(s, StatusCode::CREATED, "{url}");
+        let id = v["id"].as_str().unwrap().to_string();
+        assert_eq!(v["scan"]["total"], 6, "{url}");
+        assert_eq!(v["scan"]["types"][0]["key"], STEPS, "{url}");
+        assert_eq!(
+            v["scan"]["sources"],
+            json!(["Balance", "Watch", "iPhone"]),
+            "{url}"
+        );
+
+        let mut mapping = json!({});
+        mapping[STEPS] = {
+            let mut m = create("Pas", &[("value", "")]);
+            m["aggregation"] = json!("day-sum");
+            m
+        };
+        mapping[MASS] = {
+            let mut m = create("Poids", &[("value", "kg")]);
+            m["aggregation"] = json!("each");
+            m
+        };
+        mapping[RUN] = {
+            let mut m = create(
+                "Course",
+                &[("distance", "km"), ("duration", "min"), ("energy", "kcal")],
+            );
+            m["aggregation"] = json!("each");
+            m["span"] = json!(true);
+            m
+        };
+        let run = format!("/api/v1/import/health/{id}/run");
+        assert_eq!(
+            c.req("POST", &run, Some(json!({ "mapping": mapping })), None)
+                .await
+                .0,
+            StatusCode::ACCEPTED,
+            "{url}"
+        );
+        assert_eq!(
+            c.req("POST", &run, Some(json!({ "mapping": mapping })), None)
+                .await
+                .0,
+            StatusCode::CONFLICT,
+            "{url}"
+        );
+        let p = wait_done(&c, &id).await;
+        assert_eq!(p["state"], "done", "{url} {p}");
+        // 2 weights, 1 day of steps (the phone saw more than the Watch), 1 run.
+        assert_eq!(
+            (p["added"].as_u64(), p["ignored"].as_u64()),
+            (Some(4), Some(1)),
+            "{url} {p}"
+        );
+        assert_eq!(p["created"].as_array().unwrap().len(), 3, "{url}");
+
+        let ch = pull(&c).await;
+        assert_eq!(ch["tracker"].as_array().unwrap().len(), 3, "{url}");
+        let events = ch["event"].as_array().unwrap();
+        let run_entry = events
+            .iter()
+            .find(|e| e["ended_at"].as_str().is_some())
+            .unwrap();
+        assert_eq!(
+            run_entry["occurred_at"], "2026-12-03T17:00:00.000Z",
+            "{url}"
+        );
+        assert_eq!(run_entry["ended_at"], "2026-12-03T17:30:00.000Z", "{url}");
+        let src: Value = serde_json::from_str(run_entry["source"].as_str().unwrap()).unwrap();
+        assert_eq!(src["health"], RUN, "{url}");
+        assert_eq!(src["h"], run_entry_hash(run_entry), "{url}");
+        // 176 lb in kg.
+        assert!(
+            events
+                .iter()
+                .any(|e| e["measures"].as_str().is_some_and(|m| m.contains("79.83"))),
+            "{url}"
+        );
+
+        // The same file again: nothing new, even with the trackers chosen by id.
+        let (_, v) = send(&c, zip_of(XML)).await;
+        let id2 = v["id"].as_str().unwrap().to_string();
+        let created = p["created"].as_array().unwrap();
+        let by_key = |k: &str| created.iter().find(|x| x["key"] == k).unwrap().clone();
+        let mut again = json!({});
+        for (k, agg, span) in [
+            (STEPS, "day-sum", false),
+            (MASS, "each", false),
+            (RUN, "each", true),
+        ] {
+            let cr = by_key(k);
+            again[k] = json!({ "tracker_id": cr["tracker_id"], "fields": cr["fields"], "aggregation": agg, "span": span });
+        }
+        c.req(
+            "POST",
+            &format!("/api/v1/import/health/{id2}/run"),
+            Some(json!({ "mapping": again })),
+            None,
+        )
+        .await;
+        let p2 = wait_done(&c, &id2).await;
+        assert_eq!(
+            (p2["added"].as_u64(), p2["unchanged"].as_u64()),
+            (Some(0), Some(4)),
+            "{url} {p2}"
+        );
+    }
+}
+
+fn run_entry_hash(e: &Value) -> String {
+    format!(
+        "{}|{}",
+        e["ended_at"].as_str().unwrap(),
+        e["measures"].as_str().unwrap()
+    )
+}
+
+#[tokio::test]
+async fn refuses_what_is_not_an_export_other_peoples_imports_and_unknown_trackers() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        assert_eq!(
+            send(&c, b"not an export".to_vec()).await.0,
+            StatusCode::BAD_REQUEST,
+            "{url}"
+        );
+        let (s, _) = send(&c, zip_of("<HealthData/>")).await;
+        assert_eq!(s, StatusCode::CREATED, "{url}");
+        let mut empty = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        empty
+            .start_file("other.txt", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        assert_eq!(
+            send(&c, empty.finish().unwrap().into_inner()).await.0,
+            StatusCode::BAD_REQUEST,
+            "{url}"
+        );
+        // An export as a bare XML file works too.
+        let (s, v) = send(&c, XML.as_bytes().to_vec()).await;
+        assert_eq!(s, StatusCode::CREATED, "{url}");
+        let id = v["id"].as_str().unwrap().to_string();
+        let other = login(&state).await;
+        assert_eq!(
+            other
+                .req("GET", &format!("/api/v1/import/health/{id}"), None, None)
+                .await
+                .0,
+            StatusCode::NOT_FOUND,
+            "{url}"
+        );
+        let bad = json!({ "mapping": { MASS: { "tracker_id": "nope", "fields": {}, "aggregation": "each" } } });
+        c.req(
+            "POST",
+            &format!("/api/v1/import/health/{id}/run"),
+            Some(bad),
+            None,
+        )
+        .await;
+        assert_eq!(wait_done(&c, &id).await["state"], "failed", "{url}");
+    }
+}
+
+#[tokio::test]
+async fn an_entry_in_the_trash_or_erased_for_good_is_not_brought_back() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let (_, v) = send(&c, zip_of(XML)).await;
+        let id = v["id"].as_str().unwrap().to_string();
+        let mut m = create("Poids", &[("value", "kg")]);
+        m["aggregation"] = json!("each");
+        c.req("POST", &format!("/api/v1/import/health/{id}/run"), Some(json!({ "mapping": { MASS: m }, "filter": { "from": "2026-12-01", "to": "2026-12-31" } })), None).await;
+        let p = wait_done(&c, &id).await;
+        assert_eq!(p["added"], 2, "{url}");
+        let ch = pull(&c).await;
+        let tid = ch["tracker"][0]["id"].clone();
+        let fid = ch["tracker_field"][0]["id"].clone();
+        let events = ch["event"].as_array().unwrap().clone();
+        let mut trashed = events[0].clone();
+        trashed["deleted_at"] = json!("2026-12-09T10:00:00.000Z");
+        trashed["updated_at"] = json!("9999999999999-0000-dev1");
+        trashed["device_id"] = json!("dev1");
+        let purge = json!({ "id": events[1]["id"], "tbl": "event", "updated_at": "9999999999999-0001-dev1", "device_id": "dev1" });
+        assert_eq!(
+            c.req(
+                "POST",
+                "/api/v1/changes",
+                Some(json!({ "changes": { "event": [trashed], "purge": [purge] }})),
+                None
+            )
+            .await
+            .0,
+            StatusCode::OK,
+            "{url}"
+        );
+        let (_, v) = send(&c, zip_of(XML)).await;
+        let id2 = v["id"].as_str().unwrap().to_string();
+        let again = json!({ "mapping": { MASS: { "tracker_id": tid, "fields": { "value": fid }, "aggregation": "each" } } });
+        c.req(
+            "POST",
+            &format!("/api/v1/import/health/{id2}/run"),
+            Some(again),
+            None,
+        )
+        .await;
+        let p = wait_done(&c, &id2).await;
+        assert_eq!(
+            (p["added"].as_u64(), p["skipped"].as_u64()),
+            (Some(0), Some(2)),
+            "{url} {p}"
+        );
+    }
+}

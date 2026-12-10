@@ -7,6 +7,7 @@ description = "Serveur de synchronisation auto-hébergé de LifeLog"
 
 [dependencies]
 anyhow = "1"
+http-body-util = "0.1"
 axum = { version = "0.8", features = ["macros", "multipart"] }
 axum-extra = { version = "0.12", features = ["cookie", "typed-header"] }
 base64 = "0.23"
@@ -21,6 +22,7 @@ clap = { version = "4", features = ["derive", "env"] }
 openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls"] }
 rand = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+quick-xml = "0.42"
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -41,7 +43,7 @@ webauthn-rs = { version = "0.6", features = ["danger-allow-state-serialisation",
 
 [dev-dependencies]
 tempfile = "3"
-http-body-util = "0.1"
+
 # A software passkey and a fake OpenID provider for the sign-in tests.
 p256 = { version = "0.14", features = ["ecdsa"] }
 rsa = "0.10"

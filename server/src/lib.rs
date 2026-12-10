@@ -10,6 +10,7 @@ pub mod dedupe;
 pub mod error;
 pub mod export;
 pub mod forges;
+pub mod health;
 pub mod hlc;
 pub mod lichess;
 pub mod look;
@@ -51,6 +52,7 @@ pub struct Inner {
     pub lichess_running: std::sync::Mutex<std::collections::HashSet<String>>,
     /// Strava exports being imported (or waiting to be), by id.
     pub strava_jobs: strava::Jobs,
+    pub health_jobs: health::Jobs,
 }
 
 impl std::ops::Deref for AppState {
@@ -90,6 +92,7 @@ impl AppState {
             forges_running: Default::default(),
             lichess_running: Default::default(),
             strava_jobs: Default::default(),
+            health_jobs: Default::default(),
             config,
         }));
         strava::routes::cleanup(&state);
@@ -138,6 +141,9 @@ pub fn router(state: AppState) -> Router {
         .route("/import/strava", post(strava::routes::upload))
         .route("/import/strava/{id}", get(strava::routes::status))
         .route("/import/strava/{id}/run", post(strava::routes::start))
+        .route("/import/health", post(health::routes::upload))
+        .route("/import/health/{id}", get(health::routes::status))
+        .route("/import/health/{id}/run", post(health::routes::start))
         .route("/export", get(api::export_data))
         .route("/trackers/{id}/events", post(api::add_event))
         .route("/tokens", get(api::list_tokens).post(api::create_token))

@@ -327,6 +327,9 @@ JSON HTTP API, versioned under `/api/v1`. Authentication described in 5.5.
 | `POST` | `/api/v1/import/strava` | Send a Strava export zip (raw body, 64 MB max); answers `{ id, summary }` with the activity types found. One waiting import per user |
 | `POST` | `/api/v1/import/strava/{id}/run` | Start it: `{ mapping: { <type>: { tracker_id, fields } or { create } }, keep_files }`; `202`, `409` if already started. Entry ids are deterministic, so re-importing never duplicates, and trashed or erased entries stay gone |
 | `GET` | `/api/v1/import/strava/{id}` | Progress: state (`analyzed`, `running`, `done`, `failed`), counts, files kept or dropped (room full) |
+| `POST` | `/api/v1/import/health` | Send an Apple Health export (`export.zip` or `export.xml`, streamed to disk, 4 GB max); answers `{ id, scan }`: the types found (key, count, first/last date, sources, unit). One waiting import per user |
+| `POST` | `/api/v1/import/health/{id}/run` | Start it: `{ mapping: { <type key>: { tracker_id, fields: { <slot>: <field id> } } or { create }, aggregation: each / day-sum / day-avg, span }, filter: { from, to, sources } }`; `202`, `409` if already started. Entry ids and the rules (one entry per sample, a day of steps added up, the night's sleep joined…) are those the app used, so a re-import never duplicates and trashed or erased entries stay gone |
+| `GET` | `/api/v1/import/health/{id}` | Progress: state, counts, samples left out, and the trackers and fields it created |
 | `GET` `POST` | `/api/v1/outhooks` | Outgoing webhooks (without their secrets); add one (5.6) |
 | `PATCH` `DELETE` | `/api/v1/outhooks/{id}` | Change (pause with `enabled: false`), delete with its history |
 | `POST` `GET` | `/api/v1/outhooks/{id}/test`, `/api/v1/outhooks/{id}/deliveries` | Call now with a sample; the latest attempts |
