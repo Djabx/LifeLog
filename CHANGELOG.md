@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.25.0](https://github.com/Djabx/LifeLog/compare/v0.24.1...v0.25.0) (2026-12-10)
+
+
+### Features
+
+* **app:** show the source of every journal entry, one badge per source ([c185392](https://github.com/Djabx/LifeLog/commit/c185392630add780c646df67dafa878a7289238e))
+* **app:** split external accounts into live and imported, with last read and import dates ([1170db6](https://github.com/Djabx/LifeLog/commit/1170db625ecace286d7f04704511796f222f76cd))
+* **app:** Strava and Lichess buttons in the tracker's external data ([2ac8250](https://github.com/Djabx/LifeLog/commit/2ac8250d5e00ace9e0a5f2e472cbde760aa9b2ab))
+
+
+### Bug Fixes
+
+* **app:** refresh screens after a sync that only erases rows ([d903532](https://github.com/Djabx/LifeLog/commit/d903532541ea052e8d4b8462e3794fe0f706041f))
+* **app:** stop reading Lichess and Strava entries as calendar events ([6905575](https://github.com/Djabx/LifeLog/commit/6905575a440b1d59de2d07ad4080b42b4387f02a))
+
 ## [0.24.1](https://github.com/Djabx/LifeLog/compare/v0.24.0...v0.24.1) (2026-12-10)
 
 
