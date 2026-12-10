@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.27.0](https://github.com/Djabx/LifeLog/compare/v0.26.0...v0.27.0) (2026-12-10)
+
+
+### Features
+
+* **app:** the same row, buttons and header for every source ([8a9cb2c](https://github.com/Djabx/LifeLog/commit/8a9cb2c86dc57b39afc27634d33ade7c5a67edb5))
+
+
+### Bug Fixes
+
+* **app:** anchor the New tracker button to the bottom with few trackers ([7015404](https://github.com/Djabx/LifeLog/commit/70154041a9d5b6f4fa2707be5bb7a4df4da7d71d))
+
 ## [0.26.0](https://github.com/Djabx/LifeLog/compare/v0.25.0...v0.26.0) (2026-12-10)
 
 
