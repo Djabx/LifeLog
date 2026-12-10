@@ -463,6 +463,27 @@ export class Store {
   }
 
   /**
+   * What the file imports brought (Apple Health, Strava export, GPX/TCX/FIT files): the number of
+   * entries and the last time one was added, per kind. Computed in SQL, without reading the entries.
+   */
+  importSummary(): { kind: string; count: number; last: string | null }[] {
+    const also = (k: string) => `COALESCE(json_extract(source, '$.also'), '') LIKE '%"${k}"%'`;
+    const kinds: [string, string][] = [
+      ['health', `json_extract(source, '$.health') IS NOT NULL OR ${also('health')}`],
+      ['strava', `json_extract(source, '$.from') = 'strava' OR ${also('strava')}`],
+      ['trace', `(json_extract(source, '$.trace') IS NOT NULL AND COALESCE(json_extract(source, '$.from'), '') <> 'strava') OR ${also('trace')}`],
+    ];
+    const rows: { kind: string; count: number; last: string | null }[] = [];
+    for (const [kind, cond] of kinds) {
+      const [r] = this.sql.all<{ count: number; last: string | null }>(
+        `SELECT COUNT(*) AS count, MAX(created_at) AS last FROM event WHERE deleted_at IS NULL AND source IS NOT NULL AND json_valid(source) AND (${cond})`,
+      );
+      if (r.count) rows.push({ kind, count: r.count, last: r.last });
+    }
+    return rows;
+  }
+
+  /**
    * The next `limit` events (non-deleted, in insertion order) after `cursor`, for the screens'
    * in-memory list. Paged so the worker and the page never hold one huge copy of everything at once.
    * Pass back `next` to continue; `null` means that was the last page.

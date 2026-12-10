@@ -85,7 +85,20 @@ describe('settings', () => {
     await user.click(await screen.findByRole('button', { name: /^Data/ }));
     expect(screen.getByLabelText('Import a file')).toBeInTheDocument();
     expect(screen.getByText(/LifeLog backup/)).toBeInTheDocument();
-    expect(screen.getByText(/Apple Health/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Apple Health/).length).toBeGreaterThan(0);
+  });
+
+  it('lists what the file imports brought, with the date of the last one', async () => {
+    const user = userEvent.setup();
+    await loadApp('#/settings', (api) => {
+      const t = api.saveTracker({ ...base }, []);
+      api.importHealth(t.id, [{ id: 'e1', key: 'bp', uid: 'u1', start: '2026-12-02T07:00:00.000Z', end: null, tz_offset: 60, measures: null, note: null, hash: 'h' }]);
+    });
+    await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
+    await user.click(await screen.findByRole('button', { name: /^External accounts/ }));
+    expect(await screen.findByRole('heading', { name: 'Imported' })).toBeInTheDocument();
+    expect(await screen.findByText(/Last import: .* · 1 entries/)).toBeInTheDocument();
+    expect(screen.getAllByText('Never imported')).toHaveLength(2);
   });
 
   it('offers the demo data in the import zone, next to the other imports', async () => {
