@@ -87,6 +87,8 @@ export interface ChangeSet {
   attachment?: Row[];
   /** Permanent erasures (ids only). Absent from exports. */
   purge?: Row[];
+  /** Names and icons of the sources of entries. Not in exports. */
+  source_look?: Row[];
 }
 
 export interface MergeSummary {

@@ -10,7 +10,7 @@
   import { caldavName, type CaldavAccount, type RemoteCalendar } from '../../lib/caldav';
   import CaldavAccountForm from './CaldavAccountForm.svelte';
   import SourceLookForm from './SourceLookForm.svelte';
-  import { loadSources } from '../../lib/sources.svelte';
+  import { lookOf, chosenLook, setLook } from '../../lib/sources.svelte';
 
   /**
    * Calendars that feed a tracker: a public link or a calendar of a CalDAV account (set in
@@ -205,29 +205,30 @@
       await loadFeeds();
     });
 
+  /** The name of a calendar: what the user chose, else the one the calendar has. */
+  const shown = (f: Feed) => lookOf(`cal:${f.id}`)?.label || f.name;
   /** The calendar whose name and icon are being changed. */
   let looking = $state<string | null>(null);
   async function saveLook(f: Feed, name: string, icon: string) {
-    await api(`/api/v1/calendars/${f.id}`, { method: 'PATCH', json: { name: name || null, icon: icon || null } });
+    await setLook(`cal:${f.id}`, name, icon);
     looking = null;
     toast(t('look.saved'), { icon: icon || '📆' });
-    await Promise.all([loadFeeds(), loadSources()]);
   }
 
   const reimport = (f: Feed) =>
     run(async () => {
-      if (!confirm(t('reimport.confirmCal', { name: f.name }))) return;
+      if (!confirm(t('reimport.confirmCal', { name: shown(f) }))) return;
       doing = t('cal.reading');
       await api(`/api/v1/calendars/${f.id}/reimport`, { method: 'POST' });
       await syncNow();
-      toast(t('reimport.done', { name: f.name }), { icon: '♻️' });
+      toast(t('reimport.done', { name: shown(f) }), { icon: '♻️' });
       await loadFeeds();
     });
 
   const unlink = (f: Feed) =>
     run(async () => {
-      if (!confirm(t('cal.unlinkConfirm', { name: f.name }))) return;
-      const trash = confirm(t('origin.trashAsk', { name: f.name }));
+      if (!confirm(t('cal.unlinkConfirm', { name: shown(f) }))) return;
+      const trash = confirm(t('origin.trashAsk', { name: shown(f) }));
       await api(`/api/v1/calendars/${f.id}${trash ? '?entries=trash' : ''}`, { method: 'DELETE' });
       toast(t('cal.unlinked'));
       await loadFeeds();
@@ -301,7 +302,7 @@
   {#each feeds as f (f.id)}
     <div class="feed">
       <div class="head">
-        <span aria-hidden="true">{f.icon || '📆'}</span> <b>{f.name}</b> <span class="pill">{t(`cal.kind.${f.kind}`)}</span>
+        <span aria-hidden="true">{lookOf(`cal:${f.id}`)?.icon || f.icon || '📆'}</span> <b>{shown(f)}</b> <span class="pill">{t(`cal.kind.${f.kind}`)}</span>
         <div class="small muted hint">{f.hint}</div>
       </div>
       {#if f.last_error}<div class="banner warn small">{f.last_error}</div>{/if}
@@ -312,7 +313,7 @@
       {#if f.stats?.erased}<div class="small muted">🕳️ {t('erased.cal', { n: f.stats.erased })}</div>{/if}
       <div class="small muted">{t('cal.every')}</div>
       {#if looking === f.id}
-        <SourceLookForm name={f.name} icon={f.icon} defaultName={f.name} defaultIcon="📆" onsave={(n, i) => saveLook(f, n, i)} oncancel={() => (looking = null)} />
+        <SourceLookForm name={chosenLook(`cal:${f.id}`)?.name ?? null} icon={chosenLook(`cal:${f.id}`)?.icon ?? null} defaultName={f.name} defaultIcon="📆" onsave={(n, i) => saveLook(f, n, i)} oncancel={() => (looking = null)} />
       {/if}
       <div class="row">
         <button type="button" class="btn small" disabled={busy} onclick={() => syncFeed(f)}>{t('cal.syncNow')}</button>

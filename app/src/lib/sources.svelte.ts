@@ -3,6 +3,7 @@
  * set them in the server's settings. Entries only say which source they come from, so the
  * journal and the statistics look the source up here. Kept on the device for offline use.
  */
+import { db } from './db/client';
 import { readJson, writeJson } from './local-json';
 import { t } from './i18n/index.svelte';
 import { forgeIcon, forgeName, type ForgeAccount, type ForgeKind } from './forges';
@@ -22,30 +23,33 @@ function cached(): Record<string, SourceLook> {
 
 export const sources = $state<{ looks: Record<string, SourceLook> }>({ looks: cached() });
 
-const FILE_KEY = 'lifelog.sourceLooks';
-/** The sources that are not accounts (Apple Health, Strava, Lichess): their look is chosen on this device. */
-export const FILE_SOURCES = ['health', 'strava', 'trace', 'lichess'] as const;
-const fileLooks = $state<{ looks: Record<string, Partial<SourceLook>> }>({ looks: readJson(FILE_KEY, {}) });
+/** What the user chose for each source (a synced table: the same everywhere, with or without a server). */
+const chosen = $state<{ looks: Record<string, { name: string | null; icon: string | null }> }>({ looks: {} });
 
-/** The name and icon the user chose for a source that is not an account; empty fields are unset. */
-export function setFileLook(key: string, name: string, icon: string): void {
-  const next = { ...fileLooks.looks };
-  if (name || icon) next[key] = { ...(name ? { label: name } : {}), ...(icon ? { icon } : {}) };
-  else delete next[key];
-  fileLooks.looks = next;
-  writeJson(FILE_KEY, next);
+/** Reads the chosen names and icons from the local database. */
+export async function loadLooks(): Promise<void> {
+  const rows = await db.call('sourceLooks');
+  chosen.looks = Object.fromEntries(rows.map((r) => [r.id, { name: r.name, icon: r.icon }]));
 }
-export const fileLookOf = (key: string): Partial<SourceLook> | undefined => fileLooks.looks[key];
+
+/** Sets the name and icon of any source (`hand`, `health`, `strava`, `lichess`, `forge:<id>`, `cal:<id>`…); empty means the default. */
+export async function setLook(key: string, name: string, icon: string): Promise<void> {
+  await db.write('setSourceLook', key, name || null, icon || null);
+  await loadLooks();
+}
+
+/** What the user typed for a source, to fill the form (nothing when the defaults apply). */
+export const chosenLook = (key: string): { name: string | null; icon: string | null } | undefined => chosen.looks[key];
 
 /**
- * The look of a source (`forge:<account>`, `cal:<calendar>`, or `health`, `strava`…), if one was
- * chosen: by the server for accounts, on this device for the others. Half-set looks keep the default
- * for the missing part, which the caller does by reading `undefined` as « use the default ».
+ * The look of a source: what the user chose, over what the server knows of an account or a calendar
+ * (`forge:<account>`, `cal:<calendar>`). An empty part keeps the default, which the caller supplies.
  */
 export const lookOf = (key: string): SourceLook | undefined => {
-  const mine = fileLooks.looks[key];
-  if (mine) return { icon: mine.icon ?? '', label: mine.label ?? '' };
-  return sources.looks[key];
+  const base = sources.looks[key];
+  const mine = chosen.looks[key];
+  if (!mine || (!mine.name && !mine.icon)) return base;
+  return { icon: mine.icon || base?.icon || '', label: mine.name || base?.label || '' };
 };
 
 /** Asks the server for the current names and icons. Silent when offline or without a server. */

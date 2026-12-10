@@ -160,6 +160,8 @@ export async function refresh(notify = true) {
     db.call('listDeletedTrackers'),
     db.call('listDeletedEvents'),
   ]);
+  // The names and icons chosen for the sources (they sync like the rest).
+  void import('./sources.svelte').then((m) => m.loadLooks()).catch(() => {});
   app.deleted = deleted;
   app.deletedEvents = deletedEvents;
   clock.now = Date.now(); // the clock only ticks every 15 s: a tracker just created must already be « in the past »

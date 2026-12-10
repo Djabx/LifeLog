@@ -11,19 +11,31 @@ describe('sources', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('keeps the look chosen for Apple Health or Strava on this device, half-set looks included', async () => {
-    const { setFileLook, lookOf, fileLookOf } = await import('./sources.svelte');
+  it('overlays the look chosen for any source on what the server knows', async () => {
+    const { api } = await import('./sync/client');
+    vi.mocked(api).mockImplementation((async (path: string) =>
+      path === '/api/v1/forge-accounts' ? { accounts: [account({})] } : { calendars: [] }) as never);
+    const { db } = await import('./db/client');
+    const calls: unknown[][] = [];
+    let rows: { id: string; name: string | null; icon: string | null }[] = [];
+    vi.spyOn(db, 'write').mockImplementation((async (_m: string, ...a: unknown[]) => {
+      calls.push(a);
+      rows = [...rows.filter((r) => r.id !== a[0]), { id: String(a[0]), name: a[1] as string | null, icon: a[2] as string | null }];
+    }) as never);
+    vi.spyOn(db, 'call').mockImplementation((async () => rows) as never);
+    const { setLook, lookOf, chosenLook, loadSources } = await import('./sources.svelte');
+    await loadSources();
     expect(lookOf('strava')).toBeUndefined();
-    setFileLook('strava', 'Sorties', '🚵');
+    await setLook('strava', 'Sorties', '🚵');
     expect(lookOf('strava')).toEqual({ icon: '🚵', label: 'Sorties' });
-    setFileLook('health', '', '💗');
-    expect(lookOf('health')).toEqual({ icon: '💗', label: '' });
-    vi.resetModules();
-    const again = await import('./sources.svelte');
-    expect(again.lookOf('strava')).toEqual({ icon: '🚵', label: 'Sorties' });
-    again.setFileLook('strava', '', '');
-    expect(again.fileLookOf('strava')).toBeUndefined();
-    expect(fileLookOf('health')).toBeDefined();
+    // Half-set: the icon only, the server's name stays.
+    await setLook('forge:a1', '', '🏡');
+    expect(lookOf('forge:a1')).toEqual({ icon: '🏡', label: 'GitHub · alex' });
+    expect(chosenLook('forge:a1')).toEqual({ name: null, icon: '🏡' });
+    // Both empty: back to the default.
+    await setLook('strava', '', '');
+    expect(lookOf('strava')).toBeUndefined();
+    expect(calls[2]).toEqual(['strava', null, null]);
   });
 
   it('names the sources from the server, and keeps them for offline', async () => {

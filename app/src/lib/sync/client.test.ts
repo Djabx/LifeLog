@@ -236,6 +236,17 @@ describe('syncNow', () => {
     expect(seen).toEqual([]);
   });
 
+  it('sends the looks of the sources and receives those of other devices', async () => {
+    const m = await signedIn();
+    await m.db.write('setSourceLook', 'strava', 'Sorties', '🚵');
+    await m.syncNow();
+    expect(server.pushes[0].source_look).toEqual([expect.objectContaining({ id: 'strava', name: 'Sorties', icon: '🚵' })]);
+
+    server.seed({ source_look: [{ id: 'health', name: null, icon: '💗', updated_at: '9999999999999-0000-other', device_id: 'other' }] });
+    await m.syncNow();
+    expect(await m.db.call('sourceLooks')).toEqual(expect.arrayContaining([{ id: 'health', name: null, icon: '💗' }]));
+  });
+
   it('starts over when another account signs in', async () => {
     const m = await signedIn();
     await m.db.call('setSyncState', { cursor: 42, pushedHlc: 'zzz', lastSyncAt: null, userId: 'someone-else' });
