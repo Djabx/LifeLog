@@ -27,6 +27,23 @@ describe('originOf', () => {
     expect(originOf(s('strava'), kind)).toMatchObject({ key: 'strava', icon: '🚴' });
     expect(originOf(s(), kind).key).toBe('trace');
   });
+  it('shows every source of an entry the server merged', () => {
+    const src = (also: unknown) => ({ source: JSON.stringify({ trace: 'gpx', uid: 'u', h: '', from: 'strava', also }) });
+    const o = originOf(src(['health']), kind);
+    expect(o.key).toBe('strava');
+    expect(o.icon).toBe('🚴❤️');
+    expect(o.label).toMatch(/ \+ /);
+    // Unknown kinds, the entry's own kind and a bad value change nothing.
+    expect(originOf(src(['x', 'strava']), kind).icon).toBe('🚴');
+    expect(originOf(src('health'), kind).icon).toBe('🚴');
+    expect(originOf({ source: '{"also":["health"]}' }, kind).key).toBe('hand');
+    expect(originOf(src(['health', 'health']), kind).icon).toBe('🚴❤️');
+    // The look the user chose for a source still applies to each part of a merged badge.
+    const look = (k: string) => (k === 'strava' ? { icon: '🏃', label: 'Sport' } : undefined);
+    expect(originOf(src(['health']), kind, look)).toMatchObject({ key: 'strava', icon: '🏃❤️', label: expect.stringMatching(/^Sport \+ /) });
+    // A GPS track from a file, also found in Apple Health.
+    expect(originOf({ source: JSON.stringify({ trace: 'gpx', uid: 'u', h: '', also: ['health'] }) }, kind).icon).toBe('🗺️❤️');
+  });
   it('tells calendars and hand-typed entries', () => {
     const cal = { source: JSON.stringify({ feed: 'f1', cal: 'Perso', uid: 'u', note: null }) };
     expect(originOf(cal, kind)).toEqual({ key: 'cal:f1', icon: '📆', label: 'Perso' });
