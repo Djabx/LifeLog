@@ -490,9 +490,11 @@ pub async fn run(state: AppState, job: Arc<Mutex<Job>>, req: RunRequest) {
     let result = match result {
         Ok(()) => {
             let uid = lock(&job).user_id.clone();
-            crate::dedupe::merge_duplicates(&state, &uid, None)
-                .await
-                .map(|_| ())
+            // The import is done even if the merge fails: the next import tries again.
+            if let Err(e) = crate::dedupe::merge_duplicates(&state, &uid, None).await {
+                tracing::warn!("Strava import, merging duplicates: {e:#}");
+            }
+            Ok(())
         }
         e => e,
     };

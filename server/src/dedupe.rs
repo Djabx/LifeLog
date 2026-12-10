@@ -224,6 +224,14 @@ pub async fn merge_duplicates(
         let mut changes = crate::db::ChangeSet::default();
         let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         for m in &merges {
+            // A device's clock can be ahead of ours: its rows must not win over the merge.
+            for r in &rows {
+                if r["id"] == m.keep || r["id"] == m.drop {
+                    if let Some(at) = r["updated_at"].as_str() {
+                        state.hlc.receive(at);
+                    }
+                }
+            }
             let by_id = |id: &str| rows.iter().find(|r| r["id"] == id).cloned();
             let (Some(mut keep), Some(mut drop)) = (by_id(&m.keep), by_id(&m.drop)) else {
                 continue;
@@ -244,6 +252,9 @@ pub async fn merge_duplicates(
             drop.insert("deleted_at".into(), json!(now));
             // The files of the entry that goes stay on the one that remains.
             for mut a in state.db.event_attachments(user_id, &m.drop).await? {
+                if let Some(at) = a["updated_at"].as_str() {
+                    state.hlc.receive(at);
+                }
                 a.insert("event_id".into(), json!(m.keep));
                 a.insert("updated_at".into(), json!(state.hlc.now()));
                 a.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
@@ -254,7 +265,10 @@ pub async fn merge_duplicates(
             n += 1;
         }
         if !changes.is_empty() {
-            state.db.apply_with(user_id, &changes, false).await?;
+            let sum = state.db.apply_with(user_id, &changes, false).await?;
+            if sum.ignored > 0 {
+                tracing::warn!("duplicate merge: {} rows ignored", sum.ignored);
+            }
         }
     }
     Ok(n)
