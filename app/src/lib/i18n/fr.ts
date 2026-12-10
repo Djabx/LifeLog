@@ -568,6 +568,8 @@ export const fr = {
   'strava.needsServer': 'L’import d’un export Strava a besoin d’un serveur LifeLog : connecte-toi d’abord.',
   'settings.import.fmt.strava': 'Export Strava (serveur)',
   'strava.network': 'Le serveur ne répond pas.',
+  'strava.group': 'Strava',
+  'strava.origin': 'Strava',
   'settings.import.fmt.trace': 'Traces GPX / TCX / FIT',
   'trace.notKept': 'non gardé (pas de mesure adaptée)',
   'settings.import.mixed': 'Plusieurs fichiers choisis, mais ils ne sont pas tous des traces GPX / TCX / FIT : seul le premier est importé.',

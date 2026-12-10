@@ -191,6 +191,11 @@ export async function init() {
       await db.write('groupHealthTrackers', t('health.group'));
       await db.write('setMeta', 'health.grouped', '1');
     }
+    // Same for the trackers filled by a Strava import.
+    if ((await db.call('getMeta', 'strava.grouped')) !== '1') {
+      await db.write('groupStravaTrackers', t('strava.group'));
+      await db.write('setMeta', 'strava.grouped', '1');
+    }
     await refresh();
     db.subscribe((remote) => void refresh(!remote));
     setInterval(() => void refreshSummaries(), 60_000);

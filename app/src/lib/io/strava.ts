@@ -67,13 +67,14 @@ export function buildMapping(
   fields: Pick<TrackerField, 'id' | 'name' | 'unit' | 'tracker_id'>[],
   spanOf: (trackerId: string) => boolean,
   slotName: (id: TraceSlot, fallback: string) => string,
+  group: string | null = null,
 ): Record<string, MappingEntry> {
   const out: Record<string, MappingEntry> = {};
   for (const [type, c] of Object.entries(choices)) {
     if (c.kind === 'skip') continue;
     if (c.kind === 'new') {
       const names = TRACE_SLOTS.map((s) => slotName(s.id, s.name)) as [string, string, string];
-      out[type] = { create: { name: c.name.trim() || type, icon: '🗺️', group: null, fields: names } };
+      out[type] = { create: { name: c.name.trim() || type, icon: '🗺️', group, fields: names } };
     } else {
       out[type] = { tracker_id: c.id, fields: matchTraceFields(fields.filter((f) => f.tracker_id === c.id)), span: spanOf(c.id) };
     }

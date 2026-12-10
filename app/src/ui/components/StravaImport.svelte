@@ -46,7 +46,7 @@
     try {
       const spans = new Map<string, boolean>();
       for (const c of Object.values(choices)) if (c.kind === 'tracker') spans.set(c.id, !!(await db.call('getTracker', c.id))?.span);
-      const mapping = buildMapping(choices, app.fields, (tid) => spans.get(tid) ?? false, slotName);
+      const mapping = buildMapping(choices, app.fields, (tid) => spans.get(tid) ?? false, slotName, t('strava.group'));
       await run(id, mapping, keep);
       progress = await status(id);
       poll();
@@ -69,7 +69,14 @@
       if (progress.state === 'done') {
         toast(t('strava.done', { added: progress.added, updated: progress.updated, unchanged: progress.unchanged, skipped: progress.skipped }), { icon: '🚴' }, 8000);
         // The server wrote the entries: the next sync brings them here.
-        void import('../../lib/sync/client').then((m) => m.syncNow());
+        void import('../../lib/sync/client')
+          .then(async (m) => {
+            await m.syncNow();
+            await db.write('groupStravaTrackers', t('strava.group'));
+          })
+          .catch(() => {
+            /* offline: the next sync brings the entries */
+          });
       }
     }, 800);
   }

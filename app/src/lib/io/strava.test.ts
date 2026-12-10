@@ -26,12 +26,13 @@ describe('Strava export', () => {
       fields,
       (id) => id === 't1',
       slot,
+      'Strava',
     );
     expect(Object.keys(m).sort()).toEqual(['Ride', 'Run']);
     expect(m.Run.tracker_id).toBe('t1');
     expect(m.Run.span).toBe(true);
     expect(m.Run.fields?.distance).toEqual({ id: 'f1', factor: 1000 });
-    expect(m.Ride.create).toEqual({ name: 'Ride', icon: '🗺️', group: null, fields: ['Distance', 'Duration', 'Elevation gain'] });
+    expect(m.Ride.create).toEqual({ name: 'Ride', icon: '🗺️', group: 'Strava', fields: ['Distance', 'Duration', 'Elevation gain'] });
   });
 });
 

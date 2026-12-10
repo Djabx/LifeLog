@@ -294,6 +294,16 @@ export class Store {
     return rows.length;
   }
 
+  /** Same for the trackers that hold entries imported from a Strava export. */
+  groupStravaTrackers(grp: string): number {
+    const rows = this.sql.all<{ tracker_id: string }>(
+      `SELECT DISTINCT e.tracker_id FROM event e JOIN tracker t ON t.id = e.tracker_id
+       WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL AND (t.grp IS NULL OR t.grp = '') AND e.source LIKE '%"from":"strava"%'`,
+    );
+    if (rows.length) this.setGroup(rows.map((r) => r.tracker_id), grp);
+    return rows.length;
+  }
+
   /** Whether entries are also typed by hand (the +1 button), next to external data. */
   setManual(id: string, manual: boolean): void {
     const t = this.getTracker(id);

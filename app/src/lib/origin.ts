@@ -20,6 +20,7 @@ export interface Origin {
 
 export const HAND: Origin = { key: 'hand', icon: '✍️', label: '' };
 const TRACE = (): Origin => ({ key: 'trace', icon: '🗺️', label: t('trace.origin') });
+const STRAVA = (): Origin => ({ key: 'strava', icon: '🚴', label: t('strava.origin') });
 const LICHESS = (): Origin => ({ key: 'lichess', icon: '♟️', label: t('lichess.origin') });
 const HEALTH = (): Origin => ({ key: 'health', icon: '❤️', label: t('health.origin') });
 
@@ -56,7 +57,7 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
     };
   }
   if (readHealthSource(e.source)) return HEALTH();
-  if (readTraceSource(e.source)) return TRACE();
+  if (readTraceSource(e.source)) return s.from === 'strava' ? STRAVA() : TRACE();
   if (readLichessSource(e.source)) return LICHESS();
   const cal = readSource(e.source);
   if (cal) return { key: `cal:${cal.feed ?? cal.cal}`, icon: '📆', label: cal.cal };
