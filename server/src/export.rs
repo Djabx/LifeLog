@@ -61,6 +61,7 @@ pub fn from_json(v: &Value) -> Result<ChangeSet> {
         tracker_field: rows("tracker_fields"),
         event: rows("events"),
         attachment: Vec::new(),
+        source_look: Vec::new(),
         purge: Vec::new(),
     })
 }

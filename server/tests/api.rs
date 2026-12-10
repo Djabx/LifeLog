@@ -101,6 +101,43 @@ async fn sync_push_pull_merge() {
 }
 
 #[tokio::test]
+async fn source_looks_sync_and_are_not_erasable() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let look = |id: &str, name: Option<&str>, icon: Option<&str>, at: &str| json!({ "id": id, "name": name, "icon": icon, "updated_at": at, "device_id": "dev1" });
+        let push = json!({ "changes": { "source_look": [
+            look("strava", Some("Sorties"), Some("🚵"), "1795600000000-0000-dev1"),
+            look("forge:a1", None, Some("🏡"), "1795600000001-0000-dev1"),
+            look("health", Some(&"x".repeat(61)), None, "1795600000002-0000-dev1"),
+        ] }});
+        let (s, v, _) = c.req("POST", "/api/v1/changes", Some(push), None).await;
+        assert_eq!(s, StatusCode::OK, "{url} {v}");
+        assert_eq!(v["summary"]["inserted"], 2, "{url}");
+        assert_eq!(v["summary"]["ignored"], 1, "{url}");
+
+        // A newer look wins, an older one is ignored.
+        let newer = json!({ "changes": { "source_look": [look("strava", Some("Sport"), None, "1795700000000-0000-dev2")] }});
+        let (_, v, _) = c.req("POST", "/api/v1/changes", Some(newer), None).await;
+        assert_eq!(v["summary"]["updated"], 1, "{url}");
+        let older = json!({ "changes": { "source_look": [look("strava", Some("Vieux"), None, "1795500000000-0000-dev3")] }});
+        let (_, v, _) = c.req("POST", "/api/v1/changes", Some(older), None).await;
+        assert_eq!(v["summary"]["ignored"], 1, "{url}");
+
+        // Another device pulls them.
+        let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+        let rows = v["changes"]["source_look"].as_array().unwrap();
+        assert_eq!(rows.len(), 2, "{url} {v}");
+        let strava = rows.iter().find(|r| r["id"] == "strava").unwrap();
+        assert_eq!(strava["name"], "Sport", "{url}");
+
+        // Not erasable: a purge naming a look is refused.
+        let purge = json!({ "changes": { "purge": [{ "id": "strava", "tbl": "source_look", "updated_at": "1795800000000-0000-dev1", "device_id": "dev1" }] }});
+        let (_, v, _) = c.req("POST", "/api/v1/changes", Some(purge), None).await;
+        assert_eq!(v["summary"]["ignored"], 1, "{url}");
+    }
+}
+
+#[tokio::test]
 async fn purge_erases_rows_for_good() {
     for (url, state) in backends().await {
         let c = login(&state).await;

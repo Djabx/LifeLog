@@ -28,7 +28,16 @@ pub const TABLES: [&str; 3] = ["tracker", "tracker_field", "event"];
 
 /// Tables that travel through the sync: the ones of the export, and the attachments (which the
 /// export files do not carry).
-pub const SYNC_TABLES: [&str; 4] = ["tracker", "tracker_field", "event", "attachment"];
+pub const SYNC_TABLES: [&str; 5] = [
+    "tracker",
+    "tracker_field",
+    "event",
+    "attachment",
+    "source_look",
+];
+
+/// Tables whose rows can be permanently erased (the look of a source is only overwritten).
+const PURGE_TABLES: [&str; 4] = ["tracker", "tracker_field", "event", "attachment"];
 
 /// Permanent erasure: id of the erased row, with no content.
 const PURGE_COLUMNS: &[(&str, Ty)] = &[
@@ -106,6 +115,13 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
             ("updated_at", Text),
             ("device_id", Text),
         ],
+        "source_look" => &[
+            ("id", Text),
+            ("name", OptText),
+            ("icon", OptText),
+            ("updated_at", Text),
+            ("device_id", Text),
+        ],
         "purge" => PURGE_COLUMNS,
         _ => unreachable!("table inconnue"),
     }
@@ -123,6 +139,9 @@ pub struct ChangeSet {
     /// Files attached to entries (the row only: contents go through `/blobs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachment: Vec<Row>,
+    /// Names and icons of the sources of entries (synced, not exported).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_look: Vec<Row>,
     /// Permanent erasures (synced, never exported).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub purge: Vec<Row>,
@@ -135,6 +154,7 @@ impl ChangeSet {
             "tracker_field" => &self.tracker_field,
             "purge" => &self.purge,
             "attachment" => &self.attachment,
+            "source_look" => &self.source_look,
             _ => &self.event,
         }
     }
@@ -144,6 +164,7 @@ impl ChangeSet {
             "tracker_field" => &mut self.tracker_field,
             "purge" => &mut self.purge,
             "attachment" => &mut self.attachment,
+            "source_look" => &mut self.source_look,
             _ => &mut self.event,
         }
     }
@@ -152,6 +173,7 @@ impl ChangeSet {
             + self.tracker_field.len()
             + self.event.len()
             + self.attachment.len()
+            + self.source_look.len()
             + self.purge.len()
     }
     pub fn is_empty(&self) -> bool {
@@ -209,7 +231,18 @@ pub fn sanitize(table: &str, raw: &Row) -> Option<Row> {
         }
         "purge" => {
             let tbl = out.get("tbl").and_then(|v| v.as_str())?;
-            if !SYNC_TABLES.contains(&tbl) {
+            if !PURGE_TABLES.contains(&tbl) {
+                return None;
+            }
+        }
+        "source_look" => {
+            // A look is a short name and a few characters of icon, never a way to store text.
+            let long = |c: &str, max: usize| {
+                out.get(c)
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| s.chars().count() > max)
+            };
+            if long("name", 60) || long("icon", 16) || long("id", 100) {
                 return None;
             }
         }
@@ -282,6 +315,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0018_hide_log.sql"),
     include_str!("../migrations/postgres/0019_lichess.sql"),
     include_str!("../migrations/postgres/0020_tags.sql"),
+    include_str!("../migrations/postgres/0021_source_look.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -304,6 +338,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0018_hide_log.sql"),
     include_str!("../migrations/sqlite/0019_lichess.sql"),
     include_str!("../migrations/sqlite/0020_tags.sql"),
+    include_str!("../migrations/sqlite/0021_source_look.sql"),
 ];
 
 impl Db {
@@ -638,7 +673,14 @@ impl Db {
     ) -> Result<(ChangeSet, i64, bool)> {
         let mut all: Vec<(i64, &str, Row)> = Vec::new();
         let mut truncated = false;
-        for table in ["purge", "tracker", "tracker_field", "event", "attachment"] {
+        for table in [
+            "purge",
+            "tracker",
+            "tracker_field",
+            "event",
+            "attachment",
+            "source_look",
+        ] {
             let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "SELECT * FROM {table} WHERE user_id = $1 AND server_seq > $2 ORDER BY server_seq LIMIT $3"
             )))
