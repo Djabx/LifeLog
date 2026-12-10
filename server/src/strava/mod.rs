@@ -486,6 +486,16 @@ fn set(job: &Arc<Mutex<Job>>, f: impl FnOnce(&mut Progress)) {
 /// Runs an import to its end; the progress is kept in the job.
 pub async fn run(state: AppState, job: Arc<Mutex<Job>>, req: RunRequest) {
     let result = run_inner(&state, &job, req).await;
+    // The same outing may already be there from another source (Apple Health…): one entry.
+    let result = match result {
+        Ok(()) => {
+            let uid = lock(&job).user_id.clone();
+            crate::dedupe::merge_duplicates(&state, &uid, None)
+                .await
+                .map(|_| ())
+        }
+        e => e,
+    };
     set(&job, |p| match result {
         Ok(()) => p.state = "done".into(),
         Err(e) => {

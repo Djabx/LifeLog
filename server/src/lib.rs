@@ -6,6 +6,7 @@ pub mod blobs;
 pub mod calendar;
 pub mod config;
 pub mod db;
+pub mod dedupe;
 pub mod error;
 pub mod export;
 pub mod forges;
