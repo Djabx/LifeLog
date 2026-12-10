@@ -73,4 +73,9 @@ describe('originsOf', () => {
     const both = { source: JSON.stringify({ trace: 'gpx', uid: 'u', h: '', from: 'strava', also: ['health'] }) };
     expect(originsOf(both, kind).map((o) => o.icon)).toEqual(['🚴', '❤️']);
   });
+  it('keeps the default of the part of a look the user left empty', () => {
+    const e = { source: JSON.stringify({ health: 'steps', uid: 'u', h: '' }) };
+    expect(originsOf(e, kind, () => ({ icon: '💗', label: '' }))).toEqual([{ key: 'health', icon: '💗', label: expect.any(String) }]);
+    expect(originsOf(e, kind, () => ({ icon: '💗', label: '' }))[0].label).not.toBe('');
+  });
 });

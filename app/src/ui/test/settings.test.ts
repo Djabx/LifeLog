@@ -101,6 +101,20 @@ describe('settings', () => {
     expect(screen.getAllByText('Never imported')).toHaveLength(2);
   });
 
+  it('changes the name and icon of an imported source', async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    await loadApp('#/settings');
+    await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
+    await user.click(await screen.findByRole('button', { name: /^External accounts/ }));
+    const row = (await screen.findByText('Strava')).closest('li')!;
+    await user.click(within(row).getByRole('button', { name: /Change|Edit|Name/i }));
+    const name = within(row).getByPlaceholderText('Strava');
+    await user.type(name, 'Sorties');
+    await user.click(within(row).getByRole('button', { name: /Save|OK/i }));
+    expect(await screen.findByText('Sorties')).toBeInTheDocument();
+  });
+
   it('offers the demo data in the import zone, next to the other imports', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/settings', (api) => void api.saveTracker({ ...base }, []));

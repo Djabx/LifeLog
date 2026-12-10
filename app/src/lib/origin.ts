@@ -35,7 +35,7 @@ export function originsOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind
   if (o.key === HAND.key) return [o];
   const style = (x: Origin): Origin => {
     const chosen = look?.(x.key);
-    return chosen ? { key: x.key, ...chosen } : x;
+    return chosen ? { key: x.key, icon: chosen.icon || x.icon, label: chosen.label || x.label } : x;
   };
   return [o, ...alsoOf(e, o.key)].map(style);
 }

@@ -11,6 +11,21 @@ describe('sources', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it('keeps the look chosen for Apple Health or Strava on this device, half-set looks included', async () => {
+    const { setFileLook, lookOf, fileLookOf } = await import('./sources.svelte');
+    expect(lookOf('strava')).toBeUndefined();
+    setFileLook('strava', 'Sorties', '🚵');
+    expect(lookOf('strava')).toEqual({ icon: '🚵', label: 'Sorties' });
+    setFileLook('health', '', '💗');
+    expect(lookOf('health')).toEqual({ icon: '💗', label: '' });
+    vi.resetModules();
+    const again = await import('./sources.svelte');
+    expect(again.lookOf('strava')).toEqual({ icon: '🚵', label: 'Sorties' });
+    again.setFileLook('strava', '', '');
+    expect(again.fileLookOf('strava')).toBeUndefined();
+    expect(fileLookOf('health')).toBeDefined();
+  });
+
   it('names the sources from the server, and keeps them for offline', async () => {
     const { api } = await import('./sync/client');
     vi.mocked(api).mockImplementation((async (path: string) =>
