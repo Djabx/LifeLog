@@ -548,13 +548,19 @@ async fn an_apple_health_entry_for_the_same_outing_is_merged_into_the_strava_one
             "id": "11111111-1111-1111-1111-111111111111", "tracker_id": tid,
             "occurred_at": strava["occurred_at"], "tz_offset": 0, "measures": format!("{{\"{kcal}\":500}}"),
             "note": null, "ended_at": null, "source": "{\"health\":\"w1\",\"h\":\"\"}",
-            "created_at": "2026-12-01T09:00:00.000Z", "updated_at": "1700000000000-0000-dev1", "deleted_at": null, "device_id": "dev1"
+            "created_at": "2026-12-01T09:00:00.000Z", "updated_at": "9999999999999-0000-dev1", "deleted_at": null, "device_id": "dev1"
+        });
+        // The device's clock is far ahead of the server's.
+        let file = json!({
+            "id": "22222222-2222-2222-2222-222222222222", "event_id": "11111111-1111-1111-1111-111111111111",
+            "kind": "trace", "name": "w1.gpx", "mime": "application/gpx+xml", "size": 10, "sha256": "a".repeat(64), "thumb": null,
+            "created_at": "2026-12-01T09:00:00.000Z", "updated_at": "9999999999999-0000-dev1", "device_id": "dev1"
         });
         assert_eq!(
             c.req(
                 "POST",
                 "/api/v1/changes",
-                Some(json!({ "changes": { "event": [health] }})),
+                Some(json!({ "changes": { "event": [health], "attachment": [file] }})),
                 None
             )
             .await
@@ -581,6 +587,14 @@ async fn an_apple_health_entry_for_the_same_outing_is_merged_into_the_strava_one
             "{url}"
         );
         let kept = find(strava["id"].as_str().unwrap());
+        let moved = ch["attachment"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|a| a["id"] == "22222222-2222-2222-2222-222222222222")
+            .unwrap();
+        assert_eq!(moved["event_id"], kept["id"], "{url}");
         assert!(kept["deleted_at"].is_null(), "{url}");
         assert!(
             kept["measures"].as_str().unwrap().contains(kcal),
