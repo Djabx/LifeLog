@@ -466,7 +466,7 @@ describe('linked calendars', () => {
     await user.type(look.getByRole('textbox', { name: 'Icon' }), '🎸');
     await user.click(look.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Source updated')).toBeInTheDocument();
-    expect(looks).toEqual([{ name: 'Concerts', icon: '🎸' }]);
+    expect(looks).toEqual([]); // set in the app's own table, which syncs
     expect(await screen.findByText('Concerts')).toBeInTheDocument();
     expect(screen.getAllByText('🎸').length).toBeGreaterThan(0);
 
@@ -996,7 +996,8 @@ describe('forge accounts', () => {
     await user.type(forge().getByRole('textbox', { name: 'Name' }), 'Perso');
     await user.type(forge().getByRole('textbox', { name: 'Icon' }), '🎸');
     await user.click(forge().getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent.at(-1)).toEqual({ method: 'PATCH', path: '/api/v1/forge-accounts/a1', body: { name: 'Perso', icon: '🎸' } }));
+    // The look is a synced row of the app, not a call to the account's route.
+    expect(sent.some((r) => r.method === 'PATCH' && r.path.startsWith('/api/v1/forge-accounts'))).toBe(false);
     expect(await screen.findByText('Source updated')).toBeInTheDocument();
     expect(await forge().findByText('Perso')).toBeInTheDocument();
 
@@ -1100,7 +1101,7 @@ describe('forge accounts', () => {
     await user.type(within(named).getByRole('textbox', { name: 'Name' }), 'Forgejo maison');
     await user.click(within(named).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Forgejo maison')).toBeInTheDocument();
-    expect(sent.at(-1)).toEqual({ method: 'PATCH', path: '/api/v1/forge-accounts/a0', body: { name: 'Forgejo maison', icon: null } });
+    expect(sent.some((r) => r.method === 'PATCH' && r.path.startsWith('/api/v1/forge-accounts'))).toBe(false);
     await user.click(within(screen.getByText('Forgejo maison').closest('li') as HTMLElement).getByRole('button', { name: /Settings/ }));
     await waitFor(() => expect(location.hash).toBe(`#/t/${id}/edit?fold=forges`));
   });

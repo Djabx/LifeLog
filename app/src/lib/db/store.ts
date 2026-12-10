@@ -1,6 +1,6 @@
 import type { DemoTracker } from '../demo';
 import {
-  ADDED_COLUMNS, ATTACHMENT_ADDED, ATTACHMENT_COLUMNS, COLUMNS, DATA_SCHEMA, LOCAL_SCHEMA, PURGE_COLUMNS, PURGE_SCHEMA, PURGE_TABLES, SCHEMA_VERSION, SYNC_TABLES,
+  ADDED_COLUMNS, ATTACHMENT_ADDED, ATTACHMENT_COLUMNS, COLUMNS, DATA_SCHEMA, LOCAL_SCHEMA, PURGE_COLUMNS, PURGE_SCHEMA, PURGE_TABLES, SCHEMA_VERSION, SOURCE_LOOK_COLUMNS, SYNC_TABLES,
   type SyncTable,
 } from './schema';
 import { TILE_SIZES } from '../domain/tile';
@@ -60,6 +60,11 @@ export const purgeDate = (deletedAt: string) => new Date(Date.parse(deletedAt) +
 /** Local time offset in minutes (e.g. +60 for Paris in winter). */
 export const localOffset = (d: Date = new Date()) => -d.getTimezoneOffset();
 
+/** Longest name and icon of a source look, in characters (the server checks the same limits). */
+const MAX_LOOK_NAME = 60;
+const MAX_LOOK_ICON = 16;
+const clip = (s: string, max: number) => [...s].slice(0, max).join('');
+
 /** What the screens keep of each event in memory: the sync stamps stay in the database. */
 const LIST_COLUMNS = 'id, tracker_id, occurred_at, tz_offset, measures, note, ended_at, source, created_at';
 
@@ -105,7 +110,7 @@ export class Store {
     this.setMeta('app_version', APP_VERSION);
     this.deviceId = deviceId;
     this.hlc = new Hlc(deviceId);
-    for (const t of [...SYNC_TABLES, 'purge', 'attachment']) {
+    for (const t of [...SYNC_TABLES, 'purge', 'attachment', 'source_look']) {
       const [row] = sql.all<{ m: string | null }>(`SELECT max(updated_at) AS m FROM ${t}`);
       if (row?.m) this.hlc.receive(row.m);
     }
@@ -1018,6 +1023,7 @@ export class Store {
     const out = this.dataSince(hlc);
     out.purge = this.sql.all<Row>('SELECT * FROM purge WHERE updated_at > ? ORDER BY updated_at', [hlc]);
     out.attachment = this.sql.all<Row>(`SELECT ${ATTACHMENT_COLUMNS.join(', ')} FROM attachment WHERE updated_at > ? ORDER BY updated_at`, [hlc]);
+    out.source_look = this.sql.all<Row>(`SELECT ${SOURCE_LOOK_COLUMNS.join(', ')} FROM source_look WHERE updated_at > ? ORDER BY updated_at`, [hlc]);
     return out;
   }
 
@@ -1032,7 +1038,7 @@ export class Store {
   /** Greatest HLC timestamp known locally. */
   maxHlc(): string {
     let max = '';
-    for (const t of [...SYNC_TABLES, 'purge', 'attachment']) {
+    for (const t of [...SYNC_TABLES, 'purge', 'attachment', 'source_look']) {
       const [r] = this.sql.all<{ m: string | null }>(`SELECT max(updated_at) AS m FROM ${t}`);
       if (r?.m && r.m > max) max = r.m;
     }
@@ -1102,8 +1108,57 @@ export class Store {
       summary.inserted += a.inserted;
       summary.updated += a.updated;
       summary.ignored += a.ignored;
+      const l = this.mergeSourceLooks(changes.source_look ?? []);
+      summary.byTable.source_look = l;
+      summary.inserted += l.inserted;
+      summary.updated += l.updated;
+      summary.ignored += l.ignored;
     });
     return summary;
+  }
+
+  /** The name and icon the user gave to each source of entries, by source key. */
+  sourceLooks(): { id: string; name: string | null; icon: string | null }[] {
+    return this.sql.all<{ id: string; name: string | null; icon: string | null }>('SELECT id, name, icon FROM source_look');
+  }
+
+  /** Sets the name and icon of a source (`hand`, `health`, `forge:<id>`…); both empty means the defaults. */
+  setSourceLook(id: string, name: string | null, icon: string | null): void {
+    const key = id.trim().slice(0, 100);
+    if (!key) return;
+    this.sql.run(
+      `INSERT INTO source_look (${SOURCE_LOOK_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, icon = excluded.icon, updated_at = excluded.updated_at, device_id = excluded.device_id`,
+      [key, clip(name?.trim() ?? '', MAX_LOOK_NAME) || null, clip(icon?.trim() ?? '', MAX_LOOK_ICON) || null, this.hlc.now(), this.deviceId],
+    );
+  }
+
+  /** Looks from the sync: the newest write wins, like any other row. */
+  private mergeSourceLooks(rows: Row[]): { inserted: number; updated: number; ignored: number } {
+    const s = { inserted: 0, updated: 0, ignored: 0 };
+    for (const raw of rows) {
+      const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+      const at = typeof raw.updated_at === 'string' ? raw.updated_at : '';
+      const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? clip(v.trim(), max) : null);
+      if (!id || id.length > 100 || !at) {
+        s.ignored++;
+        continue;
+      }
+      const [cur] = this.sql.all<{ updated_at: string }>('SELECT updated_at FROM source_look WHERE id = ?', [id]);
+      if (cur && cur.updated_at >= at) {
+        s.ignored++;
+        continue;
+      }
+      this.sql.run(
+        `INSERT INTO source_look (${SOURCE_LOOK_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, icon = excluded.icon, updated_at = excluded.updated_at, device_id = excluded.device_id`,
+        [id, text(raw.name, MAX_LOOK_NAME), text(raw.icon, MAX_LOOK_ICON), at, text(raw.device_id, 100) ?? ''],
+      );
+      this.hlc.receive(at);
+      if (cur) s.updated++;
+      else s.inserted++;
+    }
+    return s;
   }
 
   /**

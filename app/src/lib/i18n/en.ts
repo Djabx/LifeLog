@@ -548,6 +548,7 @@ export const en: Record<Key, string> = {
   'accounts.imported.help': 'Files dropped in Data: nothing is read again by itself.',
   'accounts.imported.last': 'Last import: {when} · {n} entries',
   'accounts.imported.never': 'Never imported',
+  'accounts.typed': 'Typing',
   'accounts.lastRead': 'Read {when}',
   'accounts.neverRead': 'Not read yet',
   'accounts.pick': 'Which account to add?',

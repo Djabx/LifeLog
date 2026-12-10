@@ -792,3 +792,33 @@ describe('Store: merging trackers', () => {
     expect(() => s.mergeTrackers('nope', [])).toThrow();
   });
 });
+
+describe('source looks', () => {
+  it('keeps a name and icon per source, syncs them, and lets the newest write win', async () => {
+    const a = await newStore();
+    a.setSourceLook('strava', ' Sorties ', '🚵');
+    a.setSourceLook('hand', null, '✏️');
+    expect(a.sourceLooks().sort((x, y) => x.id.localeCompare(y.id))).toEqual([
+      { id: 'hand', name: null, icon: '✏️' },
+      { id: 'strava', name: 'Sorties', icon: '🚵' },
+    ]);
+    // Long texts are cut to what the server accepts, counting characters and not code units.
+    a.setSourceLook('x', 'n'.repeat(80), '😀'.repeat(20));
+    const [x] = a.sourceLooks().filter((r) => r.id === 'x');
+    expect([...x.name!].length).toBe(60);
+    expect([...x.icon!].length).toBe(16);
+
+    const b = await newStore();
+    const sent = a.changesSince('');
+    expect(sent.source_look).toHaveLength(3);
+    expect(b.merge(sent).byTable.source_look).toEqual({ inserted: 3, updated: 0, ignored: 0 });
+    expect(b.sourceLooks().find((r) => r.id === 'strava')).toEqual({ id: 'strava', name: 'Sorties', icon: '🚵' });
+    // The same rows again change nothing, an older one does not win, a newer one does.
+    expect(b.merge(sent).byTable.source_look).toEqual({ inserted: 0, updated: 0, ignored: 3 });
+    b.setSourceLook('strava', 'Sport', null);
+    expect(a.merge(b.changesSince('')).byTable.source_look).toMatchObject({ updated: 1 });
+    expect(a.sourceLooks().find((r) => r.id === 'strava')).toEqual({ id: 'strava', name: 'Sport', icon: null });
+    // Rows without a key or a stamp are refused.
+    expect(a.merge({ tracker: [], tracker_field: [], event: [], source_look: [{ id: '', updated_at: 'z', name: null, icon: null, device_id: 'd' }, { id: 'k', updated_at: '', name: null, icon: null, device_id: 'd' }] }).byTable.source_look.ignored).toBe(2);
+  });
+});

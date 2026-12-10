@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { calName, kindLabel, nameOf } from '../../lib/account-names';
+  import { calName, iconOf, kindLabel, nameOf } from '../../lib/account-names';
   import { t } from '../../lib/i18n/index.svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { api } from '../../lib/sync/client';
@@ -13,7 +13,7 @@
   import { readAccount } from '../../lib/lichess';
   import { sync } from '../../lib/sync/sync.svelte';
   import SourceLookForm from './SourceLookForm.svelte';
-  import { loadSources } from '../../lib/sources.svelte';
+  import { loadSources, chosenLook, setLook } from '../../lib/sources.svelte';
   import ImportedSources from './ImportedSources.svelte';
   import { fmtDateTime } from '../../lib/i18n/index.svelte';
 
@@ -35,10 +35,9 @@
   /** The forge account whose name and icon are being changed. */
   let looking = $state<string | null>(null);
   async function saveLook(a: ForgeAccount, name: string, icon: string) {
-    await api(`/api/v1/forge-accounts/${a.id}`, { method: 'PATCH', json: { name: name || null, icon: icon || null } });
+    await setLook(`forge:${a.id}`, name, icon);
     looking = null;
     toast(t('look.saved'), { icon: icon || FORGE_ICONS[a.kind] });
-    await Promise.all([load(), loadSources()]);
   }
   const trackerName = (id: string) => app.trackers.find((x) => x.id === id)?.name ?? id;
 
@@ -106,7 +105,7 @@
       {@const used = links.filter((l) => l.account_id === a.id)}
       <li>
         <div>
-          {forgeIcon(a)} <strong>{nameOf(a)}</strong>
+          {iconOf(a)} <strong>{nameOf(a)}</strong>
           <br /><span class="small muted">{used.length ? t('accounts.usedBy') : t('accounts.unused')}</span>
         </div>
         {#each used as l (l.id)}
@@ -116,7 +115,7 @@
           </div>
         {/each}
         {#if looking === a.id}
-          <SourceLookForm name={a.name} icon={a.icon} defaultName={forgeDefaultName(a, kindLabel(a.kind))} defaultIcon={FORGE_ICONS[a.kind]} onsave={(n, i) => saveLook(a, n, i)} oncancel={() => (looking = null)} />
+          <SourceLookForm name={chosenLook(`forge:${a.id}`)?.name ?? null} icon={chosenLook(`forge:${a.id}`)?.icon ?? null} defaultName={forgeDefaultName(a, kindLabel(a.kind))} defaultIcon={FORGE_ICONS[a.kind]} onsave={(n, i) => saveLook(a, n, i)} oncancel={() => (looking = null)} />
         {/if}
         <div class="row acts">
           <button class="btn small" aria-expanded={looking === a.id} onclick={() => (looking = looking === a.id ? null : a.id)}>🎨 {t('look.edit')}</button>

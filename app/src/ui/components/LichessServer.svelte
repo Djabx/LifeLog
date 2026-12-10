@@ -6,7 +6,7 @@
   import { PUZZLE_TOKEN_PAGE } from '../../lib/io/lichess';
   import { trackerFor, type Backend } from '../../lib/lichess';
   import { go } from '../../lib/router.svelte';
-  import { fileLookOf, setFileLook } from '../../lib/sources.svelte';
+  import { chosenLook, lookOf, setLook } from '../../lib/sources.svelte';
   import SourceLookForm from './SourceLookForm.svelte';
 
   /**
@@ -131,7 +131,7 @@
 {#if account && !open}
   <li class="lich">
     <div class="row">
-      <b class="grow">{fileLookOf('lichess')?.icon || '♟️'} {t('lichess.server.connected', { name: account.username })}</b>
+      <b class="grow">{lookOf('lichess')?.icon || '♟️'} {t('lichess.server.connected', { name: account.username })}</b>
       <button class="btn small" aria-expanded={looking} aria-label={t('look.edit')} onclick={() => (looking = !looking)}>🎨</button>
       <button class="btn small" onclick={edit}>✏️</button>
       <button class="btn small danger" onclick={forget}>{t('accounts.remove')}</button>
@@ -141,7 +141,7 @@
       {#if account.stats}· {t('lichess.server.counts', { games: account.stats.games, puzzles: account.stats.puzzles, added: account.stats.added })}{/if}
     </p>
     {#if looking}
-      <SourceLookForm name={fileLookOf('lichess')?.label ?? null} icon={fileLookOf('lichess')?.icon ?? null} defaultName={t('lichess.origin')} defaultIcon="♟️" onsave={async (n, i) => { setFileLook('lichess', n, i); looking = false; }} oncancel={() => (looking = false)} />
+      <SourceLookForm name={chosenLook('lichess')?.name ?? null} icon={chosenLook('lichess')?.icon ?? null} defaultName={t('lichess.origin')} defaultIcon="♟️" onsave={async (n, i) => { await setLook('lichess', n, i); looking = false; }} oncancel={() => (looking = false)} />
     {/if}
     {#if account.last_error}<p class="small danger" style="margin:4px 0">⚠️ {account.last_error}</p>{/if}
     <div class="row">

@@ -88,13 +88,13 @@ let again = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 function splitChunks(c: ChangeSet): ChangeSet[] {
-  type Key = 'purge' | 'tracker' | 'tracker_field' | 'event' | 'attachment';
+  type Key = 'purge' | 'tracker' | 'tracker_field' | 'event' | 'attachment' | 'source_look';
   const rows: [Key, Row][] = [];
   // Attachments last, after the entries they belong to.
-  for (const t of ['purge', 'tracker', 'tracker_field', 'event', 'attachment'] as const) for (const r of c[t] ?? []) rows.push([t, r]);
+  for (const t of ['purge', 'tracker', 'tracker_field', 'event', 'attachment', 'source_look'] as const) for (const r of c[t] ?? []) rows.push([t, r]);
   const out: ChangeSet[] = [];
   for (let i = 0; i < rows.length; i += PUSH_CHUNK) {
-    const chunk: Required<ChangeSet> = { purge: [], tracker: [], tracker_field: [], event: [], attachment: [] };
+    const chunk: Required<ChangeSet> = { purge: [], tracker: [], tracker_field: [], event: [], attachment: [], source_look: [] };
     for (const [t, r] of rows.slice(i, i + PUSH_CHUNK)) chunk[t].push(r);
     out.push(chunk);
   }

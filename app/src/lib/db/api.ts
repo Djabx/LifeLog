@@ -71,6 +71,8 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     summaries: (now: number) => store.summaries(now),
     originSamples: () => store.originSamples(),
     importSummary: () => store.importSummary(),
+    sourceLooks: () => store.sourceLooks(),
+    setSourceLook: (id: string, name: string | null, icon: string | null) => store.setSourceLook(id, name, icon),
     listEventsPage: (cursor: number, limit: number) => store.listEventsPage(cursor, limit),
     saveEvent: (input: EventInput) => store.saveEvent(input),
     deleteEvent: (id: string) => store.deleteEvent(id),

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { kindLabel, nameOf } from '../../lib/account-names';
+  import { iconOf, kindLabel, nameOf } from '../../lib/account-names';
   import { fmtDate, fmtRelative, t } from '../../lib/i18n/index.svelte';
   import { clock, toast } from '../../lib/state.svelte';
   import { api, syncNow } from '../../lib/sync/client';
@@ -8,7 +8,7 @@
   import { dayStart, FORGE_ICONS, forgeDefaultName, forgeIcon, forgeName, startOfYear, trackerForges, type ForgeAccount, type ForgeKind, type ForgeLink } from '../../lib/forges';
   import ForgeAccountForm from './ForgeAccountForm.svelte';
   import SourceLookForm from './SourceLookForm.svelte';
-  import { loadSources } from '../../lib/sources.svelte';
+  import { loadSources, chosenLook, setLook } from '../../lib/sources.svelte';
 
   /**
    * Forge accounts feeding one tracker (server mode): pick one of the accounts set in the
@@ -142,10 +142,9 @@
   /** The link whose account's name and icon are being changed. */
   let looking = $state<string | null>(null);
   async function saveLook(l: ForgeLink, name: string, icon: string) {
-    await api(`/api/v1/forge-accounts/${l.account_id}`, { method: 'PATCH', json: { name: name || null, icon: icon || null } });
+    await setLook(`forge:${l.account_id}`, name, icon);
     looking = null;
     toast(t('look.saved'), { icon: icon || FORGE_ICONS[l.kind] });
-    await Promise.all([load(), loadSources()]);
   }
 
   const reimport = (l: ForgeLink) =>
@@ -175,7 +174,7 @@
     {#each links as l (l.id)}
       <div class="account">
         <div class="head">
-          <span class="icon" aria-hidden="true">{forgeIcon(l)}</span>
+          <span class="icon" aria-hidden="true">{iconOf(l)}</span>
           <b>{nameOf(l)}</b> <span class="pill">{kindLabel(l.kind)}</span>
         </div>
         <div class="small muted">{l.since ? t('forge.sinceDate', { date: fmtDate(l.since) }) : t('forge.allHistory')} · {l.emails.join(', ')}</div>
@@ -199,7 +198,7 @@
           <div class="row end"><button type="button" class="btn small primary" disabled={busy || !editEmails.trim()} onclick={() => saveEmails(l)}>{t('forge.saveEmails')}</button></div>
         {/if}
         {#if looking === l.id}
-          <SourceLookForm name={l.name} icon={l.icon} defaultName={forgeDefaultName(l, kindLabel(l.kind))} defaultIcon={FORGE_ICONS[l.kind]} onsave={(n, i) => saveLook(l, n, i)} oncancel={() => (looking = null)} />
+          <SourceLookForm name={chosenLook(`forge:${l.account_id}`)?.name ?? null} icon={chosenLook(`forge:${l.account_id}`)?.icon ?? null} defaultName={forgeDefaultName(l, kindLabel(l.kind))} defaultIcon={FORGE_ICONS[l.kind]} onsave={(n, i) => saveLook(l, n, i)} oncancel={() => (looking = null)} />
         {/if}
         <div class="row">
           <button type="button" class="btn small" disabled={busy || l.syncing} onclick={() => syncLink(l)}>{t('forge.syncNow')}</button>

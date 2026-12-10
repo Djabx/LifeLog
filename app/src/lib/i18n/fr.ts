@@ -546,6 +546,7 @@ export const fr = {
   'accounts.imported.help': "Fichiers déposés dans Données : rien n'est relu tout seul.",
   'accounts.imported.last': 'Dernier import : {when} · {n} entrées',
   'accounts.imported.never': 'Jamais importé',
+  'accounts.typed': 'Saisie',
   'accounts.lastRead': 'Lu le {when}',
   'accounts.neverRead': 'Pas encore lu',
   'accounts.pick': 'Quel compte ajouter ?',

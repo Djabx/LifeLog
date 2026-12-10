@@ -32,7 +32,6 @@ const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
  */
 export function originsOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string, look?: (key: string) => { icon: string; label: string } | undefined): Origin[] {
   const o = read(e, kindLabel);
-  if (o.key === HAND.key) return [o];
   const style = (x: Origin): Origin => {
     const chosen = look?.(x.key);
     return chosen ? { key: x.key, icon: chosen.icon || x.icon, label: chosen.label || x.label } : x;

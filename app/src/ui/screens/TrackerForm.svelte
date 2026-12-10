@@ -24,7 +24,7 @@
   import TrashEvents from '../components/TrashEvents.svelte';
   import { readSource } from '../../lib/io/ics';
   import { originsOf } from '../../lib/origin';
-  import { fileLookOf } from '../../lib/sources.svelte';
+  import { lookOf } from '../../lib/sources.svelte';
   import { toast } from '../../lib/state.svelte';
   import type { DisplayMode, GoalKind, Period, Polarity, TileSize, Tracker, TrackerField } from '../../lib/types';
   import { TILE_SIZES, tileSize } from '../../lib/domain/tile';
@@ -412,7 +412,7 @@
               <button type="button" class="src" class:on={calLinked} class:open={panel === 'calendar'} aria-expanded={panel === 'calendar'} onclick={() => togglePanel('calendar')}>📆 {t('sources.calendar')}</button>
               <button type="button" class="src" class:on={forgeNames.length > 0} class:open={panel === 'forges'} aria-expanded={panel === 'forges'} onclick={() => togglePanel('forges')}>🧑‍💻 {t('sources.commits')}</button>
               {#each BROUGHT as b (b.key)}
-                <button type="button" class="src" class:on={!!brought[b.key]} class:open={panel === b.key} aria-expanded={panel === b.key} onclick={() => togglePanel(b.key)}>{fileLookOf(b.key)?.icon || b.icon} {fileLookOf(b.key)?.label || t(b.label)}</button>
+                <button type="button" class="src" class:on={!!brought[b.key]} class:open={panel === b.key} aria-expanded={panel === b.key} onclick={() => togglePanel(b.key)}>{lookOf(b.key)?.icon || b.icon} {lookOf(b.key)?.label || t(b.label)}</button>
               {/each}
             </div>
             <div class="source" hidden={panel !== 'calendar'}>

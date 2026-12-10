@@ -134,6 +134,9 @@ CREATE TABLE IF NOT EXISTS purge (
 /** Columns of an attachment row that travel through the sync (`uploaded` and `held` stay on the device). */
 export const ATTACHMENT_COLUMNS = ['id', 'event_id', 'kind', 'name', 'mime', 'size', 'sha256', 'thumb', 'created_at', 'updated_at', 'device_id'] as const;
 
+/** Columns of a source look (name and icon of a source of entries); it syncs like the rest, and is not exported. */
+export const SOURCE_LOOK_COLUMNS = ['id', 'name', 'icon', 'updated_at', 'device_id'] as const;
+
 /** Columns added to the attachment table after its first version. */
 export const ATTACHMENT_ADDED = [
   { column: 'updated_at', type: "TEXT NOT NULL DEFAULT ''" },
@@ -163,6 +166,15 @@ CREATE TABLE IF NOT EXISTS attachment (
 );
 CREATE INDEX IF NOT EXISTS attachment_by_event ON attachment(event_id);
 CREATE INDEX IF NOT EXISTS attachment_by_sha ON attachment(sha256);
+
+-- The name and icon the user gave to a source of entries, by source key (hand, health, strava, forge:<id>…).
+CREATE TABLE IF NOT EXISTS source_look (
+  id         TEXT PRIMARY KEY,
+  name       TEXT,
+  icon       TEXT,
+  updated_at TEXT NOT NULL,
+  device_id  TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS sync_state (
   server_url   TEXT PRIMARY KEY,
