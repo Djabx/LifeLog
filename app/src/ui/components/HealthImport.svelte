@@ -1,49 +1,47 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
-  import { fmtDate, fmtDateTime, fmtNumber, fmtTime, t, tOr } from '../../lib/i18n/index.svelte';
-  import { HealthFileError, readHealthFile } from '../../lib/io/health';
-  import { Scanner, Collector, type HealthEntry, type TypeSummary } from '../../lib/health/collect';
-  import { KNOWN, humanize, kindOfKey, slotsOf, type Aggregation } from '../../lib/health/catalog';
-  import { META_KEY, defaultRule, healthItems, importInBatches, matchFields, newTracker, readRules, type HealthImportSummary, type HealthItem, type Rule, type Rules } from '../../lib/health/plan';
+  import { fmtDate, fmtNumber, t, tOr } from '../../lib/i18n/index.svelte';
+  import { run as runImport, status, upload, type MappingEntry, type Progress, type Scan } from '../../lib/io/health-server';
+  import type { TypeSummary } from '../../lib/health/collect';
+  import { KNOWN, humanize, iconOf, kindOfKey, slotsOf, type Aggregation } from '../../lib/health/catalog';
+  import { META_KEY, defaultRule, matchFields, readRules, type Rule, type Rules } from '../../lib/health/plan';
   import type { Key } from '../../lib/i18n/fr';
 
   /**
-   * Import from the Apple Health app (`export.zip`). Everything is read on this device: the
-   * file is scanned once to list what it holds, the person chooses what goes where, then a
-   * preview says what would change before anything is written.
+   * Import from the Apple Health app (`export.zip`). The export can weigh gigabytes: it is sent
+   * to the server, which lists what it holds; the person chooses what goes where, then the server
+   * writes the entries in the background while this screen shows how far it got.
    */
-  type Step = 'busy' | 'choose' | 'preview' | 'done';
-  let { file: initial, onclose }: { file: File; onclose: () => void } = $props();
+  type Step = 'busy' | 'choose' | 'running' | 'done';
+  let { file, onclose }: { file: File; onclose: () => void } = $props();
   let step = $state<Step>('busy');
   let progress = $state(0);
   let busyText = $state('');
-  let file = $state<File | null>(null);
   let started = false;
-  let scan = $state<{ total: number; sources: string[]; types: TypeSummary[] } | null>(null);
+  let id = '';
+  let scan = $state<Scan | null>(null);
   let selected = $state<Record<string, boolean>>({});
   let rules = $state<Rules>({});
   let open = $state<string | null>(null);
   let sources = $state<string[]>([]);
   let from = $state('');
   let to = $state('');
-  let abort: AbortController | null = null;
-
-  interface Planned {
-    key: string;
-    summary: HealthImportSummary;
-    ignored: number;
-    sample: HealthEntry[];
-    items: HealthItem[];
-    tracker: string | null;
-  }
-  let planned = $state<Planned[]>([]);
-  let totals = $state<HealthImportSummary>({ added: 0, updated: 0, unchanged: 0, skipped: 0 });
+  let result = $state<Progress | null>(null);
+  const cancel = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let gone = false;
+  onDestroy(() => {
+    gone = true;
+    cancel.abort();
+    clearTimeout(timer);
+  });
 
   const label = (key: string) => (KNOWN[key] ? t(`health.type.${KNOWN[key]}` as Key) : humanize(key));
   const kindText = (key: string) => t(`health.kind.${kindOfKey(key)}` as Key);
-  const slotName = (id: string, fallback: string) => tOr(`health.slot.${id}`, fallback);
-  const fieldsOf = (id: string | null) => (id ? app.fields.filter((f) => f.tracker_id === id) : []);
+  const slotName = (sid: string, fallback: string) => tOr(`health.slot.${sid}`, fallback);
+  const fieldsOf = (tid: string | null) => (tid ? app.fields.filter((f) => f.tracker_id === tid) : []);
   const trackerOf = (key: string) => app.trackers.find((x) => x.id === rules[key]?.tracker);
 
   /** A first guess for each type: the remembered choice, else a tracker of the same name, else a new one. */
@@ -57,8 +55,8 @@
     return same ? { ...rule, tracker: same.id, fields: matchFields(key, fieldsOf(same.id)) } : rule;
   }
 
-  function setTracker(key: string, id: string) {
-    const tracker = id || null;
+  function setTracker(key: string, tid: string) {
+    const tracker = tid || null;
     rules[key] = { ...rules[key], tracker, fields: tracker ? matchFields(key, fieldsOf(tracker)) : {} };
   }
 
@@ -66,19 +64,18 @@
   $effect(() => {
     if (started) return;
     started = true;
-    void start(initial);
+    void start();
   });
 
-  async function start(f: File) {
-    file = f;
-    abort = new AbortController();
+  async function start() {
     step = 'busy';
-    busyText = t('health.scanning');
+    busyText = t('health.sending');
     progress = 0;
     try {
-      const s = new Scanner();
-      await readHealthFile(f, s.record, s.workout, (p) => (progress = p), abort.signal);
-      scan = s.result();
+      const r = await upload(file, (f) => (progress = f), cancel.signal);
+      if (gone) return;
+      id = r.id;
+      scan = r.scan;
       const remembered = readRules(await db.call('getMeta', META_KEY));
       selected = {};
       rules = {};
@@ -86,21 +83,15 @@
         rules[ty.key] = suggest(ty.key, remembered);
         selected[ty.key] = !!remembered[ty.key];
       }
-      sources = [];
-      from = '';
-      to = '';
       step = 'choose';
     } catch (err) {
-      fail(err);
+      if (!gone) fail(err);
     }
   }
 
   function fail(err: unknown) {
-    if (!scan) onclose();
-    else step = 'choose';
-    if ((err as { name?: string })?.name === 'AbortError') return;
-    if (err instanceof HealthFileError) toast(t(err.code === 'notZip' ? 'health.err.notZip' : 'health.err.noExport'), {}, 8000);
-    else toast(err instanceof Error ? err.message : String(err), {}, 8000);
+    toast(err instanceof Error ? err.message : String(err), {}, 8000);
+    onclose();
   }
 
   function setAll(on: boolean) {
@@ -109,84 +100,85 @@
 
   const chosen = $derived(scan ? scan.types.filter((ty) => selected[ty.key]) : []);
 
-  async function preview() {
-    if (!file) return;
-    abort = new AbortController();
-    step = 'busy';
-    busyText = t('health.reading');
-    progress = 0;
+  async function run() {
     try {
-      const col = new Collector(new Set(chosen.map((c) => c.key)), { from: from || undefined, to: to || undefined, sources });
-      await readHealthFile(file, col.record, col.workout, (p) => (progress = p), abort.signal);
-      const out: Planned[] = [];
-      let done = 0;
-      const sum: HealthImportSummary = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
+      const mapping: Record<string, MappingEntry> = {};
       for (const ty of chosen) {
         const rule = rules[ty.key];
-        const { entries, ignored } = col.entries(ty.key, rule.aggregation);
-        const tracker = rule.tracker;
-        const span = !!app.trackers.find((x) => x.id === tracker)?.span || (tracker === null && kindOfKey(ty.key) === 'sleep');
-        let items: HealthItem[] = [];
-        let summary: HealthImportSummary = { added: entries.length, updated: 0, unchanged: 0, skipped: 0 };
-        if (tracker) {
-          items = await healthItems(tracker, ty.key, entries, rule.fields, span);
-          summary = await importInBatches(items, (b) => db.call('importHealth', tracker, b, true), (r) => (progress = (done + r) / chosen.length));
+        const sleep = kindOfKey(ty.key) === 'sleep';
+        if (rule.tracker) {
+          const span = !!(await db.call('getTracker', rule.tracker))?.span;
+          mapping[ty.key] = { tracker_id: rule.tracker, fields: rule.fields, aggregation: rule.aggregation, span };
+        } else {
+          mapping[ty.key] = {
+            create: {
+              name: label(ty.key),
+              icon: iconOf(ty.key),
+              group: t('health.group'),
+              fields: slotsOf(ty.key).map((s) => ({ slot: s.id, name: s.id === 'value' ? label(ty.key) : slotName(s.id, s.name), unit: s.unit })),
+            },
+            aggregation: rule.aggregation,
+            span: sleep,
+          };
         }
-        for (const k of Object.keys(sum) as (keyof HealthImportSummary)[]) sum[k] += summary[k];
-        out.push({ key: ty.key, summary, ignored, sample: entries.slice(-2).reverse(), items, tracker });
-        done++;
       }
-      planned = out;
-      totals = sum;
-      step = 'preview';
+      await runImport(id, { mapping, filter: { from: from || undefined, to: to || undefined, sources } });
+      step = 'running';
+      busyText = t('health.importing');
+      progress = 0;
+      poll();
     } catch (err) {
-      fail(err);
+      // not accepted: the upload and the choices stay, the user can adjust and retry
+      toast(err instanceof Error ? err.message : String(err), {}, 8000);
     }
   }
 
-  async function run() {
-    if (!file) return;
-    abort = new AbortController();
-    step = 'busy';
-    busyText = t('health.importing');
-    progress = 0;
-    try {
-      const col = new Collector(new Set(chosen.map((c) => c.key)), { from: from || undefined, to: to || undefined, sources });
-      await readHealthFile(file, col.record, col.workout, (p) => (progress = p * 0.5), abort.signal);
-      const remembered = readRules(await db.call('getMeta', META_KEY));
-      const sum: HealthImportSummary = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
-      let done = 0;
-      for (const ty of chosen) {
-        const rule = rules[ty.key];
-        let trackerId = rule.tracker;
-        let fieldMap = rule.fields;
-        if (!trackerId) {
-          const spec = newTracker(ty.key, label(ty.key), (id, f) => (id === 'value' ? label(ty.key) : slotName(id, f)), t('health.group'));
-          const saved = await db.write('saveTracker', spec.tracker, spec.fields);
-          trackerId = saved.id;
-          const created = await db.call('listFields', saved.id);
-          fieldMap = Object.fromEntries(slotsOf(ty.key).map((s, i) => [s.id, created[i]?.id ?? null]));
-        }
-        const { entries } = col.entries(ty.key, rule.aggregation);
-        const span = !!(await db.call('getTracker', trackerId))?.span;
-        const items = await healthItems(trackerId, ty.key, entries, fieldMap, span);
-        const base = 0.5 + (done / chosen.length) * 0.5;
-        const s = await importInBatches(items, (b) => db.write('importHealth', trackerId, b), (r) => (progress = base + (r / chosen.length) * 0.5));
-        for (const k of Object.keys(sum) as (keyof HealthImportSummary)[]) sum[k] += s[k];
-        remembered[ty.key] = { tracker: trackerId, aggregation: rule.aggregation, fields: fieldMap };
-        progress = 0.5 + (++done / chosen.length) * 0.5;
+  let failures = 0;
+
+  function poll() {
+    timer = setTimeout(async () => {
+      if (gone) return;
+      try {
+        const p = await status(id);
+        failures = 0;
+        result = p;
+        progress = p.phase === 'writing' && p.total ? p.done / p.total : 0;
+        if (p.state === 'running' || p.state === 'analyzed') return poll();
+        if (p.state === 'failed') return fail(new Error(p.error ?? ''));
+        await finish(p);
+      } catch (err) {
+        // a single network hiccup must not hide a job that keeps running on the server
+        if (gone) return;
+        if (++failures < 4) return poll();
+        fail(err);
       }
-      await db.write('setMeta', META_KEY, JSON.stringify(remembered));
-      totals = sum;
-      step = 'done';
-      toast(t('health.done', { n: sum.added }), { icon: '❤️' }, 8000);
-    } catch (err) {
-      fail(err);
+    }, 800);
+  }
+
+  /** The entries are on the server: remember where each type went, and bring them here. */
+  async function finish(p: Progress) {
+    const remembered = readRules(await db.call('getMeta', META_KEY));
+    for (const ty of chosen) {
+      const rule = rules[ty.key];
+      const made = p.created.find((c) => c.key === ty.key);
+      remembered[ty.key] = made ? { tracker: made.tracker_id, aggregation: rule.aggregation, fields: made.fields } : { tracker: rule.tracker, aggregation: rule.aggregation, fields: rule.fields };
+    }
+    await db.write('setMeta', META_KEY, JSON.stringify(remembered));
+    step = 'done';
+    toast(t('health.done', { n: p.added }), { icon: '❤️' }, 8000);
+    try {
+      await (await import('../../lib/sync/client')).syncNow();
+    } catch {
+      /* offline: the next sync brings the entries */
+    }
+    try {
+      await db.write('tagHealthTrackers', t('health.group'));
+    } catch {
+      /* the next import groups them */
     }
   }
 
   function reset() {
-    abort?.abort();
     onclose();
   }
 
@@ -196,12 +188,13 @@
 </script>
 
 <div class="health" role="group" aria-label={t('health.title')}>
-  {#if step === 'busy'}
+  {#if step === 'busy' || step === 'running'}
     <p><b>{busyText}</b></p>
     <progress max="1" value={progress} aria-label={busyText}></progress>
-    <p><button class="btn small" onclick={reset}>{t('common.cancel')}</button></p>
+    {#if step === 'running' && result}<p class="small muted">{t('health.progress', { done: fmtNumber(result.done, 0), total: fmtNumber(result.total, 0) })}</p>{/if}
+    {#if step === 'busy'}<p><button class="btn small" onclick={reset}>{t('common.cancel')}</button></p>{/if}
   {:else if step === 'choose' && scan}
-    <p class="small"><b>{file?.name}</b> · {fmtNumber(scan.total, 0)} {t('health.elements')}</p>
+    <p class="small"><b>{file.name}</b> · {fmtNumber(scan.total, 0)} {t('health.elements')}</p>
     {#if scan.sources.length > 1}
       <p class="small muted">{t('health.sources')}</p>
       <div class="chips" role="group" aria-label={t('health.sources')}>
@@ -277,42 +270,11 @@
     </ul>
     <div class="row actions">
       <button class="btn" onclick={reset}>{t('common.back')}</button>
-      <button class="btn primary" disabled={!chosen.length} onclick={preview}>{t('health.preview')}</button>
-    </div>
-  {:else if step === 'preview'}
-    <h3>{t('health.previewTitle')}</h3>
-    <p class="small muted">{t('health.previewHelp')}</p>
-    <ul class="types">
-      {#each planned as p (p.key)}
-        <li class="card type">
-          <div class="row">
-            <b class="grow">{label(p.key)}{#if !p.tracker}{' '}<span class="badge">{t('health.new')}</span>{/if}</b>
-            <span class="plus">+ {fmtNumber(p.summary.added, 0)}</span>
-          </div>
-          <div class="small muted">
-            {[
-              p.summary.unchanged ? t('health.unchanged', { n: p.summary.unchanged }) : '',
-              p.summary.updated ? t('health.updated', { n: p.summary.updated }) : '',
-              p.summary.skipped ? t('health.skipped', { n: p.summary.skipped }) : '',
-              p.ignored ? t('health.ignored', { n: p.ignored }) : '',
-            ].filter(Boolean).join(' · ')}
-          </div>
-          {#each p.sample as e (e.uid)}
-            <div class="small sample">{[
-              fmtDateTime(e.start) + (e.end ? ` → ${fmtTime(Date.parse(e.end))}` : ''),
-              ...Object.entries(e.values).map(([k, v]) => `${slotName(k, k)} ${fmtNumber(v)}`),
-              e.note ?? '',
-            ].filter(Boolean).join(' · ')}</div>
-          {/each}
-        </li>
-      {/each}
-    </ul>
-    <div class="row actions">
-      <button class="btn" onclick={() => (step = 'choose')}>{t('common.back')}</button>
-      <button class="btn primary" onclick={run}>{t('health.import', { n: totals.added + totals.updated })}</button>
+      <button class="btn primary" disabled={!chosen.length} onclick={run}>{t('health.importChosen', { n: chosen.length })}</button>
     </div>
   {:else}
-    <p class="banner">❤️ {t('health.done', { n: totals.added })}</p>
+    <p class="banner">❤️ {t('health.done', { n: result?.added ?? 0 })}</p>
+    {#if result?.ignored}<p class="small muted">{t('health.ignored', { n: result.ignored })}</p>{/if}
     <p class="small muted">{t('health.doneHelp')}</p>
     <button class="btn" onclick={reset}>{t('common.close')}</button>
   {/if}
@@ -331,8 +293,6 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .all { gap: 8px; margin-bottom: 8px; }
   .actions { justify-content: flex-end; margin-top: 12px; }
-  .plus { color: var(--good); font-weight: 700; }
-  .sample { color: var(--muted); }
   progress { inline-size: 100%; }
   h3 { font-size: 1rem; margin: 16px 0 8px; }
 </style>

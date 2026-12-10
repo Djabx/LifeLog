@@ -97,9 +97,14 @@ async function json<T>(res: Response): Promise<T> {
 
 /** Sends the zip (with the progress of the upload) and gets what it holds; `signal` stops it. */
 export function upload(file: Blob, onprogress: (fraction: number) => void, signal?: AbortSignal): Promise<{ id: string; summary: Summary }> {
+  return uploadFile('/api/v1/import/strava', file, onprogress, signal);
+}
+
+/** Sends a file as the body of a POST (with the progress of the upload) and reads the JSON answer. */
+export function uploadFile<T>(url: string, file: Blob, onprogress: (fraction: number) => void, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/v1/import/strava');
+    xhr.open('POST', url);
     xhr.withCredentials = true;
     xhr.upload.onprogress = (e) => e.lengthComputable && onprogress(e.loaded / e.total);
     xhr.onerror = () => reject(new Error(t('strava.network')));
@@ -111,7 +116,7 @@ export function upload(file: Blob, onprogress: (fraction: number) => void, signa
       } catch {
         /* not JSON */
       }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(body as { id: string; summary: Summary });
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as T);
       else reject(new Error(body.error ?? xhr.statusText));
     };
     signal?.addEventListener('abort', () => xhr.abort());
