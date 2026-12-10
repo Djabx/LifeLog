@@ -64,7 +64,7 @@ describe('tracker form', () => {
     const m = await loadApp('#/new');
     await screen.findByRole('heading', { name: 'New tracker' });
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Push-ups');
-    await user.type(screen.getByRole('combobox', { name: /Group/ }), ' Sport ');
+    await user.type(screen.getByRole('combobox', { name: /Tags/ }), ' Sport ');
     await user.click(screen.getByRole('checkbox', { name: /Pin on the home screen/ }));
     const icon = screen.getByRole('textbox', { name: 'Icon' });
     await user.clear(icon);

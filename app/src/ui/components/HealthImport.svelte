@@ -176,7 +176,6 @@
         remembered[ty.key] = { tracker: trackerId, aggregation: rule.aggregation, fields: fieldMap };
         progress = 0.5 + (++done / chosen.length) * 0.5;
       }
-      await db.write('groupHealthTrackers', t('health.group'));
       await db.write('setMeta', META_KEY, JSON.stringify(remembered));
       totals = sum;
       step = 'done';

@@ -135,6 +135,8 @@ CREATE TABLE tracker (
   name         TEXT NOT NULL,
   icon         TEXT,                      -- emoji
   color        TEXT,                      -- #RRGGBB
+  grp          TEXT,                      -- legacy single group, mirrors the first tag
+  tags         TEXT,                      -- JSON array of tag names (several per tracker); NULL = read grp
   polarity     TEXT NOT NULL CHECK (polarity IN ('good','bad','neutral')),
   display_mode TEXT NOT NULL CHECK (display_mode IN ('abstinence','frequency')),
   goal_kind    TEXT CHECK (goal_kind IN ('max','min')),  -- NULL = no goal

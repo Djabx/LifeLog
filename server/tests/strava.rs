@@ -203,6 +203,11 @@ async fn sends_summarises_and_imports_an_export() {
             .filter(|t| t["grp"] == "Strava")
             .collect();
         assert_eq!(created.len(), 2, "{url}");
+        // The tag list mirrors the group, for clients that read tags.
+        assert!(
+            created.iter().all(|t| t["tags"] == r#"["Strava"]"#),
+            "{url}"
+        );
         assert_eq!(
             ch["tracker_field"].as_array().unwrap().len(),
             1 + 6,

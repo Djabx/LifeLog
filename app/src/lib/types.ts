@@ -38,8 +38,10 @@ export interface Tracker extends SyncMeta {
   display?: string | null;
   /** Entries also typed by hand (the +1 button): null or 1 = yes, 0 = no (fed by external data). */
   manual?: number | null;
-  /** Free-text group (chip on the home screen), e.g. the import source. null = none. */
+  /** Legacy single group: mirrors the first tag (older clients only know this one). Use `tagsOf`. */
   grp?: string | null;
+  /** Tags (several per tracker): JSON array of names. null = read `grp` (legacy). Use `tagsOf`. */
+  tags?: string | null;
   /** Pinned on the home screen: shown as a tile while the rest becomes a compact list. 1 = yes. */
   pinned?: number | null;
   /** Hide the +1 / start-stop button on the home tile and row (the tracker page keeps it). 1 = hidden. */
@@ -99,7 +101,7 @@ export interface MergeSummary {
 export type TrackerInput = Pick<
   Tracker,
   'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span' | 'display' | 'manual' | 'grp' | 'pinned' | 'hide_log'
-> & { id?: string };
+> & { id?: string; /** Replaces the tags; when absent `grp` (one tag) is used. */ tagList?: string[] | null };
 
 export type FieldInput = { id?: string; name: string; unit: string | null };
 

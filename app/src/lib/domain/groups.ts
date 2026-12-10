@@ -1,20 +1,21 @@
 import type { Tracker } from '../types';
+import { tagsOf } from './tags';
 
-/** The group names in use, in the order they first appear among the trackers. */
-export function groupNames(trackers: readonly Pick<Tracker, 'grp'>[]): string[] {
+/** The tag names in use, in the order they first appear among the trackers. */
+export function tagNames(trackers: readonly Pick<Tracker, 'grp' | 'tags'>[]): string[] {
   const seen: string[] = [];
-  for (const tr of trackers) if (tr.grp && !seen.includes(tr.grp)) seen.push(tr.grp);
+  for (const tr of trackers) for (const tag of tagsOf(tr)) if (!seen.includes(tag)) seen.push(tag);
   return seen;
 }
 
-/** Home filter: null = every tracker, otherwise only the trackers of that group. */
-export function inGroup<T extends Pick<Tracker, 'grp'>>(trackers: readonly T[], group: string | null): T[] {
-  return group === null ? [...trackers] : trackers.filter((tr) => tr.grp === group);
+/** Home filter: null = every tracker, otherwise only the trackers carrying that tag. */
+export function inTag<T extends Pick<Tracker, 'grp' | 'tags'>>(trackers: readonly T[], tag: string | null): T[] {
+  return tag === null ? [...trackers] : trackers.filter((tr) => tagsOf(tr).includes(tag));
 }
 
 export type HomeMode = 'tiles' | 'list';
 
-/** A group fed only by external data (nothing to press) reads better as a list; the rest stays tiles. */
+/** A tag fed only by external data (nothing to press) reads better as a list; the rest stays tiles. */
 export function defaultMode(trackers: readonly Pick<Tracker, 'manual'>[]): HomeMode {
   return trackers.length > 0 && trackers.every((tr) => tr.manual === 0) ? 'list' : 'tiles';
 }
@@ -37,39 +38,39 @@ export function sortTrackers<T extends { tracker: Pick<Tracker, 'name'>; stats: 
   return [...items].sort((a, b) => (b.stats.lastAt ?? -Infinity) - (a.stats.lastAt ?? -Infinity) || byName(a, b));
 }
 
-/** Home chips that are not groups. Stored as-is on the device, so they cannot clash with a group name. */
+/** Home chips that are not tags. Stored as-is on the device, so they cannot clash with a tag name. */
 export const FAVORITES = '\u0001favorites';
 export const EVERYTHING = '\u0001all';
-export const UNGROUPED = '\u0001ungrouped';
-export type HomeView = { kind: 'favorites' } | { kind: 'ungrouped' } | { kind: 'all' } | { kind: 'group'; name: string };
+export const UNTAGGED = '\u0001ungrouped'; // value kept: it is already stored on devices
+export type HomeView = { kind: 'favorites' } | { kind: 'untagged' } | { kind: 'all' } | { kind: 'tag'; name: string };
 
 /**
  * The home chip to show: the remembered one if it still exists, otherwise Favorites
  * when something is pinned, otherwise All. Favorites vanish when nothing is pinned any more.
  */
-export function resolveView(stored: string | null, groups: readonly string[], hasPinned: boolean, showUngrouped = false): HomeView {
+export function resolveView(stored: string | null, tags: readonly string[], hasPinned: boolean, showUntagged = false): HomeView {
   if (stored === FAVORITES && hasPinned) return { kind: 'favorites' };
-  if (stored === UNGROUPED && showUngrouped) return { kind: 'ungrouped' };
+  if (stored === UNTAGGED && showUntagged) return { kind: 'untagged' };
   if (stored === EVERYTHING) return { kind: 'all' };
-  if (stored !== null && groups.includes(stored)) return { kind: 'group', name: stored };
+  if (stored !== null && tags.includes(stored)) return { kind: 'tag', name: stored };
   return hasPinned && stored === null ? { kind: 'favorites' } : { kind: 'all' };
 }
 
-/** The « No group » chip (trackers found only under All) only appears when it has something to show and there are real groups to tell it apart from. */
-export function showsUngrouped(trackers: readonly Pick<Tracker, 'grp' | 'pinned'>[]): boolean {
-  return groupNames(trackers).length > 0 && trackers.some(isUngrouped);
+/** The « No tag » chip (trackers found only under All) only appears when it has something to show and there are real tags to tell it apart from. */
+export function showsUntagged(trackers: readonly Pick<Tracker, 'grp' | 'tags' | 'pinned'>[]): boolean {
+  return tagNames(trackers).length > 0 && trackers.some(isUntagged);
 }
 
-/** Only in All: no group, and not a favorite (a favorite counts as being in a group, since it is found under Favorites). */
-export function isUngrouped(tr: Pick<Tracker, 'grp' | 'pinned'>): boolean {
-  return !tr.grp && tr.pinned !== 1;
+/** Only in All: no tag, and not a favorite (a favorite counts as filed, since it is found under Favorites). */
+export function isUntagged(tr: Pick<Tracker, 'grp' | 'tags' | 'pinned'>): boolean {
+  return tagsOf(tr).length === 0 && tr.pinned !== 1;
 }
 
 /** The trackers a chip shows. */
-export function inView<T extends Pick<Tracker, 'grp' | 'pinned'>>(trackers: readonly T[], view: HomeView): T[] {
+export function inView<T extends Pick<Tracker, 'grp' | 'tags' | 'pinned'>>(trackers: readonly T[], view: HomeView): T[] {
   if (view.kind === 'favorites') return trackers.filter((tr) => tr.pinned === 1);
-  if (view.kind === 'ungrouped') return trackers.filter(isUngrouped);
-  return view.kind === 'all' ? [...trackers] : inGroup(trackers, view.name);
+  if (view.kind === 'untagged') return trackers.filter(isUntagged);
+  return view.kind === 'all' ? [...trackers] : inTag(trackers, view.name);
 }
 
 /** Default layout of a chip: All becomes a list once favorites hold the tiles you use; the rest follows `defaultMode`. */
@@ -86,12 +87,12 @@ export function splitHome<T>(items: readonly T[], mode: HomeMode): { tiles: T[];
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** Trackers whose name, group (or `extra` text, such as the origin of their entries) contains every word of the query, ignoring case and accents. */
-export function searchTrackers<T extends Pick<Tracker, 'name' | 'grp'>>(items: readonly T[], query: string, extra: (x: T) => string = () => ''): T[] {
+/** Trackers whose name, tags (or `extra` text, such as the origin of their entries) contains every word of the query, ignoring case and accents. */
+export function searchTrackers<T extends Pick<Tracker, 'name' | 'grp' | 'tags'>>(items: readonly T[], query: string, extra: (x: T) => string = () => ''): T[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return [...items];
   return items.filter((x) => {
-    const hay = fold(`${x.name} ${x.grp ?? ''} ${extra(x)}`);
+    const hay = fold(`${x.name} ${tagsOf(x).join(' ')} ${extra(x)}`);
     return words.every((w) => hay.includes(w));
   });
 }

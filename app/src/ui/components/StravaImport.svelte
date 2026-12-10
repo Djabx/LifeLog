@@ -70,10 +70,7 @@
         toast(t('strava.done', { added: progress.added, updated: progress.updated, unchanged: progress.unchanged, skipped: progress.skipped }), { icon: '🚴' }, 8000);
         // The server wrote the entries: the next sync brings them here.
         void import('../../lib/sync/client')
-          .then(async (m) => {
-            await m.syncNow();
-            await db.write('groupStravaTrackers', t('strava.group'));
-          })
+          .then((m) => m.syncNow())
           .catch(() => {
             /* offline: the next sync brings the entries */
           });

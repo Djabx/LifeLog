@@ -8,7 +8,7 @@ export type SyncTable = (typeof SYNC_TABLES)[number];
 export const COLUMNS: Record<SyncTable, readonly string[]> = {
   tracker: [
     'id', 'name', 'icon', 'color', 'polarity', 'display_mode',
-    'goal_kind', 'goal_count', 'goal_period', 'sort_order', 'archived_at', 'achievements', 'tile', 'show_next', 'span', 'display', 'manual', 'grp', 'pinned', 'hide_log',
+    'goal_kind', 'goal_count', 'goal_period', 'sort_order', 'archived_at', 'achievements', 'tile', 'show_next', 'span', 'display', 'manual', 'grp', 'tags', 'pinned', 'hide_log',
     'created_at', 'updated_at', 'deleted_at', 'device_id',
   ],
   tracker_field: [
@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS tracker (
   -- Entries also typed by hand (+1): NULL or 1 = yes, 0 = no (fed by external data).
   manual       INTEGER,
   -- Free-text group shown as a chip on the home screen. NULL = none.
-  grp          TEXT,
+  grp          TEXT,   -- legacy: mirrors the first tag
+  tags         TEXT,   -- JSON array of tag names; NULL = read grp
   -- Pinned on the home screen (shown as a tile): 1 = yes, NULL = no.
   pinned       INTEGER,
   -- Hide the +1 button on the home tile and row: 1 = hidden, NULL = shown.
@@ -109,6 +110,7 @@ export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[]
   { table: 'event', column: 'source', type: 'TEXT' },
   { table: 'tracker', column: 'manual', type: 'INTEGER' },
   { table: 'tracker', column: 'grp', type: 'TEXT' },
+  { table: 'tracker', column: 'tags', type: 'TEXT' },
   { table: 'tracker', column: 'pinned', type: 'INTEGER' },
   { table: 'tracker', column: 'hide_log', type: 'INTEGER' },
 ];

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Store, readJsonExport, readSqliteExport } from './store';
 import { SqliteSql } from './sql';
+import { tagsOf } from '../domain/tags';
 import { memorySql, sqlite3 } from '../../test/sqlite';
 
 async function newStore() {
@@ -412,18 +413,68 @@ describe('Store', () => {
     expect(b.getTracker(t.id)!.grp).toBeNull();
   });
 
-  it('puts several trackers in a group at once and reports what changed', async () => {
+  it('adds and removes tags on several trackers at once and reports what changed', async () => {
     const a = await newStore();
     const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
     const x = a.saveTracker({ ...input, grp: 'Old' });
     const y = a.saveTracker({ ...input, name: 'B' });
-    const z = a.saveTracker({ ...input, name: 'C', grp: 'New' });
-    const before = a.setGroup([x.id, y.id, z.id, 'nope'], ' New ');
-    expect(before).toEqual([{ id: x.id, grp: 'Old' }, { id: y.id, grp: null }]);
-    expect([x, y, z].map((t) => a.getTracker(t.id)!.grp)).toEqual(['New', 'New', 'New']);
-    expect(a.setGroup([x.id], 'New')).toEqual([]);
-    a.setGroup([x.id, y.id], null);
-    expect(a.getTracker(y.id)!.grp).toBeNull();
+    const z = a.saveTracker({ ...input, name: 'C', tagList: ['New', 'Old'] });
+    const before = a.setTags([x.id, y.id, z.id, 'nope'], { add: [' New '], remove: ['old'] });
+    expect(before).toEqual([{ id: x.id, tags: ['Old'] }, { id: y.id, tags: [] }, { id: z.id, tags: ['New', 'Old'] }]);
+    expect([x, y, z].map((t) => tagsOf(a.getTracker(t.id)!))).toEqual([['New'], ['New'], ['New']]);
+    expect(a.getTracker(z.id)!.grp).toBe('New');
+    expect(a.setTags([x.id], { add: ['New'] })).toEqual([]);
+    a.restoreTags(before);
+    expect([x, y, z].map((t) => tagsOf(a.getTracker(t.id)!))).toEqual([['Old'], [], ['New', 'Old']]);
+    expect(a.getTracker(y.id)!.tags).toBeNull();
+  });
+
+  it('keeps every tag when a tracker is saved again with its own first tag as group', async () => {
+    const a = await newStore();
+    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const x = a.saveTracker({ ...input, tagList: ['Sport', 'Santé'] });
+    a.saveTracker({ ...input, id: x.id, grp: 'Sport' });
+    expect(tagsOf(a.getTracker(x.id)!)).toEqual(['Sport', 'Santé']);
+    a.saveTracker({ ...x, name: 'A2' });
+    expect(tagsOf(a.getTracker(x.id)!)).toEqual(['Sport', 'Santé']);
+    a.saveTracker({ ...input, id: x.id, grp: 'Autre' });
+    expect(tagsOf(a.getTracker(x.id)!)).toEqual(['Autre']);
+  });
+
+  it('renames and deletes a tag everywhere, archived trackers included', async () => {
+    const a = await newStore();
+    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const x = a.saveTracker({ ...input, tagList: ['Sport', 'Santé'] });
+    const y = a.saveTracker({ ...input, name: 'B', tagList: ['Santé'] });
+    const z = a.saveTracker({ ...input, name: 'C', tagList: ['Sport'] });
+    a.setArchived(z.id, true);
+    expect(a.renameTag('Sport', 'Course')).toBe(2);
+    expect(tagsOf(a.getTracker(x.id)!)).toEqual(['Course', 'Santé']);
+    expect(tagsOf(a.getTracker(z.id)!)).toEqual(['Course']);
+    expect(a.renameTag('Santé', 'Course')).toBe(2);
+    expect(tagsOf(a.getTracker(x.id)!)).toEqual(['Course']);
+    expect(a.renameTag('Course', '  ')).toBe(0);
+    expect(a.deleteTag('course')).toBe(3);
+    expect([x, y, z].map((t) => tagsOf(a.getTracker(t.id)!))).toEqual([[], [], []]);
+    expect(a.deleteTag('gone')).toBe(0);
+  });
+
+  it('reads the legacy group when tags are missing or an older client changed the group alone', async () => {
+    const a = await newStore();
+    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const x = a.saveTracker({ ...input, tagList: ['Sport', 'Santé'] });
+    const b = await newStore();
+    b.merge(a.snapshot());
+    const snap = a.snapshot();
+    snap.tracker[0].tags = null; // exported by an older version
+    snap.tracker[0].grp = 'Legacy';
+    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    b.merge(snap);
+    expect(tagsOf(b.getTracker(x.id)!)).toEqual(['Legacy']);
+    snap.tracker[0].tags = 'not json';
+    snap.tracker[0].updated_at = 'zz' + snap.tracker[0].updated_at;
+    b.merge(snap);
+    expect(b.getTracker(x.id)!.tags).toBeNull();
   });
 
   it('pins and unpins several trackers at once and reports what changed', async () => {
@@ -553,29 +604,29 @@ describe('Store.importHealth', () => {
     return { s, t, f: s.listFields(t.id)[0].id };
   };
 
-  it('groups ungrouped trackers fed by Apple Health, and leaves chosen groups alone', async () => {
+  it('tags untagged trackers fed by Apple Health, and leaves chosen tags alone', async () => {
     const { s, t } = await setup();
     const mine = s.saveTracker({ name: 'Pas', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null, grp: 'Sport' }, []);
     const hand = s.saveTracker({ name: 'Eau', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);
     s.importHealth(t.id, [item('g1')]);
     s.importHealth(mine.id, [item('g2')]);
-    expect(s.groupHealthTrackers('Apple Health')).toBe(1);
+    expect(s.tagHealthTrackers('Apple Health')).toBe(1);
     expect(s.getTracker(t.id)!.grp).toBe('Apple Health');
     expect(s.getTracker(mine.id)!.grp).toBe('Sport');
     expect(s.getTracker(hand.id)!.grp).toBeNull();
-    expect(s.groupHealthTrackers('Apple Health')).toBe(0);
+    expect(s.tagHealthTrackers('Apple Health')).toBe(0);
   });
 
-  it('groups ungrouped trackers holding Strava entries, and leaves the others alone', async () => {
+  it('tags untagged trackers holding Strava entries, and leaves the others alone', async () => {
     const { s, t } = await setup();
     const other = s.saveTracker({ name: 'Eau', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);
     const e = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T10:00:00Z' });
     s.saveEvent({ tracker_id: other.id, occurred_at: '2026-01-01T10:00:00Z' });
     (s as unknown as { sql: { run(q: string, p: unknown[]): void } }).sql.run('UPDATE event SET source = ? WHERE id = ?', [JSON.stringify({ trace: 'gpx', uid: 'strava:1', from: 'strava', h: '' }), e.id]);
-    expect(s.groupStravaTrackers('Strava')).toBe(1);
+    expect(s.tagStravaTrackers('Strava')).toBe(1);
     expect(s.getTracker(t.id)!.grp).toBe('Strava');
     expect(s.getTracker(other.id)!.grp).toBeNull();
-    expect(s.groupStravaTrackers('Strava')).toBe(0);
+    expect(s.tagStravaTrackers('Strava')).toBe(0);
   });
 
   it('adds the entries with their origin, and adds nothing the second time', async () => {
