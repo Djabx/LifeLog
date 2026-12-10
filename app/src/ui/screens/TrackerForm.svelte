@@ -23,7 +23,7 @@
   import { sync } from '../../lib/sync/sync.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { readSource } from '../../lib/io/ics';
-  import { readHealthSource } from '../../lib/health/plan';
+  import { originsOf } from '../../lib/origin';
   import { toast } from '../../lib/state.svelte';
   import type { DisplayMode, GoalKind, Period, Polarity, TileSize, Tracker, TrackerField } from '../../lib/types';
   import { TILE_SIZES, tileSize } from '../../lib/domain/tile';
@@ -141,23 +141,39 @@
   });
 
   let forgeNames = $state<string[]>([]);
-  /** Entries of this tracker brought by an Apple Health import. */
-  const healthCount = $derived(existing ? entries.events.filter((e) => readHealthSource(e.source)).length : 0);
+  /** What the imports and readers brought to this tracker: entries and last arrival, per kind of source. */
+  const brought = $derived.by(() => {
+    const by: Record<string, { n: number; last: string }> = {};
+    if (existing)
+      for (const e of entries.events) {
+        for (const { key } of originsOf(e, () => '')) {
+          if (key !== 'health' && key !== 'strava' && key !== 'lichess') continue;
+          const b = (by[key] ??= { n: 0, last: '' });
+          b.n++;
+          if ((e.created_at ?? '') > b.last) b.last = e.created_at ?? '';
+        }
+      }
+    return by;
+  });
+  const healthCount = $derived(brought.health?.n ?? 0);
+  const BROUGHT = [
+    { key: 'health', icon: '❤️', label: 'health.origin' },
+    { key: 'strava', icon: '🚴', label: 'strava.origin' },
+    { key: 'lichess', icon: '♟️', label: 'lichess.origin' },
+  ] as const;
   /** External data: the calendars and forge accounts that feed the tracker. */
   const sumSources = $derived.by(() => {
     const cal = sumCalendar === t('cal.sum.none') ? '' : t('sources.sum.calendar', { names: sumCalendar });
     const forges = forgeNames.length ? t('sources.sum.commits', { names: forgeNames.join(', ') }) : '';
-    const health = healthCount ? t('health.origin') : '';
-    return [cal, forges, health].filter(Boolean).join(' · ') || t('sources.sum.none');
+    const others = BROUGHT.filter((b) => brought[b.key]).map((b) => t(b.label));
+    return [cal, forges, ...others].filter(Boolean).join(' · ') || t('sources.sum.none');
   });
-  /** Something already feeds the tracker: the +1 option is worth showing. */
-  const lastHealth = $derived(existing ? entries.events.reduce<string>((m, e) => (readHealthSource(e.source) && (e.created_at ?? '') > m ? (e.created_at ?? '') : m), '') : '');
   /** Which source's settings are open under the row of source buttons. */
   // svelte-ignore state_referenced_locally
-  let panel = $state<'calendar' | 'forges' | 'health' | null>(asked === 'forges' ? 'forges' : asked === 'calendar' ? 'calendar' : null);
-  const togglePanel = (p: 'calendar' | 'forges' | 'health') => (panel = panel === p ? null : p);
+  let panel = $state<'calendar' | 'forges' | 'health' | 'strava' | 'lichess' | null>(asked === 'forges' ? 'forges' : asked === 'calendar' ? 'calendar' : null);
+  const togglePanel = (p: NonNullable<typeof panel>) => (panel = panel === p ? null : p);
   const calLinked = $derived(sumCalendar !== t('cal.sum.none'));
-  const fed = $derived(healthCount > 0 || forgeNames.length > 0 || sumCalendar !== t('cal.sum.none'));
+  const fed = $derived(Object.keys(brought).length > 0 || forgeNames.length > 0 || sumCalendar !== t('cal.sum.none'));
   /** Entries also typed by hand (the +1 button). */
   // svelte-ignore state_referenced_locally
   let tags = $state<string[]>(existing ? tagsOf(existing) : []);
@@ -394,7 +410,9 @@
               <button type="button" class="src" class:on={manual} aria-pressed={manual} onclick={() => (manual = !manual)}>✍️ {t('sources.hand')}</button>
               <button type="button" class="src" class:on={calLinked} class:open={panel === 'calendar'} aria-expanded={panel === 'calendar'} onclick={() => togglePanel('calendar')}>📆 {t('sources.calendar')}</button>
               <button type="button" class="src" class:on={forgeNames.length > 0} class:open={panel === 'forges'} aria-expanded={panel === 'forges'} onclick={() => togglePanel('forges')}>🧑‍💻 {t('sources.commits')}</button>
-              <button type="button" class="src" class:on={healthCount > 0} class:open={panel === 'health'} aria-expanded={panel === 'health'} onclick={() => togglePanel('health')}>❤️ {t('health.origin')}</button>
+              {#each BROUGHT as b (b.key)}
+                <button type="button" class="src" class:on={!!brought[b.key]} class:open={panel === b.key} aria-expanded={panel === b.key} onclick={() => togglePanel(b.key)}>{b.icon} {t(b.label)}</button>
+              {/each}
             </div>
             <div class="source" hidden={panel !== 'calendar'}>
               <CalendarLink bind:this={calLink} tracker={existing} onfeeds={(names) => (linkedFeeds = names)} onlinked={linked} />
@@ -402,9 +420,11 @@
             <div class="source" hidden={panel !== 'forges'}>
               <TrackerForges tracker={existing} onnames={(names) => (forgeNames = names)} onlinked={linked} />
             </div>
-            <div class="source" hidden={panel !== 'health'}>
-              <p class="small muted">{healthCount ? t('sources.health.count', { n: healthCount, date: fmtDate(Date.parse(lastHealth)) }) : t('sources.health.none')}</p>
-            </div>
+            {#each BROUGHT as b (b.key)}
+              <div class="source" hidden={panel !== b.key}>
+                <p class="small muted">{brought[b.key] ? t('sources.brought.count', { n: brought[b.key].n, date: fmtDate(Date.parse(brought[b.key].last)) }) : t(`sources.${b.key}.none`)}</p>
+              </div>
+            {/each}
           {:else}
             <p class="small muted">{t('sources.saveFirst')}</p>
           {/if}

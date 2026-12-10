@@ -279,7 +279,18 @@ describe('tracker form', () => {
     expect(health).toHaveClass('on');
     expect(screen.getByRole('button', { name: '📆 Calendar' })).not.toHaveClass('on');
     await user.click(health);
-    expect(screen.getByText(/1 entries imported, last import on/)).toBeVisible();
+    expect(screen.getByText(/1 entries, last one arrived on/)).toBeVisible();
+  });
+
+  it('has Strava and Lichess buttons, each explaining where its data comes from', async () => {
+    const user = userEvent.setup();
+    await edit((api) => api.saveTracker({ ...base }, []));
+    await user.click(fold('External data'));
+    for (const n of ['🚴 Strava', '♟️ Lichess']) expect(screen.getByRole('button', { name: n })).not.toHaveClass('on');
+    await user.click(screen.getByRole('button', { name: '🚴 Strava' }));
+    expect(screen.getByText(/Strava activities arrive from an export/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: '♟️ Lichess' }));
+    expect(screen.getByText(/Lichess games and puzzles are read from/)).toBeVisible();
   });
 
   it('greys the source buttons nothing feeds, and Manual is the only one on', async () => {
