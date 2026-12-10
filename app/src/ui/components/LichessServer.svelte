@@ -6,13 +6,15 @@
   import { PUZZLE_TOKEN_PAGE } from '../../lib/io/lichess';
   import { trackerFor, type Backend } from '../../lib/lichess';
   import { go } from '../../lib/router.svelte';
+  import { fileLookOf, setFileLook } from '../../lib/sources.svelte';
+  import SourceLookForm from './SourceLookForm.svelte';
 
   /**
    * The Lichess account when there is a server: the server reads it (games and puzzles) every
    * 30 minutes and keeps the token encrypted, so nothing is lost with a phone. The trackers are
    * made here, the server fills them.
    */
-  let { start = false, ondone = () => {} }: { start?: boolean; ondone?: () => void } = $props();
+  let { start = false, ondone = () => {}, has = $bindable(false) }: { start?: boolean; ondone?: () => void; has?: boolean } = $props();
 
   interface Account {
     username: string;
@@ -26,7 +28,12 @@
   }
 
   let account = $state<Account | null>(null);
+  $effect(() => {
+    has = !!account;
+  });
   let open = $state(false);
+  /** The name and icon of Lichess in the journal are being changed. */
+  let looking = $state(false);
   let name = $state('');
   let token = $state('');
   let games = $state(true);
@@ -119,10 +126,12 @@
   const needsToken = $derived(puzzles && !token.trim() && !account?.has_token);
 </script>
 
+<!-- A row of the accounts list (it renders inside the list of ExternalAccounts). -->
 {#if account && !open}
-  <div class="card lich">
+  <li class="lich">
     <div class="row">
-      <b class="grow">♟️ {t('lichess.server.connected', { name: account.username })}</b>
+      <b class="grow">{fileLookOf('lichess')?.icon || '♟️'} {t('lichess.server.connected', { name: account.username })}</b>
+      <button class="btn small" aria-expanded={looking} onclick={() => (looking = !looking)}>🎨</button>
       <button class="btn small" onclick={edit}>✏️</button>
       <button class="btn small danger" onclick={forget}>{t('accounts.remove')}</button>
     </div>
@@ -130,6 +139,9 @@
       {account.syncing ? t('lichess.reading', { n: '…' }) : account.last_sync_at ? t('lichess.server.lastRead', { when: fmtDateTime(account.last_sync_at) }) : t('lichess.server.never')}
       {#if account.stats}· {t('lichess.server.counts', { games: account.stats.games, puzzles: account.stats.puzzles, added: account.stats.added })}{/if}
     </p>
+    {#if looking}
+      <SourceLookForm name={fileLookOf('lichess')?.label ?? null} icon={fileLookOf('lichess')?.icon ?? null} defaultName={t('lichess.origin')} defaultIcon="♟️" onsave={async (n, i) => { setFileLook('lichess', n, i); looking = false; }} oncancel={() => (looking = false)} />
+    {/if}
     {#if account.last_error}<p class="small danger" style="margin:4px 0">⚠️ {account.last_error}</p>{/if}
     <div class="row">
       <button class="btn small" disabled={account.syncing} onclick={readNow}>{t('lichess.server.sync')}</button>
@@ -137,9 +149,9 @@
         <button class="btn small" onclick={() => go(`t/${tr.id}`)}>{tr.icon ?? ''} {tr.name}</button>
       {/each}
     </div>
-  </div>
+  </li>
 {:else if open}
-  <div class="card lich">
+  <li class="lich">
     <p class="small muted" style="margin-top:0">{t('lichess.server.help')}</p>
     <label class="field"><span>{t('lichess.user')}</span><input type="text" bind:value={name} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="30" /></label>
     <label class="field"><span>{t('lichess.token')}</span><input type="password" bind:value={token} autocomplete="off" spellcheck="false" maxlength="100" /></label>
@@ -155,11 +167,11 @@
       <button class="btn primary" disabled={busy || !name.trim() || needsToken || (!games && !puzzles)} onclick={save}>{t('lichess.save')}</button>
       <button class="btn" disabled={busy} onclick={() => { open = false; ondone(); }}>{t('common.cancel')}</button>
     </div>
-  </div>
+  </li>
 {/if}
 
 <style>
-  .lich { padding: 14px 16px; margin-top: 10px; }
+  .lich { display: grid; gap: 6px; }
   .lich .row { flex-wrap: wrap; align-items: center; }
   .check { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 </style>

@@ -25,6 +25,8 @@
   let links = $state<ForgeLink[]>([]);
   let calAccounts = $state<CaldavAccount[]>([]);
   let feeds = $state<{ id: string; tracker_id: string; account_id: string | null; name: string; last_error: string | null; last_sync_at?: string | null }[]>([]);
+  /** Whether the server reads a Lichess account (it is a row of the same list). */
+  let lichessHas = $state(false);
   let adding = $state<'pick' | 'forge' | 'caldav' | 'lichess' | null>(null);
   const server = $derived(sync.mode === 'server' && !!sync.user);
   /** Without a server, Lichess is read by this device: it shows once an account is set. */
@@ -98,7 +100,7 @@
 <p class="small muted" style="margin-top:0">{server ? t('accounts.help') : t('accounts.helpSolo')}</p>
 {#if server || soloLichess || adding === 'lichess'}<h3 class="head">{t('accounts.live')}</h3>{/if}
 {#if server}<p class="small muted" style="margin:0 0 8px">{t('accounts.live.help')}</p>{/if}
-{#if server && (accounts.length || calAccounts.length)}
+{#if server}
   <ul class="list card accounts">
     {#each accounts as a (a.id)}
       {@const used = links.filter((l) => l.account_id === a.id)}
@@ -140,12 +142,11 @@
         {/each}
       </li>
     {/each}
+    <LichessServer start={adding === 'lichess'} ondone={() => (adding = null)} bind:has={lichessHas} />
   </ul>
-{:else if server && !adding}
-  <p class="small muted">{t('forge.overview.none')}</p>
-{/if}
-{#if server}
-  <LichessServer start={adding === 'lichess'} ondone={() => (adding = null)} />
+  {#if !accounts.length && !calAccounts.length && !lichessHas && !adding}
+    <p class="small muted">{t('forge.overview.none')}</p>
+  {/if}
 {:else if soloLichess || adding === 'lichess'}
   <LichessPanel onchange={(has) => { soloLichess = has; adding = null; }} />
 {/if}
@@ -174,6 +175,7 @@
 <style>
   .head { margin: 0 0 4px; font-size: 1rem; }
   .accounts { padding: 0 16px; }
+  .accounts:not(:has(li)) { display: none; }
   .accounts li { padding: 10px 0; display: grid; gap: 6px; }
   .use { padding-left: 26px; }
   .accounts .row { flex-wrap: wrap; }
