@@ -65,6 +65,27 @@ describe('Store', () => {
     expect(v.digest.firstAt).toBe(Date.parse('2026-01-01T10:00:00Z'));
   });
 
+  it('sums up what each file import brought', async () => {
+    const s = await newStore();
+    const t = s.saveTracker({ name: 'Run', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);
+    const add = (source: object, at: string) => {
+      const e = s.saveEvent({ tracker_id: t.id, occurred_at: at });
+      (s as unknown as { sql: { run(q: string, p: unknown[]): void } }).sql.run('UPDATE event SET source = ?, created_at = ? WHERE id = ?', [JSON.stringify(source), at, e.id]);
+    };
+    add({ health: 'steps', uid: 'a' }, '2026-01-01T10:00:00Z');
+    add({ health: 'steps', uid: 'b' }, '2026-01-03T10:00:00Z');
+    add({ trace: 'gpx', uid: 'c' }, '2026-01-02T10:00:00Z');
+    add({ trace: 'gpx', uid: 'strava:1', from: 'strava' }, '2026-01-04T10:00:00Z');
+    add({ lichess: 'game', uid: 'x', user: 'u' }, '2026-01-05T10:00:00Z');
+    add({ trace: 'gpx', uid: 'd', from: 'strava', also: ['health'] }, '2026-01-06T10:00:00Z');
+    s.saveEvent({ tracker_id: t.id });
+    const by = Object.fromEntries(s.importSummary().map((r) => [r.kind, r]));
+    expect(by.health).toMatchObject({ count: 3, last: '2026-01-06T10:00:00Z' });
+    expect(by.trace).toMatchObject({ count: 1, last: '2026-01-02T10:00:00Z' });
+    expect(by.strava).toMatchObject({ count: 2, last: '2026-01-06T10:00:00Z' });
+    expect(Object.keys(by)).toHaveLength(3);
+  });
+
   it('names one sample entry per tracker and origin', async () => {
     const s = await newStore();
     const t = s.saveTracker({ name: 'Agenda', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);

@@ -14,6 +14,8 @@
   import { sync } from '../../lib/sync/sync.svelte';
   import SourceLookForm from './SourceLookForm.svelte';
   import { loadSources } from '../../lib/sources.svelte';
+  import ImportedSources from './ImportedSources.svelte';
+  import { fmtDateTime } from '../../lib/i18n/index.svelte';
 
   /**
    * The external accounts of the user (general settings): each is set once, with its token,
@@ -22,7 +24,7 @@
   let accounts = $state<ForgeAccount[]>([]);
   let links = $state<ForgeLink[]>([]);
   let calAccounts = $state<CaldavAccount[]>([]);
-  let feeds = $state<{ id: string; tracker_id: string; account_id: string | null; name: string; last_error: string | null }[]>([]);
+  let feeds = $state<{ id: string; tracker_id: string; account_id: string | null; name: string; last_error: string | null; last_sync_at?: string | null }[]>([]);
   let adding = $state<'pick' | 'forge' | 'caldav' | 'lichess' | null>(null);
   const server = $derived(sync.mode === 'server' && !!sync.user);
   /** Without a server, Lichess is read by this device: it shows once an account is set. */
@@ -94,6 +96,8 @@
 </script>
 
 <p class="small muted" style="margin-top:0">{server ? t('accounts.help') : t('accounts.helpSolo')}</p>
+{#if server || soloLichess || adding === 'lichess'}<h3 class="head">{t('accounts.live')}</h3>{/if}
+{#if server}<p class="small muted" style="margin:0 0 8px">{t('accounts.live.help')}</p>{/if}
 {#if server && (accounts.length || calAccounts.length)}
   <ul class="list card accounts">
     {#each accounts as a (a.id)}
@@ -105,7 +109,7 @@
         </div>
         {#each used as l (l.id)}
           <div class="row use">
-            <span class="grow small">{trackerName(l.tracker_id)}{#if l.last_error}<span class="muted"> · ⚠️ {l.last_error}</span>{/if}</span>
+            <span class="grow small">{trackerName(l.tracker_id)}<span class="muted"> · {l.last_sync_at ? t('accounts.lastRead', { when: fmtDateTime(l.last_sync_at) }) : t('accounts.neverRead')}</span>{#if l.last_error}<span class="muted"> · ⚠️ {l.last_error}</span>{/if}</span>
             <button class="btn small" onclick={() => go(`t/${l.tracker_id}/edit?fold=forges`)}>✏️ {t('forge.overview.open')}</button>
           </div>
         {/each}
@@ -130,7 +134,7 @@
         </div>
         {#each used as f (f.id)}
           <div class="row use">
-            <span class="grow small">{trackerName(f.tracker_id)} · {f.name}{#if f.last_error}<span class="muted"> · ⚠️ {f.last_error}</span>{/if}</span>
+            <span class="grow small">{trackerName(f.tracker_id)} · {f.name}<span class="muted"> · {f.last_sync_at ? t('accounts.lastRead', { when: fmtDateTime(f.last_sync_at) }) : t('accounts.neverRead')}</span>{#if f.last_error}<span class="muted"> · ⚠️ {f.last_error}</span>{/if}</span>
             <button class="btn small" onclick={() => go(`t/${f.tracker_id}/edit?fold=calendar`)}>✏️ {t('forge.overview.open')}</button>
           </div>
         {/each}
@@ -165,8 +169,10 @@
   </div>
 {/if}
 {#if !server}<p class="small muted">{t('accounts.soloHint')}</p>{/if}
+<ImportedSources />
 
 <style>
+  .head { margin: 0 0 4px; font-size: 1rem; }
   .accounts { padding: 0 16px; }
   .accounts li { padding: 10px 0; display: grid; gap: 6px; }
   .use { padding-left: 26px; }
