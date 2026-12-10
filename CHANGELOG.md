@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.24.0](https://github.com/Djabx/LifeLog/compare/v0.23.0...v0.24.0) (2026-12-10)
+
+
+### Features
+
+* **app:** import an Apple Health export through the server ([c9284e1](https://github.com/Djabx/LifeLog/commit/c9284e1bd831b3b6729ce6629c8c5f1db1c018b2))
+* **app:** show Strava as a source and group its trackers ([b2914a6](https://github.com/Djabx/LifeLog/commit/b2914a6d615ce6dc3f3cde33708813372fbbdf1d))
+* **server:** import an Apple Health export ([b9be149](https://github.com/Djabx/LifeLog/commit/b9be149cb3e945f60688d5acea4b637be94dd736))
+* **server:** merge the same outing brought by two sources ([a2d28b4](https://github.com/Djabx/LifeLog/commit/a2d28b428167ab5d04a0e67308cfe907636ea1aa))
+* tag trackers with several tags instead of one group ([0e16dc9](https://github.com/Djabx/LifeLog/commit/0e16dc9ad9196e885ec807902eede2472d01b024))
+
+
+### Bug Fixes
+
+* **server:** make the duplicate merge win over a device clock that is ahead ([098fde2](https://github.com/Djabx/LifeLog/commit/098fde22a7404971a5fc91cd325a47484a0081d1))
+
 ## [0.23.0](https://github.com/Djabx/LifeLog/compare/v0.22.0...v0.23.0) (2026-12-09)
 
 
