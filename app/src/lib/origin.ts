@@ -32,8 +32,35 @@ const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
  */
 export function originOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string, look?: (key: string) => { icon: string; label: string } | undefined): Origin {
   const o = read(e, kindLabel);
-  const chosen = o.key === HAND.key ? undefined : look?.(o.key);
-  return chosen ? { key: o.key, ...chosen } : o;
+  if (o.key === HAND.key) return o;
+  const style = (x: Origin): Origin => {
+    const chosen = look?.(x.key);
+    return chosen ? { key: x.key, ...chosen } : x;
+  };
+  const all = [o, ...alsoOf(e, o.key)].map(style);
+  if (all.length === 1) return all[0];
+  return { key: o.key, icon: all.map((x) => x.icon).join(''), label: all.map((x) => x.label).join(' + ') };
+}
+
+/** The server merges the same outing brought by two sources: the entry keeps the other one in `also`. */
+function alsoOf(e: Pick<LifeEvent, 'source'>, primary: string): Origin[] {
+  let also: unknown;
+  try {
+    also = (JSON.parse(e.source ?? '') as { also?: unknown }).also;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(also)) return [];
+  const seen = new Set([primary]);
+  const out: Origin[] = [];
+  for (const k of also) {
+    const x = k === 'strava' ? STRAVA() : k === 'trace' ? TRACE() : k === 'health' ? HEALTH() : null;
+    if (x && !seen.has(x.key)) {
+      seen.add(x.key);
+      out.push(x);
+    }
+  }
+  return out;
 }
 
 function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string): Origin {
