@@ -182,7 +182,7 @@ db.onDisplaced = () => (app.displaced = true);
 
 /** Gives each tracker the tags of the sources feeding it (Apple Health, Strava, Lichess). */
 export async function tagSources() {
-  await db.write('tagSources', { health: t('health.group'), strava: t('strava.group'), lichess: 'Lichess' });
+  await db.write('tagSources', { health: t('health.group'), strava: t('strava.group'), lichess: t('lichess.origin') });
 }
 
 export async function init() {

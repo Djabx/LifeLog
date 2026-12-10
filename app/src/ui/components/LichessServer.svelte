@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, toast } from '../../lib/state.svelte';
+  import { app, tagSources, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
   import { api, syncNow } from '../../lib/sync/client';
   import { fmtDateTime, i18n, t } from '../../lib/i18n/index.svelte';
@@ -113,6 +113,7 @@
       await load();
     }
     await syncNow();
+    await tagSources();
   }
 
   async function forget() {
@@ -131,7 +132,7 @@
   <li class="lich">
     <div class="row">
       <b class="grow">{fileLookOf('lichess')?.icon || '♟️'} {t('lichess.server.connected', { name: account.username })}</b>
-      <button class="btn small" aria-expanded={looking} onclick={() => (looking = !looking)}>🎨</button>
+      <button class="btn small" aria-expanded={looking} aria-label={t('look.edit')} onclick={() => (looking = !looking)}>🎨</button>
       <button class="btn small" onclick={edit}>✏️</button>
       <button class="btn small danger" onclick={forget}>{t('accounts.remove')}</button>
     </div>
