@@ -566,6 +566,18 @@ describe('Store.importHealth', () => {
     expect(s.groupHealthTrackers('Apple Health')).toBe(0);
   });
 
+  it('groups ungrouped trackers holding Strava entries, and leaves the others alone', async () => {
+    const { s, t } = await setup();
+    const other = s.saveTracker({ name: 'Eau', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);
+    const e = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T10:00:00Z' });
+    s.saveEvent({ tracker_id: other.id, occurred_at: '2026-01-01T10:00:00Z' });
+    (s as unknown as { sql: { run(q: string, p: unknown[]): void } }).sql.run('UPDATE event SET source = ? WHERE id = ?', [JSON.stringify({ trace: 'gpx', uid: 'strava:1', from: 'strava', h: '' }), e.id]);
+    expect(s.groupStravaTrackers('Strava')).toBe(1);
+    expect(s.getTracker(t.id)!.grp).toBe('Strava');
+    expect(s.getTracker(other.id)!.grp).toBeNull();
+    expect(s.groupStravaTrackers('Strava')).toBe(0);
+  });
+
   it('adds the entries with their origin, and adds nothing the second time', async () => {
     const { s, t, f } = await setup();
     const items = [item('e1', { measures: { x: 1 } }), item('e2')];

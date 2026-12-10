@@ -22,6 +22,11 @@ describe('originOf', () => {
     expect(originOf(cal('f2'), kind, look)).toEqual({ key: 'cal:f2', icon: '📆', label: 'Perso' });
     expect(originOf({ source: null }, kind, () => ({ icon: 'x', label: 'y' })).key).toBe('hand');
   });
+  it('tells Strava entries from other GPS tracks', () => {
+    const s = (from?: string) => ({ source: JSON.stringify({ trace: 'gpx', uid: 'u', h: '', ...(from ? { from } : {}) }) });
+    expect(originOf(s('strava'), kind)).toMatchObject({ key: 'strava', icon: '🚴' });
+    expect(originOf(s(), kind).key).toBe('trace');
+  });
   it('tells calendars and hand-typed entries', () => {
     const cal = { source: JSON.stringify({ feed: 'f1', cal: 'Perso', uid: 'u', note: null }) };
     expect(originOf(cal, kind)).toEqual({ key: 'cal:f1', icon: '📆', label: 'Perso' });

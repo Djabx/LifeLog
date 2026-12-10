@@ -53,6 +53,7 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     setDisplay: (id: string, display: string | null) => store.setDisplay(id, display),
     setPinned: (ids: string[], pinned: boolean) => store.setPinned(ids, pinned),
     groupHealthTrackers: (grp: string) => store.groupHealthTrackers(grp),
+    groupStravaTrackers: (grp: string) => store.groupStravaTrackers(grp),
     setGroup: (ids: string[], grp: string | null) => store.setGroup(ids, grp),
     previewMerge: (target: string, sources: string[]) => store.previewMerge(target, sources),
     mergeTrackers: (target: string, sources: MergeSource[]) => store.mergeTrackers(target, sources),
