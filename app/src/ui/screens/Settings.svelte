@@ -3,7 +3,7 @@
   import { app, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
   import { fmtDate, i18n, setLang, t, type Lang } from '../../lib/i18n/index.svelte';
-  import { back, go } from '../../lib/router.svelte';
+  import { back, go, hashParams } from '../../lib/router.svelte';
   import { sniff } from '../../lib/io/sniff';
   import { gunzip, isGzip } from '../../lib/io/fit';
   import { traceFormat } from '../../lib/io/track';
@@ -62,7 +62,8 @@
 
   const LANGS = [['fr', 'Français'], ['en', 'English']] as const;
   /** Only one tile open at a time: opening one closes the previous. */
-  const fold = createFolds().fold;
+  // « Réglages » links from a tracker open the accounts straight away.
+  const fold = createFolds(hashParams().get('fold') === 'accounts' ? 'sync' : null).fold;
   $effect(() => {
     navigator.storage?.persisted?.().then((p) => (persisted = p));
   });

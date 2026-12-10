@@ -1,6 +1,6 @@
 /** The Lichess account when a server reads it: set in Account and sync > External accounts. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/svelte';
+import { screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { loadApp } from '../../test/app.svelte';
 import { FakeServer, json } from '../../test/server';
@@ -67,14 +67,17 @@ describe('Lichess with a server', () => {
     const { user } = await open();
     expect(await screen.findByText(/Alex · read every 30 min/)).toBeInTheDocument();
     expect(screen.getByText(/3 game\(s\), 0 puzzle\(s\) read, 2 added/)).toBeInTheDocument();
+    const row = () => screen.getByText(/Alex · read every 30 min/).closest('li') as HTMLElement;
+    await user.click(within(row()).getByRole('button', { name: 'Source settings' }));
     expect(screen.getByText(/Lichess ne connaît pas/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Read now' }));
     await waitFor(() => expect(sent.some((s) => s.path === '/api/v1/lichess/sync')).toBe(true));
-    await user.click(screen.getByRole('button', { name: '✏️' }));
+    await user.click(screen.getByRole('button', { name: /Edit/ }));
     await user.click(screen.getByRole('checkbox', { name: /Read my puzzles/ }));
     expect(screen.getByText('Add a token to read puzzles.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(within(row()).getByRole('button', { name: 'Source settings' }));
     await user.click(await screen.findByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(account).toBeNull());
   });

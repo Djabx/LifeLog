@@ -84,6 +84,7 @@ describe('Store', () => {
     expect(by.trace).toMatchObject({ count: 1, last: '2026-01-02T10:00:00Z' });
     expect(by.strava).toMatchObject({ count: 2, last: '2026-01-06T10:00:00Z' });
     expect(Object.keys(by)).toHaveLength(3);
+    expect(by.health.trackers).toEqual([t.id]);
   });
 
   it('names one sample entry per tracker and origin', async () => {

@@ -429,6 +429,7 @@ describe('linked calendars', () => {
 
     const confirmSpy = vi.fn(() => true);
     vi.stubGlobal('confirm', confirmSpy);
+    await user.click(within(row).getByRole('button', { name: 'Source settings' }));
     await user.click(within(row).getByRole('button', { name: 'Remove' }));
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('The password is forgotten and these trackers stop following its calendars: Shows'));
     await waitFor(() => expect(screen.queryByText('iCloud · me@icloud.com')).not.toBeInTheDocument());
@@ -1080,10 +1081,12 @@ describe('forge accounts', () => {
     const confirmSpy = vi.fn(() => false);
     vi.stubGlobal('confirm', confirmSpy);
     const row = screen.getByText('git.example.org · alex').closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: 'Source settings' }));
     await user.click(within(row).getByRole('button', { name: 'Remove' }));
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Commits'));
     vi.stubGlobal('confirm', () => true);
     const ghRow = screen.getByText('GitHub · alex').closest('li') as HTMLElement;
+    await user.click(within(ghRow).getByRole('button', { name: 'Source settings' }));
     await user.click(within(ghRow).getByRole('button', { name: 'Remove' }));
     expect(await screen.findByText('Account removed')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('GitHub · alex')).not.toBeInTheDocument());
@@ -1102,7 +1105,9 @@ describe('forge accounts', () => {
     await user.click(within(named).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Forgejo maison')).toBeInTheDocument();
     expect(sent.some((r) => r.method === 'PATCH' && r.path.startsWith('/api/v1/forge-accounts'))).toBe(false);
-    await user.click(within(screen.getByText('Forgejo maison').closest('li') as HTMLElement).getByRole('button', { name: /Settings/ }));
+    const maison = screen.getByText('Forgejo maison').closest('li') as HTMLElement;
+    await user.click(within(maison).getByRole('button', { name: 'Source settings' }));
+    await user.click(within(maison).getByRole('button', { name: /✏️/ }));
     await waitFor(() => expect(location.hash).toBe(`#/t/${id}/edit?fold=forges`));
   });
 

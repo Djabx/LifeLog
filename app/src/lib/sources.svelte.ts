@@ -43,7 +43,7 @@ export const chosenLook = (key: string): { name: string | null; icon: string | n
 
 /**
  * The look of a source: what the user chose, over what the server knows of an account or a calendar
- * (`forge:<account>`, `cal:<calendar>`). An empty part keeps the default, which the caller supplies.
+ * (`forge:<account>`, `cal:<calendar>`; a CalDAV account row also has a `caldav:<account>` look, shown in the settings list only). An empty part keeps the default, which the caller supplies.
  */
 export const lookOf = (key: string): SourceLook | undefined => {
   const base = sources.looks[key];

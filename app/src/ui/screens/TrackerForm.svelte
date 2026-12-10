@@ -147,8 +147,10 @@
     const by: Record<string, { n: number; last: string }> = {};
     if (existing)
       for (const e of entries.events) {
-        for (const { key } of originsOf(e, () => '')) {
-          if (key !== 'health' && key !== 'strava' && key !== 'lichess') continue;
+        for (const { key: origin } of originsOf(e, () => '')) {
+          // Forge accounts and calendars are sources like the others: one button each.
+          const key = origin.startsWith('forge:') ? 'forges' : origin.startsWith('cal:') ? 'calendar' : origin;
+          if (key !== 'health' && key !== 'strava' && key !== 'lichess' && key !== 'forges' && key !== 'calendar') continue;
           const b = (by[key] ??= { n: 0, last: '' });
           b.n++;
           if ((e.created_at ?? '') > b.last) b.last = e.created_at ?? '';
@@ -174,6 +176,12 @@
   let panel = $state<'calendar' | 'forges' | 'health' | 'strava' | 'lichess' | null>(asked === 'forges' ? 'forges' : asked === 'calendar' ? 'calendar' : null);
   const togglePanel = (p: NonNullable<typeof panel>) => (panel = panel === p ? null : p);
   const calLinked = $derived(sumCalendar !== t('cal.sum.none'));
+  /** Every source button, in the order they show: what the tracker reads (calendars, forges) and what it was brought. */
+  const SOURCES = $derived([
+    { key: 'calendar', icon: '📆', label: t('sources.calendar'), on: calLinked || !!brought.calendar },
+    { key: 'forges', icon: '🧑‍💻', label: t('sources.commits'), on: forgeNames.length > 0 || !!brought.forges },
+    ...BROUGHT.map((b) => ({ key: b.key, icon: lookOf(b.key)?.icon || b.icon, label: lookOf(b.key)?.label || t(b.label), on: !!brought[b.key] })),
+  ]);
   const fed = $derived(Object.keys(brought).length > 0 || forgeNames.length > 0 || sumCalendar !== t('cal.sum.none'));
   /** Entries also typed by hand (the +1 button). */
   // svelte-ignore state_referenced_locally
@@ -409,21 +417,23 @@
             <p class="small muted intro">{t('sources.intro')}</p>
             <div class="srcs" role="group" aria-label={t('sources.kind')}>
               <button type="button" class="src" class:on={manual} aria-pressed={manual} onclick={() => (manual = !manual)}>✍️ {t('sources.hand')}</button>
-              <button type="button" class="src" class:on={calLinked} class:open={panel === 'calendar'} aria-expanded={panel === 'calendar'} onclick={() => togglePanel('calendar')}>📆 {t('sources.calendar')}</button>
-              <button type="button" class="src" class:on={forgeNames.length > 0} class:open={panel === 'forges'} aria-expanded={panel === 'forges'} onclick={() => togglePanel('forges')}>🧑‍💻 {t('sources.commits')}</button>
-              {#each BROUGHT as b (b.key)}
-                <button type="button" class="src" class:on={!!brought[b.key]} class:open={panel === b.key} aria-expanded={panel === b.key} onclick={() => togglePanel(b.key)}>{lookOf(b.key)?.icon || b.icon} {lookOf(b.key)?.label || t(b.label)}</button>
+              {#each SOURCES as b (b.key)}
+                <button type="button" class="src" class:on={b.on} class:open={panel === b.key} aria-expanded={panel === b.key} onclick={() => togglePanel(b.key as NonNullable<typeof panel>)}>{b.icon} {b.label}</button>
               {/each}
             </div>
-            <div class="source" hidden={panel !== 'calendar'}>
-              <CalendarLink bind:this={calLink} tracker={existing} onfeeds={(names) => (linkedFeeds = names)} onlinked={linked} />
-            </div>
-            <div class="source" hidden={panel !== 'forges'}>
-              <TrackerForges tracker={existing} onnames={(names) => (forgeNames = names)} onlinked={linked} />
-            </div>
-            {#each BROUGHT as b (b.key)}
+            {#each SOURCES as b (b.key)}
               <div class="source" hidden={panel !== b.key}>
-                <p class="small muted">{brought[b.key] ? t('sources.brought.count', { n: brought[b.key].n, date: fmtDate(Date.parse(brought[b.key].last)) }) : t(`sources.${b.key}.none`)}</p>
+                <div class="row head">
+                  <span class="small muted grow">{brought[b.key] ? t('sources.brought.count', { n: brought[b.key].n, date: fmtDate(Date.parse(brought[b.key].last)) }) : t('sources.brought.none')}</span>
+                  <button type="button" class="btn small" onclick={() => go('settings?fold=accounts')}>⚙️ {t('source.settings')}</button>
+                </div>
+                {#if b.key === 'calendar'}
+                  <CalendarLink bind:this={calLink} tracker={existing} onfeeds={(names) => (linkedFeeds = names)} onlinked={linked} />
+                {:else if b.key === 'forges'}
+                  <TrackerForges tracker={existing} onnames={(names) => (forgeNames = names)} onlinked={linked} />
+                {:else if !brought[b.key]}
+                  <p class="small muted">{t(`sources.${b.key}.none` as 'sources.health.none')}</p>
+                {/if}
               </div>
             {/each}
           {:else}

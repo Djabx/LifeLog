@@ -1,0 +1,84 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { t } from '../../lib/i18n/index.svelte';
+  import { go } from '../../lib/router.svelte';
+  import { chosenLook, setLook } from '../../lib/sources.svelte';
+  import SourceLookForm from './SourceLookForm.svelte';
+
+  /**
+   * One source of entries, the same line everywhere in the settings (a calendar, a forge account,
+   * Lichess, an import, what is typed by hand): its name and icon, when it last brought entries, the
+   * trackers it feeds, and two buttons that always do the same thing: 🎨 changes the name and icon,
+   * ⚙️ opens the settings of the source under the line.
+   */
+  let {
+    lookKey,
+    icon,
+    name,
+    sub = '',
+    feeds = [],
+    defaultName,
+    defaultIcon,
+    settings,
+  }: {
+    /** Key of the source in the app's look table (`strava`, `forge:<id>`…). */
+    lookKey: string;
+    icon: string;
+    name: string;
+    /** « Read on 10/12 · 1 240 entries », « Never imported »… */
+    sub?: string;
+    /** The trackers the source feeds, each opens its tracker; an error, if the last reading failed. */
+    feeds?: { id: string; name: string; error?: string | null }[];
+    defaultName: string;
+    defaultIcon: string;
+    /** What the ⚙️ opens; no button when there is none. */
+    settings?: Snippet;
+  } = $props();
+
+  let panel = $state<'look' | 'settings' | null>(null);
+  const toggle = (p: 'look' | 'settings') => (panel = panel === p ? null : p);
+</script>
+
+<li class="source">
+  <div class="row">
+    <span aria-hidden="true">{icon}</span>
+    <span class="grow">
+      <strong>{name}</strong>
+      {#if sub}<br /><span class="small muted">{sub}</span>{/if}
+    </span>
+    <button class="btn small" aria-expanded={panel === 'look'} aria-label={t('look.edit')} onclick={() => toggle('look')}>🎨</button>
+    {#if settings}<button class="btn small" aria-expanded={panel === 'settings'} aria-label={t('source.settings')} onclick={() => toggle('settings')}>⚙️</button>{/if}
+  </div>
+  {#if feeds.length}
+    <div class="row feeds">
+      <span class="small muted">{t('source.feeds')}</span>
+      {#each feeds as f (f.id)}
+        <button class="chip" onclick={() => go(`t/${f.id}`)}>{f.name}{#if f.error}{' '}⚠️{/if}</button>
+      {/each}
+    </div>
+    {#each feeds.filter((f) => f.error) as f (f.id)}<p class="small danger" style="margin:0">⚠️ {f.name} · {f.error}</p>{/each}
+  {/if}
+  {#if panel === 'look'}
+    <SourceLookForm
+      name={chosenLook(lookKey)?.name ?? null}
+      icon={chosenLook(lookKey)?.icon ?? null}
+      {defaultName}
+      {defaultIcon}
+      onsave={async (n, i) => {
+        await setLook(lookKey, n, i);
+        panel = null;
+      }}
+      oncancel={() => (panel = null)}
+    />
+  {:else if panel === 'settings' && settings}
+    <div class="settings">{@render settings()}</div>
+  {/if}
+</li>
+
+<style>
+  .source { display: grid; gap: 8px; padding: 10px 0; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .feeds { gap: 6px; }
+  .chip { border: 1px solid var(--border, currentColor); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 0.85rem; background: var(--surface); color: inherit; cursor: pointer; }
+  .settings { display: grid; gap: 8px; }
+</style>
