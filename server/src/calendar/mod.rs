@@ -15,6 +15,7 @@ pub mod ics;
 pub mod routes;
 pub mod secret;
 
+use crate::connector::Live;
 use crate::db::{now, ChangeSet, Db, Row};
 use crate::error::coded;
 use crate::iso;
@@ -434,6 +435,9 @@ pub async fn sync(state: &AppState, feed: &Feed) -> Result<Stats> {
 /// in the trash come back, what the user changed is lost) and the feed's entries that the
 /// calendar no longer has are erased for good.
 pub async fn sync_with(state: &AppState, feed: &Feed, reset: bool) -> Result<Stats> {
+    let Some(_guard) = state.engine.guard(ID, &feed.id) else {
+        return Err(coded("connector.busy", "une lecture est déjà en cours"));
+    };
     let result = async {
         if !state
             .db
@@ -471,6 +475,7 @@ pub async fn sync_with(state: &AppState, feed: &Feed, reset: bool) -> Result<Sta
         Ok(stats)
     }
     .await;
+    state.engine.record(ID, &feed.id, result.is_ok());
     let (error, stats) = match &result {
         Ok(s) => (None, Some(json!(s))),
         Err(e) => (Some(crate::error::describe(e)), None),
@@ -482,22 +487,50 @@ pub async fn sync_with(state: &AppState, feed: &Feed, reset: bool) -> Result<Sta
     result
 }
 
-/// Reads every linked calendar, forever.
-pub async fn run(state: AppState) {
-    tokio::time::sleep(Duration::from_secs(60)).await;
-    loop {
-        match state.db.all_feeds().await {
-            Ok(feeds) => {
-                for f in feeds {
-                    if let Err(e) = sync(&state, &f).await {
-                        tracing::warn!("calendar {}: {e:#}", f.id);
-                    }
-                }
-            }
-            Err(e) => tracing::warn!("calendars: {e:#}"),
-        }
-        tokio::time::sleep(INTERVAL).await;
+/// The id of the connector in its manifest.
+pub(crate) const ID: &str = "calendar";
+
+/// Linked calendars, read every [`INTERVAL`] (see `connector::run`).
+pub struct Connector;
+
+impl Live for Connector {
+    fn id(&self) -> &'static str {
+        ID
     }
+    fn interval(&self) -> Duration {
+        INTERVAL
+    }
+    fn first_delay(&self) -> Duration {
+        Duration::from_secs(60)
+    }
+    async fn accounts(&self, state: &AppState) -> Result<Vec<String>> {
+        Ok(state
+            .db
+            .all_feeds()
+            .await?
+            .into_iter()
+            .map(|f| f.id)
+            .collect())
+    }
+    async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
+        let Some(feed) = state.db.feed_by_id(account).await? else {
+            return Ok(());
+        };
+        match sync(state, &feed).await {
+            Err(e) if is_busy(&e) => Ok(()),
+            Err(e) => {
+                tracing::warn!("calendar {account}: {e:#}");
+                Err(e)
+            }
+            Ok(_) => Ok(()),
+        }
+    }
+}
+
+/// Whether the error only says that a reading of the calendar is already running.
+fn is_busy(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<crate::error::Coded>()
+        .is_some_and(|c| c.code == "connector.busy")
 }
 
 impl AppState {
@@ -575,6 +608,18 @@ impl Db {
         self.feed(user_id, &id)
             .await?
             .ok_or_else(|| anyhow!("calendar not saved"))
+    }
+
+    pub async fn feed_by_id(&self, id: &str) -> Result<Option<Feed>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {FEED_COLUMNS} FROM calendar_feed WHERE id = $1"
+        )))
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .as_ref()
+        .map(feed_from)
+        .transpose()
     }
 
     pub async fn feed(&self, user_id: &str, id: &str) -> Result<Option<Feed>> {
