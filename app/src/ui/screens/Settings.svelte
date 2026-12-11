@@ -7,12 +7,10 @@
   import { sniff } from '../../lib/io/sniff';
   import { gunzip, isGzip } from '../../lib/io/fit';
   import { traceFormat } from '../../lib/io/track';
+  import { importerOf } from '../../lib/connectors/registry';
   import GpxImport from '../components/GpxImport.svelte';
-  import StravaImport from '@connectors/strava/app/StravaImport.svelte';
-  import { isStravaExport } from '@connectors/strava/app/io';
-  import { looksLikeHealth } from '@connectors/health/app/server';
   import { exportBackup, importBackup, isBackup } from '../../lib/io/backup';
-  import { readZipEntries } from '../../lib/io/zip';
+  import { readZipEntries, type ZipEntry } from '../../lib/io/zip';
   import { download, stamp } from '../../lib/io/download';
   import { APP_VERSION, TRASH_DAYS, purgeDate } from '../../lib/db/store';
   import { APP_COMMIT } from '../../lib/pwa.svelte';
@@ -20,7 +18,6 @@
   import Fold from '../components/Fold.svelte';
   import AboutContent from '../components/AboutContent.svelte';
   import DemoButton from '../components/DemoButton.svelte';
-  import HealthImport from '@connectors/health/app/HealthImport.svelte';
   import { tagNames } from '../../lib/domain/groups';
   import TagsManager from '../components/TagsManager.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
@@ -94,11 +91,10 @@
     }
   }
 
-  /** An Apple Health export waiting to be read (its own steps take over the import zone). */
-  let healthFile = $state<File | null>(null);
+  /** The file a connector reads, with its screen. */
+  let connectorFile = $state<{ file: File; Screen: NonNullable<ReturnType<typeof importerOf>>['Screen'] } | null>(null);
   /** GPX / TCX files waiting for a tracker. */
   let traceFiles = $state<File[] | null>(null);
-  let stravaFile = $state<File | null>(null);
 
   /** True when every file is a GPX, TCX or FIT trace (possibly gzip-compressed). */
   async function allTraces(files: File[]): Promise<boolean> {
@@ -130,33 +126,26 @@
     }
     if (all.length > 1) toast(t('settings.import.mixed'), {}, 8000);
     const kind = await sniff(file);
-    if (kind === 'zip') {
+    if (kind === 'zip' || kind === 'xml') {
       let own = false;
-      let isStravaZip = false;
-      let notHealth = false;
-      try {
-        const entries = await readZipEntries(file);
-        isStravaZip = isStravaExport(entries);
-        own = isBackup(entries);
-        notHealth = !own && !isStravaZip && !looksLikeHealth(entries.map((e) => e.name));
-      } catch {
-        // not readable as a zip: the server says so if it is sent
-      }
-      if (notHealth) {
-        toast(t('health.err.notZip'), {}, 8000);
-        return;
+      let entries: ZipEntry[] | null = null;
+      if (kind === 'zip') {
+        try {
+          entries = await readZipEntries(file);
+          own = isBackup(entries);
+        } catch {
+          // not readable as a zip: the server says so if it is sent
+        }
       }
       if (own) return restoreBackup(file);
-      if (isStravaZip) {
-        if (sync.mode === 'server' && sync.user) stravaFile = file;
-        else toast(t('strava.needsServer'), {}, 8000);
+      const importer = importerOf(kind, entries);
+      if (!importer) {
+        toast(t('settings.import.unknown'), {}, 8000);
         return;
       }
-    }
-    if (kind === 'zip' || kind === 'xml') {
-      // An Apple Health export can weigh gigabytes: the server reads it.
-      if (sync.mode === 'server' && sync.user) healthFile = file;
-      else toast(t('health.needsServer'), {}, 8000);
+      // These files can weigh gigabytes: the server reads them.
+      if (sync.mode === 'server' && sync.user) connectorFile = { file, Screen: importer.Screen };
+      else toast(t(importer.needsServer), {}, 8000);
       return;
     }
     if (kind !== 'sqlite' && kind !== 'json') {
@@ -275,12 +264,10 @@
             </select>
           </label>
         </div>
-        {#if stravaFile}
-          <StravaImport file={stravaFile} onclose={() => (stravaFile = null)} />
+        {#if connectorFile}
+          <connectorFile.Screen file={connectorFile.file} onclose={() => (connectorFile = null)} />
         {:else if traceFiles}
           <GpxImport files={traceFiles} onclose={() => (traceFiles = null)} />
-        {:else if healthFile}
-          <HealthImport file={healthFile} onclose={() => (healthFile = null)} />
         {:else}
           <label class="drop">
             <span aria-hidden="true">📥</span>
@@ -297,7 +284,7 @@
           </label>
           <div class="demo-row"><DemoButton /></div>
         {/if}
-        {#if !healthFile && !traceFiles && !stravaFile}
+        {#if !connectorFile && !traceFiles}
           <h3>{t('settings.export')}</h3>
           <div class="row">
             <button class="btn" disabled={busy} onclick={() => exportAs('zip')}>{t('settings.export.zip')}</button>

@@ -551,7 +551,7 @@ export const fr = {
   'settings.import.mixed':
     'Plusieurs fichiers choisis, mais ils ne sont pas tous des traces GPX / TCX / FIT : seul le premier est importé.',
   'settings.import.unknown':
-    'Fichier non reconnu : choisis une sauvegarde LifeLog (.lifelog.zip, .lifelog.sqlite, .json) ou un export Apple Santé (export.zip).',
+    'Fichier non reconnu : choisis une sauvegarde LifeLog (.lifelog.zip, .lifelog.sqlite, .json), un export Apple Santé (export.zip), un export Strava ou des fichiers GPX/TCX/FIT.',
   'settings.import.done': 'Import terminé : {inserted} ajout(s), {updated} mise(s) à jour, {ignored} ignoré(s).',
   'settings.archived': 'Compteurs archivés',
   'settings.trash': 'Corbeille',

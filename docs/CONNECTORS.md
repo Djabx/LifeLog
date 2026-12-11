@@ -31,7 +31,10 @@ connectors/steam/
 Only what is shared stays outside: `connectors/manifest.schema.json`, and the generic code (`accounts.rs`,
 `connector.rs`, the `Connector*` components). Three things remain by hand: the id in `ConnectorId` (`i18n/fr.ts`,
 so `t()` knows the namespace), for server tests a `[[test]]` entry in `server/Cargo.toml`, and, for a connector
-with its own screens, importing them (`@connectors/<id>/app/...`) where they are shown.
+with its own screens, importing them (`@connectors/<id>/app/...`) where they are shown. The ones listed in the
+registry need no such import: `connectors/<id>/app/index.ts` default-exports a `ConnectorApp`
+(`app/src/lib/connectors/registry.ts`) and the core finds it by itself. It declares, for now, the file the connector
+imports from Settings (`fileImport`: which files are its own, its screen) and how it names an entry (`eventId`).
 
 ## Steps
 

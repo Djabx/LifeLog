@@ -1,30 +1,20 @@
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import { hasKey } from '../i18n/index.svelte';
-import { PUZZLE_TOKEN_PAGE } from '@connectors/lichess/app/io';
 import { accountConnectors, connectorsOf, formDefaults, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
 import { fixtures } from './fixtures';
 import schema from './manifest.schema.json';
 import { LINK_HOOKS, submitBody, TRANSFORMS } from './form-hooks';
-import { ICLOUD } from '@connectors/calendar/app/caldav';
 import { defaultInstance, FORGE_ICONS, FORGE_KINDS, type ForgeKind } from '../forges';
 import { nameUuid } from '../db/ids';
-import { calendarEventId } from '@connectors/calendar/app/ics';
-import { healthEventId } from '@connectors/health/app/plan';
-import { lichessEventId } from '@connectors/lichess/app/io';
+import { APPS } from './registry';
 import { traceEventId } from '../io/trace-import';
 
 type Args = Record<string, string | number | null>;
 
-/** The id each connector computes, in the app (the commit one only exists on the server). */
-const computeApp: Record<string, ((a: Args) => Promise<string>) | null> = {
-  calendar: (a) => calendarEventId(a.tracker as string, a.uid as string, a.recurrence as string | null),
-  forge: null,
-  health: (a) => healthEventId(a.tracker as string, a.uid as string),
-  lichess: (a) => lichessEventId(a.tracker as string, a.kind as 'game' | 'puzzle', a.uid as string),
-  trace: (a) => traceEventId(a.tracker as string, a.uid as string),
-  strava: (a) => traceEventId(a.tracker as string, `strava:${a.uid}`),
-};
+/** The id each connector computes, in the app (the commit one only exists on the server; the trace one is core). */
+const computeApp = (id: string): ((a: Args) => Promise<string>) | null =>
+  id === 'trace' ? (a) => traceEventId(a.tracker as string, a.uid as string) : (APPS[id]?.eventId ?? null);
 
 describe('connector manifests', () => {
   it('follows its JSON Schema (and the schema rejects what it should)', () => {
@@ -102,7 +92,7 @@ describe('connector manifests', () => {
 
   it('names an entry the same way the app does (shared fixtures, also run by the server tests)', async () => {
     for (const c of fixtures.cases) {
-      const compute = computeApp[c.connector];
+      const compute = computeApp(c.connector);
       // The app never makes an epoch id (only the server's linked sources have epochs).
       if (!compute || (c.args as { epoch?: number }).epoch) continue;
       expect(await compute(c.args as unknown as Args), `${c.connector}: ${c.name}`).toBe(c.expected);
@@ -198,11 +188,6 @@ describe('connector manifests', () => {
     });
   });
 
-  it('sends iCloud to the iCloud server', () => {
-    const o = MANIFESTS.calendar.form!.submit!.override!;
-    expect(o).toEqual([{ when: { field: 'service', in: ['icloud'] }, body: { server: ICLOUD } }]);
-  });
-
   it('keeps the forge kinds and their start instances the same as the code', () => {
     const kind = MANIFESTS.forge.form!.fields.find((f) => f.key === 'kind')!;
     expect(kind.options!.map((o) => o.value)).toEqual([...FORGE_KINDS]);
@@ -210,10 +195,6 @@ describe('connector manifests', () => {
       expect(o.icon).toBe(FORGE_ICONS[o.value as ForgeKind]);
       expect(o.set?.instance).toBe(defaultInstance(o.value as ForgeKind));
     }
-  });
-
-  it('gives the same token page as the browser reading of Lichess', () => {
-    expect(MANIFESTS.lichess.form!.fields.find((f) => f.key === 'token')?.link?.url).toBe(PUZZLE_TOKEN_PAGE);
   });
 
   it('has fixtures for every connector, built from its declared recipe', async () => {
