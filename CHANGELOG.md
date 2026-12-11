@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.29.0](https://github.com/Djabx/LifeLog/compare/v0.28.0...v0.29.0) (2026-12-11)
+
+
+### Features
+
+* **app:** build the forge and CalDAV account forms from their manifests ([39e57bb](https://github.com/Djabx/LifeLog/commit/39e57bbe1f687d68b321ff9366127a46652858b9))
+* **server,app:** edit what a linked calendar brings, from the manifest ([8e22e7d](https://github.com/Djabx/LifeLog/commit/8e22e7d30689fb85e780e7fde207cf4aaae039d0))
+
 ## [0.28.0](https://github.com/Djabx/LifeLog/compare/v0.27.0...v0.28.0) (2026-12-11)
 
 
