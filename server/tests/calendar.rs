@@ -594,3 +594,47 @@ async fn calendar_routes_need_a_session() {
         );
     }
 }
+
+#[tokio::test]
+async fn the_engine_reads_linked_calendars_one_at_a_time() {
+    use lifelog_server::calendar::{sync, Connector};
+    use lifelog_server::connector::{round, Live};
+    let server = calendars().await;
+    let (state, c) = signed_in(&server).await;
+    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
+    let (_, v) = post(
+        &c,
+        "/api/v1/calendars",
+        json!({ "tracker_id": "t1", "source": source, "include_past": true }),
+    )
+    .await;
+    let id = v["calendar"]["id"].as_str().unwrap().to_string();
+    assert_eq!(Connector.accounts(&state).await.unwrap(), vec![id.clone()]);
+    // A round reads it again: nothing new, nothing shown as failing.
+    round(&state, &Connector).await;
+    assert!(!state.engine.running("calendar", &id));
+    // While a reading runs, another one waits its turn and the loop skips it quietly.
+    let feed = state.db.feed_by_id(&id).await.unwrap().unwrap();
+    let guard = state.engine.guard("calendar", &id).unwrap();
+    let busy = sync(&state, &feed).await.unwrap_err();
+    assert_eq!(
+        busy.downcast_ref::<lifelog_server::error::Coded>()
+            .unwrap()
+            .code,
+        "connector.busy"
+    );
+    Connector.sync(&state, &id).await.unwrap();
+    drop(guard);
+    assert!(sync(&state, &feed).await.is_ok());
+    assert!(state.db.feed_by_id("nope").await.unwrap().is_none());
+    Connector.sync(&state, "nope").await.unwrap();
+    // Removing the calendar ends the wait of a failing one.
+    state.engine.record("calendar", &id, false);
+    state.engine.record("calendar", &id, false);
+    assert!(!state.engine.due("calendar", &id));
+    let (s, _, _) = c
+        .req("DELETE", &format!("/api/v1/calendars/{id}"), None, None)
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(state.engine.due("calendar", &id));
+}

@@ -112,6 +112,9 @@ pub async fn remove_account(
     if !state.db.delete_caldav_account(&uid, &id).await? {
         return Err(AppError::NotFound);
     }
+    for f in &feeds {
+        state.engine.forget(super::ID, f);
+    }
     let trashed = if q.trash() {
         state
             .trash_sourced(&uid, None, |s| {
@@ -190,6 +193,8 @@ async fn synced(
     feed: &Feed,
     reset: bool,
 ) -> Result<Json<Value>, AppError> {
+    // Asked by hand: a calendar that kept failing is read again at once.
+    state.engine.forget(super::ID, &feed.id);
     // A failed read is kept on the calendar (last_error) and shown by the app.
     let _ = sync_with(state, feed, reset).await;
     let fresh = state
@@ -325,6 +330,7 @@ pub async fn remove(
     if !state.db.delete_feed(&uid, &id).await? {
         return Err(AppError::NotFound);
     }
+    state.engine.forget(super::ID, &id);
     let trashed = if q.trash() {
         state
             .trash_sourced(&uid, None, |s| {
