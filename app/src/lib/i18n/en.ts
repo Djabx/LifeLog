@@ -195,6 +195,10 @@ export const en: Record<CoreKey, string> = {
   'merge.unitMismatch': 'Incompatible units ({from} → {to}): values copied as they are',
   'merge.go': 'Merge',
   'merge.done': '{n} entries merged',
+  'merge.linksKept':
+    '{n} source link(s) could not follow: a tracker follows forges or calendars, not both. They stay with the trashed tracker.',
+  'merge.linksFailed':
+    'The sources of the merged trackers were not carried over. Try merging again once the server is reachable.',
   'dash.export.button': 'Export',
   'dash.export.title': 'Export {n} tracker(s)',
   'dash.export.note': 'Only the selected trackers and their live entries. Nothing deleted goes into this file.',

@@ -194,6 +194,10 @@ export const fr = {
   'merge.unitMismatch': 'Unités incompatibles ({from} → {to}) : valeurs copiées telles quelles',
   'merge.go': 'Fusionner',
   'merge.done': '{n} entrée(s) fusionnée(s)',
+  'merge.linksKept':
+    '{n} lien(s) de source n’ont pas suivi : un compteur suit des forges ou des calendriers, pas les deux. Ils restent sur le compteur à la corbeille.',
+  'merge.linksFailed':
+    'Les sources des compteurs fusionnés n’ont pas été reportées. Réessaie la fusion quand le serveur répond.',
   'dash.export.button': 'Exporter',
   'dash.export.title': 'Exporter {n} compteur(s)',
   'dash.export.note':

@@ -15,6 +15,7 @@ pub mod hlc;
 pub mod imports;
 pub mod look;
 pub mod manifest;
+pub mod merge_links;
 pub mod outhooks;
 pub mod traces;
 
@@ -225,6 +226,7 @@ pub fn router(state: AppState) -> Router {
             "/connectors/{id}/links/{link}/settings",
             patch(accounts::set_link_settings),
         )
+        .route("/trackers/merge-links", post(merge_links::merge))
         .route(
             "/outhooks",
             get(outhooks::routes::list).post(outhooks::routes::create),
