@@ -19,5 +19,85 @@
     "match": { "has": ["uid"], "any": ["cal", "feed"], "absent": ["health"] }
   },
   "tag": null,
-  "dedupe": null
+  "dedupe": null,
+  "form": {
+    "fields": [
+      {
+        "key": "service",
+        "type": "choice",
+        "label": "cal.dav.service",
+        "default": "icloud",
+        "options": [
+          { "value": "icloud", "label": "cal.dav.icloud" },
+          { "value": "other", "label": "cal.dav.other" }
+        ]
+      },
+      {
+        "key": "server",
+        "type": "text",
+        "label": "cal.dav.server",
+        "mono": true,
+        "required": true,
+        "placeholder": "https://cloud.example.org/remote.php/dav",
+        "show_when": { "field": "service", "in": ["other"] }
+      },
+      {
+        "key": "username",
+        "type": "text",
+        "label": "cal.dav.user",
+        "required": true,
+        "variants": [
+          {
+            "when": { "field": "service", "in": ["icloud"] },
+            "label": "cal.dav.userIcloud"
+          }
+        ]
+      },
+      {
+        "key": "password",
+        "type": "secret",
+        "label": "cal.dav.password",
+        "required": true,
+        "autocomplete": "new-password",
+        "variants": [
+          {
+            "when": { "field": "service", "in": ["icloud"] },
+            "label": "cal.dav.passwordIcloud"
+          }
+        ]
+      },
+      {
+        "key": "appPassword",
+        "type": "note",
+        "link": {
+          "label": "cal.dav.appPassword",
+          "url": "https://account.apple.com/account/manage",
+          "standalone": true
+        },
+        "show_when": { "field": "service", "in": ["icloud"] }
+      },
+      {
+        "key": "privacy",
+        "type": "note",
+        "tone": "warn",
+        "help": "cal.dav.privacy"
+      }
+    ],
+    "submit": {
+      "path": "/api/v1/caldav-accounts",
+      "body": {
+        "server": "server|trim",
+        "username": "username|trim",
+        "password": "password|trim"
+      },
+      "override": [
+        {
+          "when": { "field": "service", "in": ["icloud"] },
+          "body": { "server": "https://caldav.icloud.com/" }
+        }
+      ],
+      "busy": "cal.dav.checking",
+      "clear": ["password"]
+    }
+  }
 }

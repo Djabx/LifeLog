@@ -31,24 +31,83 @@ export interface Match {
   differs?: Record<string, string>;
 }
 
+/** Shows a field only when another one (a choice) holds one of these values. */
+export interface When {
+  field: string;
+  in: string[];
+}
+
+/** A link under a field: a fixed `url`, or one worked out from what is typed (a named hook, see `form-hooks.ts`). */
+export interface FormLink {
+  label: string;
+  url?: string;
+  hook?: string;
+  /** On its own line before the help (not inside it), as an action rather than a remark. */
+  standalone?: boolean;
+}
+
+/** What a field says instead of its base when another field (a choice) has a given value. */
+export interface FieldVariant {
+  when: When;
+  label?: string;
+  placeholder?: string;
+  help?: string;
+  link?: FormLink;
+  required?: boolean;
+}
+
+/** One of the buttons of a `choice`; picking it can also set other values (a default instance, a fixed server). */
+export interface FormOption {
+  value: string;
+  label: string;
+  icon?: string;
+  set?: Record<string, string>;
+}
+
 /** A field of a connector's account form (see `ConnectorForm.svelte`). Texts are i18n keys. */
 export interface FormField {
   key: string;
-  type: 'text' | 'secret' | 'checkbox';
-  label: string;
+  /** `choice`: buttons, one at a time. `note`: a text (and link) without a value; `tone: 'warn'` makes it a banner. */
+  type: 'text' | 'secret' | 'checkbox' | 'choice' | 'note';
+  label?: string;
   required?: boolean;
   maxlength?: number;
   autocapitalize?: 'off';
+  autocomplete?: string;
+  placeholder?: string;
+  /** Monospace text (addresses, tokens). */
+  mono?: boolean;
   /** Under the field. */
   help?: string;
   /** Instead of `help` when a secret is already kept by the server (leave empty to keep it). */
   help_stored?: string;
-  link?: { label: string; url: string };
+  link?: FormLink;
   /** Before the label of a checkbox. */
   icon?: string;
-  default?: boolean;
+  /** A checkbox: on or off at the start. A choice: the value picked at the start (else the first). */
+  default?: boolean | string;
+  options?: FormOption[];
+  /** A choice whose label is only for screen readers. */
+  hide_label?: boolean;
+  tone?: 'warn';
+  /** The field is only there for these values of a choice. */
+  show_when?: When;
+  /** What changes (label, help, link, required) for given values of a choice; the first that matches wins. */
+  variants?: FieldVariant[];
   /** The field is only valid when another (a secret) has a value, or is already stored. */
   needs?: { field: string; message: string };
+}
+
+/** Sends the form to the server: `body` maps each key to `<field>` or `<field>|<transform>` (`trim`, `instance`). */
+export interface FormSubmit {
+  path: string;
+  body: Record<string, string>;
+  /** i18n key of the sentence shown while the server checks the account. */
+  busy: string;
+  /** Fields to empty once it worked (secrets). */
+  clear?: string[];
+  /** Fixed values for some keys of the body, for given values of a choice (a service with a known server). */
+  override?: { when: When; body: Record<string, string> }[];
 }
 
 export interface Form {
@@ -57,6 +116,8 @@ export interface Form {
   fields: FormField[];
   /** Groups of checkboxes of which at least one must be on. */
   at_least_one?: string[][];
+  /** For a form that creates an account with one request (`AccountForm.svelte`). */
+  submit?: FormSubmit;
 }
 
 export interface Manifest {
@@ -155,7 +216,20 @@ export function sourceKindSql(column = 'source'): string {
   return `CASE WHEN json_valid(${column}) THEN CASE ${cases.join(' ')} END END`;
 }
 
-/** What a form starts with: empty text, and the checkboxes at their default. */
+/** What a form starts with: empty text, checkboxes at their default, the first (or default) button of a choice and what it sets. */
 export function formDefaults(form: Form): Record<string, string | boolean> {
-  return Object.fromEntries(form.fields.map((f) => [f.key, f.type === 'checkbox' ? (f.default ?? false) : '']));
+  const out: Record<string, string | boolean> = {};
+  for (const f of form.fields) {
+    if (f.type === 'note') continue;
+    if (f.type === 'checkbox') out[f.key] = typeof f.default === 'boolean' ? f.default : false;
+    else if (f.type === 'choice') {
+      const value = typeof f.default === 'string' ? f.default : (f.options?.[0]?.value ?? '');
+      out[f.key] = value;
+    } else out[f.key] = '';
+  }
+  // What a picked option sets (a default instance…) applies once the choices are known.
+  for (const f of form.fields) {
+    if (f.type === 'choice') Object.assign(out, f.options?.find((o) => o.value === out[f.key])?.set ?? {});
+  }
+  return out;
 }
