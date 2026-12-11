@@ -72,16 +72,29 @@
   let adding = $state(false);
   let accountId = $state('');
   let values = $state<Record<string, string | boolean>>(formDefaults(settings));
+  /** The stream this tracker will hold (a connector with several: the user picks one; it fixes some of the settings). */
+  let streamKey = $state(m.streams?.[0]?.key ?? '');
+  const stream = $derived(m.streams?.find((s) => s.key === streamKey));
+  /** What is left to choose once the stream is: the settings it fixes are not asked again. */
+  const rest = $derived<Form>({
+    ...settings,
+    fields: settings.fields.filter((f) => !(f.key in (stream?.settings ?? {}))),
+  });
   function startAdding() {
     adding = true;
     accountId = accounts[0]?.id ?? '';
     values = formDefaults(settings);
+    streamKey = m.streams?.[0]?.key ?? '';
   }
   const add = () =>
     run(async () => {
       await api(`/api/v1/connectors/${connector}/links`, {
         method: 'POST',
-        json: { account_id: accountId, tracker_id: tracker.id, settings: submitBody(settings, values) },
+        json: {
+          account_id: accountId,
+          tracker_id: tracker.id,
+          settings: submitBody(settings, { ...values, ...stream?.settings }),
+        },
       });
       toast(t('connector.linked'), { icon: m.icon });
       adding = false;
@@ -176,7 +189,17 @@
             {/each}
           </div>
         {/if}
-        <ConnectorForm form={settings} bind:values />
+        {#if (m.streams?.length ?? 0) > 1}
+          <div class="segmented" role="group" aria-label={t('connector.stream')}>
+            {#each m.streams! as st (st.key)}
+              <button type="button" aria-pressed={streamKey === st.key} onclick={() => (streamKey = st.key)}>
+                {st.icon}
+                {t(st.name as Key)}
+              </button>
+            {/each}
+          </div>
+        {/if}
+        <ConnectorForm form={rest} bind:values />
         <div class="row">
           <button type="button" class="btn small primary" disabled={busy || !accountId} onclick={add}>
             {t('connector.link')}

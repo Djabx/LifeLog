@@ -2,13 +2,18 @@
   import { lastError } from '../../lib/server-errors';
   import { t, fmtDateTime } from '../../lib/i18n/index.svelte';
   import type { Key } from '../../lib/i18n/fr';
-  import { accountConnectors, formDefaults, type Form, type Manifest } from '../../lib/connectors/manifest';
+  import {
+    accountConnectors,
+    formDefaults,
+    type Form,
+    type Manifest,
+    type Stream,
+  } from '../../lib/connectors/manifest';
   import { submitBody } from '../../lib/connectors/form-hooks';
-  import ConnectorForm from './ConnectorForm.svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { api, syncNow as syncServer } from '../../lib/sync/client';
   import { db } from '../../lib/db/client';
-  import { makeTracker, streamOf } from '../../lib/connectors/streams';
+  import { makeTracker, streamOfLink } from '../../lib/connectors/streams';
   import { lookOf } from '../../lib/sources.svelte';
   import { trackerName } from '../../lib/account-names';
   import SourceRow from './SourceRow.svelte';
@@ -22,6 +27,7 @@
   interface Link {
     id: string;
     tracker_id: string;
+    settings?: Record<string, string | boolean | null>;
   }
   interface Account {
     id: string;
@@ -85,66 +91,53 @@
     }
   }
 
-  // ----- link a counter to an account (the same as from the counter's form, the other way round) -----
-  let linking = $state<string | null>(null);
-  let chosen = $state('');
-  let valid = $state(false);
-  let values = $state<Record<string, string | boolean>>({});
-  let busy = $state(false);
-  let linkError = $state('');
-  /** The counters this account does not feed yet. */
-  const free = (a: Account) =>
-    app.trackers.filter((x) => !x.archived_at && !a.links.some((l) => l.tracker_id === x.id));
-  /** The counter picked, or the first one when it is gone meanwhile (synced, archived, just linked). */
-  const NEW = '+';
-  /** The counter made for this link attempt: a retry after a failure feeds it instead of making a second one. */
-  let made = $state<string | null>(null);
-  const trackerOf = (m: Manifest, a: Account) =>
-    m.streams?.length && (chosen === NEW || chosen === '')
-      ? NEW
-      : free(a).some((x) => x.id === chosen)
-        ? chosen
-        : (free(a)[0]?.id ?? '');
-  /** Makes the counter the link will feed, from the manifest's stream for the settings chosen, and sends it to the server. */
-  async function makeCounter(m: Manifest, body: Record<string, unknown>): Promise<string> {
-    const made = await makeTracker(streamOf(m, body)!, {
-      saveTracker: (input, fields) => db.write('saveTracker', input, fields),
-      listFields: (id) => db.write('listFields', id),
-    });
-    // The server only links a counter it knows.
-    await syncServer();
-    return made.id;
-  }
-  function startLinking(m: Manifest, a: Account) {
-    if (linking === a.id) {
-      linking = null;
-      return;
-    }
-    linking = a.id;
-    chosen = m.streams?.length ? NEW : '';
-    made = null;
-    values = formDefaults(m.settings as Form);
-    linkError = '';
-  }
-  async function link(m: Manifest, a: Account) {
-    busy = true;
-    linkError = '';
+  // ----- the streams of an account: ticking one makes its counter and feeds it -----
+  let busy = $state<string | null>(null);
+  /** The counter made for a stream whose link failed: a retry feeds it instead of making a second one. */
+  const made: Record<string, string> = {};
+  /** The link that feeds a stream: the one whose settings are the stream's (a connector with one stream has no settings to tell). */
+  const linkOf = (m: Manifest, a: Account, s: Stream) =>
+    a.links.find((l) => (m.streams!.length === 1 ? true : streamOfLink(m, l.settings ?? {})?.key === s.key));
+  /** Makes the counter of a stream, sends it to the server and links it. */
+  async function tick(m: Manifest, a: Account, s: Stream) {
+    busy = `${a.id}/${s.key}`;
     try {
-      const settings = submitBody(m.settings as Form, values);
-      const picked = trackerOf(m, a);
-      if (picked === NEW && !made) made = await makeCounter(m, settings);
-      const trackerId = picked === NEW ? made! : picked;
+      const settings = submitBody(m.settings as Form, { ...formDefaults(m.settings as Form), ...s.settings });
+      const key = `${a.id}/${s.key}`;
+      made[key] ??= (
+        await makeTracker(s, {
+          saveTracker: (input, fields) => db.write('saveTracker', input, fields),
+          listFields: (id) => db.write('listFields', id),
+        })
+      ).id;
+      // The server only links a counter it knows.
+      await syncServer();
       await api(`/api/v1/connectors/${m.id}/links`, {
         method: 'POST',
-        json: { account_id: a.id, tracker_id: trackerId, settings },
+        json: { account_id: a.id, tracker_id: made[key], settings },
       });
+      delete made[key];
       toast(t('connector.linked'), { icon: m.icon });
-      linking = null;
       await load();
     } catch (e) {
-      linkError = e instanceof Error ? e.message : String(e);
+      toast(e instanceof Error ? e.message : String(e), {}, 6000);
     } finally {
-      busy = false;
+      busy = null;
+    }
+  }
+  /** Stops feeding the counter; what it holds stays. */
+  async function untick(m: Manifest, a: Account, s: Stream) {
+    const l = linkOf(m, a, s);
+    if (!l || !confirm(t('connector.unlinkConfirm'))) return;
+    busy = `${a.id}/${s.key}`;
+    try {
+      await api(`/api/v1/connectors/${m.id}/links/${l.id}`, { method: 'DELETE' });
+      toast(t('connector.unlinked'));
+      await load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), {}, 6000);
+    } finally {
+      busy = null;
     }
   }
 
@@ -178,43 +171,24 @@
       defaultIcon={m.icon}
     >
       {#snippet settings()}
-        <button
-          class="btn small"
-          aria-expanded={linking === a.id}
-          aria-controls={`link-${a.id}`}
-          onclick={() => startLinking(m, a)}
-        >
-          <span aria-hidden="true">＋</span>
-          {t('connector.linkTracker')}
-        </button>
-        {#if linking === a.id}
-          <div class="linking" id={`link-${a.id}`}>
-            {#if m.streams?.length || free(a).length}
-              <label class="small">
-                {t('connector.tracker')}
-                <select value={trackerOf(m, a)} onchange={(e) => (chosen = e.currentTarget.value)}>
-                  {#if m.streams?.length}<option value={NEW}>＋ {t('connector.newTracker')}</option>{/if}
-                  {#each free(a) as tr (tr.id)}
-                    <option value={tr.id}>{tr.icon ?? ''} {tr.name}</option>
-                  {/each}
-                </select>
+        {#if m.streams?.length}
+          <fieldset class="streams">
+            <legend class="small muted">{t('connector.streams')}</legend>
+            {#each m.streams as st (st.key)}
+              {@const l = linkOf(m, a, st)}
+              <label class="stream">
+                <input
+                  type="checkbox"
+                  checked={!!l}
+                  disabled={busy === `${a.id}/${st.key}`}
+                  onchange={() => (l ? untick(m, a, st) : tick(m, a, st))}
+                />
+                <span aria-hidden="true">{st.icon}</span>
+                <span>{t(st.name as Key)}</span>
+                {#if l}<span class="small muted">→ {trackerName(l.tracker_id)}</span>{/if}
               </label>
-              <ConnectorForm form={m.settings as Form} bind:values bind:valid />
-              <div class="row">
-                <button
-                  class="btn small primary"
-                  disabled={busy || !valid || !trackerOf(m, a)}
-                  onclick={() => link(m, a)}
-                >
-                  {t('connector.link')}
-                </button>
-                <button class="btn small" onclick={() => (linking = null)}>{t('common.cancel')}</button>
-              </div>
-              {#if linkError}<p class="banner warn small" role="alert">{linkError}</p>{/if}
-            {:else}
-              <p class="small muted">{t('connector.noTracker')}</p>
-            {/if}
-          </div>
+            {/each}
+          </fieldset>
         {/if}
         <button class="btn small" onclick={() => syncNow(m, a)}>{t('accounts.syncNow')}</button>
         <button class="btn small danger" onclick={() => remove(m, a)}>{t('accounts.remove')}</button>
@@ -224,9 +198,17 @@
 {/each}
 
 <style>
-  .linking {
+  .streams {
     display: grid;
-    gap: 8px;
+    gap: 6px;
     flex-basis: 100%;
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  .stream {
+    display: flex;
+    gap: 8px;
+    align-items: center;
   }
 </style>
