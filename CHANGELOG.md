@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.31.0](https://github.com/Djabx/LifeLog/compare/v0.30.0...v0.31.0) (2026-12-11)
+
+
+### Features
+
+* **app,server:** readable layer in SQLite exports, export formats as a list ([ece51a4](https://github.com/Djabx/LifeLog/commit/ece51a47ab3bb881c421e6dc04fabe99339f96b7))
+* **app:** export only the selected trackers ([d2d60f1](https://github.com/Djabx/LifeLog/commit/d2d60f123ebaab1473740bee742566adb9c74597))
+* **app:** link a counter from the account of a connector ([b6ccfaa](https://github.com/Djabx/LifeLog/commit/b6ccfaaf681630c859c0185d0bc0e848f22454c1))
+
+
+### Bug Fixes
+
+* **app,server:** show a trashed tracker by name on its source row, erase its connector links ([d6f8f87](https://github.com/Djabx/LifeLog/commit/d6f8f8708aca793467328480468a62661e452c7a))
+* **server,app:** say how Steam readings go, on the row and in the logs ([85218ce](https://github.com/Djabx/LifeLog/commit/85218cee9347978a95d3ea76a8ef7cd4b28c0c73))
+
 ## [0.30.0](https://github.com/Djabx/LifeLog/compare/v0.29.0...v0.30.0) (2026-12-11)
 
 
