@@ -228,6 +228,7 @@ pub fn router(state: AppState) -> Router {
             patch(accounts::set_link_settings),
         )
         .route("/trackers/merge-links", post(merge_links::merge))
+        .route("/trackers/unmerge-links", post(merge_links::unmerge))
         .route("/schedules", get(schedule::list))
         .route("/schedules/{kind}", put(schedule::set))
         .route(
