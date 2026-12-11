@@ -8,6 +8,7 @@
   import { go } from '@app/lib/router.svelte';
   import { lookOf } from '@app/lib/sources.svelte';
   import SourceRow from '@app/ui/components/SourceRow.svelte';
+  import ReadEvery from '@app/ui/components/ReadEvery.svelte';
   import ConnectorForm from '@app/ui/components/ConnectorForm.svelte';
   import { formDefaults, MANIFESTS } from '@app/lib/connectors/manifest';
 
@@ -167,6 +168,7 @@
     defaultIcon="♟️"
   >
     {#snippet settings()}
+      <ReadEvery kind="lichess" />
       {#if account?.last_error}<p class="small danger" style="margin:0">⚠️ {lastError(account.last_error)}</p>{/if}
       <div class="row">
         <button class="btn small" disabled={account?.syncing} onclick={readNow}>{t('lichess.server.sync')}</button>

@@ -18,6 +18,7 @@
   import { trackerName } from '../../lib/account-names';
   import SourceRow from './SourceRow.svelte';
   import StreamTicks from './StreamTicks.svelte';
+  import ReadEvery from './ReadEvery.svelte';
 
   /**
    * The accounts of the connectors that are described by their manifest alone (Steam…), as rows of
@@ -172,6 +173,7 @@
       defaultIcon={m.icon}
     >
       {#snippet settings()}
+        <ReadEvery kind={m.id} />
         {#if m.streams?.length}
           <StreamTicks
             streams={m.streams}
