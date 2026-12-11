@@ -56,7 +56,15 @@
 <Toasts />
 
 <style>
-  .displaced { margin-top: 40px; text-align: center; }
-  .displaced h1 { font-size: 1.2rem; margin: 0 0 8px; }
-  .displaced .btn { margin-top: 12px; }
+  .displaced {
+    margin-top: 40px;
+    text-align: center;
+  }
+  .displaced h1 {
+    font-size: 1.2rem;
+    margin: 0 0 8px;
+  }
+  .displaced .btn {
+    margin-top: 12px;
+  }
 </style>

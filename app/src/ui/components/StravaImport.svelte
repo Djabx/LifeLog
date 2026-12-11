@@ -4,7 +4,16 @@
   import { app, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
   import { fmtDate, t, tOr } from '../../lib/i18n/index.svelte';
-  import { buildMapping, defaultChoices, run, status, upload, type Choice, type Progress, type Summary } from '../../lib/io/strava';
+  import {
+    buildMapping,
+    defaultChoices,
+    run,
+    status,
+    upload,
+    type Choice,
+    type Progress,
+    type Summary,
+  } from '../../lib/io/strava';
 
   /** Import of a Strava export: the zip goes to the server, which reads it; here, each type of activity gets its tracker. */
   let { file, onclose }: { file: File; onclose: () => void } = $props();
@@ -33,7 +42,10 @@
         if (gone) return;
         id = r.id;
         summary = r.summary;
-        choices = defaultChoices(r.summary.types.map((x) => x.type), app.trackers);
+        choices = defaultChoices(
+          r.summary.types.map((x) => x.type),
+          app.trackers,
+        );
       } catch (e) {
         if (!gone) error = e instanceof Error ? e.message : String(e);
       }
@@ -46,7 +58,8 @@
   async function start() {
     try {
       const spans = new Map<string, boolean>();
-      for (const c of Object.values(choices)) if (c.kind === 'tracker') spans.set(c.id, !!(await db.call('getTracker', c.id))?.span);
+      for (const c of Object.values(choices))
+        if (c.kind === 'tracker') spans.set(c.id, !!(await db.call('getTracker', c.id))?.span);
       const mapping = buildMapping(choices, app.fields, (tid) => spans.get(tid) ?? false, slotName, t('strava.group'));
       await run(id, mapping, keep);
       progress = await status(id);
@@ -68,7 +81,16 @@
       if (progress.state === 'running' || progress.state === 'analyzed') return poll();
       if (progress.state === 'failed') void import('../../lib/sync/client').then((m) => m.syncNow());
       if (progress.state === 'done') {
-        toast(t('strava.done', { added: progress.added, updated: progress.updated, unchanged: progress.unchanged, skipped: progress.skipped }), { icon: '🚴' }, 8000);
+        toast(
+          t('strava.done', {
+            added: progress.added,
+            updated: progress.updated,
+            unchanged: progress.unchanged,
+            skipped: progress.skipped,
+          }),
+          { icon: '🚴' },
+          8000,
+        );
         // The server wrote the entries: the next sync brings them here.
         void import('../../lib/sync/client')
           .then((m) => m.syncNow())
@@ -91,8 +113,18 @@
     <p class="small muted">{t('strava.progress', { done: progress.done, total: progress.total })}</p>
     {#if progress.state === 'done' || progress.state === 'failed'}
       {#if progress.state === 'failed'}<p class="small danger">{progress.error}</p>{/if}
-      <p>{t('strava.done', { added: progress.added, updated: progress.updated, unchanged: progress.unchanged, skipped: progress.skipped })}</p>
-      {#if progress.unreadable}<p class="small muted">{t('strava.unreadable', { n: progress.unreadable })} {progress.unreadable_names.join(', ')}</p>{/if}
+      <p>
+        {t('strava.done', {
+          added: progress.added,
+          updated: progress.updated,
+          unchanged: progress.unchanged,
+          skipped: progress.skipped,
+        })}
+      </p>
+      {#if progress.unreadable}<p class="small muted">
+          {t('strava.unreadable', { n: progress.unreadable })}
+          {progress.unreadable_names.join(', ')}
+        </p>{/if}
       {#if progress.files_dropped}<p class="small muted">{t('strava.dropped', { n: progress.files_dropped })}</p>{/if}
       <button class="btn primary" onclick={onclose}>{t('common.close')}</button>
     {/if}
@@ -102,7 +134,12 @@
     <button class="btn" onclick={onclose}>{t('common.cancel')}</button>
   {:else}
     <p class="small muted">
-      {t('strava.found', { n: summary.activities, files: summary.with_file })}{#if summary.first && summary.last}{' · '}{fmtDate(Date.parse(summary.first))} → {fmtDate(Date.parse(summary.last))}{/if}
+      {t('strava.found', {
+        n: summary.activities,
+        files: summary.with_file,
+      })}{#if summary.first && summary.last}{' · '}{fmtDate(Date.parse(summary.first))} → {fmtDate(
+          Date.parse(summary.last),
+        )}{/if}
     </p>
     <ul class="types">
       {#each summary.types as ty (ty.type)}
@@ -114,14 +151,29 @@
             value={c.kind === 'tracker' ? c.id : c.kind}
             onchange={(e) => {
               const v = e.currentTarget.value;
-              choices[ty.type] = v === 'skip' ? { kind: 'skip' } : v === 'new' ? { kind: 'new', name: ty.type } : { kind: 'tracker', id: v };
+              choices[ty.type] =
+                v === 'skip'
+                  ? { kind: 'skip' }
+                  : v === 'new'
+                    ? { kind: 'new', name: ty.type }
+                    : { kind: 'tracker', id: v };
             }}
           >
             <option value="new">{t('strava.new')}</option>
             <option value="skip">{t('strava.skip')}</option>
-            {#each app.trackers.filter((x) => !x.archived_at || (c.kind === 'tracker' && c.id === x.id)) as tr (tr.id)}<option value={tr.id}>{tr.icon ?? ''} {tr.name}</option>{/each}
+            {#each app.trackers.filter((x) => !x.archived_at || (c.kind === 'tracker' && c.id === x.id)) as tr (tr.id)}<option
+                value={tr.id}
+              >
+                {tr.icon ?? ''}
+                {tr.name}
+              </option>{/each}
           </select>
-          {#if c.kind === 'new'}<input type="text" bind:value={c.name} maxlength="80" aria-label={t('trace.newNameLabel')} />{/if}
+          {#if c.kind === 'new'}<input
+              type="text"
+              bind:value={c.name}
+              maxlength="80"
+              aria-label={t('trace.newNameLabel')}
+            />{/if}
         </li>
       {/each}
     </ul>
@@ -135,8 +187,27 @@
 </section>
 
 <style>
-  .strava { display: flex; flex-direction: column; gap: 8px; }
-  .types { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-  .types li { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--border, #eee); }
-  progress { width: 100%; }
+  .strava {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .types {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .types li {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border, #eee);
+  }
+  progress {
+    width: 100%;
+  }
 </style>

@@ -33,7 +33,11 @@ type Reply = { id?: number; result?: unknown; error?: string; event?: string };
 /** The worker's global scope: messages in, replies out. */
 function scope(secure = true) {
   const replies: Reply[] = [];
-  const self = { isSecureContext: secure, postMessage: (m: Reply) => replies.push(m), onmessage: null as null | ((m: MessageEvent) => Promise<void>) };
+  const self = {
+    isSecureContext: secure,
+    postMessage: (m: Reply) => replies.push(m),
+    onmessage: null as null | ((m: MessageEvent) => Promise<void>),
+  };
   vi.stubGlobal('self', self);
   let id = 0;
   const call = async (method: string, ...args: unknown[]) => {
@@ -101,14 +105,25 @@ describe('database worker', () => {
   });
 
   it('tells why the device cannot keep the database', async () => {
-    opens = [() => { throw new Error('Missing required OPFS APIs'); }];
+    opens = [
+      () => {
+        throw new Error('Missing required OPFS APIs');
+      },
+    ];
     let s = await start();
     expect((await s.call('info')).result).toMatchObject({ persistent: false, problem: { issue: 'unsupported' } });
 
     vi.stubGlobal('navigator', { storage: { getDirectory: () => {} } });
-    opens = [() => { throw new Error('disk I/O'); }];
+    opens = [
+      () => {
+        throw new Error('disk I/O');
+      },
+    ];
     s = await start();
-    expect((await s.call('info')).result).toMatchObject({ persistent: false, problem: { issue: 'error', detail: 'Error: disk I/O' } });
+    expect((await s.call('info')).result).toMatchObject({
+      persistent: false,
+      problem: { issue: 'error', detail: 'Error: disk I/O' },
+    });
   });
 
   it('hands the database over to a new tab', async () => {

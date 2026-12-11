@@ -35,7 +35,12 @@ export interface Progress {
 
 export interface MappingEntry {
   tracker_id?: string;
-  create?: { name: string; icon: string | null; group: string | null; fields: { slot: string; name: string; unit: string | null }[] };
+  create?: {
+    name: string;
+    icon: string | null;
+    group: string | null;
+    fields: { slot: string; name: string; unit: string | null }[];
+  };
   fields?: Record<string, string | null>;
   aggregation: Aggregation;
   span: boolean;
@@ -51,7 +56,11 @@ export function looksLikeHealth(names: string[]): boolean {
   return names.some((n) => /(^|\/)export\.xml$/i.test(n));
 }
 
-export function upload(file: Blob, onprogress: (fraction: number) => void, signal?: AbortSignal): Promise<{ id: string; scan: Scan }> {
+export function upload(
+  file: Blob,
+  onprogress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<{ id: string; scan: Scan }> {
   return uploadFile('/api/v1/import/health', file, onprogress, signal);
 }
 

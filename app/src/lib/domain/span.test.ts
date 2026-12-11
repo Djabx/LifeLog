@@ -8,8 +8,17 @@ const M = 60_000;
 /** A night in Paris in winter (UTC+1): local start and end on two days. */
 function night(id: string, start: string, end: string): LifeEvent {
   return {
-    id, tracker_id: 't', occurred_at: new Date(start).toISOString(), ended_at: new Date(end).toISOString(), tz_offset: 60,
-    measures: null, note: null, created_at: start, updated_at: start, deleted_at: null, device_id: 'd',
+    id,
+    tracker_id: 't',
+    occurred_at: new Date(start).toISOString(),
+    ended_at: new Date(end).toISOString(),
+    tz_offset: 60,
+    measures: null,
+    note: null,
+    created_at: start,
+    updated_at: start,
+    deleted_at: null,
+    device_id: 'd',
   };
 }
 const nights = [
@@ -38,7 +47,12 @@ describe('span trackers', () => {
 
   it('counts a length goal in minutes, on the day the period ends', () => {
     const tracker = {
-      id: 't', span: 1, goal_kind: 'min', goal_count: 7 * 60, goal_period: 'day', created_at: '2026-11-20T00:00:00Z',
+      id: 't',
+      span: 1,
+      goal_kind: 'min',
+      goal_count: 7 * 60,
+      goal_period: 'day',
+      created_at: '2026-11-20T00:00:00Z',
     } as unknown as Tracker;
     const g = goalStatus(tracker, nights, Date.parse('2026-11-27T10:00:00Z'), 60)!;
     expect(g.unit).toBe('minutes');

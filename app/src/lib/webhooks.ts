@@ -36,7 +36,10 @@ export function hookUrl(url: string, action: HookAction | null = null): string {
 /** `curl` lines shown once a webhook is created: label key and command. */
 export function hookExamples(url: string, span: boolean): [Key, string][] {
   if (span) {
-    return (['start', 'stop', 'toggle'] as const).map((a): [Key, string] => [`hook.ex.${a}`, `curl -X POST "${hookUrl(url, a)}"`]);
+    return (['start', 'stop', 'toggle'] as const).map((a): [Key, string] => [
+      `hook.ex.${a}`,
+      `curl -X POST "${hookUrl(url, a)}"`,
+    ]);
   }
   return [
     ['hook.ex.now', `curl -X POST ${url}`],

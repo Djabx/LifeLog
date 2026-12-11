@@ -45,7 +45,9 @@
   let mode = $state<DisplayMode>(existing?.display_mode ?? tpl?.display_mode ?? 'frequency');
   /** Countdown to the next planned event instead of the past (concerts, appointments). */
   /** What the tile shows big: null for Auto. The countdown was a choice of its own before. */
-  let display = $state<Display | null>(parseDisplay(existing?.display) ?? (existing?.show_next || tpl?.show_next ? { kind: 'next' } : null));
+  let display = $state<Display | null>(
+    parseDisplay(existing?.display) ?? (existing?.show_next || tpl?.show_next ? { kind: 'next' } : null),
+  );
   /** Periods with a start and an end (sleep, fasting), rather than instant events. */
   let span = $state<boolean>(!!(existing?.span ?? tpl?.span));
   /** The goal of a span tracker is a length, entered in hours and stored in minutes. */
@@ -57,7 +59,9 @@
   // svelte-ignore state_referenced_locally
   let fields = $state(
     existing
-      ? app.fields.filter((f) => f.tracker_id === existing.id).map((f) => ({ id: f.id, name: f.name, unit: f.unit ?? '' }))
+      ? app.fields
+          .filter((f) => f.tracker_id === existing.id)
+          .map((f) => ({ id: f.id, name: f.name, unit: f.unit ?? '' }))
       : // New measures get their id now, so that the tile can already show one of them.
         (tpl?.fields ?? []).map((f) => ({ id: uuidv7(), name: t(f.name), unit: f.unit })),
   );
@@ -73,7 +77,15 @@
   const goalTotal = $derived(goalKind ? (span ? Math.round(goalHours * 60) : goalCount) : null);
   // svelte-ignore state_referenced_locally
   const draft: Tracker = $derived({
-    ...(existing ?? { id: 'new', sort_order: 0, archived_at: null, created_at: new Date(clock.now).toISOString(), updated_at: '', deleted_at: null, device_id: '' }),
+    ...(existing ?? {
+      id: 'new',
+      sort_order: 0,
+      archived_at: null,
+      created_at: new Date(clock.now).toISOString(),
+      updated_at: '',
+      deleted_at: null,
+      device_id: '',
+    }),
     name: name.trim() || t('form.name'),
     icon: icon.trim() || null,
     color,
@@ -91,7 +103,17 @@
   const draftFields: TrackerField[] = $derived(
     fields
       .filter((f) => f.name.trim())
-      .map((f, i) => ({ id: f.id, tracker_id: draft.id, name: f.name.trim(), unit: f.unit || null, sort_order: i, created_at: '', updated_at: '', deleted_at: null, device_id: '' })),
+      .map((f, i) => ({
+        id: f.id,
+        tracker_id: draft.id,
+        name: f.name.trim(),
+        unit: f.unit || null,
+        sort_order: i,
+        created_at: '',
+        updated_at: '',
+        deleted_at: null,
+        device_id: '',
+      })),
   );
   const entries = trackerEvents(() => existing?.id);
   const preview = $derived(viewOf(draft, clock.now, draftFields, undefined, entries.events));
@@ -103,10 +125,20 @@
   /** `?fold=goal`: the setting a greyed-out display choice of the tile needs (see DisplayPicker); `?fold=webhook` from the outgoing webhooks overview, `?fold=forges` from the forge accounts one. */
   const asked = hashParams().get('fold');
   const askedFold = asked === 'forges' || asked === 'calendar' ? 'sources' : asked;
-  const folds = createFolds(existing ? (askedFold && ['type', 'fields', 'goal', 'webhook', 'sources'].includes(askedFold) ? askedFold : null) : 'name');
+  const folds = createFolds(
+    existing
+      ? askedFold && ['type', 'fields', 'goal', 'webhook', 'sources'].includes(askedFold)
+        ? askedFold
+        : null
+      : 'name',
+  );
   const fold = folds.fold;
-  const sumName = $derived(name.trim() ? `${icon.trim() ? icon.trim() + ' ' : ''}${name.trim()}` : t('form.sum.unnamed'));
-  const sumType = $derived(`${t(`form.polarity.${polarity}`)} · ${t(span ? 'form.kind.span' : 'form.kind.instant').toLocaleLowerCase()}`);
+  const sumName = $derived(
+    name.trim() ? `${icon.trim() ? icon.trim() + ' ' : ''}${name.trim()}` : t('form.sum.unnamed'),
+  );
+  const sumType = $derived(
+    `${t(`form.polarity.${polarity}`)} · ${t(span ? 'form.kind.span' : 'form.kind.instant').toLocaleLowerCase()}`,
+  );
   const sumFields = $derived(draftFields.length ? draftFields.map((f) => f.name).join(', ') : t('form.sum.noFields'));
   const sumGoal = $derived(
     goalKind
@@ -118,7 +150,9 @@
   );
   const sumDisplay = $derived(
     t('form.sum.display', {
-      what: chosen ? displayLabel(chosen, preview) : t('form.sum.auto', { what: displayLabel(preview.display, preview).toLocaleLowerCase() }),
+      what: chosen
+        ? displayLabel(chosen, preview)
+        : t('form.sum.auto', { what: displayLabel(preview.display, preview).toLocaleLowerCase() }),
       size: t(`form.tile.${tile ?? 'auto'}`).toLocaleLowerCase(),
     }),
   );
@@ -135,10 +169,11 @@
   }
   const sumCalendar = $derived.by(() => {
     const names = new Set(linkedFeeds);
-    if (existing) for (const e of entries.events) {
-      const src = readSource(e.source);
-      if (src) names.add(src.cal);
-    }
+    if (existing)
+      for (const e of entries.events) {
+        const src = readSource(e.source);
+        if (src) names.add(src.cal);
+      }
     return names.size ? [...names].join(', ') : t('cal.sum.none');
   });
 
@@ -171,14 +206,21 @@
   });
   /** Which source's settings are open under the row of source buttons. */
   // svelte-ignore state_referenced_locally
-  let panel = $state<'calendar' | 'forges' | 'health' | 'strava' | 'lichess' | null>(asked === 'forges' ? 'forges' : asked === 'calendar' ? 'calendar' : null);
+  let panel = $state<'calendar' | 'forges' | 'health' | 'strava' | 'lichess' | null>(
+    asked === 'forges' ? 'forges' : asked === 'calendar' ? 'calendar' : null,
+  );
   const togglePanel = (p: NonNullable<typeof panel>) => (panel = panel === p ? null : p);
   const calLinked = $derived(sumCalendar !== t('cal.sum.none'));
   /** Every source button, in the order they show: what the tracker reads (calendars, forges) and what it was brought. */
   const SOURCES = $derived([
     { key: 'calendar', icon: '📆', label: t('sources.calendar'), on: calLinked || !!brought.calendar },
     { key: 'forges', icon: '🧑‍💻', label: t('sources.commits'), on: forgeNames.length > 0 || !!brought.forges },
-    ...BROUGHT.map((b) => ({ key: b.key, icon: lookOf(b.key)?.icon || b.icon, label: lookOf(b.key)?.label || t(b.label), on: !!brought[b.key] })),
+    ...BROUGHT.map((b) => ({
+      key: b.key,
+      icon: lookOf(b.key)?.icon || b.icon,
+      label: lookOf(b.key)?.label || t(b.label),
+      on: !!brought[b.key],
+    })),
   ]);
   const fed = $derived(Object.keys(brought).length > 0 || forgeNames.length > 0 || sumCalendar !== t('cal.sum.none'));
   /** Entries also typed by hand (the +1 button). */
@@ -197,16 +239,24 @@
   let outNames = $state<string[]>([]);
   const sumHooks = $derived(
     hookNames.length || outNames.length
-      ? [hookNames.length ? t('hook.sum.in', { names: hookNames.join(', ') }) : '', outNames.length ? t('hook.sum.out', { names: outNames.join(', ') }) : ''].filter(Boolean).join(' · ')
+      ? [
+          hookNames.length ? t('hook.sum.in', { names: hookNames.join(', ') }) : '',
+          outNames.length ? t('hook.sum.out', { names: outNames.join(', ') }) : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
       : t('hook.sum.none'),
   );
 
   /** 6 × 2 pattern of each size: filled cells. */
   const MINI: Record<TileSize | 'auto', number[]> = {
-    auto: [], small: [0, 1], normal: [0, 1, 2], wide: [0, 1, 2, 3, 4, 5], tall: [0, 1, 2, 6, 7, 8],
+    auto: [],
+    small: [0, 1],
+    normal: [0, 1, 2],
+    wide: [0, 1, 2, 3, 4, 5],
+    tall: [0, 1, 2, 6, 7, 8],
   };
   let busy = $state(false);
-
 
   function setPolarity(p: Polarity) {
     polarity = p;
@@ -265,7 +315,11 @@
     if (!existing || !confirm(t('form.deleteConfirm', { name: existing.name }))) return;
     const { id, name } = existing;
     await db.write('deleteTracker', id);
-    toast(t('form.deleted', { name }), { icon: '🗑️', action: { label: t('common.undo'), run: () => void db.write('restoreTracker', id) } }, 8000);
+    toast(
+      t('form.deleted', { name }),
+      { icon: '🗑️', action: { label: t('common.undo'), run: () => void db.write('restoreTracker', id) } },
+      8000,
+    );
     replace('');
   }
 </script>
@@ -281,9 +335,30 @@
       <h2 id="tpl-title">{t('form.templates')}</h2>
       <p class="small muted">{t('form.templatesHelp')}</p>
       <div class="row">
-        <a class="btn small" href="#/new" aria-current={!template} onclick={(e) => { e.preventDefault(); replace('new'); }}>✏️ {t('form.templateBlank')}</a>
+        <a
+          class="btn small"
+          href="#/new"
+          aria-current={!template}
+          onclick={(e) => {
+            e.preventDefault();
+            replace('new');
+          }}
+        >
+          ✏️ {t('form.templateBlank')}
+        </a>
         {#each TEMPLATES as tp (tp.id)}
-          <a class="btn small" href="#/new/{tp.id}" aria-current={template === tp.id} onclick={(e) => { e.preventDefault(); replace(`new/${tp.id}`); }}>{tp.icon} {t(tp.name)}</a>
+          <a
+            class="btn small"
+            href="#/new/{tp.id}"
+            aria-current={template === tp.id}
+            onclick={(e) => {
+              e.preventDefault();
+              replace(`new/${tp.id}`);
+            }}
+          >
+            {tp.icon}
+            {t(tp.name)}
+          </a>
         {/each}
       </div>
     </section>
@@ -319,7 +394,14 @@
             <span>{t('form.color')}</span>
             <div class="row">
               {#each PALETTE as c (c)}
-                <button type="button" class="swatch" style:background={c} aria-pressed={color === c} aria-label={c} onclick={() => (color = c)}></button>
+                <button
+                  type="button"
+                  class="swatch"
+                  style:background={c}
+                  aria-pressed={color === c}
+                  aria-label={c}
+                  onclick={() => (color = c)}
+                ></button>
               {/each}
             </div>
           </div>
@@ -330,64 +412,125 @@
             <span>{t('form.polarity')}</span>
             <div class="segmented">
               {#each ['good', 'bad', 'neutral'] as const as p (p)}
-                <button type="button" aria-pressed={polarity === p} onclick={() => setPolarity(p)}>{t(`form.polarity.${p}`)}</button>
+                <button type="button" aria-pressed={polarity === p} onclick={() => setPolarity(p)}>
+                  {t(`form.polarity.${p}`)}
+                </button>
               {/each}
             </div>
           </div>
           <div class="field">
             <span>{t('form.kind')}</span>
             <div class="segmented">
-              <button type="button" aria-pressed={!span} onclick={() => (span = false)}>⚡ {t('form.kind.instant')}</button>
+              <button type="button" aria-pressed={!span} onclick={() => (span = false)}>
+                ⚡ {t('form.kind.instant')}
+              </button>
               <button type="button" aria-pressed={span} onclick={() => (span = true)}>⏱️ {t('form.kind.span')}</button>
             </div>
             <span class="small muted">{t(span ? 'form.kind.spanHelp' : 'form.kind.instantHelp')}</span>
           </div>
         </Fold>
 
-        <Fold id="t-fields" icon="📏" color="#12a594" title={t('form.fold.fields')} summary={sumFields} {...fold('fields')}>
+        <Fold
+          id="t-fields"
+          icon="📏"
+          color="#12a594"
+          title={t('form.fold.fields')}
+          summary={sumFields}
+          {...fold('fields')}
+        >
           <div class="field">
             <span class="small muted" style="font-weight:400">{t('form.fieldsHelp')}</span>
             {#each fields as f, i (f.id)}
               <div class="field-row">
-                <input type="text" bind:value={f.name} placeholder={t('form.fieldName')} aria-label={t('form.fieldName')} />
+                <input
+                  type="text"
+                  bind:value={f.name}
+                  placeholder={t('form.fieldName')}
+                  aria-label={t('form.fieldName')}
+                />
                 <UnitInput bind:value={f.unit} />
-                <button type="button" class="icon-btn" aria-label={t('common.delete')} onclick={() => fields.splice(i, 1)}>✕</button>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label={t('common.delete')}
+                  onclick={() => fields.splice(i, 1)}
+                >
+                  ✕
+                </button>
               </div>
             {/each}
-            <div><button type="button" class="btn small" onclick={() => fields.push({ id: uuidv7(), name: '', unit: '' })}>＋ {t('form.addField')}</button></div>
+            <div>
+              <button type="button" class="btn small" onclick={() => fields.push({ id: uuidv7(), name: '', unit: '' })}>
+                ＋ {t('form.addField')}
+              </button>
+            </div>
           </div>
         </Fold>
 
         <Fold id="t-goal" icon="🎯" color="#46a758" title={t('form.fold.goal')} summary={sumGoal} {...fold('goal')}>
           <div class="field">
-        <div class="segmented">
-          <button type="button" aria-pressed={goalKind === ''} onclick={() => (goalKind = '')}>{t('form.goal.none')}</button>
-          <button type="button" aria-pressed={goalKind === 'max'} onclick={() => (goalKind = 'max')}>{t('form.goal.max')}</button>
-          <button type="button" aria-pressed={goalKind === 'min'} onclick={() => (goalKind = 'min')}>{t('form.goal.min')}</button>
-        </div>
-        {#if goalKind}
-          <div class="row">
-            {#if span}
-              <input type="number" min="0" max="1000" step="0.25" bind:value={goalHours} style="width:96px" aria-label={t('form.goal')} />
-              <span>{t('form.goal.hoursPer')}</span>
-            {:else}
-              <input type="number" min="0" max="10000" bind:value={goalCount} style="width:96px" aria-label={t('form.goal')} />
-              <span>{t('form.goal.times')}</span>
+            <div class="segmented">
+              <button type="button" aria-pressed={goalKind === ''} onclick={() => (goalKind = '')}>
+                {t('form.goal.none')}
+              </button>
+              <button type="button" aria-pressed={goalKind === 'max'} onclick={() => (goalKind = 'max')}>
+                {t('form.goal.max')}
+              </button>
+              <button type="button" aria-pressed={goalKind === 'min'} onclick={() => (goalKind = 'min')}>
+                {t('form.goal.min')}
+              </button>
+            </div>
+            {#if goalKind}
+              <div class="row">
+                {#if span}
+                  <input
+                    type="number"
+                    min="0"
+                    max="1000"
+                    step="0.25"
+                    bind:value={goalHours}
+                    style="width:96px"
+                    aria-label={t('form.goal')}
+                  />
+                  <span>{t('form.goal.hoursPer')}</span>
+                {:else}
+                  <input
+                    type="number"
+                    min="0"
+                    max="10000"
+                    bind:value={goalCount}
+                    style="width:96px"
+                    aria-label={t('form.goal')}
+                  />
+                  <span>{t('form.goal.times')}</span>
+                {/if}
+                <select bind:value={goalPeriod} style="width:auto">
+                  <option value="day">{t('period.day')}</option>
+                  <option value="week">{t('period.week')}</option>
+                  <option value="month">{t('period.month')}</option>
+                </select>
+              </div>
             {/if}
-            <select bind:value={goalPeriod} style="width:auto">
-              <option value="day">{t('period.day')}</option>
-              <option value="week">{t('period.week')}</option>
-              <option value="month">{t('period.month')}</option>
-            </select>
-          </div>
-        {/if}
           </div>
         </Fold>
 
-        <Fold id="t-display" icon="👁️" color="#f76b15" title={t('form.fold.display')} summary={sumDisplay} {...fold('display')}>
+        <Fold
+          id="t-display"
+          icon="👁️"
+          color="#f76b15"
+          title={t('form.fold.display')}
+          summary={sumDisplay}
+          {...fold('display')}
+        >
           <div class="field">
             <span>{t('display.big')}</span>
-            <DisplayPicker view={preview} value={chosen} now={clock.now} onpick={(d) => (display = d)} onunlock={(u) => (folds.open = u === 'span' ? 'type' : u)} />
+            <DisplayPicker
+              view={preview}
+              value={chosen}
+              now={clock.now}
+              onpick={(d) => (display = d)}
+              onunlock={(u) => (folds.open = u === 'span' ? 'type' : u)}
+            />
             <span class="small muted">{t('display.help')}</span>
           </div>
           <div class="field">
@@ -402,7 +545,9 @@
                 </button>
               {/each}
             </div>
-            <span class="small muted">{tile ? t('form.tile.help') : t('form.tile.autoHelp', { size: t(`form.tile.${autoTile}`).toLowerCase() })}</span>
+            <span class="small muted">
+              {tile ? t('form.tile.help') : t('form.tile.autoHelp', { size: t(`form.tile.${autoTile}`).toLowerCase() })}
+            </span>
           </div>
           <label class="toggle pin">
             <span>{t('form.hideLog')}<br /><span class="small muted">{t('form.hideLogHelp')}</span></span>
@@ -410,23 +555,62 @@
           </label>
         </Fold>
 
-        <Fold id="t-sources" icon="📥" color="#0090ff" title={t('sources.fold')} summary={sumSources} {...fold('sources')}>
+        <Fold
+          id="t-sources"
+          icon="📥"
+          color="#0090ff"
+          title={t('sources.fold')}
+          summary={sumSources}
+          {...fold('sources')}
+        >
           {#if existing}
             <p class="small muted intro">{t('sources.intro')}</p>
             <div class="srcs" role="group" aria-label={t('sources.kind')}>
-              <button type="button" class="src" class:on={manual} aria-pressed={manual} onclick={() => (manual = !manual)}>✍️ {t('sources.hand')}</button>
+              <button
+                type="button"
+                class="src"
+                class:on={manual}
+                aria-pressed={manual}
+                onclick={() => (manual = !manual)}
+              >
+                ✍️ {t('sources.hand')}
+              </button>
               {#each SOURCES as b (b.key)}
-                <button type="button" class="src" class:on={b.on} class:open={panel === b.key} aria-expanded={panel === b.key} onclick={() => togglePanel(b.key as NonNullable<typeof panel>)}>{b.icon} {b.label}</button>
+                <button
+                  type="button"
+                  class="src"
+                  class:on={b.on}
+                  class:open={panel === b.key}
+                  aria-expanded={panel === b.key}
+                  onclick={() => togglePanel(b.key as NonNullable<typeof panel>)}
+                >
+                  {b.icon}
+                  {b.label}
+                </button>
               {/each}
             </div>
             {#each SOURCES as b (b.key)}
               <div class="source" hidden={panel !== b.key}>
                 <div class="row head">
-                  <span class="small muted grow">{brought[b.key] ? t('sources.brought.count', { n: brought[b.key].n, date: fmtDate(Date.parse(brought[b.key].last)) }) : t('sources.brought.none')}</span>
-                  <button type="button" class="btn small" onclick={() => go('settings?fold=accounts')}>⚙️ {t('source.settings')}</button>
+                  <span class="small muted grow">
+                    {brought[b.key]
+                      ? t('sources.brought.count', {
+                          n: brought[b.key].n,
+                          date: fmtDate(Date.parse(brought[b.key].last)),
+                        })
+                      : t('sources.brought.none')}
+                  </span>
+                  <button type="button" class="btn small" onclick={() => go('settings?fold=accounts')}>
+                    ⚙️ {t('source.settings')}
+                  </button>
                 </div>
                 {#if b.key === 'calendar'}
-                  <CalendarLink bind:this={calLink} tracker={existing} onfeeds={(names) => (linkedFeeds = names)} onlinked={linked} />
+                  <CalendarLink
+                    bind:this={calLink}
+                    tracker={existing}
+                    onfeeds={(names) => (linkedFeeds = names)}
+                    onlinked={linked}
+                  />
                 {:else if b.key === 'forges'}
                   <TrackerForges tracker={existing} onnames={(names) => (forgeNames = names)} onlinked={linked} />
                 {:else if !brought[b.key]}
@@ -452,23 +636,59 @@
           {/if}
         </Fold>
 
-        <Fold id="t-trophies" icon="🏆" color="#ffb224" title={t('form.fold.trophies')} summary={t(trophiesOn ? 'form.sum.trophiesOn' : 'form.sum.trophiesOff')} {...fold('trophies')}>
+        <Fold
+          id="t-trophies"
+          icon="🏆"
+          color="#ffb224"
+          title={t('form.fold.trophies')}
+          summary={t(trophiesOn ? 'form.sum.trophiesOn' : 'form.sum.trophiesOff')}
+          {...fold('trophies')}
+        >
           <div class="field">
             <div class="segmented">
-              <button type="button" aria-pressed={trophiesOn} onclick={() => (trophies = polarity === 'neutral' ? 1 : null)}>{t('form.trophies.on')}</button>
-              <button type="button" aria-pressed={!trophiesOn} onclick={() => (trophies = polarity === 'neutral' ? null : 0)}>{t('form.trophies.off')}</button>
+              <button
+                type="button"
+                aria-pressed={trophiesOn}
+                onclick={() => (trophies = polarity === 'neutral' ? 1 : null)}
+              >
+                {t('form.trophies.on')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={!trophiesOn}
+                onclick={() => (trophies = polarity === 'neutral' ? null : 0)}
+              >
+                {t('form.trophies.off')}
+              </button>
             </div>
-            <span class="small muted">{t(polarity === 'bad' ? 'form.trophies.helpBad' : polarity === 'good' ? 'form.trophies.helpGood' : 'form.trophies.helpNeutral')}</span>
+            <span class="small muted">
+              {t(
+                polarity === 'bad'
+                  ? 'form.trophies.helpBad'
+                  : polarity === 'good'
+                    ? 'form.trophies.helpGood'
+                    : 'form.trophies.helpNeutral',
+              )}
+            </span>
           </div>
         </Fold>
 
         {#if trashed.length}
-          <Fold id="t-trash" icon="🗑️" color="#e5484d" title={t('settings.trash')} summary={t('settings.sum.trash', { n: trashed.length })} {...fold('trash')}>
+          <Fold
+            id="t-trash"
+            icon="🗑️"
+            color="#e5484d"
+            title={t('settings.trash')}
+            summary={t('settings.sum.trash', { n: trashed.length })}
+            {...fold('trash')}
+          >
             <p class="small muted">{t('form.trash.help')}</p>
             <div class="card trash">
               <TrashEvents events={trashed} withTracker={false} />
               <div class="trash-empty">
-                <button type="button" class="btn small danger" onclick={emptyOwnTrash}>🔥 {t('settings.trash.empty')}</button>
+                <button type="button" class="btn small danger" onclick={emptyOwnTrash}>
+                  🔥 {t('settings.trash.empty')}
+                </button>
               </div>
             </div>
           </Fold>
@@ -487,7 +707,9 @@
   {#if existing}
     <div class="section actions">
       <div class="action">
-        <button class="btn" onclick={archive}>📦 {existing.archived_at ? t('form.unarchive') : t('form.archive')}</button>
+        <button class="btn" onclick={archive}>
+          📦 {existing.archived_at ? t('form.unarchive') : t('form.archive')}
+        </button>
         <p class="small muted">{existing.archived_at ? t('form.unarchiveHelp') : t('form.archiveHelp')}</p>
       </div>
       <div class="action">
@@ -499,49 +721,209 @@
 </div>
 
 <style>
-  .sub { margin: 4px 0 6px; font-size: 0.95rem; }
-  .sub ~ .sub { margin-top: 24px; }
-  .sub + :global(p) { margin-top: 0; }
-  .folds { display: grid; gap: 12px; }
-  .intro { margin: 0 0 10px; }
-  .manual { display: flex; align-items: center; gap: 12px; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 12px; margin-top: 16px; }
-  .pin { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
-  .pin input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
-  .source { margin-top: 14px; }
-  .srcs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 6px; }
-  .src { border: 1.5px dashed color-mix(in srgb, var(--muted) 70%, transparent); background: transparent; color: var(--muted); border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; }
-  .src.on { border-style: solid; border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
-  .src.open { outline: 2px solid var(--text); outline-offset: 2px; }
-  .source[hidden] { display: none; }
-  .folds .field:first-child { margin-top: 0; }
-  .preview { display: grid; gap: 6px; margin-bottom: 16px; }
-  .preview .label { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .preview .tile { width: calc(50% - 6px); min-width: 0; }
-  .preview .tile.wide { width: 100%; }
-  .preview .tile.small { width: calc(25% - 9px); min-width: 96px; }
-  .preview .tile.tall { min-height: 260px; display: grid; }
-  .optional { text-align: center; margin: 14px 0 0; }
-  .actions { display: grid; gap: 12px; }
-  .sizes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-  .size {
-    display: grid; justify-items: center; gap: 6px; padding: 10px 2px 8px; cursor: pointer;
-    border: 2px solid var(--border); border-radius: 14px; background: var(--surface); color: inherit; font: inherit; font-size: 0.8rem; font-weight: 600;
+  .sub {
+    margin: 4px 0 6px;
+    font-size: 0.95rem;
   }
-  .size[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
-  .mini { display: grid; grid-template-columns: repeat(6, 6px); grid-template-rows: repeat(2, 8px); gap: 2px; }
-  .mini b { border-radius: 2px; background: var(--border); }
-  .mini b.x { background: var(--muted); }
-  .size[aria-pressed='true'] .mini b.x { background: var(--accent); }
-  .action p { margin: 4px 0 0; }
-  .trash { padding: 4px 16px 4px; }
-  .trash-empty { display: flex; justify-content: flex-end; border-top: 1px solid var(--border); padding: 12px 0 8px; }
-  .field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: start; }
-  .templates { background: var(--surface-2); border: 1px dashed var(--border); border-radius: 16px; padding: 12px 14px; margin-bottom: 20px; }
-  .templates h2 { margin: 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .templates p { margin: 4px 0 10px; }
-  a.btn[aria-current='true'] { border-color: var(--accent); outline: 2px solid var(--accent); }
-  .swatch { width: 36px; height: 36px; border-radius: 50%; border: 3px solid var(--bg); outline: 1px solid var(--border); cursor: pointer; }
-  .swatch[aria-pressed='true'] { outline: 3px solid var(--text); }
-  a.btn { text-decoration: none; color: inherit; }
-  a.btn[aria-current='true'] { border-color: var(--accent); }
+  .sub ~ .sub {
+    margin-top: 24px;
+  }
+  .sub + :global(p) {
+    margin-top: 0;
+  }
+  .folds {
+    display: grid;
+    gap: 12px;
+  }
+  .intro {
+    margin: 0 0 10px;
+  }
+  .manual {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+    margin-top: 16px;
+  }
+  .pin {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+  }
+  .pin input {
+    width: 22px;
+    height: 22px;
+    accent-color: var(--accent);
+    flex: none;
+  }
+  .source {
+    margin-top: 14px;
+  }
+  .srcs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 6px;
+  }
+  .src {
+    border: 1.5px dashed color-mix(in srgb, var(--muted) 70%, transparent);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 8px 14px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .src.on {
+    border-style: solid;
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .src.open {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+  .source[hidden] {
+    display: none;
+  }
+  .folds .field:first-child {
+    margin-top: 0;
+  }
+  .preview {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+  .preview .label {
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .preview .tile {
+    width: calc(50% - 6px);
+    min-width: 0;
+  }
+  .preview .tile.wide {
+    width: 100%;
+  }
+  .preview .tile.small {
+    width: calc(25% - 9px);
+    min-width: 96px;
+  }
+  .preview .tile.tall {
+    min-height: 260px;
+    display: grid;
+  }
+  .optional {
+    text-align: center;
+    margin: 14px 0 0;
+  }
+  .actions {
+    display: grid;
+    gap: 12px;
+  }
+  .sizes {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .size {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 10px 2px 8px;
+    cursor: pointer;
+    border: 2px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .size[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  }
+  .mini {
+    display: grid;
+    grid-template-columns: repeat(6, 6px);
+    grid-template-rows: repeat(2, 8px);
+    gap: 2px;
+  }
+  .mini b {
+    border-radius: 2px;
+    background: var(--border);
+  }
+  .mini b.x {
+    background: var(--muted);
+  }
+  .size[aria-pressed='true'] .mini b.x {
+    background: var(--accent);
+  }
+  .action p {
+    margin: 4px 0 0;
+  }
+  .trash {
+    padding: 4px 16px 4px;
+  }
+  .trash-empty {
+    display: flex;
+    justify-content: flex-end;
+    border-top: 1px solid var(--border);
+    padding: 12px 0 8px;
+  }
+  .field-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px;
+    align-items: start;
+  }
+  .templates {
+    background: var(--surface-2);
+    border: 1px dashed var(--border);
+    border-radius: 16px;
+    padding: 12px 14px;
+    margin-bottom: 20px;
+  }
+  .templates h2 {
+    margin: 0;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .templates p {
+    margin: 4px 0 10px;
+  }
+  a.btn[aria-current='true'] {
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+  }
+  .swatch {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 3px solid var(--bg);
+    outline: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .swatch[aria-pressed='true'] {
+    outline: 3px solid var(--text);
+  }
+  a.btn {
+    text-decoration: none;
+    color: inherit;
+  }
+  a.btn[aria-current='true'] {
+    border-color: var(--accent);
+  }
 </style>

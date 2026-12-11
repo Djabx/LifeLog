@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { defaultEvents, delivered, eventKey, eventsFor, formatKey, guessFormat, hookHealth, shortUrl, trackerOutHooks, validUrl, type OutHook } from './outhooks';
+import {
+  defaultEvents,
+  delivered,
+  eventKey,
+  eventsFor,
+  formatKey,
+  guessFormat,
+  hookHealth,
+  shortUrl,
+  trackerOutHooks,
+  validUrl,
+  type OutHook,
+} from './outhooks';
 
 const hook = (over: Partial<OutHook> = {}): OutHook => ({
   id: 'h',
@@ -19,12 +31,20 @@ const hook = (over: Partial<OutHook> = {}): OutHook => ({
 
 describe('outgoing webhooks', () => {
   it('keeps the webhooks of one tracker', () => {
-    expect(trackerOutHooks([hook({ id: 'a' }), hook({ id: 'b', tracker_id: 'other' })], 't').map((h) => h.id)).toEqual(['a']);
+    expect(trackerOutHooks([hook({ id: 'a' }), hook({ id: 'b', tracker_id: 'other' })], 't').map((h) => h.id)).toEqual([
+      'a',
+    ]);
   });
 
   it('offers start and end on period trackers', () => {
     expect(eventsFor(false)).toEqual(['entry.created', 'entry.updated', 'entry.deleted']);
-    expect(eventsFor(true)).toEqual(['span.started', 'span.stopped', 'entry.created', 'entry.updated', 'entry.deleted']);
+    expect(eventsFor(true)).toEqual([
+      'span.started',
+      'span.stopped',
+      'entry.created',
+      'entry.updated',
+      'entry.deleted',
+    ]);
     expect(defaultEvents(false)).toEqual(['entry.created']);
     expect(defaultEvents(true)).toEqual(['span.started', 'span.stopped']);
   });
@@ -54,7 +74,9 @@ describe('outgoing webhooks', () => {
   it('tells where a webhook stands', () => {
     expect(hookHealth(hook())).toBe('new');
     expect(hookHealth(hook({ last_attempt_at: '2026-11-30T20:00:00Z', last_status: 200 }))).toBe('ok');
-    expect(hookHealth(hook({ last_attempt_at: '2026-11-30T20:00:00Z', failing_since: '2026-11-30T19:00:00Z' }))).toBe('retrying');
+    expect(hookHealth(hook({ last_attempt_at: '2026-11-30T20:00:00Z', failing_since: '2026-11-30T19:00:00Z' }))).toBe(
+      'retrying',
+    );
     expect(hookHealth(hook({ enabled: false, failing_since: '2026-11-30T19:00:00Z' }))).toBe('off');
     expect(hookHealth(hook({ enabled: false }))).toBe('paused');
     expect(delivered(204)).toBe(true);

@@ -33,7 +33,12 @@ stdenv.mkDerivation (finalAttrs: {
   sourceRoot = "source/app";
 
   pnpmDeps = fetchPnpmDeps {
-    inherit (finalAttrs) pname version src sourceRoot;
+    inherit (finalAttrs)
+      pname
+      version
+      src
+      sourceRoot
+      ;
     pnpm = pnpm;
     fetcherVersion = 4;
     hash = "sha256-IXGRxfVGK5JKnu+23Dsu/rqMw0pd3zEyFxqnQ3Mojps=";

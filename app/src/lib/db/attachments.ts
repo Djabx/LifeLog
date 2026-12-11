@@ -74,12 +74,17 @@ export class Attachments {
   }
 
   setCap(bytes: number): void {
-    this.sql.run('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [CAP_KEY, String(Math.max(0, Math.floor(bytes)))]);
+    this.sql.run('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [
+      CAP_KEY,
+      String(Math.max(0, Math.floor(bytes))),
+    ]);
   }
 
   /** Bytes taken by the files (each distinct content counted once). */
   used(): number {
-    const [row] = this.sql.all<{ n: number | null }>('SELECT SUM(size) AS n FROM (SELECT DISTINCT sha256, size FROM attachment WHERE held = 1)');
+    const [row] = this.sql.all<{ n: number | null }>(
+      'SELECT SUM(size) AS n FROM (SELECT DISTINCT sha256, size FROM attachment WHERE held = 1)',
+    );
     return row?.n ?? 0;
   }
 
@@ -102,13 +107,19 @@ export class Attachments {
   }
 
   /** Attaches a file to an entry. The same content attached twice to one entry is kept once. */
-  async add(eventId: string, file: { name: string; mime: string; bytes: Uint8Array; thumb?: string | null }): Promise<Attachment> {
+  async add(
+    eventId: string,
+    file: { name: string; mime: string; bytes: Uint8Array; thumb?: string | null },
+  ): Promise<Attachment> {
     const [ev] = this.sql.all('SELECT 1 FROM event WHERE id = ? AND deleted_at IS NULL', [eventId]);
     if (!ev) throw new AttachmentError('noEvent');
     const size = file.bytes.byteLength;
     if (size > MAX_FILE) throw new AttachmentError('tooBig', MAX_FILE);
     const sha = await sha256Hex(file.bytes);
-    const [same] = this.sql.all<Attachment>('SELECT * FROM attachment WHERE event_id = ? AND sha256 = ?', [eventId, sha]);
+    const [same] = this.sql.all<Attachment>('SELECT * FROM attachment WHERE event_id = ? AND sha256 = ?', [
+      eventId,
+      sha,
+    ]);
     if (same) {
       // The row came from the sync and this device never held the content: keep it now.
       if (!same.held) {
@@ -141,7 +152,20 @@ export class Attachments {
     };
     this.sql.run(
       'INSERT INTO attachment (id, event_id, kind, name, mime, size, sha256, thumb, created_at, updated_at, device_id, uploaded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [row.id, row.event_id, row.kind, row.name, row.mime, row.size, row.sha256, row.thumb, row.created_at, stamp.updated_at, stamp.device_id, sent ? 1 : 0],
+      [
+        row.id,
+        row.event_id,
+        row.kind,
+        row.name,
+        row.mime,
+        row.size,
+        row.sha256,
+        row.thumb,
+        row.created_at,
+        stamp.updated_at,
+        stamp.device_id,
+        sent ? 1 : 0,
+      ],
     );
     return row;
   }
@@ -168,7 +192,8 @@ export class Attachments {
     const [have] = this.sql.all('SELECT 1 FROM attachment WHERE id = ?', [row.id]);
     const [ev] = this.sql.all('SELECT 1 FROM event WHERE id = ? AND deleted_at IS NULL', [row.event_id]);
     if (have || !ev || bytes.byteLength > MAX_FILE || (await sha256Hex(bytes)) !== row.sha256) return false;
-    const known = this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? AND held = 1 LIMIT 1', [row.sha256]).length > 0;
+    const known =
+      this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? AND held = 1 LIMIT 1', [row.sha256]).length > 0;
     if (!known) {
       if (this.used() + bytes.byteLength > this.cap()) return false;
       await this.blobs.put(row.sha256, bytes);
@@ -178,7 +203,20 @@ export class Attachments {
     const stamp = this.stamp();
     this.sql.run(
       'INSERT INTO attachment (id, event_id, kind, name, mime, size, sha256, thumb, created_at, updated_at, device_id, uploaded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [row.id, row.event_id, kindOf(row.name, row.mime), row.name.slice(0, 200), row.mime.slice(0, 100), bytes.byteLength, row.sha256, row.thumb?.startsWith('data:image/') && row.thumb.length <= MAX_THUMB ? row.thumb : null, row.created_at, stamp.updated_at, stamp.device_id, sent ? 1 : 0],
+      [
+        row.id,
+        row.event_id,
+        kindOf(row.name, row.mime),
+        row.name.slice(0, 200),
+        row.mime.slice(0, 100),
+        bytes.byteLength,
+        row.sha256,
+        row.thumb?.startsWith('data:image/') && row.thumb.length <= MAX_THUMB ? row.thumb : null,
+        row.created_at,
+        stamp.updated_at,
+        stamp.device_id,
+        sent ? 1 : 0,
+      ],
     );
     return true;
   }
@@ -188,7 +226,12 @@ export class Attachments {
     if (!a) return;
     const stamp = this.stamp();
     // The row is erased for good, and the erasure travels so that the other devices forget it too.
-    this.sql.run('INSERT INTO purge (id, tbl, updated_at, device_id) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING', [id, 'attachment', stamp.updated_at, stamp.device_id]);
+    this.sql.run('INSERT INTO purge (id, tbl, updated_at, device_id) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING', [
+      id,
+      'attachment',
+      stamp.updated_at,
+      stamp.device_id,
+    ]);
     this.sql.run('DELETE FROM attachment WHERE id = ?', [id]);
     await this.dropIfUnused(a.sha256);
   }
@@ -231,11 +274,15 @@ export class Attachments {
    * file, so it is left for startup. Returns how many files were dropped.
    */
   async sweep(full = false): Promise<number> {
-    const orphans = this.sql.all<{ sha256: string }>('SELECT sha256 FROM attachment WHERE event_id NOT IN (SELECT id FROM event)');
+    const orphans = this.sql.all<{ sha256: string }>(
+      'SELECT sha256 FROM attachment WHERE event_id NOT IN (SELECT id FROM event)',
+    );
     if (orphans.length) this.sql.run('DELETE FROM attachment WHERE event_id NOT IN (SELECT id FROM event)');
     for (const sha of new Set(orphans.map((o) => o.sha256))) await this.dropIfUnused(sha);
     if (full) {
-      const wanted = new Set(this.sql.all<{ sha256: string }>('SELECT DISTINCT sha256 FROM attachment').map((r) => r.sha256));
+      const wanted = new Set(
+        this.sql.all<{ sha256: string }>('SELECT DISTINCT sha256 FROM attachment').map((r) => r.sha256),
+      );
       for (const name of await this.blobs.list()) if (!wanted.has(name)) await this.blobs.remove(name);
     }
     return orphans.length;

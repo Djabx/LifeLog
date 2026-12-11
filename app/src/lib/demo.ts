@@ -75,15 +75,20 @@ export function demoData(now = Date.now(), seed = 42): DemoTracker[] {
   const rnd = random(seed);
   const pick = (lo: number, hi: number) => lo + rnd() * (hi - lo);
   /** Only past events, except the ones meant to be planned. */
-  const past = (list: DemoEvent[]) => list.filter((e) => Date.parse(e.occurred_at) <= now && (!e.ended_at || Date.parse(e.ended_at) <= now));
+  const past = (list: DemoEvent[]) =>
+    list.filter((e) => Date.parse(e.occurred_at) <= now && (!e.ended_at || Date.parse(e.ended_at) <= now));
   const out: DemoTracker[] = [];
 
   // Meditation: most mornings for two months, last done 3 days ago.
   const meditation: DemoEvent[] = [];
   for (let d = 60; d >= 3; d--) {
-    if (d === 3 || rnd() < 0.85) meditation.push({ occurred_at: iso(at(now, d, pick(6.5 * 60, 8 * 60))), values: [Math.round(pick(8, 25))] });
+    if (d === 3 || rnd() < 0.85)
+      meditation.push({ occurred_at: iso(at(now, d, pick(6.5 * 60, 8 * 60))), values: [Math.round(pick(8, 25))] });
   }
-  out.push({ ...fromTemplate('meditation', { display: 'since', display_mode: 'abstinence' }), events: past(meditation) });
+  out.push({
+    ...fromTemplate('meditation', { display: 'since', display_mode: 'abstinence' }),
+    events: past(meditation),
+  });
 
   // Cigarettes: about 8 a day, quit 70 days ago, one slip 25 days ago.
   const cigarettes: DemoEvent[] = [];
@@ -128,7 +133,8 @@ export function demoData(now = Date.now(), seed = 42): DemoTracker[] {
 
   // Weight: weekly, slowly going down.
   const weight: DemoEvent[] = [];
-  for (let w = 26; w >= 0; w--) weight.push({ occurred_at: iso(at(now, w * 7 + 1, 7.5 * 60)), values: [round(78 + w * 0.15 + pick(-0.6, 0.6))] });
+  for (let w = 26; w >= 0; w--)
+    weight.push({ occurred_at: iso(at(now, w * 7 + 1, 7.5 * 60)), values: [round(78 + w * 0.15 + pick(-0.6, 0.6))] });
   out.push({ ...fromTemplate('weight'), events: past(weight) });
 
   return out;

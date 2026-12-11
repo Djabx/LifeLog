@@ -2,7 +2,11 @@
   /** Curves of averages per period (one per measure), with gaps where there is no value. */
   import type { MeasurePoint } from '../../lib/domain/stats';
 
-  let { series, labelOf, fmt }: {
+  let {
+    series,
+    labelOf,
+    fmt,
+  }: {
     series: { name: string; color: string; points: MeasurePoint[] }[];
     labelOf: (key: string) => string;
     fmt: (n: number) => string;
@@ -27,7 +31,8 @@
   });
   const step = $derived(Math.ceil(n / 6));
 
-  const x = (i: number) => PAD.left + (n <= 1 ? (W - PAD.left - PAD.right) / 2 : (i * (W - PAD.left - PAD.right)) / (n - 1));
+  const x = (i: number) =>
+    PAD.left + (n <= 1 ? (W - PAD.left - PAD.right) / 2 : (i * (W - PAD.left - PAD.right)) / (n - 1));
   const y = (v: number) => PAD.top + (1 - (v - bounds.lo) / (bounds.hi - bounds.lo)) * (H - PAD.top - PAD.bottom);
 
   /** Continuous segments (without a missing value) of a series. */
@@ -53,12 +58,23 @@
     <text class="axis" x={PAD.left - 4} y={y(bounds.lo) + 3} text-anchor="end">{fmt(bounds.lo)}</text>
     {#each series as s (s.name)}
       {#each segments(s.points) as pts, i (i)}
-        <polyline points={pts} fill="none" stroke={s.color} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+        <polyline
+          points={pts}
+          fill="none"
+          stroke={s.color}
+          stroke-width="2"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        />
       {/each}
       {#each s.points as p, i (p.key)}
         {#if p.avg !== null}
           <circle cx={x(i)} cy={y(p.avg)} r="3" fill={s.color}>
-            <title>{s.name} · {labelOf(p.key)} : {fmt(p.avg)}{p.count > 1 ? ` (${fmt(p.min ?? 0)} – ${fmt(p.max ?? 0)})` : ''}</title>
+            <title>
+              {s.name} · {labelOf(p.key)} : {fmt(p.avg)}{p.count > 1
+                ? ` (${fmt(p.min ?? 0)} – ${fmt(p.max ?? 0)})`
+                : ''}
+            </title>
           </circle>
         {/if}
       {/each}
@@ -81,10 +97,39 @@
 {/if}
 
 <style>
-  svg { width: 100%; height: auto; display: block; overflow: visible; }
-  .grid { stroke: var(--border); stroke-dasharray: 3 3; }
-  .axis { font-size: 9px; fill: var(--muted); }
-  .legend { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
-  .empty { text-align: center; padding: 48px 0; }
+  svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow: visible;
+  }
+  .grid {
+    stroke: var(--border);
+    stroke-dasharray: 3 3;
+  }
+  .axis {
+    font-size: 9px;
+    fill: var(--muted);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .legend i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: -1px;
+  }
+  .empty {
+    text-align: center;
+    padding: 48px 0;
+  }
 </style>

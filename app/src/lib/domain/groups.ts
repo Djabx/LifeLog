@@ -31,7 +31,10 @@ export function defaultSort(mode: HomeMode): SortMode {
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 /** Sorts what a chip shows. `manual` keeps the given order; `recent` puts the latest activity first, never-used trackers last (by name). */
-export function sortTrackers<T extends { tracker: Pick<Tracker, 'name'>; stats: { lastAt: number | null } }>(items: readonly T[], sort: SortMode): T[] {
+export function sortTrackers<T extends { tracker: Pick<Tracker, 'name'>; stats: { lastAt: number | null } }>(
+  items: readonly T[],
+  sort: SortMode,
+): T[] {
   if (sort === 'manual') return [...items];
   const byName = (a: T, b: T) => collator.compare(a.tracker.name, b.tracker.name);
   if (sort === 'name') return [...items].sort(byName);
@@ -48,7 +51,12 @@ export type HomeView = { kind: 'favorites' } | { kind: 'untagged' } | { kind: 'a
  * The home chip to show: the remembered one if it still exists, otherwise Favorites
  * when something is pinned, otherwise All. Favorites vanish when nothing is pinned any more.
  */
-export function resolveView(stored: string | null, tags: readonly string[], hasPinned: boolean, showUntagged = false): HomeView {
+export function resolveView(
+  stored: string | null,
+  tags: readonly string[],
+  hasPinned: boolean,
+  showUntagged = false,
+): HomeView {
   if (stored === FAVORITES && hasPinned) return { kind: 'favorites' };
   if (stored === UNTAGGED && showUntagged) return { kind: 'untagged' };
   if (stored === EVERYTHING) return { kind: 'all' };
@@ -67,7 +75,10 @@ export function isUntagged(tr: Pick<Tracker, 'grp' | 'tags' | 'pinned'>): boolea
 }
 
 /** The trackers a chip shows. */
-export function inView<T extends Pick<Tracker, 'grp' | 'tags' | 'pinned'>>(trackers: readonly T[], view: HomeView): T[] {
+export function inView<T extends Pick<Tracker, 'grp' | 'tags' | 'pinned'>>(
+  trackers: readonly T[],
+  view: HomeView,
+): T[] {
   if (view.kind === 'favorites') return trackers.filter((tr) => tr.pinned === 1);
   if (view.kind === 'untagged') return trackers.filter(isUntagged);
   return view.kind === 'all' ? [...trackers] : inTag(trackers, view.name);
@@ -88,7 +99,11 @@ export function splitHome<T>(items: readonly T[], mode: HomeMode): { tiles: T[];
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** Trackers whose name, tags (or `extra` text, such as the origin of their entries) contains every word of the query, ignoring case and accents. */
-export function searchTrackers<T extends Pick<Tracker, 'name' | 'grp' | 'tags'>>(items: readonly T[], query: string, extra: (x: T) => string = () => ''): T[] {
+export function searchTrackers<T extends Pick<Tracker, 'name' | 'grp' | 'tags'>>(
+  items: readonly T[],
+  query: string,
+  extra: (x: T) => string = () => '',
+): T[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return [...items];
   return items.filter((x) => {

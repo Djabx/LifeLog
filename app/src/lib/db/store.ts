@@ -1,6 +1,17 @@
 import type { DemoTracker } from '../demo';
 import {
-  ADDED_COLUMNS, ATTACHMENT_ADDED, ATTACHMENT_COLUMNS, COLUMNS, DATA_SCHEMA, LOCAL_SCHEMA, PURGE_COLUMNS, PURGE_SCHEMA, PURGE_TABLES, SCHEMA_VERSION, SOURCE_LOOK_COLUMNS, SYNC_TABLES,
+  ADDED_COLUMNS,
+  ATTACHMENT_ADDED,
+  ATTACHMENT_COLUMNS,
+  COLUMNS,
+  DATA_SCHEMA,
+  LOCAL_SCHEMA,
+  PURGE_COLUMNS,
+  PURGE_SCHEMA,
+  PURGE_TABLES,
+  SCHEMA_VERSION,
+  SOURCE_LOOK_COLUMNS,
+  SYNC_TABLES,
   type SyncTable,
 } from './schema';
 import { TILE_SIZES } from '../domain/tile';
@@ -91,9 +102,12 @@ export class Store {
     sql.exec(LOCAL_SCHEMA);
     sql.exec(PURGE_SCHEMA);
     const attCols = sql.all<{ name: string }>('PRAGMA table_info(attachment)').map((c) => c.name);
-    for (const { column, type } of ATTACHMENT_ADDED) if (!attCols.includes(column)) sql.exec(`ALTER TABLE attachment ADD COLUMN ${column} ${type}`);
+    for (const { column, type } of ATTACHMENT_ADDED)
+      if (!attCols.includes(column)) sql.exec(`ALTER TABLE attachment ADD COLUMN ${column} ${type}`);
     // A purge table made before attachments existed does not accept them: rebuild it.
-    const [purgeDef] = sql.all<{ sql: string }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'purge'");
+    const [purgeDef] = sql.all<{ sql: string }>(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'purge'",
+    );
     if (purgeDef && !purgeDef.sql.includes("'attachment'")) {
       sql.exec(`ALTER TABLE purge RENAME TO purge_old`);
       sql.exec(PURGE_SCHEMA);
@@ -138,8 +152,11 @@ export class Store {
     // Rebuilding the index of a big database takes a moment, once per change of the rules.
     this.sql.exec('DROP INDEX IF EXISTS event_by_source_kind');
     this.sql.exec('DROP INDEX IF EXISTS event_by_source_also');
-    for (const c of ['source_kind', 'source_also']) if (cols.includes(c)) this.sql.exec(`ALTER TABLE event DROP COLUMN ${c}`);
-    this.sql.exec(`ALTER TABLE event ADD COLUMN source_kind TEXT GENERATED ALWAYS AS (${sourceKindSql('source')}) VIRTUAL`);
+    for (const c of ['source_kind', 'source_also'])
+      if (cols.includes(c)) this.sql.exec(`ALTER TABLE event DROP COLUMN ${c}`);
+    this.sql.exec(
+      `ALTER TABLE event ADD COLUMN source_kind TEXT GENERATED ALWAYS AS (${sourceKindSql('source')}) VIRTUAL`,
+    );
     this.sql.exec(`ALTER TABLE event ADD COLUMN source_also TEXT GENERATED ALWAYS AS (${ALSO_SQL}) VIRTUAL`);
     this.sql.exec('CREATE INDEX event_by_source_kind ON event(source_kind) WHERE source_kind IS NOT NULL');
     this.sql.exec('CREATE INDEX event_by_source_also ON event(source_also) WHERE source_also IS NOT NULL');
@@ -154,7 +171,10 @@ export class Store {
   }
 
   setMeta(key: string, value: string): void {
-    this.sql.run('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
+    this.sql.run('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [
+      key,
+      value,
+    ]);
   }
 
   // ---------- trackers ----------
@@ -187,7 +207,9 @@ export class Store {
           'SELECT * FROM tracker_field WHERE tracker_id = ? AND deleted_at IS NULL ORDER BY sort_order, created_at',
           [trackerId],
         )
-      : this.sql.all<TrackerField>('SELECT * FROM tracker_field WHERE deleted_at IS NULL ORDER BY sort_order, created_at');
+      : this.sql.all<TrackerField>(
+          'SELECT * FROM tracker_field WHERE deleted_at IS NULL ORDER BY sort_order, created_at',
+        );
   }
 
   /**
@@ -275,17 +297,23 @@ export class Store {
 
   /** Archives or unarchives several trackers in one transaction. */
   setArchivedMany(ids: string[], archived: boolean): void {
-    this.tx(() => { for (const id of ids) this.setArchived(id, archived); });
+    this.tx(() => {
+      for (const id of ids) this.setArchived(id, archived);
+    });
   }
 
   /** Moves several trackers to the trash in one transaction (one commit instead of one per entry). */
   deleteTrackers(ids: string[]): void {
-    this.tx(() => { for (const id of ids) this.deleteTracker(id); });
+    this.tx(() => {
+      for (const id of ids) this.deleteTracker(id);
+    });
   }
 
   /** Brings several trackers back from the trash in one transaction. */
   restoreTrackers(ids: string[]): void {
-    this.tx(() => { for (const id of ids) this.restoreTracker(id); });
+    this.tx(() => {
+      for (const id of ids) this.restoreTracker(id);
+    });
   }
 
   /** Pins or unpins several trackers at once. Returns the ids that changed, to undo it. */
@@ -343,7 +371,9 @@ export class Store {
   renameTag(from: string, to: string): number {
     const target = to.trim().slice(0, MAX_TAG_LENGTH);
     if (!target) return 0;
-    return this.rewriteTag(from, (tags) => normalizeTags(tags.map((x) => (x.toLowerCase() === from.trim().toLowerCase() ? target : x))));
+    return this.rewriteTag(from, (tags) =>
+      normalizeTags(tags.map((x) => (x.toLowerCase() === from.trim().toLowerCase() ? target : x))),
+    );
   }
 
   /** Removes a tag from every tracker that has it (the trackers themselves stay). Returns the trackers changed. */
@@ -381,7 +411,8 @@ export class Store {
       );
       for (const { tracker_id: id } of rows) {
         const t = this.getTracker(id);
-        if (t && !tagsOf(t).some((x) => x.toLowerCase() === tag.toLowerCase())) gains.set(id, [...(gains.get(id) ?? []), tag]);
+        if (t && !tagsOf(t).some((x) => x.toLowerCase() === tag.toLowerCase()))
+          gains.set(id, [...(gains.get(id) ?? []), tag]);
       }
     }
     this.tx(() => {
@@ -475,7 +506,9 @@ export class Store {
     }
     const tz = localOffset(new Date(now));
     const nowIso = new Date(now).toISOString();
-    return this.listTrackers().map((tr) => summaryOf(buildView(tr, fields.get(tr.id) ?? [], this.tileEventsOf(tr.id, nowIso), now, tz)));
+    return this.listTrackers().map((tr) =>
+      summaryOf(buildView(tr, fields.get(tr.id) ?? [], this.tileEventsOf(tr.id, nowIso), now, tz)),
+    );
   }
 
   /**
@@ -505,9 +538,14 @@ export class Store {
     for (const kind of kinds) {
       const where = `deleted_at IS NULL AND (source_kind = ? OR source_also LIKE ?)`;
       const args = [kind, `%"${kind}"%`];
-      const [r] = this.sql.all<{ count: number; last: string | null }>(`SELECT COUNT(*) AS count, MAX(created_at) AS last FROM event WHERE ${where}`, args);
+      const [r] = this.sql.all<{ count: number; last: string | null }>(
+        `SELECT COUNT(*) AS count, MAX(created_at) AS last FROM event WHERE ${where}`,
+        args,
+      );
       if (!r.count) continue;
-      const trackers = this.sql.all<{ tracker_id: string }>(`SELECT DISTINCT tracker_id FROM event WHERE ${where}`, args).map((x) => x.tracker_id);
+      const trackers = this.sql
+        .all<{ tracker_id: string }>(`SELECT DISTINCT tracker_id FROM event WHERE ${where}`, args)
+        .map((x) => x.tracker_id);
       rows.push({ kind, count: r.count, last: r.last, trackers });
     }
     return rows;
@@ -540,7 +578,8 @@ export class Store {
     const measures = input.measures && Object.keys(input.measures).length ? input.measures : null;
     const endRaw = input.ended_at === undefined ? (existing?.ended_at ?? null) : input.ended_at;
     const ended = endRaw ? new Date(endRaw) : null;
-    if (ended && (Number.isNaN(ended.getTime()) || ended.getTime() < occurred.getTime())) throw new Error('La fin doit suivre le début');
+    if (ended && (Number.isNaN(ended.getTime()) || ended.getTime() < occurred.getTime()))
+      throw new Error('La fin doit suivre le début');
     const e: LifeEvent = {
       id: existing?.id ?? input.id ?? uuidv7(occurred.getTime() <= Date.now() ? Date.now() : occurred.getTime()),
       tracker_id: input.tracker_id,
@@ -568,7 +607,13 @@ export class Store {
         const fields = this.listFields(tracker.id);
         for (const e of d.events) {
           const measures = e.values ? Object.fromEntries(e.values.map((v, i) => [fields[i].id, v])) : null;
-          this.saveEvent({ tracker_id: tracker.id, occurred_at: e.occurred_at, ended_at: e.ended_at, note: e.note, measures });
+          this.saveEvent({
+            tracker_id: tracker.id,
+            occurred_at: e.occurred_at,
+            ended_at: e.ended_at,
+            note: e.note,
+            measures,
+          });
         }
         saved.push(tracker);
       }
@@ -605,12 +650,27 @@ export class Store {
         if (future) sum.upcoming++;
         else sum.past++;
         const prev = readSource(row?.source as string | null);
-        const source = JSON.stringify({ feed: prev?.feed ?? null, cal, uid: it.uid, note: it.note } satisfies EventSource);
+        const source = JSON.stringify({
+          feed: prev?.feed ?? null,
+          cal,
+          uid: it.uid,
+          note: it.note,
+        } satisfies EventSource);
         const ended = span ? it.end : null;
         if (!row) {
           this.upsert('event', {
-            id: it.id, tracker_id: trackerId, occurred_at: it.start, tz_offset: it.tz_offset, measures: null, note: it.note,
-            ended_at: ended, source, created_at: nowIso(), updated_at: this.hlc.now(), deleted_at: null, device_id: this.deviceId,
+            id: it.id,
+            tracker_id: trackerId,
+            occurred_at: it.start,
+            tz_offset: it.tz_offset,
+            measures: null,
+            note: it.note,
+            ended_at: ended,
+            source,
+            created_at: nowIso(),
+            updated_at: this.hlc.now(),
+            deleted_at: null,
+            device_id: this.deviceId,
           });
           sum.added++;
           continue;
@@ -620,7 +680,8 @@ export class Store {
         const next: Row = { ...row, occurred_at: it.start, tz_offset: it.tz_offset, source };
         if (span) next.ended_at = ended;
         if (!edited) next.note = it.note;
-        const sameTime = (a: unknown, b: unknown) => (a == null && b == null) || (a != null && b != null && Date.parse(String(a)) === Date.parse(String(b)));
+        const sameTime = (a: unknown, b: unknown) =>
+          (a == null && b == null) || (a != null && b != null && Date.parse(String(a)) === Date.parse(String(b)));
         const same =
           sameTime(row.occurred_at, next.occurred_at) &&
           sameTime(row.ended_at, next.ended_at) &&
@@ -682,8 +743,18 @@ export class Store {
           sum.added++;
           if (!dryRun) {
             this.upsert('event', {
-              id: it.id, tracker_id: trackerId, occurred_at: it.start, tz_offset: it.tz_offset, measures, note: it.note,
-              ended_at: it.end, source, created_at: nowIso(), updated_at: this.hlc.now(), deleted_at: null, device_id: this.deviceId,
+              id: it.id,
+              tracker_id: trackerId,
+              occurred_at: it.start,
+              tz_offset: it.tz_offset,
+              measures,
+              note: it.note,
+              ended_at: it.end,
+              source,
+              created_at: nowIso(),
+              updated_at: this.hlc.now(),
+              deleted_at: null,
+              device_id: this.deviceId,
             });
           }
           continue;
@@ -699,8 +770,14 @@ export class Store {
         sum.updated++;
         if (!dryRun) {
           this.upsert('event', {
-            ...row, occurred_at: it.start, tz_offset: it.tz_offset, measures, ended_at: it.end, source,
-            updated_at: this.hlc.now(), device_id: this.deviceId,
+            ...row,
+            occurred_at: it.start,
+            tz_offset: it.tz_offset,
+            measures,
+            ended_at: it.end,
+            source,
+            updated_at: this.hlc.now(),
+            device_id: this.deviceId,
           });
         }
       }
@@ -713,7 +790,11 @@ export class Store {
    * (from the file's content), so importing a file again adds nothing. Each item says what
    * happened to it, so the caller can attach the file to the entries that exist.
    */
-  importTraces(trackerId: string, items: TraceItem[], dryRun = false): { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] {
+  importTraces(
+    trackerId: string,
+    items: TraceItem[],
+    dryRun = false,
+  ): { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] {
     const tracker = this.liveTracker(trackerId);
     const out: { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] = [];
     this.tx(() => {
@@ -729,8 +810,18 @@ export class Store {
           out.push({ id: it.id, status: 'added' });
           if (!dryRun) {
             this.upsert('event', {
-              id: it.id, tracker_id: trackerId, occurred_at: it.start, tz_offset: it.tz_offset, measures, note: it.note,
-              ended_at: it.end, source, created_at: nowIso(), updated_at: this.hlc.now(), deleted_at: null, device_id: this.deviceId,
+              id: it.id,
+              tracker_id: trackerId,
+              occurred_at: it.start,
+              tz_offset: it.tz_offset,
+              measures,
+              note: it.note,
+              ended_at: it.end,
+              source,
+              created_at: nowIso(),
+              updated_at: this.hlc.now(),
+              deleted_at: null,
+              device_id: this.deviceId,
             });
           }
           continue;
@@ -745,7 +836,10 @@ export class Store {
         }
         out.push({ id: it.id, status: 'updated' });
         if (!dryRun) {
-          this.upsert('event', this.stamp(row, { occurred_at: it.start, tz_offset: it.tz_offset, measures, ended_at: it.end, source }));
+          this.upsert(
+            'event',
+            this.stamp(row, { occurred_at: it.start, tz_offset: it.tz_offset, measures, ended_at: it.end, source }),
+          );
         }
       }
     });
@@ -757,7 +851,13 @@ export class Store {
    * (`measures`) with their note. Only adds: an entry already there (also in the trash, or erased for
    * good) stays as it is, so reading the same history again changes nothing.
    */
-  importLichess(trackerId: string, items: (Pick<LichessItem, 'id' | 'lichess' | 'uid' | 'user' | 'start' | 'tz_offset'> & { measures: Record<string, number> | null; note: string | null })[]): { added: number; unchanged: number; skipped: number } {
+  importLichess(
+    trackerId: string,
+    items: (Pick<LichessItem, 'id' | 'lichess' | 'uid' | 'user' | 'start' | 'tz_offset'> & {
+      measures: Record<string, number> | null;
+      note: string | null;
+    })[],
+  ): { added: number; unchanged: number; skipped: number } {
     this.liveTracker(trackerId);
     const out = { added: 0, unchanged: 0, skipped: 0 };
     this.tx(() => {
@@ -773,10 +873,18 @@ export class Store {
         }
         out.added++;
         this.upsert('event', {
-          id: it.id, tracker_id: trackerId, occurred_at: it.start, tz_offset: it.tz_offset,
-          measures: it.measures ? JSON.stringify(it.measures) : null, note: it.note, ended_at: null,
+          id: it.id,
+          tracker_id: trackerId,
+          occurred_at: it.start,
+          tz_offset: it.tz_offset,
+          measures: it.measures ? JSON.stringify(it.measures) : null,
+          note: it.note,
+          ended_at: null,
           source: JSON.stringify({ lichess: it.lichess, uid: it.uid, user: it.user }),
-          created_at: nowIso(), updated_at: this.hlc.now(), deleted_at: null, device_id: this.deviceId,
+          created_at: nowIso(),
+          updated_at: this.hlc.now(),
+          deleted_at: null,
+          device_id: this.deviceId,
         });
       }
     });
@@ -833,7 +941,17 @@ export class Store {
           const want = src.fields[f.id] === undefined ? 'new' : src.fields[f.id];
           if (want === 'new') {
             order += 1;
-            const nf = { id: uuidv7(), tracker_id: targetId, name: f.name, unit: f.unit, sort_order: order, created_at: nowIso(), updated_at: this.hlc.now(), deleted_at: null, device_id: this.deviceId };
+            const nf = {
+              id: uuidv7(),
+              tracker_id: targetId,
+              name: f.name,
+              unit: f.unit,
+              sort_order: order,
+              created_at: nowIso(),
+              updated_at: this.hlc.now(),
+              deleted_at: null,
+              device_id: this.deviceId,
+            };
             this.upsert('tracker_field', nf as unknown as Row);
             addedFields.push(nf.id);
             dest[f.id] = nf.id;
@@ -872,7 +990,11 @@ export class Store {
       this.rewriteHealthRules(targetId, mapping);
       this.deleteTrackers(ids);
     });
-    return { moved, duplicates, undo: { target: targetId, sources: ids, events: undoEvents, addedFields, rules: rulesBefore } };
+    return {
+      moved,
+      duplicates,
+      undo: { target: targetId, sources: ids, events: undoEvents, addedFields, rules: rulesBefore },
+    };
   }
 
   /** Apple Health rules that pointed at a merged tracker now point at the target. */
@@ -880,13 +1002,19 @@ export class Store {
     const raw = this.getMeta('health.rules');
     if (!raw) return;
     let rules: Record<string, { tracker: string | null; fields?: Record<string, string | null> }>;
-    try { rules = JSON.parse(raw); } catch { return; }
+    try {
+      rules = JSON.parse(raw);
+    } catch {
+      return;
+    }
     let changed = false;
     for (const r of Object.values(rules)) {
       const dest = r.tracker ? mapping.get(r.tracker) : undefined;
       if (!dest || !r.tracker) continue;
       r.tracker = targetId;
-      r.fields = Object.fromEntries(Object.entries(r.fields ?? {}).map(([slot, fid]) => [slot, fid ? (dest[fid] ?? null) : null]));
+      r.fields = Object.fromEntries(
+        Object.entries(r.fields ?? {}).map(([slot, fid]) => [slot, fid ? (dest[fid] ?? null) : null]),
+      );
       changed = true;
     }
     if (changed) this.setMeta('health.rules', JSON.stringify(rules));
@@ -986,10 +1114,10 @@ export class Store {
     this.tx(() => {
       const trackers = trackerId
         ? []
-        : this.sql.all<{ id: string }>(
-            `SELECT id FROM tracker WHERE (deleted_at IS NOT NULL${before}) OR name = ?`,
-            [...args, LEGACY_PURGED_NAME],
-          );
+        : this.sql.all<{ id: string }>(`SELECT id FROM tracker WHERE (deleted_at IS NOT NULL${before}) OR name = ?`, [
+            ...args,
+            LEGACY_PURGED_NAME,
+          ]);
       for (const { id } of trackers) this.erase('tracker', id);
       for (const tbl of ['event', 'tracker_field'] as const) {
         const rows = this.sql.all<{ id: string }>(`SELECT id FROM ${tbl} WHERE deleted_at IS NOT NULL${before}`, args);
@@ -1043,15 +1171,23 @@ export class Store {
   changesSince(hlc: string): ChangeSet {
     const out = this.dataSince(hlc);
     out.purge = this.sql.all<Row>('SELECT * FROM purge WHERE updated_at > ? ORDER BY updated_at', [hlc]);
-    out.attachment = this.sql.all<Row>(`SELECT ${ATTACHMENT_COLUMNS.join(', ')} FROM attachment WHERE updated_at > ? ORDER BY updated_at`, [hlc]);
-    out.source_look = this.sql.all<Row>(`SELECT ${SOURCE_LOOK_COLUMNS.join(', ')} FROM source_look WHERE updated_at > ? ORDER BY updated_at`, [hlc]);
+    out.attachment = this.sql.all<Row>(
+      `SELECT ${ATTACHMENT_COLUMNS.join(', ')} FROM attachment WHERE updated_at > ? ORDER BY updated_at`,
+      [hlc],
+    );
+    out.source_look = this.sql.all<Row>(
+      `SELECT ${SOURCE_LOOK_COLUMNS.join(', ')} FROM source_look WHERE updated_at > ? ORDER BY updated_at`,
+      [hlc],
+    );
     return out;
   }
 
   private dataSince(hlc: string): ChangeSet {
     const out = {} as ChangeSet;
     for (const t of SYNC_TABLES) {
-      out[t] = this.sql.all<Row>(`SELECT ${COLUMNS[t].join(', ')} FROM ${t} WHERE updated_at > ? ORDER BY updated_at`, [hlc]);
+      out[t] = this.sql.all<Row>(`SELECT ${COLUMNS[t].join(', ')} FROM ${t} WHERE updated_at > ? ORDER BY updated_at`, [
+        hlc,
+      ]);
     }
     return out;
   }
@@ -1140,7 +1276,9 @@ export class Store {
 
   /** The name and icon the user gave to each source of entries, by source key. */
   sourceLooks(): { id: string; name: string | null; icon: string | null }[] {
-    return this.sql.all<{ id: string; name: string | null; icon: string | null }>('SELECT id, name, icon FROM source_look');
+    return this.sql.all<{ id: string; name: string | null; icon: string | null }>(
+      'SELECT id, name, icon FROM source_look',
+    );
   }
 
   /** Sets the name and icon of a source (`hand`, `health`, `forge:<id>`…); both empty means the defaults. */
@@ -1150,7 +1288,13 @@ export class Store {
     this.sql.run(
       `INSERT INTO source_look (${SOURCE_LOOK_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET name = excluded.name, icon = excluded.icon, updated_at = excluded.updated_at, device_id = excluded.device_id`,
-      [key, clip(name?.trim() ?? '', MAX_LOOK_NAME) || null, clip(icon?.trim() ?? '', MAX_LOOK_ICON) || null, this.hlc.now(), this.deviceId],
+      [
+        key,
+        clip(name?.trim() ?? '', MAX_LOOK_NAME) || null,
+        clip(icon?.trim() ?? '', MAX_LOOK_ICON) || null,
+        this.hlc.now(),
+        this.deviceId,
+      ],
     );
   }
 
@@ -1204,7 +1348,10 @@ export class Store {
       const cols = ATTACHMENT_COLUMNS;
       this.sql.run(
         `INSERT INTO attachment (${cols.join(', ')}, uploaded, held) VALUES (${cols.map(() => '?').join(', ')}, 1, 0)
-         ON CONFLICT(id) DO UPDATE SET ${cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')}`,
+         ON CONFLICT(id) DO UPDATE SET ${cols
+           .filter((c) => c !== 'id')
+           .map((c) => `${c} = excluded.${c}`)
+           .join(', ')}`,
         cols.map((c) => row[c] ?? null),
       );
       this.hlc.receive(String(row.updated_at));
@@ -1222,7 +1369,10 @@ export class Store {
 
   private upsert(table: SyncTable, row: Row): void {
     const cols = COLUMNS[table];
-    const set = cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ');
+    const set = cols
+      .filter((c) => c !== 'id')
+      .map((c) => `${c} = excluded.${c}`)
+      .join(', ');
     this.sql.run(
       `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
        ON CONFLICT(id) DO UPDATE SET ${set}`,
@@ -1282,7 +1432,10 @@ export class Store {
     for (const t of SYNC_TABLES) {
       const cols = COLUMNS[t];
       for (const row of s[t]) {
-        target.run(`INSERT INTO ${t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, cols.map((c) => row[c] ?? null));
+        target.run(
+          `INSERT INTO ${t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+          cols.map((c) => row[c] ?? null),
+        );
       }
     }
     target.exec('COMMIT');
@@ -1291,18 +1444,24 @@ export class Store {
   private static Meta = class {
     constructor(private readonly sql: Sql) {}
     set(key: string, value: string) {
-      this.sql.run('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
+      this.sql.run('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [
+        key,
+        value,
+      ]);
     }
   };
 }
 
 /** Reads a SQLite export file opened in memory. */
 export function readSqliteExport(src: Sql): ChangeSet {
-  const tables = new Set(src.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name));
-  if (!tables.has('tracker') || !tables.has('event')) throw new Error('Ce fichier n\'est pas un export LifeLog.');
+  const tables = new Set(
+    src.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name),
+  );
+  if (!tables.has('tracker') || !tables.has('event')) throw new Error("Ce fichier n'est pas un export LifeLog.");
   if (tables.has('meta')) {
     const [v] = src.all<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
-    if (v && Number(v.value) > SCHEMA_VERSION) throw new Error('Ce fichier vient d\'une version plus récente de LifeLog.');
+    if (v && Number(v.value) > SCHEMA_VERSION)
+      throw new Error("Ce fichier vient d'une version plus récente de LifeLog.");
   }
   const out = {} as ChangeSet;
   for (const t of SYNC_TABLES) {
@@ -1314,8 +1473,9 @@ export function readSqliteExport(src: Sql): ChangeSet {
 /** Reads a JSON export. */
 export function readJsonExport(data: unknown): ChangeSet {
   const d = data as Partial<JsonExport>;
-  if (!d || d.format !== 'lifelog') throw new Error('Ce fichier n\'est pas un export LifeLog.');
-  if ((d.schema_version ?? 0) > SCHEMA_VERSION) throw new Error('Ce fichier vient d\'une version plus récente de LifeLog.');
+  if (!d || d.format !== 'lifelog') throw new Error("Ce fichier n'est pas un export LifeLog.");
+  if ((d.schema_version ?? 0) > SCHEMA_VERSION)
+    throw new Error("Ce fichier vient d'une version plus récente de LifeLog.");
   return {
     tracker: d.trackers ?? [],
     tracker_field: d.tracker_fields ?? [],
@@ -1328,17 +1488,29 @@ function sanitizeAttachment(raw: Row): Row | null {
   const row: Row = {};
   for (const c of ATTACHMENT_COLUMNS) row[c] = raw[c] ?? null;
   const text = (v: unknown): v is string => typeof v === 'string' && v !== '';
-  if (!text(row.id) || !text(row.event_id) || !text(row.name) || !text(row.created_at) || !text(row.updated_at)) return null;
+  if (!text(row.id) || !text(row.event_id) || !text(row.name) || !text(row.created_at) || !text(row.updated_at))
+    return null;
   if (typeof row.kind !== 'string' || typeof row.mime !== 'string' || typeof row.device_id !== 'string') return null;
-  if (typeof row.size !== 'number' || !(row.size >= 0) || typeof row.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(row.sha256)) return null;
-  if (row.thumb !== null && (typeof row.thumb !== 'string' || !row.thumb.startsWith('data:image/') || row.thumb.length > 40_000)) return null;
+  if (
+    typeof row.size !== 'number' ||
+    !(row.size >= 0) ||
+    typeof row.sha256 !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(row.sha256)
+  )
+    return null;
+  if (
+    row.thumb !== null &&
+    (typeof row.thumb !== 'string' || !row.thumb.startsWith('data:image/') || row.thumb.length > 40_000)
+  )
+    return null;
   return row;
 }
 
 function sanitizePurge(raw: Row): Row | null {
   if (!raw || typeof raw !== 'object') return null;
   const { id, tbl, updated_at, device_id } = raw;
-  if (typeof id !== 'string' || !id || typeof updated_at !== 'string' || !updated_at || typeof device_id !== 'string') return null;
+  if (typeof id !== 'string' || !id || typeof updated_at !== 'string' || !updated_at || typeof device_id !== 'string')
+    return null;
   if (!PURGE_TABLES.includes(tbl as (typeof PURGE_TABLES)[number])) return null;
   return { id, tbl, updated_at, device_id };
 }
@@ -1366,14 +1538,22 @@ function sanitize(table: SyncTable, raw: Row): Row | null {
   if (typeof row.updated_at !== 'string' || !row.updated_at) return null;
   if (typeof row.device_id !== 'string') return null;
   if (table === 'tracker' && row.sort_order === null) row.sort_order = 0;
-  if (table === 'tracker' && row.achievements !== null && row.achievements !== 0 && row.achievements !== 1) row.achievements = null;
-  if (table === 'tracker' && row.tile !== null && !(TILE_SIZES as readonly unknown[]).includes(row.tile)) row.tile = null;
+  if (table === 'tracker' && row.achievements !== null && row.achievements !== 0 && row.achievements !== 1)
+    row.achievements = null;
+  if (table === 'tracker' && row.tile !== null && !(TILE_SIZES as readonly unknown[]).includes(row.tile))
+    row.tile = null;
   if (table === 'tracker' && row.span !== null && row.span !== 0 && row.span !== 1) row.span = null;
-  if (table === 'event' && row.ended_at !== null && (typeof row.ended_at !== 'string' || Number.isNaN(Date.parse(row.ended_at)))) row.ended_at = null;
+  if (
+    table === 'event' &&
+    row.ended_at !== null &&
+    (typeof row.ended_at !== 'string' || Number.isNaN(Date.parse(row.ended_at)))
+  )
+    row.ended_at = null;
   if (table === 'tracker' && row.show_next !== null && row.show_next !== 0 && row.show_next !== 1) row.show_next = null;
   if (table === 'tracker') row.display = validDisplay(row.display);
   if (table === 'tracker' && row.grp !== null && (typeof row.grp !== 'string' || !row.grp.trim())) row.grp = null;
-  if (table === 'tracker' && row.tags !== null && (typeof row.tags !== 'string' || !isTagList(row.tags))) row.tags = null;
+  if (table === 'tracker' && row.tags !== null && (typeof row.tags !== 'string' || !isTagList(row.tags)))
+    row.tags = null;
   if (table === 'tracker' && row.pinned !== null && row.pinned !== 1) row.pinned = null;
   if (table === 'tracker' && row.hide_log !== null && row.hide_log !== 1) row.hide_log = null;
   if (table === 'tracker' && row.manual !== null && row.manual !== 0 && row.manual !== 1) row.manual = null;

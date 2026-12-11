@@ -22,13 +22,49 @@
 </ul>
 
 <style>
-  .ach { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-  li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); opacity: 0.6; }
-  li.unlocked { opacity: 1; }
-  li.active { border-color: var(--good); }
-  .medal { font-size: 1.6rem; }
-  .txt { display: grid; gap: 2px; flex: 1; min-width: 0; }
-  .name { font-weight: 600; font-size: 0.95rem; }
-  .state { font-size: 0.75rem; color: var(--muted); }
-  .progress { height: 4px; margin-top: 2px; }
+  .ach {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+  li {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    opacity: 0.6;
+  }
+  li.unlocked {
+    opacity: 1;
+  }
+  li.active {
+    border-color: var(--good);
+  }
+  .medal {
+    font-size: 1.6rem;
+  }
+  .txt {
+    display: grid;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+  }
+  .name {
+    font-weight: 600;
+    font-size: 0.95rem;
+  }
+  .state {
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .progress {
+    height: 4px;
+    margin-top: 2px;
+  }
 </style>

@@ -11,7 +11,13 @@ describe('Strava export', () => {
   });
 
   it('proposes the tracker of the same name, else a new one', () => {
-    const c = defaultChoices(['Run', 'Ride'], [{ id: 't1', name: ' run ', archived_at: null }, { id: 't2', name: 'Ride', archived_at: '2026-01-01' }]);
+    const c = defaultChoices(
+      ['Run', 'Ride'],
+      [
+        { id: 't1', name: ' run ', archived_at: null },
+        { id: 't2', name: 'Ride', archived_at: '2026-01-01' },
+      ],
+    );
     expect(c.Run).toEqual({ kind: 'tracker', id: 't1' });
     expect(c.Ride).toEqual({ kind: 'new', name: 'Ride' });
   });
@@ -32,7 +38,12 @@ describe('Strava export', () => {
     expect(m.Run.tracker_id).toBe('t1');
     expect(m.Run.span).toBe(true);
     expect(m.Run.fields?.distance).toEqual({ id: 'f1', factor: 1000 });
-    expect(m.Ride.create).toEqual({ name: 'Ride', icon: '🗺️', group: 'Strava', fields: ['Distance', 'Duration', 'Elevation gain'] });
+    expect(m.Ride.create).toEqual({
+      name: 'Ride',
+      icon: '🗺️',
+      group: 'Strava',
+      fields: ['Distance', 'Duration', 'Elevation gain'],
+    });
   });
 });
 
@@ -85,7 +96,12 @@ describe('server calls', () => {
   });
 
   it('starts a run and reads its progress', async () => {
-    const f = vi.fn(async (_url: string, init?: RequestInit) => new Response(init?.method === 'POST' ? null : '{"state":"done"}', { status: init?.method === 'POST' ? 202 : 200 }));
+    const f = vi.fn(
+      async (_url: string, init?: RequestInit) =>
+        new Response(init?.method === 'POST' ? null : '{"state":"done"}', {
+          status: init?.method === 'POST' ? 202 : 200,
+        }),
+    );
     vi.stubGlobal('fetch', f);
     await run('j', {}, false);
     expect(JSON.parse(f.mock.calls[0][1]!.body as string)).toEqual({ mapping: {}, keep_files: false });

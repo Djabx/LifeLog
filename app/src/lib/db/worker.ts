@@ -37,11 +37,13 @@ async function openPool(sqlite3: any) {
   }
 }
 
-const isLocked = (e: unknown) => e instanceof DOMException && (e.name === 'NoModificationAllowedError' || e.name === 'InvalidStateError');
+const isLocked = (e: unknown) =>
+  e instanceof DOMException && (e.name === 'NoModificationAllowedError' || e.name === 'InvalidStateError');
 
 function issueOf(e: unknown): StorageIssue {
   if (isLocked(e)) return 'locked';
-  if (!self.isSecureContext || !navigator.storage?.getDirectory || String(e).includes('Missing required OPFS')) return 'unsupported';
+  if (!self.isSecureContext || !navigator.storage?.getDirectory || String(e).includes('Missing required OPFS'))
+    return 'unsupported';
   return 'error';
 }
 
@@ -54,7 +56,13 @@ const ready = (async () => {
     const pool = await openPool(sqlite3);
     const db = new pool.OpfsSAHPoolDb('/lifelog.sqlite3');
     if (channel) channel.onmessage = (m) => m.data === 'claim' && handOver(db, pool);
-    return createApi(sqlite3, new SqliteSql(sqlite3, db), true, null, await OpfsBlobs.open().catch(() => new MemoryBlobs()));
+    return createApi(
+      sqlite3,
+      new SqliteSql(sqlite3, db),
+      true,
+      null,
+      await OpfsBlobs.open().catch(() => new MemoryBlobs()),
+    );
   } catch (e) {
     console.warn('[LifeLog] OPFS indisponible, base en mémoire uniquement.', e);
     return createApi(sqlite3, SqliteSql.memory(sqlite3), false, { issue: issueOf(e), detail: String(e) });

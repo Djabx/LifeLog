@@ -2,13 +2,23 @@
   import { kindLabel } from '../../lib/account-names';
   import { t } from '../../lib/i18n/index.svelte';
   import { api } from '../../lib/sync/client';
-  import { defaultInstance, FORGE_ICONS, FORGE_KINDS, host, normalizeInstance, tokenPage, type ForgeAccount, type ForgeKind } from '../../lib/forges';
+  import {
+    defaultInstance,
+    FORGE_ICONS,
+    FORGE_KINDS,
+    host,
+    normalizeInstance,
+    tokenPage,
+    type ForgeAccount,
+    type ForgeKind,
+  } from '../../lib/forges';
 
   /**
    * Adds a forge account (GitHub, GitLab, Forgejo/Gitea) with a read-only token. The server
    * checks the token, keeps it encrypted, and the account can then feed any tracker.
    */
-  let { oncreated, oncancel }: { oncreated: (account: ForgeAccount, repos: number) => void; oncancel?: () => void } = $props();
+  let { oncreated, oncancel }: { oncreated: (account: ForgeAccount, repos: number) => void; oncancel?: () => void } =
+    $props();
 
   let kind = $state<ForgeKind>('github');
   let instance = $state(defaultInstance('github'));
@@ -45,19 +55,41 @@
 <div class="account-form">
   <div class="segmented" role="group" aria-label={t('accounts.kind')}>
     {#each FORGE_KINDS as k (k)}
-      <button type="button" aria-pressed={kind === k} onclick={() => pickKind(k)}>{FORGE_ICONS[k]} {kindLabel(k)}</button>
+      <button type="button" aria-pressed={kind === k} onclick={() => pickKind(k)}>
+        {FORGE_ICONS[k]}
+        {kindLabel(k)}
+      </button>
     {/each}
   </div>
   <label class="field">
     <span>{t('forge.instance')}</span>
-    <input type="text" class="mono" bind:value={instance} oninput={() => (error = '')} placeholder={kind === 'forgejo' ? 'git.example.org' : defaultInstance(kind)} autocomplete="off" spellcheck="false" />
+    <input
+      type="text"
+      class="mono"
+      bind:value={instance}
+      oninput={() => (error = '')}
+      placeholder={kind === 'forgejo' ? 'git.example.org' : defaultInstance(kind)}
+      autocomplete="off"
+      spellcheck="false"
+    />
   </label>
   <label class="field">
     <span>{t('forge.token')}</span>
-    <input type="password" class="mono" bind:value={token} oninput={() => (error = '')} autocomplete="off" spellcheck="false" />
+    <input
+      type="password"
+      class="mono"
+      bind:value={token}
+      oninput={() => (error = '')}
+      autocomplete="off"
+      spellcheck="false"
+    />
   </label>
   {#if tokenUrl}
-    <p class="small"><a href={tokenUrl} target="_blank" rel="noreferrer">{t('forge.tokenLink', { host: host(normalizeInstance(instance || defaultInstance(kind))) })}</a></p>
+    <p class="small">
+      <a href={tokenUrl} target="_blank" rel="noreferrer">
+        {t('forge.tokenLink', { host: host(normalizeInstance(instance || defaultInstance(kind))) })}
+      </a>
+    </p>
   {/if}
   <p class="small muted">{t(`forge.tokenHelp.${kind}`)}</p>
   <p class="banner warn small">{t('forge.privacy')}</p>
@@ -65,15 +97,36 @@
   {#if error}<p class="banner warn small" role="alert">{error}</p>{/if}
   <div class="row end">
     {#if oncancel}<button type="button" class="btn" onclick={oncancel}>{t('common.cancel')}</button>{/if}
-    <button type="button" class="btn primary" disabled={busy || !token.trim() || (kind === 'forgejo' && !instance.trim())} onclick={add}>{t('accounts.add')}</button>
+    <button
+      type="button"
+      class="btn primary"
+      disabled={busy || !token.trim() || (kind === 'forgejo' && !instance.trim())}
+      onclick={add}
+    >
+      {t('accounts.add')}
+    </button>
   </div>
 </div>
 
 <style>
-  .account-form { display: grid; gap: 12px; }
-  .mono { font-family: ui-monospace, monospace; font-size: 0.9rem; }
-  .field { margin-bottom: 0; }
-  .banner { margin: 0; }
-  .end { justify-content: flex-end; }
-  p { margin: 0; }
+  .account-form {
+    display: grid;
+    gap: 12px;
+  }
+  .mono {
+    font-family: ui-monospace, monospace;
+    font-size: 0.9rem;
+  }
+  .field {
+    margin-bottom: 0;
+  }
+  .banner {
+    margin: 0;
+  }
+  .end {
+    justify-content: flex-end;
+  }
+  p {
+    margin: 0;
+  }
 </style>

@@ -25,7 +25,9 @@ describe('demo data', () => {
   });
 
   it('is in the past, except one planned concert', () => {
-    const future = demoData(NOW).flatMap((d) => d.events.filter((e) => Date.parse(e.occurred_at) > NOW).map(() => d.tracker.icon));
+    const future = demoData(NOW).flatMap((d) =>
+      d.events.filter((e) => Date.parse(e.occurred_at) > NOW).map(() => d.tracker.icon),
+    );
     expect(future).toEqual(['🎸']);
   });
 

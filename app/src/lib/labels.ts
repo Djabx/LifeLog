@@ -11,7 +11,10 @@ function plural(key: Key, n: number): string {
 export function achievementLabel(a: Achievement): string {
   switch (a.kind) {
     case 'abstinence':
-      return plural(a.unit === 'day' ? 'ach.abstinence.day' : a.unit === 'month' ? 'ach.abstinence.month' : 'ach.abstinence.year', a.value);
+      return plural(
+        a.unit === 'day' ? 'ach.abstinence.day' : a.unit === 'month' ? 'ach.abstinence.month' : 'ach.abstinence.year',
+        a.value,
+      );
     case 'count':
       return plural('ach.count', a.value);
     case 'streak':

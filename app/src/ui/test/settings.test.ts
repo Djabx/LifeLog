@@ -5,7 +5,16 @@ import { loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
 import type { TrackerInput } from '../../lib/types';
 
-const base: TrackerInput = { name: 'Water', icon: '💧', color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null };
+const base: TrackerInput = {
+  name: 'Water',
+  icon: '💧',
+  color: null,
+  polarity: 'good',
+  display_mode: 'frequency',
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+};
 
 let server: FakeServer;
 let downloads: { name: string; blob: Blob }[];
@@ -46,7 +55,11 @@ describe('settings', () => {
       await user.click(screen.getByRole('button', { name }));
       await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled());
     }
-    expect(downloads.map((d) => d.name.replace(/\d{4}-\d\d-\d\d/, 'DATE'))).toEqual(['lifelog-DATE.lifelog.sqlite', 'lifelog-DATE.json', 'lifelog-DATE.csv']);
+    expect(downloads.map((d) => d.name.replace(/\d{4}-\d\d-\d\d/, 'DATE'))).toEqual([
+      'lifelog-DATE.lifelog.sqlite',
+      'lifelog-DATE.json',
+      'lifelog-DATE.csv',
+    ]);
   });
 
   it('reports an export error', async () => {
@@ -92,7 +105,19 @@ describe('settings', () => {
     const user = userEvent.setup();
     await loadApp('#/settings', (api) => {
       const t = api.saveTracker({ ...base }, []);
-      api.importHealth(t.id, [{ id: 'e1', key: 'bp', uid: 'u1', start: '2026-12-02T07:00:00.000Z', end: null, tz_offset: 60, measures: null, note: null, hash: 'h' }]);
+      api.importHealth(t.id, [
+        {
+          id: 'e1',
+          key: 'bp',
+          uid: 'u1',
+          start: '2026-12-02T07:00:00.000Z',
+          end: null,
+          tz_offset: 60,
+          measures: null,
+          note: null,
+          hash: 'h',
+        },
+      ]);
     });
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
     await user.click(await screen.findByRole('button', { name: /^External accounts/ }));
@@ -199,7 +224,9 @@ describe('settings', () => {
 
   it('opens an archived tracker', async () => {
     const user = userEvent.setup();
-    const m = await loadApp('#/settings', (api) => api.setArchived(api.saveTracker({ ...base, name: 'Old' }, []).id, true));
+    const m = await loadApp('#/settings', (api) =>
+      api.setArchived(api.saveTracker({ ...base, name: 'Old' }, []).id, true),
+    );
     await user.click(await screen.findByRole('button', { name: /^Archived trackers/ }));
     await user.click(screen.getByRole('button', { name: '💧 Old' }));
     await waitFor(() => expect(m.router.route.name).toBe('tracker'));
@@ -208,7 +235,9 @@ describe('settings', () => {
 
   it('warns about data kept in memory only', async () => {
     const user = userEvent.setup();
-    await loadApp('#/settings', { storage: { persistent: false, problem: { issue: 'unsupported', detail: 'no OPFS' } } });
+    await loadApp('#/settings', {
+      storage: { persistent: false, problem: { issue: 'unsupported', detail: 'no OPFS' } },
+    });
     expect(await screen.findByRole('button', { name: /^Data/ })).toHaveTextContent('Data not saved');
     await user.click(fold('Data'));
     expect(screen.getByText(/cannot save data on this device/)).toBeInTheDocument();

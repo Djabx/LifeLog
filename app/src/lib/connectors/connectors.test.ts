@@ -33,7 +33,10 @@ describe('connector manifests', () => {
     for (const [what, bad] of [
       ['an unknown key', { ...lichess, nope: 1 }],
       ['no live part for a live connector', { ...lichess, live: undefined }],
-      ['no import part for an import connector', { ...(MANIFESTS.health as unknown as Record<string, unknown>), import: undefined }],
+      [
+        'no import part for an import connector',
+        { ...(MANIFESTS.health as unknown as Record<string, unknown>), import: undefined },
+      ],
       ['a bad dedupe', { ...lichess, dedupe: { group: 'outing' } }],
       ['a bad id', { ...lichess, id: 'Lichess' }],
       ['a bad auth', { ...lichess, auth: ['password'] }],
@@ -56,7 +59,9 @@ describe('connector manifests', () => {
       if (m.dedupe) ranks.set(m.dedupe.group, [...(ranks.get(m.dedupe.group) ?? []), m.dedupe.rank]);
     }
     for (const [group, r] of ranks) expect(new Set(r).size, `ranks of ${group} must differ`).toBe(r.length);
-    const tags = Object.values(MANIFESTS).map((m) => m.tag).filter(Boolean);
+    const tags = Object.values(MANIFESTS)
+      .map((m) => m.tag)
+      .filter(Boolean);
     expect(new Set(tags).size).toBe(tags.length);
   });
 
@@ -85,13 +90,22 @@ describe('connector manifests', () => {
       const f = m.form!;
       const keys = f.fields.map((x) => x.key);
       expect(new Set(keys).size, `${m.id} keys`).toBe(keys.length);
-      const texts = [f.intro, f.outro, ...f.fields.flatMap((x) => [x.label, x.help, x.help_stored, x.link?.label, x.needs?.message])].filter(Boolean) as string[];
+      const texts = [
+        f.intro,
+        f.outro,
+        ...f.fields.flatMap((x) => [x.label, x.help, x.help_stored, x.link?.label, x.needs?.message]),
+      ].filter(Boolean) as string[];
       for (const k of texts) {
         expect(k in fr, `${m.id}: ${k} in fr`).toBe(true);
         expect(k in en, `${m.id}: ${k} in en`).toBe(true);
       }
-      for (const x of f.fields) if (x.needs) expect(f.fields.find((y) => y.key === x.needs!.field)?.type, `${m.id}.${x.key} needs a secret`).toBe('secret');
-      for (const g of f.at_least_one ?? []) for (const k of g) expect(f.fields.find((y) => y.key === k)?.type, `${m.id}.${k}`).toBe('checkbox');
+      for (const x of f.fields)
+        if (x.needs)
+          expect(f.fields.find((y) => y.key === x.needs!.field)?.type, `${m.id}.${x.key} needs a secret`).toBe(
+            'secret',
+          );
+      for (const g of f.at_least_one ?? [])
+        for (const k of g) expect(f.fields.find((y) => y.key === k)?.type, `${m.id}.${k}`).toBe('checkbox');
     }
   });
 

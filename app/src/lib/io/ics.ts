@@ -42,7 +42,13 @@ export function readSource(raw: string | null | undefined): EventSource | null {
   if (!raw) return null;
   try {
     const s = JSON.parse(raw);
-    return s && typeof s === 'object' && typeof s.uid === 'string' && (typeof s.cal === 'string' || typeof s.feed === 'string') && typeof s.health !== 'string' ? (s as EventSource) : null;
+    return s &&
+      typeof s === 'object' &&
+      typeof s.uid === 'string' &&
+      (typeof s.cal === 'string' || typeof s.feed === 'string') &&
+      typeof s.health !== 'string'
+      ? (s as EventSource)
+      : null;
   } catch {
     return null;
   }
@@ -124,7 +130,12 @@ export function zoneOffset(ms: number, tz: string): number {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: tz,
     hourCycle: 'h23',
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
   }).formatToParts(new Date(ms));
   const n = (t: string) => Number(parts.find((p) => p.type === t)?.value);
   const local = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second'));
@@ -151,7 +162,9 @@ function parseTime(p: Prop, defaultTz: string): { ms: number; offset: number; al
 
 /** Reads the events of a calendar file. Floating times use the calendar's zone, else `defaultTz`. */
 export function parseIcs(text: string, defaultTz: string = Intl.DateTimeFormat().resolvedOptions().timeZone): Calendar {
-  const props = unfold(text).map(parseLine).filter((p): p is Prop => p !== null);
+  const props = unfold(text)
+    .map(parseLine)
+    .filter((p): p is Prop => p !== null);
   let name: string | null = null;
   let tz = defaultTz;
   for (const p of props) {
@@ -225,7 +238,11 @@ export interface CalendarImportOptions {
   now?: number;
 }
 
-export async function calendarItems(trackerId: string, cal: Calendar, opts: CalendarImportOptions = {}): Promise<CalendarItem[]> {
+export async function calendarItems(
+  trackerId: string,
+  cal: Calendar,
+  opts: CalendarImportOptions = {},
+): Promise<CalendarItem[]> {
   const filter = opts.titleFilter?.trim().toLocaleLowerCase();
   const now = opts.now ?? Date.now();
   const kept = cal.events

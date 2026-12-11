@@ -48,7 +48,12 @@ describe('create', () => {
     expect(text(asked!.challenge as ArrayBuffer)).toBe('challenge>');
     expect(text(asked!.user.id as ArrayBuffer)).toBe('user');
     expect(text(asked!.excludeCredentials![0].id as ArrayBuffer)).toBe('old');
-    expect(asked!.authenticatorSelection).toEqual({ authenticatorAttachment: 'platform', residentKey: 'required', requireResidentKey: true, userVerification: 'required' });
+    expect(asked!.authenticatorSelection).toEqual({
+      authenticatorAttachment: 'platform',
+      residentKey: 'required',
+      requireResidentKey: true,
+      userVerification: 'required',
+    });
     // The server's options are left alone.
     expect(options.publicKey.challenge).toBe(b64url('challenge>'));
 
@@ -63,7 +68,15 @@ describe('create', () => {
 
   it('works without optional parts', async () => {
     stubCredentials({
-      create: vi.fn(async () => ({ id: 'c', rawId: enc('r'), type: 'public-key', response: { attestationObject: enc('a'), clientDataJSON: enc('d') } }) as unknown as Credential),
+      create: vi.fn(
+        async () =>
+          ({
+            id: 'c',
+            rawId: enc('r'),
+            type: 'public-key',
+            response: { attestationObject: enc('a'), clientDataJSON: enc('d') },
+          }) as unknown as Credential,
+      ),
     });
     const out = await create({ publicKey: { challenge: b64url('c'), user: { id: b64url('u') } } });
     expect(out.extensions).toEqual({});
@@ -87,11 +100,18 @@ describe('get', () => {
           rawId: enc('raw'),
           type: 'public-key',
           getClientExtensionResults: () => ({}),
-          response: { authenticatorData: enc('auth'), clientDataJSON: enc('{}'), signature: enc('sig'), userHandle: enc('user') },
+          response: {
+            authenticatorData: enc('auth'),
+            clientDataJSON: enc('{}'),
+            signature: enc('sig'),
+            userHandle: enc('user'),
+          },
         } as unknown as Credential;
       }),
     });
-    const out = await get({ publicKey: { challenge: b64url('hi'), allowCredentials: [{ type: 'public-key', id: b64url('k') }] } });
+    const out = await get({
+      publicKey: { challenge: b64url('hi'), allowCredentials: [{ type: 'public-key', id: b64url('k') }] },
+    });
     expect(text(asked!.challenge as ArrayBuffer)).toBe('hi');
     expect(text(asked!.allowCredentials![0].id as ArrayBuffer)).toBe('k');
     expect(out).toEqual({
@@ -99,7 +119,12 @@ describe('get', () => {
       rawId: b64url('raw'),
       type: 'public-key',
       extensions: {},
-      response: { authenticatorData: b64url('auth'), clientDataJSON: b64url('{}'), signature: b64url('sig'), userHandle: b64url('user') },
+      response: {
+        authenticatorData: b64url('auth'),
+        clientDataJSON: b64url('{}'),
+        signature: b64url('sig'),
+        userHandle: b64url('user'),
+      },
     });
   });
 
@@ -108,7 +133,12 @@ describe('get', () => {
     stubCredentials({
       get: vi.fn(async (o?: CredentialRequestOptions) => {
         asked = o!.publicKey;
-        return { id: 'c', rawId: enc('r'), type: 'public-key', response: { authenticatorData: enc('a'), clientDataJSON: enc('d'), signature: enc('s'), userHandle: null } } as unknown as Credential;
+        return {
+          id: 'c',
+          rawId: enc('r'),
+          type: 'public-key',
+          response: { authenticatorData: enc('a'), clientDataJSON: enc('d'), signature: enc('s'), userHandle: null },
+        } as unknown as Credential;
       }),
     });
     const out = await get({ publicKey: { challenge: b64url('x') } });

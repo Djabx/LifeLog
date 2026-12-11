@@ -4,7 +4,15 @@ import { readZipEntries, ZipWriter } from './zip';
 import { rawApi, resetDb } from '../../test/db';
 import { db } from '../db/client';
 
-const base = { icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null } as const;
+const base = {
+  icon: null,
+  color: null,
+  polarity: 'neutral',
+  display_mode: 'frequency',
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+} as const;
 
 beforeEach(async () => {
   await resetDb();
@@ -14,9 +22,17 @@ async function arrange() {
   const api = await rawApi();
   const tracker = await api.saveTracker({ ...base, name: 'Run' }, []);
   const event = await api.saveEvent({ tracker_id: tracker.id });
-  const a = await api.addAttachment(event.id, { name: 'a.gpx', mime: 'application/gpx+xml', bytes: new Uint8Array([1, 2, 3]) });
+  const a = await api.addAttachment(event.id, {
+    name: 'a.gpx',
+    mime: 'application/gpx+xml',
+    bytes: new Uint8Array([1, 2, 3]),
+  });
   const other = await api.saveEvent({ tracker_id: tracker.id });
-  const b = await api.addAttachment(other.id, { name: 'copy.gpx', mime: 'application/gpx+xml', bytes: new Uint8Array([1, 2, 3]) });
+  const b = await api.addAttachment(other.id, {
+    name: 'copy.gpx',
+    mime: 'application/gpx+xml',
+    bytes: new Uint8Array([1, 2, 3]),
+  });
   return { api, event, a, b };
 }
 

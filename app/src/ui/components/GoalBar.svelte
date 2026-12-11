@@ -8,13 +8,28 @@
   const color = $derived(over ? 'var(--bad)' : goal.met ? 'var(--good)' : 'var(--accent)');
   const label = $derived(
     goal.unit === 'minutes'
-      ? t('detail.goal.progress', { current: clockDuration(goal.current * 60_000), target: clockDuration(goal.target * 60_000), when: t(`period.this.${goal.period}`) })
-      : t('detail.goal.progress', { current: goal.current, target: goal.target, when: t(`period.this.${goal.period}`) }),
+      ? t('detail.goal.progress', {
+          current: clockDuration(goal.current * 60_000),
+          target: clockDuration(goal.target * 60_000),
+          when: t(`period.this.${goal.period}`),
+        })
+      : t('detail.goal.progress', {
+          current: goal.current,
+          target: goal.target,
+          when: t(`period.this.${goal.period}`),
+        }),
   );
 </script>
 
 <div class="goal" class:compact>
-  <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax={goal.target} aria-valuenow={goal.current} aria-label={label}>
+  <div
+    class="progress"
+    role="progressbar"
+    aria-valuemin="0"
+    aria-valuemax={goal.target}
+    aria-valuenow={goal.current}
+    aria-label={label}
+  >
     <div style:width="{goal.target ? ratio * 100 : 100}%" style:background={color}></div>
   </div>
   <div class="txt">
@@ -26,7 +41,19 @@
 </div>
 
 <style>
-  .goal { display: grid; gap: 4px; margin-top: 6px; }
-  .txt { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
-  .compact .txt { font-size: 0.75rem; }
+  .goal {
+    display: grid;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .txt {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .compact .txt {
+    font-size: 0.75rem;
+  }
 </style>

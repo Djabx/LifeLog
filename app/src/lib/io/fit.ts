@@ -145,7 +145,9 @@ export function readFit(bytes: Uint8Array): FitPoint[] {
 
 /** Inflates a gzip stream (a Strava `.fit.gz`), giving up when the result passes `limit` bytes (a gzip bomb). */
 export async function gunzip(bytes: Uint8Array, limit = 25 * 1024 * 1024): Promise<Uint8Array> {
-  const stream = new Blob([bytes as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
+  const stream = new Blob([bytes as unknown as BlobPart])
+    .stream()
+    .pipeThrough(new DecompressionStream('gzip') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
   const reader = stream.getReader();
   const parts: Uint8Array[] = [];
   let total = 0;

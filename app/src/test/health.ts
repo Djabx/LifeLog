@@ -30,19 +30,96 @@ export const HEAD = `<?xml version="1.0" encoding="UTF-8"?>
 export const sampleXml = (extra = ''): string =>
   HEAD +
   [
-    recordXml({ type: 'HKQuantityTypeIdentifierBodyMass', value: '72.4', unit: 'kg', start: '2026-12-01 07:31:10 +0100', source: 'Withings' }),
-    recordXml({ type: 'HKQuantityTypeIdentifierBodyMass', value: '160', unit: 'lb', start: '2026-12-02 07:30:00 +0100', source: 'Withings' }),
-    recordXml({ type: 'HKQuantityTypeIdentifierBloodPressureSystolic', value: '122', unit: 'mmHg', start: '2026-12-02 08:00:00 +0100' }),
-    recordXml({ type: 'HKQuantityTypeIdentifierBloodPressureDiastolic', value: '78', unit: 'mmHg', start: '2026-12-02 08:00:00 +0100' }),
-    recordXml({ type: 'HKQuantityTypeIdentifierStepCount', value: '4000', unit: 'count', start: '2026-12-02 09:00:00 +0100', end: '2026-12-02 10:00:00 +0100', source: 'Apple Watch' }),
-    recordXml({ type: 'HKQuantityTypeIdentifierStepCount', value: '3000', unit: 'count', start: '2026-12-02 11:00:00 +0100', end: '2026-12-02 12:00:00 +0100', source: 'Apple Watch' }),
-    recordXml({ type: 'HKQuantityTypeIdentifierStepCount', value: '5000', unit: 'count', start: '2026-12-02 09:00:00 +0100', end: '2026-12-02 12:00:00 +0100', source: 'iPhone' }),
-    recordXml({ type: 'HKQuantityTypeIdentifierHeartRate', value: '60', unit: 'count/min', start: '2026-12-02 09:00:00 +0100' }),
-    recordXml({ type: 'HKQuantityTypeIdentifierHeartRate', value: '70', unit: 'count/min', start: '2026-12-02 15:00:00 +0100' }),
-    recordXml({ type: 'HKCategoryTypeIdentifierSleepAnalysis', value: 'HKCategoryValueSleepAnalysisAsleepCore', start: '2026-12-01 23:10:00 +0100', end: '2026-12-02 03:00:00 +0100', source: 'Apple Watch' }),
-    recordXml({ type: 'HKCategoryTypeIdentifierSleepAnalysis', value: 'HKCategoryValueSleepAnalysisAwake', start: '2026-12-02 03:00:00 +0100', end: '2026-12-02 03:10:00 +0100', source: 'Apple Watch' }),
-    recordXml({ type: 'HKCategoryTypeIdentifierSleepAnalysis', value: 'HKCategoryValueSleepAnalysisAsleepREM', start: '2026-12-02 03:10:00 +0100', end: '2026-12-02 06:55:00 +0100', source: 'Apple Watch' }),
-    recordXml({ type: 'HKCategoryTypeIdentifierSleepAnalysis', value: 'HKCategoryValueSleepAnalysisInBed', start: '2026-12-01 23:00:00 +0100', end: '2026-12-02 07:00:00 +0100', source: 'iPhone' }),
+    recordXml({
+      type: 'HKQuantityTypeIdentifierBodyMass',
+      value: '72.4',
+      unit: 'kg',
+      start: '2026-12-01 07:31:10 +0100',
+      source: 'Withings',
+    }),
+    recordXml({
+      type: 'HKQuantityTypeIdentifierBodyMass',
+      value: '160',
+      unit: 'lb',
+      start: '2026-12-02 07:30:00 +0100',
+      source: 'Withings',
+    }),
+    recordXml({
+      type: 'HKQuantityTypeIdentifierBloodPressureSystolic',
+      value: '122',
+      unit: 'mmHg',
+      start: '2026-12-02 08:00:00 +0100',
+    }),
+    recordXml({
+      type: 'HKQuantityTypeIdentifierBloodPressureDiastolic',
+      value: '78',
+      unit: 'mmHg',
+      start: '2026-12-02 08:00:00 +0100',
+    }),
+    recordXml({
+      type: 'HKQuantityTypeIdentifierStepCount',
+      value: '4000',
+      unit: 'count',
+      start: '2026-12-02 09:00:00 +0100',
+      end: '2026-12-02 10:00:00 +0100',
+      source: 'Apple Watch',
+    }),
+    recordXml({
+      type: 'HKQuantityTypeIdentifierStepCount',
+      value: '3000',
+      unit: 'count',
+      start: '2026-12-02 11:00:00 +0100',
+      end: '2026-12-02 12:00:00 +0100',
+      source: 'Apple Watch',
+    }),
+    recordXml({
+      type: 'HKQuantityTypeIdentifierStepCount',
+      value: '5000',
+      unit: 'count',
+      start: '2026-12-02 09:00:00 +0100',
+      end: '2026-12-02 12:00:00 +0100',
+      source: 'iPhone',
+    }),
+    recordXml({
+      type: 'HKQuantityTypeIdentifierHeartRate',
+      value: '60',
+      unit: 'count/min',
+      start: '2026-12-02 09:00:00 +0100',
+    }),
+    recordXml({
+      type: 'HKQuantityTypeIdentifierHeartRate',
+      value: '70',
+      unit: 'count/min',
+      start: '2026-12-02 15:00:00 +0100',
+    }),
+    recordXml({
+      type: 'HKCategoryTypeIdentifierSleepAnalysis',
+      value: 'HKCategoryValueSleepAnalysisAsleepCore',
+      start: '2026-12-01 23:10:00 +0100',
+      end: '2026-12-02 03:00:00 +0100',
+      source: 'Apple Watch',
+    }),
+    recordXml({
+      type: 'HKCategoryTypeIdentifierSleepAnalysis',
+      value: 'HKCategoryValueSleepAnalysisAwake',
+      start: '2026-12-02 03:00:00 +0100',
+      end: '2026-12-02 03:10:00 +0100',
+      source: 'Apple Watch',
+    }),
+    recordXml({
+      type: 'HKCategoryTypeIdentifierSleepAnalysis',
+      value: 'HKCategoryValueSleepAnalysisAsleepREM',
+      start: '2026-12-02 03:10:00 +0100',
+      end: '2026-12-02 06:55:00 +0100',
+      source: 'Apple Watch',
+    }),
+    recordXml({
+      type: 'HKCategoryTypeIdentifierSleepAnalysis',
+      value: 'HKCategoryValueSleepAnalysisInBed',
+      start: '2026-12-01 23:00:00 +0100',
+      end: '2026-12-02 07:00:00 +0100',
+      source: 'iPhone',
+    }),
     `<Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="47.2" durationUnit="min" sourceName="Apple Watch" sourceVersion="10" creationDate="2026-12-03 18:50:00 +0100" startDate="2026-12-03 18:00:00 +0100" endDate="2026-12-03 18:47:12 +0100">
   <MetadataEntry key="HKIndoorWorkout" value="0"/>
   <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceWalkingRunning" startDate="2026-12-03 18:00:00 +0100" endDate="2026-12-03 18:47:12 +0100" sum="8.4" unit="km"/>
@@ -79,7 +156,15 @@ export async function makeZip(files: Record<string, string>, store = false): Pro
   let offset = 0;
   for (const [name, text] of Object.entries(files)) {
     const raw = new TextEncoder().encode(text);
-    const data = store ? raw : await collect(new Blob([raw as BlobPart]).stream().pipeThrough(new CompressionStream('deflate-raw') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>));
+    const data = store
+      ? raw
+      : await collect(
+          new Blob([raw as BlobPart])
+            .stream()
+            .pipeThrough(
+              new CompressionStream('deflate-raw') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>,
+            ),
+        );
     const n = new TextEncoder().encode(name);
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);
@@ -113,4 +198,5 @@ export async function makeZip(files: Record<string, string>, store = false): Pro
   return new Blob([...parts, ...dir, new Uint8Array(end.buffer)] as BlobPart[], { type: 'application/zip' });
 }
 
-export const sampleZip = async (extra = '') => makeZip({ 'apple_health_export/export.xml': sampleXml(extra), 'apple_health_export/export_cda.xml': '<x/>' });
+export const sampleZip = async (extra = '') =>
+  makeZip({ 'apple_health_export/export.xml': sampleXml(extra), 'apple_health_export/export_cda.xml': '<x/>' });

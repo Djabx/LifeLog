@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchGames as fetchGamesBatched, fetchPuzzles as fetchPuzzlesBatched, gameItem, LichessError, lichessEventId, parseNdjson, puzzleItem, readLichessSource, type LichessGame } from './lichess';
+import {
+  fetchGames as fetchGamesBatched,
+  fetchPuzzles as fetchPuzzlesBatched,
+  gameItem,
+  LichessError,
+  lichessEventId,
+  parseNdjson,
+  puzzleItem,
+  readLichessSource,
+  type LichessGame,
+} from './lichess';
 import { originOf } from '../origin';
 
 const game = (over: Partial<LichessGame> = {}): LichessGame => ({
@@ -22,8 +32,19 @@ const game = (over: Partial<LichessGame> = {}): LichessGame => ({
 describe('gameItem', () => {
   it('reads a win from the white side, with rating change, accuracy and length', async () => {
     const it = await gameItem('t1', game(), 'Alex');
-    expect(it).toMatchObject({ lichess: 'game', uid: 'abc12345', start: '2026-12-01T10:00:00.000Z', slots: { win: 100, rating: 6, accuracy: 91.3, minutes: 7.5 } });
-    expect(it!.note).toMatchObject({ outcome: 'win', mode: 'blitz 3+2', opening: 'Sicilian Defense', opponent: 'Magnus', opponentRating: 2850 });
+    expect(it).toMatchObject({
+      lichess: 'game',
+      uid: 'abc12345',
+      start: '2026-12-01T10:00:00.000Z',
+      slots: { win: 100, rating: 6, accuracy: 91.3, minutes: 7.5 },
+    });
+    expect(it!.note).toMatchObject({
+      outcome: 'win',
+      mode: 'blitz 3+2',
+      opening: 'Sicilian Defense',
+      opponent: 'Magnus',
+      opponentRating: 2850,
+    });
     expect(it!.id).toBe(await lichessEventId('t1', 'game', 'abc12345'));
   });
 
@@ -52,7 +73,11 @@ describe('gameItem', () => {
 
 describe('puzzleItem', () => {
   it('reads a solved and a failed puzzle, one entry per attempt', async () => {
-    const a = await puzzleItem('t', { date: 1_700_000_000_000, win: true, puzzle: { id: 'p1', rating: 1700, themes: ['fork', 'pin', 'mate', 'x'] } }, 'alex');
+    const a = await puzzleItem(
+      't',
+      { date: 1_700_000_000_000, win: true, puzzle: { id: 'p1', rating: 1700, themes: ['fork', 'pin', 'mate', 'x'] } },
+      'alex',
+    );
     expect(a).toMatchObject({ lichess: 'puzzle', uid: 'p1@1700000000000', slots: { win: 100, rating: 1700 } });
     expect(a!.note).toMatchObject({ outcome: 'solved', puzzle: 'p1', themes: ['fork', 'pin', 'mate'] });
     const b = await puzzleItem('t', { date: 1_700_000_100_000, win: false, puzzle: { id: 'p1' } }, 'alex');
@@ -82,12 +107,25 @@ describe('parseNdjson', () => {
 type Opts = { since?: number; token?: string | null; fetch?: typeof fetch };
 async function fetchGames(name: string, opts: Opts & { onProgress?: (n: number) => void } = {}) {
   const out: LichessGame[] = [];
-  await fetchGamesBatched(name, (b) => { out.push(...b); opts.onProgress?.(out.length); }, opts);
+  await fetchGamesBatched(
+    name,
+    (b) => {
+      out.push(...b);
+      opts.onProgress?.(out.length);
+    },
+    opts,
+  );
   return out;
 }
 async function fetchPuzzles(token: string, opts: Opts = {}) {
   const out: unknown[] = [];
-  await fetchPuzzlesBatched(token, (b) => { out.push(...b); }, opts);
+  await fetchPuzzlesBatched(
+    token,
+    (b) => {
+      out.push(...b);
+    },
+    opts,
+  );
   return out;
 }
 
@@ -97,14 +135,28 @@ function reply(body: string, status = 200, stream = true): Response {
   // Cut in the middle of a line, to check the pieces are put back together.
   const cut = Math.floor(body.length / 2);
   const parts = [enc.encode(body.slice(0, cut)), enc.encode(body.slice(cut))];
-  return new Response(new ReadableStream({ start(c) { parts.forEach((p) => c.enqueue(p)); c.close(); } }), { status });
+  return new Response(
+    new ReadableStream({
+      start(c) {
+        parts.forEach((p) => c.enqueue(p));
+        c.close();
+      },
+    }),
+    { status },
+  );
 }
 
 describe('fetchGames / fetchPuzzles', () => {
   it('hands the lines over in batches, and counts them', async () => {
     const f = async () => reply(`${JSON.stringify(game({ id: 'a' }))}\n${JSON.stringify(game({ id: 'b' }))}\n`);
     const sizes: number[] = [];
-    const n = await fetchGamesBatched('alex', (b) => { sizes.push(b.length); }, { fetch: f as never });
+    const n = await fetchGamesBatched(
+      'alex',
+      (b) => {
+        sizes.push(b.length);
+      },
+      { fetch: f as never },
+    );
     expect(n).toBe(2);
     expect(sizes.reduce((a, b) => a + b, 0)).toBe(2);
   });
@@ -112,7 +164,12 @@ describe('fetchGames / fetchPuzzles', () => {
   it('streams ndjson cut anywhere, and asks for what it needs', async () => {
     const f = vi.fn(async () => reply(`${JSON.stringify(game({ id: 'a' }))}\n${JSON.stringify(game({ id: 'b' }))}\n`));
     const seen: number[] = [];
-    const games = await fetchGames('Al ex', { since: 5000, token: 'tok', fetch: f as never, onProgress: (n) => seen.push(n) });
+    const games = await fetchGames('Al ex', {
+      since: 5000,
+      token: 'tok',
+      fetch: f as never,
+      onProgress: (n) => seen.push(n),
+    });
     expect(games.map((g) => g.id)).toEqual(['a', 'b']);
     expect(seen.at(-1)).toBe(2);
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
@@ -142,12 +199,28 @@ describe('fetchGames / fetchPuzzles', () => {
     [429, 'rate'],
     [500, 'http'],
   ])('maps a %i answer to %s', async (status, code) => {
-    await expect(fetchGames('alex', { fetch: (async () => reply('', status, false)) as never })).rejects.toMatchObject({ code });
+    await expect(fetchGames('alex', { fetch: (async () => reply('', status, false)) as never })).rejects.toMatchObject({
+      code,
+    });
   });
 
   it('says so when Lichess cannot be reached, or the stream breaks', async () => {
-    await expect(fetchGames('alex', { fetch: (async () => { throw new TypeError('offline'); }) as never })).rejects.toBeInstanceOf(LichessError);
-    const broken = new Response(new ReadableStream({ pull() { throw new Error('reset'); } }));
-    await expect(fetchGames('alex', { fetch: (async () => broken) as never })).rejects.toMatchObject({ code: 'network' });
+    await expect(
+      fetchGames('alex', {
+        fetch: (async () => {
+          throw new TypeError('offline');
+        }) as never,
+      }),
+    ).rejects.toBeInstanceOf(LichessError);
+    const broken = new Response(
+      new ReadableStream({
+        pull() {
+          throw new Error('reset');
+        },
+      }),
+    );
+    await expect(fetchGames('alex', { fetch: (async () => broken) as never })).rejects.toMatchObject({
+      code: 'network',
+    });
   });
 });

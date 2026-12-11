@@ -1,17 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { autoDisplay, displayOptions, lockedOptions, formatDisplay, parseDisplay, resolveDisplay, validDisplay } from './display';
+import {
+  autoDisplay,
+  displayOptions,
+  lockedOptions,
+  formatDisplay,
+  parseDisplay,
+  resolveDisplay,
+  validDisplay,
+} from './display';
 
-const t = { span: null, show_next: null, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null, display: null };
+const t = {
+  span: null,
+  show_next: null,
+  display_mode: 'frequency' as const,
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+  display: null,
+};
 const goal = { goal_kind: 'max' as const, goal_count: 10, goal_period: 'week' as const };
 const f = [{ id: 'glasses' }];
 
 describe('display choice', () => {
   it('reads and writes the stored value', () => {
-    for (const s of ['since', 'count', 'span', 'next', 'avg', 'goal', 'measure:glasses:last', 'measure:glasses:sum:week', 'measure:glasses:avg:month']) {
+    for (const s of [
+      'since',
+      'count',
+      'span',
+      'next',
+      'avg',
+      'goal',
+      'measure:glasses:last',
+      'measure:glasses:sum:week',
+      'measure:glasses:avg:month',
+    ]) {
       expect(formatDisplay(parseDisplay(s))).toBe(s);
     }
-    expect(parseDisplay('measure:glasses:sum:week')).toEqual({ kind: 'measure', field: 'glasses', agg: 'sum', period: 'week' });
-    expect(parseDisplay('measure:glasses:avg:month')).toEqual({ kind: 'measure', field: 'glasses', agg: 'avg', period: 'month' });
+    expect(parseDisplay('measure:glasses:sum:week')).toEqual({
+      kind: 'measure',
+      field: 'glasses',
+      agg: 'sum',
+      period: 'week',
+    });
+    expect(parseDisplay('measure:glasses:avg:month')).toEqual({
+      kind: 'measure',
+      field: 'glasses',
+      agg: 'avg',
+      period: 'month',
+    });
     expect(validDisplay('measure:x:avg:year')).toBeNull();
     expect(validDisplay('nonsense')).toBeNull();
     expect(validDisplay('measure:x:sum:year')).toBeNull();
@@ -31,7 +67,13 @@ describe('display choice', () => {
 
   it('offers only the choices that make sense', () => {
     expect(displayOptions(t, [], false).map((d) => d.kind)).toEqual(['since', 'count', 'avg']);
-    expect(displayOptions({ ...t, span: 1, ...goal }, [], true).map((d) => d.kind)).toEqual(['span', 'since', 'next', 'avg', 'goal']);
+    expect(displayOptions({ ...t, span: 1, ...goal }, [], true).map((d) => d.kind)).toEqual([
+      'span',
+      'since',
+      'next',
+      'avg',
+      'goal',
+    ]);
     expect(displayOptions(t, f, false).map(formatDisplay)).toEqual(['since', 'count', 'measure:glasses:last', 'avg']);
     // The measure keeps its own settings once chosen.
     const chosen = parseDisplay('measure:glasses:sum:week');
@@ -39,7 +81,8 @@ describe('display choice', () => {
   });
 
   it('tells what would offer the other choices', () => {
-    const locked = (...a: Parameters<typeof lockedOptions>) => lockedOptions(...a).map((l) => `${l.display.kind}:${l.unlock}`);
+    const locked = (...a: Parameters<typeof lockedOptions>) =>
+      lockedOptions(...a).map((l) => `${l.display.kind}:${l.unlock}`);
     expect(locked(t, [], false)).toEqual(['span:span', 'next:plan', 'measure:fields', 'goal:goal']);
     // Nothing locked once everything is there; a span tracker never asks for « Number of times ».
     expect(locked({ ...t, span: 1, ...goal }, f, true)).toEqual([]);

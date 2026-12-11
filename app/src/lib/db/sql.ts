@@ -20,11 +20,15 @@ export class SqliteSql implements Sql {
   constructor(
     private readonly sqlite3: Sqlite3,
     readonly db: Oo1Db,
-  ) {
-  }
+  ) {}
 
   all<T = Row>(sql: string, params: unknown[] = []): T[] {
-    return this.db.exec({ sql, bind: params.length ? params : undefined, rowMode: 'object', returnValue: 'resultRows' }) as T[];
+    return this.db.exec({
+      sql,
+      bind: params.length ? params : undefined,
+      rowMode: 'object',
+      returnValue: 'resultRows',
+    }) as T[];
   }
 
   run(sql: string, params: unknown[] = []): number {
@@ -53,8 +57,7 @@ export class SqliteSql implements Sql {
   static fromBytes(sqlite3: Sqlite3, bytes: Uint8Array): SqliteSql {
     const db = new sqlite3.oo1.DB(':memory:', 'c');
     const p = sqlite3.wasm.allocFromTypedArray(bytes);
-    const flags =
-      sqlite3.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sqlite3.capi.SQLITE_DESERIALIZE_RESIZEABLE;
+    const flags = sqlite3.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sqlite3.capi.SQLITE_DESERIALIZE_RESIZEABLE;
     const rc = sqlite3.capi.sqlite3_deserialize(db.pointer, 'main', p, bytes.byteLength, bytes.byteLength, flags);
     if (rc !== 0) {
       db.close();

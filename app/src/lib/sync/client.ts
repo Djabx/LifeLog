@@ -42,7 +42,9 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
 
 export async function loadMe(): Promise<void> {
   try {
-    const me = await api<{ user: { id: string; display_name: string | null }; identities: typeof sync.identities }>('/api/v1/me');
+    const me = await api<{ user: { id: string; display_name: string | null }; identities: typeof sync.identities }>(
+      '/api/v1/me',
+    );
     sync.user = me.user;
     sync.identities = me.identities;
   } catch (e) {
@@ -54,7 +56,9 @@ export async function loadMe(): Promise<void> {
 }
 
 export async function passkeyLogin(): Promise<void> {
-  const { key, options } = await api<{ key: string; options: unknown }>('/auth/passkey/login/start', { method: 'POST' });
+  const { key, options } = await api<{ key: string; options: unknown }>('/auth/passkey/login/start', {
+    method: 'POST',
+  });
   const credential = await webauthn.get(options);
   await api('/auth/passkey/login/finish', { method: 'POST', json: { key, credential } });
   await afterLogin();
@@ -93,10 +97,18 @@ function splitChunks(c: ChangeSet): ChangeSet[] {
   type Key = 'purge' | 'tracker' | 'tracker_field' | 'event' | 'attachment' | 'source_look';
   const rows: [Key, Row][] = [];
   // Attachments last, after the entries they belong to.
-  for (const t of ['purge', 'tracker', 'tracker_field', 'event', 'attachment', 'source_look'] as const) for (const r of c[t] ?? []) rows.push([t, r]);
+  for (const t of ['purge', 'tracker', 'tracker_field', 'event', 'attachment', 'source_look'] as const)
+    for (const r of c[t] ?? []) rows.push([t, r]);
   const out: ChangeSet[] = [];
   for (let i = 0; i < rows.length; i += PUSH_CHUNK) {
-    const chunk: Required<ChangeSet> = { purge: [], tracker: [], tracker_field: [], event: [], attachment: [], source_look: [] };
+    const chunk: Required<ChangeSet> = {
+      purge: [],
+      tracker: [],
+      tracker_field: [],
+      event: [],
+      attachment: [],
+      source_look: [],
+    };
     for (const [t, r] of rows.slice(i, i + PUSH_CHUNK)) chunk[t].push(r);
     out.push(chunk);
   }
@@ -123,7 +135,9 @@ async function syncOnce(): Promise<void> {
   // 2. Pull remote changes.
   let changed = false;
   for (;;) {
-    const r = await api<{ changes: ChangeSet; cursor: number; has_more: boolean }>(`/api/v1/changes?since=${st.cursor}&limit=1000`);
+    const r = await api<{ changes: ChangeSet; cursor: number; has_more: boolean }>(
+      `/api/v1/changes?since=${st.cursor}&limit=1000`,
+    );
     const sum = await db.call('merge', r.changes);
     // An erasure alone (emptied trash on another device) changes what the screens show too.
     if (sum.inserted + sum.updated + (sum.byTable.purge?.inserted ?? 0) > 0) changed = true;
@@ -152,7 +166,11 @@ async function uploadFiles(): Promise<void> {
     }
     const bytes = await db.call('readBlob', p.sha256);
     if (!bytes) continue; // the content is not on this device any more: nothing to send
-    const res = await fetch(`/api/v1/blobs/${p.sha256}`, { method: 'PUT', body: bytes as unknown as BodyInit, credentials: 'same-origin' });
+    const res = await fetch(`/api/v1/blobs/${p.sha256}`, {
+      method: 'PUT',
+      body: bytes as unknown as BodyInit,
+      credentials: 'same-origin',
+    });
     if (res.status === 413 || res.status === 507) {
       sync.skippedFiles++;
       continue;

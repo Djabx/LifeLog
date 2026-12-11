@@ -7,17 +7,56 @@ export type SyncTable = (typeof SYNC_TABLES)[number];
 
 export const COLUMNS: Record<SyncTable, readonly string[]> = {
   tracker: [
-    'id', 'name', 'icon', 'color', 'polarity', 'display_mode',
-    'goal_kind', 'goal_count', 'goal_period', 'sort_order', 'archived_at', 'achievements', 'tile', 'show_next', 'span', 'display', 'manual', 'grp', 'tags', 'pinned', 'hide_log',
-    'created_at', 'updated_at', 'deleted_at', 'device_id',
+    'id',
+    'name',
+    'icon',
+    'color',
+    'polarity',
+    'display_mode',
+    'goal_kind',
+    'goal_count',
+    'goal_period',
+    'sort_order',
+    'archived_at',
+    'achievements',
+    'tile',
+    'show_next',
+    'span',
+    'display',
+    'manual',
+    'grp',
+    'tags',
+    'pinned',
+    'hide_log',
+    'created_at',
+    'updated_at',
+    'deleted_at',
+    'device_id',
   ],
   tracker_field: [
-    'id', 'tracker_id', 'name', 'unit', 'sort_order',
-    'created_at', 'updated_at', 'deleted_at', 'device_id',
+    'id',
+    'tracker_id',
+    'name',
+    'unit',
+    'sort_order',
+    'created_at',
+    'updated_at',
+    'deleted_at',
+    'device_id',
   ],
   event: [
-    'id', 'tracker_id', 'occurred_at', 'tz_offset', 'measures', 'note', 'ended_at', 'source',
-    'created_at', 'updated_at', 'deleted_at', 'device_id',
+    'id',
+    'tracker_id',
+    'occurred_at',
+    'tz_offset',
+    'measures',
+    'note',
+    'ended_at',
+    'source',
+    'created_at',
+    'updated_at',
+    'deleted_at',
+    'device_id',
   ],
 };
 
@@ -132,7 +171,19 @@ CREATE TABLE IF NOT EXISTS purge (
 `;
 
 /** Columns of an attachment row that travel through the sync (`uploaded` and `held` stay on the device). */
-export const ATTACHMENT_COLUMNS = ['id', 'event_id', 'kind', 'name', 'mime', 'size', 'sha256', 'thumb', 'created_at', 'updated_at', 'device_id'] as const;
+export const ATTACHMENT_COLUMNS = [
+  'id',
+  'event_id',
+  'kind',
+  'name',
+  'mime',
+  'size',
+  'sha256',
+  'thumb',
+  'created_at',
+  'updated_at',
+  'device_id',
+] as const;
 
 /** Columns of a source look (name and icon of a source of entries); it syncs like the rest, and is not exported. */
 export const SOURCE_LOOK_COLUMNS = ['id', 'name', 'icon', 'updated_at', 'device_id'] as const;

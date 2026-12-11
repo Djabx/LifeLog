@@ -1,4 +1,15 @@
-import { clockDuration, locale, fmtNumber, fmtRelative, fmtShortDate, fmtTime, humanDuration, sinceLabel, t, untilLabel } from './i18n/index.svelte';
+import {
+  clockDuration,
+  locale,
+  fmtNumber,
+  fmtRelative,
+  fmtShortDate,
+  fmtTime,
+  humanDuration,
+  sinceLabel,
+  t,
+  untilLabel,
+} from './i18n/index.svelte';
 import type { GoalStatus } from './domain/stats';
 import { TALLY_MAX } from './domain/tile';
 import type { Display } from './domain/display';
@@ -27,7 +38,6 @@ export interface Figure {
   spark?: { d: string; faded: boolean }[];
 }
 
-
 /**
  * « 4 verres », « 1 verre », « 12,5 km » : a value with its unit, or the field's name when it
  * has none (a name in the plural, « Verres », loses its « s » for one: under 2 in French).
@@ -42,7 +52,9 @@ function withUnit(n: number, f: TrackerField): string {
 
 /** The entry figures of a display: the tile's own, or worked out from the entries for another choice. */
 function digestFor(view: TrackerView, d: Display, now: number): Digest {
-  return JSON.stringify(d) === JSON.stringify(view.display) ? view.digest : digestOf(view.events, view.fields, d, !!view.span, now, localOffset());
+  return JSON.stringify(d) === JSON.stringify(view.display)
+    ? view.digest
+    : digestOf(view.events, view.fields, d, !!view.span, now, localOffset());
 }
 
 /** One curve per measure: a shared scale for a shared unit (blood pressure), else each its own. */
@@ -53,9 +65,15 @@ function sparkOf(events: LifeEvent[], fields: TrackerField[]): Figure['spark'] {
   return fields.map((f, i) => {
     const pts = events.map((e, x) => [x, e.measures![f.id]] as const).filter(([, y]) => y !== undefined);
     const ys = shared ? all : pts.map(([, y]) => y);
-    const lo = Math.min(...ys), hi = Math.max(...ys);
+    const lo = Math.min(...ys),
+      hi = Math.max(...ys);
     const step = 100 / (events.length - 1);
-    const d = pts.map(([x, y], k) => `${k ? 'L' : 'M'}${(x * step).toFixed(1)} ${(hi === lo ? 20 : 36 - ((y - lo) / (hi - lo)) * 32).toFixed(1)}`).join(' ');
+    const d = pts
+      .map(
+        ([x, y], k) =>
+          `${k ? 'L' : 'M'}${(x * step).toFixed(1)} ${(hi === lo ? 20 : 36 - ((y - lo) / (hi - lo)) * 32).toFixed(1)}`,
+      )
+      .join(' ');
     return { d, faded: i > 0 };
   });
 }
@@ -63,7 +81,11 @@ function sparkOf(events: LifeEvent[], fields: TrackerField[]): Figure['spark'] {
 function count(view: TrackerView): Figure {
   const s = view.stats;
   const streak = s.currentStreak > 1 ? ` · 🔥 ${t('dash.streak', { n: s.currentStreak })}` : '';
-  return { big: t('dash.today', { n: s.today }), sub: t('dash.week', { n: s.thisWeek }) + streak, small: t('dash.today', { n: s.today }) };
+  return {
+    big: t('dash.today', { n: s.today }),
+    sub: t('dash.week', { n: s.thisWeek }) + streak,
+    small: t('dash.today', { n: s.today }),
+  };
 }
 
 /** The figure of a tracker for a display choice, at `now`. */
@@ -87,7 +109,12 @@ export function figureOf(view: TrackerView, d: Display, now: number, size: TileS
       const next = view.upcoming[0];
       if (!next) {
         const lastKey = view.span ? 'span.last' : 'up.last';
-        return { big: t('up.none'), sub: s.lastAt !== null ? t(lastKey, { when: fmtRelative(s.lastAt, now) }) : '', small: t('up.none'), none: true };
+        return {
+          big: t('up.none'),
+          sub: s.lastAt !== null ? t(lastKey, { when: fmtRelative(s.lastAt, now) }) : '',
+          small: t('up.none'),
+          none: true,
+        };
       }
       const at = Date.parse(next.occurred_at);
       return {
@@ -145,7 +172,8 @@ export function figureOf(view: TrackerView, d: Display, now: number, size: TileS
       if (!g) return count(view);
       const fmt = (n: number) => (g.unit === 'minutes' ? clockDuration(n * 60_000) : String(n));
       const big = `${fmt(g.current)} / ${fmt(g.target)}`;
-      const streak = s.currentStreak > 1 && g.unit === 'count' ? ` · 🔥 ${t('dash.streak', { n: s.currentStreak })}` : '';
+      const streak =
+        s.currentStreak > 1 && g.unit === 'count' ? ` · 🔥 ${t('dash.streak', { n: s.currentStreak })}` : '';
       const tally = g.unit === 'count' && g.target > 0 && g.target <= TALLY_MAX ? g : undefined;
       return { big, sub: t(`period.this.${g.period}`) + streak, small: big, tally };
     }
@@ -165,7 +193,10 @@ export function spanSinceLabel(from: number, now: number): string {
  * What a period tracker says about itself, in one place (tile and detail page):
  * running (with its planned end, if any), else the last finished period, plus the next planned one.
  */
-export function spanFigure(view: TrackerView, now: number): { big: string; sub: string; live?: string; bar?: number; none?: boolean } {
+export function spanFigure(
+  view: TrackerView,
+  now: number,
+): { big: string; sub: string; live?: string; bar?: number; none?: boolean } {
   const sp = view.span;
   const avg = sp && sp.avgMs !== null && view.stats.count > 1 ? t('span.avg', { d: clockDuration(sp.avgMs) }) : '';
   const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
@@ -176,7 +207,10 @@ export function spanFigure(view: TrackerView, now: number): { big: string; sub: 
     if (end === null) return { big: clockDuration(now - from), live: spanSinceLabel(from, now), sub: avg };
     // A planned end is what matters: say what is left, then since when and how long it has lasted.
     const time = fmtTime(from);
-    const started = new Date(from).toDateString() === new Date(now).toDateString() ? t('span.startedTime', { time }) : t('span.startedDate', { date: fmtShortDate(from, now), time });
+    const started =
+      new Date(from).toDateString() === new Date(now).toDateString()
+        ? t('span.startedTime', { time })
+        : t('span.startedDate', { date: fmtShortDate(from, now), time });
     return {
       big: t('span.endsIn', { when: untilLabel(end, now) }),
       live: t('span.runningEnd', { date: fmtShortDate(end, now) }),

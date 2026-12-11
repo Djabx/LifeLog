@@ -12,13 +12,22 @@ type Table = keyof ChangeSet;
 type Handler = (req: { method: string; url: URL; body: unknown }) => Response | Promise<Response> | undefined;
 
 export const json = (body: unknown, status = 200) =>
-  new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  new Response(status === 204 ? null : JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
 
 export function health(over: Partial<Health['auth']> = {}): Health {
   return {
     name: 'lifelog',
     version: '0.4.1',
-    auth: { registration: true, passkey: true, passkey_registration: true, oidc: [{ id: 'authelia', name: 'Authelia' }], ...over },
+    auth: {
+      registration: true,
+      passkey: true,
+      passkey_registration: true,
+      oidc: [{ id: 'authelia', name: 'Authelia' }],
+      ...over,
+    },
   };
 }
 
@@ -43,7 +52,8 @@ export class FakeServer {
 
   /** Adds rows as if another device had pushed them. */
   seed(changes: Partial<ChangeSet>) {
-    for (const t of ['purge', 'tracker', 'tracker_field', 'event', 'attachment', 'source_look'] as const) for (const r of changes[t] ?? []) this.log.push([t, r]);
+    for (const t of ['purge', 'tracker', 'tracker_field', 'event', 'attachment', 'source_look'] as const)
+      for (const r of changes[t] ?? []) this.log.push([t, r]);
   }
 
   install() {
@@ -77,7 +87,14 @@ export class FakeServer {
       const since = Number(url.searchParams.get('since') ?? 0);
       const limit = Number(url.searchParams.get('limit') ?? 1000);
       const slice = this.log.slice(since, since + limit);
-      const changes: ChangeSet = { tracker: [], tracker_field: [], event: [], purge: [], attachment: [], source_look: [] };
+      const changes: ChangeSet = {
+        tracker: [],
+        tracker_field: [],
+        event: [],
+        purge: [],
+        attachment: [],
+        source_look: [],
+      };
       for (const [t, r] of slice) changes[t]!.push(r);
       const cursor = since + slice.length;
       return json({ changes, cursor, has_more: cursor < this.log.length });

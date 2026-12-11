@@ -12,8 +12,20 @@ describe('Store', () => {
   it('crée un compteur avec des mesures et des événements', async () => {
     const s = await newStore();
     const t = s.saveTracker(
-      { name: 'Course', icon: '🏃', color: null, polarity: 'good', display_mode: 'frequency', goal_kind: 'min', goal_count: 3, goal_period: 'week' },
-      [{ name: 'Distance', unit: 'km' }, { name: 'Durée', unit: 'min' }],
+      {
+        name: 'Course',
+        icon: '🏃',
+        color: null,
+        polarity: 'good',
+        display_mode: 'frequency',
+        goal_kind: 'min',
+        goal_count: 3,
+        goal_period: 'week',
+      },
+      [
+        { name: 'Distance', unit: 'km' },
+        { name: 'Durée', unit: 'min' },
+      ],
     );
     const fields = s.listFields(t.id);
     expect(fields.map((f) => f.name)).toEqual(['Distance', 'Durée']);
@@ -25,7 +37,19 @@ describe('Store', () => {
 
   it('lists every event page by page, without the sync stamps, skipping deleted ones', async () => {
     const s = await newStore();
-    const t = s.saveTracker({ name: 'Pas', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, [{ name: 'n', unit: null }]);
+    const t = s.saveTracker(
+      {
+        name: 'Pas',
+        icon: null,
+        color: null,
+        polarity: 'neutral',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      },
+      [{ name: 'n', unit: null }],
+    );
     const f = s.listFields(t.id)[0];
     const ids = [1, 2, 3, 4, 5].map((n) => s.saveEvent({ tracker_id: t.id, measures: { [f.id]: n } }).id);
     s.deleteEvent(ids[1]);
@@ -45,12 +69,29 @@ describe('Store', () => {
     }
     expect(seen).toEqual([1, 3, 4, 5]);
     expect(pages).toBe(3);
-    expect(s.listAllEvents().map((e) => e.measures![f.id]).sort()).toEqual([1, 3, 4, 5]);
+    expect(
+      s
+        .listAllEvents()
+        .map((e) => e.measures![f.id])
+        .sort(),
+    ).toEqual([1, 3, 4, 5]);
   });
 
   it('summarises each tracker for the home screen without keeping its entries', async () => {
     const s = await newStore();
-    const t = s.saveTracker({ name: 'Course', icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, [{ name: 'km', unit: 'km' }]);
+    const t = s.saveTracker(
+      {
+        name: 'Course',
+        icon: null,
+        color: null,
+        polarity: 'good',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      },
+      [{ name: 'km', unit: 'km' }],
+    );
     const km = s.listFields(t.id)[0].id;
     s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [km]: 5 }, note: 'old' });
     s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-02T10:00:00Z', measures: { [km]: 7 } });
@@ -67,10 +108,25 @@ describe('Store', () => {
 
   it('sums up what each file import brought', async () => {
     const s = await newStore();
-    const t = s.saveTracker({ name: 'Run', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);
+    const t = s.saveTracker(
+      {
+        name: 'Run',
+        icon: null,
+        color: null,
+        polarity: 'neutral',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      },
+      [],
+    );
     const add = (source: object, at: string) => {
       const e = s.saveEvent({ tracker_id: t.id, occurred_at: at });
-      (s as unknown as { sql: { run(q: string, p: unknown[]): void } }).sql.run('UPDATE event SET source = ?, created_at = ? WHERE id = ?', [JSON.stringify(source), at, e.id]);
+      (s as unknown as { sql: { run(q: string, p: unknown[]): void } }).sql.run(
+        'UPDATE event SET source = ?, created_at = ? WHERE id = ?',
+        [JSON.stringify(source), at, e.id],
+      );
     };
     add({ health: 'steps', uid: 'a' }, '2026-01-01T10:00:00Z');
     add({ health: 'steps', uid: 'b' }, '2026-01-03T10:00:00Z');
@@ -89,7 +145,19 @@ describe('Store', () => {
 
   it('names one sample entry per tracker and origin', async () => {
     const s = await newStore();
-    const t = s.saveTracker({ name: 'Agenda', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);
+    const t = s.saveTracker(
+      {
+        name: 'Agenda',
+        icon: null,
+        color: null,
+        polarity: 'neutral',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      },
+      [],
+    );
     s.importCalendar(t.id, 'Spectacles', [
       { id: 'a', uid: 'a', start: '2026-01-01T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
       { id: 'b', uid: 'b', start: '2026-01-02T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
@@ -104,7 +172,16 @@ describe('Store', () => {
   it('supprime logiquement, et propage la suppression par la fusion', async () => {
     const a = await newStore();
     const b = await newStore();
-    const t = a.saveTracker({ name: 'Cigarette', icon: '🚬', color: null, polarity: 'bad', display_mode: 'abstinence', goal_kind: null, goal_count: null, goal_period: null });
+    const t = a.saveTracker({
+      name: 'Cigarette',
+      icon: '🚬',
+      color: null,
+      polarity: 'bad',
+      display_mode: 'abstinence',
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    });
     const e = a.saveEvent({ tracker_id: t.id });
     b.merge(a.snapshot());
     expect(b.listEvents(t.id)).toHaveLength(1);
@@ -116,7 +193,16 @@ describe('Store', () => {
   it('fusion idempotente et commutative, le plus récent gagne', async () => {
     const a = await newStore();
     const b = await newStore();
-    const t = a.saveTracker({ name: 'Eau', icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null });
+    const t = a.saveTracker({
+      name: 'Eau',
+      icon: null,
+      color: null,
+      polarity: 'good',
+      display_mode: 'frequency',
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    });
     b.merge(a.snapshot());
     a.saveTracker({ ...t, name: 'Eau (A)' });
     await new Promise((r) => setTimeout(r, 5)); // otherwise same millisecond: tie broken by device
@@ -134,10 +220,22 @@ describe('Store', () => {
 
   it('exporte et réimporte un fichier SQLite et du JSON', async () => {
     const a = await newStore();
-    const t = a.saveTracker({ name: 'Tension', icon: '🩺', color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, [
-      { name: 'Systolique', unit: 'mm[Hg]' },
-      { name: 'Diastolique', unit: 'mm[Hg]' },
-    ]);
+    const t = a.saveTracker(
+      {
+        name: 'Tension',
+        icon: '🩺',
+        color: null,
+        polarity: 'neutral',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      },
+      [
+        { name: 'Systolique', unit: 'mm[Hg]' },
+        { name: 'Diastolique', unit: 'mm[Hg]' },
+      ],
+    );
     const [sys, dia] = a.listFields(t.id);
     a.saveEvent({ tracker_id: t.id, measures: { [sys.id]: 12.5, [dia.id]: 8 }, note: 'matin' });
 
@@ -159,16 +257,40 @@ describe('Store', () => {
 
   it('ignore les lignes invalides', async () => {
     const s = await newStore();
-    const sum = s.merge({ tracker: [{ id: 'x', name: 'Bad', polarity: 'weird', display_mode: 'frequency', created_at: 'x', updated_at: '1', device_id: 'd' }] });
+    const sum = s.merge({
+      tracker: [
+        {
+          id: 'x',
+          name: 'Bad',
+          polarity: 'weird',
+          display_mode: 'frequency',
+          created_at: 'x',
+          updated_at: '1',
+          device_id: 'd',
+        },
+      ],
+    });
     expect(sum.ignored).toBe(1);
   });
 
   it('supprime ou garde les champs de mesure à la modification', async () => {
     const s = await newStore();
-    const t = s.saveTracker({ name: 'Run', icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, [
-      { name: 'A', unit: null },
-      { name: 'B', unit: null },
-    ]);
+    const t = s.saveTracker(
+      {
+        name: 'Run',
+        icon: null,
+        color: null,
+        polarity: 'good',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      },
+      [
+        { name: 'A', unit: null },
+        { name: 'B', unit: null },
+      ],
+    );
     const [fa] = s.listFields(t.id);
     s.saveTracker({ ...t }, [{ id: fa.id, name: 'A2', unit: 'km' }]);
     const fields = s.listFields(t.id);
@@ -176,9 +298,18 @@ describe('Store', () => {
     expect(fields[0]).toMatchObject({ id: fa.id, name: 'A2', unit: 'km' });
   });
 
-  it('restaure un compteur supprimé, même après réimport d\'un export plus ancien', async () => {
+  it("restaure un compteur supprimé, même après réimport d'un export plus ancien", async () => {
     const a = await newStore();
-    const t = a.saveTracker({ name: 'Cigarette', icon: '🚬', color: null, polarity: 'bad', display_mode: 'abstinence', goal_kind: null, goal_count: null, goal_period: null });
+    const t = a.saveTracker({
+      name: 'Cigarette',
+      icon: '🚬',
+      color: null,
+      polarity: 'bad',
+      display_mode: 'abstinence',
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    });
     const kept = a.saveEvent({ tracker_id: t.id });
     const removedBefore = a.saveEvent({ tracker_id: t.id });
     a.deleteEvent(removedBefore.id);
@@ -211,7 +342,16 @@ describe('Store', () => {
     const a = new Store(sqlA);
     const b = new Store(sqlB);
     const t = a.saveTracker(
-      { name: 'Tension', icon: '🩺', color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null },
+      {
+        name: 'Tension',
+        icon: '🩺',
+        color: null,
+        polarity: 'neutral',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      },
       [{ name: 'Systole', unit: 'mm[Hg]' }],
     );
     const [f] = a.listFields(t.id);
@@ -225,7 +365,8 @@ describe('Store', () => {
     a.restoreTracker(t.id);
     expect(a.listTrackers()).toHaveLength(0);
     b.merge(a.changesSince(''));
-    const count = (sql: typeof sqlA, table: string) => sql.all<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)[0].n;
+    const count = (sql: typeof sqlA, table: string) =>
+      sql.all<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)[0].n;
     for (const sql of [sqlA, sqlB]) {
       for (const table of ['tracker', 'tracker_field', 'event']) expect(count(sql, table)).toBe(0);
       expect(sql.all('SELECT * FROM purge')).toEqual([expect.objectContaining({ id: t.id, tbl: 'tracker' })]);
@@ -242,7 +383,16 @@ describe('Store', () => {
     const sqlA = await memorySql();
     const a = new Store(sqlA);
     const b = await newStore();
-    const t = a.saveTracker({ name: 'Cigarette', icon: '🚬', color: null, polarity: 'bad', display_mode: 'abstinence', goal_kind: null, goal_count: null, goal_period: null });
+    const t = a.saveTracker({
+      name: 'Cigarette',
+      icon: '🚬',
+      color: null,
+      polarity: 'bad',
+      display_mode: 'abstinence',
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    });
     const e1 = a.saveEvent({ tracker_id: t.id });
     const e2 = a.saveEvent({ tracker_id: t.id });
     a.deleteEvent(e1.id);
@@ -266,7 +416,16 @@ describe('Store', () => {
   it('efface pour de bon les anciens compteurs vidés (∅)', async () => {
     const sql = await memorySql();
     const s = new Store(sql);
-    const t = s.saveTracker({ name: 'Vieux', icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null });
+    const t = s.saveTracker({
+      name: 'Vieux',
+      icon: null,
+      color: null,
+      polarity: 'good',
+      display_mode: 'frequency',
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    });
     s.saveEvent({ tracker_id: t.id });
     sql.run("UPDATE tracker SET name = '∅', deleted_at = ?", [new Date().toISOString()]);
     expect(s.purgeExpiredTrash()).toBe(1);
@@ -274,16 +433,31 @@ describe('Store', () => {
     expect(sql.all('SELECT id FROM event')).toEqual([]);
   });
 
-  it('vide toute la corbeille d\'un coup, partout', async () => {
+  it("vide toute la corbeille d'un coup, partout", async () => {
     const sqlA = await memorySql();
     const a = new Store(sqlA);
     const sqlB = await memorySql();
     const b = new Store(sqlB);
     const mk = (name: string, fields: { name: string; unit: string }[] = []) =>
-      a.saveTracker({ name, icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, fields);
+      a.saveTracker(
+        {
+          name,
+          icon: null,
+          color: null,
+          polarity: 'good',
+          display_mode: 'frequency',
+          goal_kind: null,
+          goal_count: null,
+          goal_period: null,
+        },
+        fields,
+      );
     const gone = mk('Parti', [{ name: 'Poids', unit: 'kg' }]);
     a.saveEvent({ tracker_id: gone.id, note: 'secret' });
-    const kept = mk('Gardé', [{ name: 'Distance', unit: 'km' }, { name: 'Durée', unit: 'min' }]);
+    const kept = mk('Gardé', [
+      { name: 'Distance', unit: 'km' },
+      { name: 'Durée', unit: 'min' },
+    ]);
     const live = a.saveEvent({ tracker_id: kept.id });
     a.deleteEvent(a.saveEvent({ tracker_id: kept.id, note: 'oups' }).id);
     const [dist] = a.listFields(kept.id);
@@ -304,11 +478,20 @@ describe('Store', () => {
     expect(a.emptyTrash()).toBe(0);
   });
 
-  it('vide la corbeille d\'un seul compteur', async () => {
+  it("vide la corbeille d'un seul compteur", async () => {
     const sql = await memorySql();
     const s = new Store(sql);
     const mk = (name: string) =>
-      s.saveTracker({ name, icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null });
+      s.saveTracker({
+        name,
+        icon: null,
+        color: null,
+        polarity: 'good',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      });
     const a = mk('A');
     const b = mk('B');
     const live = s.saveEvent({ tracker_id: a.id });
@@ -317,14 +500,25 @@ describe('Store', () => {
     const other = s.saveEvent({ tracker_id: b.id });
     s.deleteEvent(other.id);
     expect(s.emptyTrash(a.id)).toBe(2);
-    expect(sql.all('SELECT id FROM event ORDER BY id')).toEqual([{ id: live.id }, { id: other.id }].sort((x, y) => x.id.localeCompare(y.id)));
+    expect(sql.all('SELECT id FROM event ORDER BY id')).toEqual(
+      [{ id: live.id }, { id: other.id }].sort((x, y) => x.id.localeCompare(y.id)),
+    );
     expect(s.listDeletedEvents().map((e) => e.id)).toEqual([other.id]);
   });
 
   it('vide la corbeille après 30 jours', async () => {
     const s = await newStore();
     const mk = (name: string) =>
-      s.saveTracker({ name, icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null });
+      s.saveTracker({
+        name,
+        icon: null,
+        color: null,
+        polarity: 'good',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      });
     const old = mk('Ancien');
     const recent = mk('Récent');
     const kept = mk('Gardé');
@@ -346,12 +540,32 @@ describe('Store', () => {
       display_mode TEXT NOT NULL, goal_kind TEXT, goal_count INTEGER, goal_period TEXT, sort_order REAL NOT NULL DEFAULT 0,
       archived_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, device_id TEXT NOT NULL)`);
     const a = new Store(sql);
-    const t = a.saveTracker({ name: 'Tension', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null, achievements: 1 });
+    const t = a.saveTracker({
+      name: 'Tension',
+      icon: null,
+      color: null,
+      polarity: 'neutral',
+      display_mode: 'frequency',
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+      achievements: 1,
+    });
     expect(a.getTracker(t.id)!.achievements).toBe(1);
     const b = await newStore();
     b.merge(a.snapshot());
     expect(b.getTracker(t.id)!.achievements).toBe(1);
-    a.saveTracker({ id: t.id, name: 'Tension', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null });
+    a.saveTracker({
+      id: t.id,
+      name: 'Tension',
+      icon: null,
+      color: null,
+      polarity: 'neutral',
+      display_mode: 'frequency',
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    });
     expect(a.getTracker(t.id)!.achievements).toBe(1);
     // The tile size arrives the same way on an old database.
     expect(a.getTracker(t.id)!.tile).toBeNull();
@@ -359,7 +573,16 @@ describe('Store', () => {
 
   it('enregistre et synchronise la taille de la tuile, et ignore une valeur inconnue', async () => {
     const a = await newStore();
-    const input = { name: 'Poids', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'Poids',
+      icon: null,
+      color: null,
+      polarity: 'neutral' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const t = a.saveTracker({ ...input, tile: 'small' });
     const b = await newStore();
     b.merge(a.snapshot());
@@ -375,7 +598,16 @@ describe('Store', () => {
 
   it('enregistre et synchronise le compte à rebours du prochain prévu', async () => {
     const a = await newStore();
-    const input = { name: 'Concert', icon: null, color: null, polarity: 'good' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'Concert',
+      icon: null,
+      color: null,
+      polarity: 'good' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const t = a.saveTracker({ ...input, show_next: 1 });
     const b = await newStore();
     b.merge(a.snapshot());
@@ -388,7 +620,16 @@ describe('Store', () => {
 
   it('keeps or drops typing by hand, and syncs it', async () => {
     const a = await newStore();
-    const input = { name: 'Commits', icon: null, color: null, polarity: 'good' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'Commits',
+      icon: null,
+      color: null,
+      polarity: 'good' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const t = a.saveTracker(input);
     expect(a.getTracker(t.id)!.manual).toBeNull();
     a.setManual(t.id, false);
@@ -416,7 +657,16 @@ describe('Store', () => {
 
   it('keeps a tracker group, trims it, and syncs it', async () => {
     const a = await newStore();
-    const input = { name: 'Pas', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'Pas',
+      icon: null,
+      color: null,
+      polarity: 'neutral' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const t = a.saveTracker(input);
     expect(a.getTracker(t.id)!.grp).toBeNull();
     a.saveTracker({ ...input, id: t.id, grp: '  Apple Health ' });
@@ -437,12 +687,25 @@ describe('Store', () => {
 
   it('adds and removes tags on several trackers at once and reports what changed', async () => {
     const a = await newStore();
-    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'A',
+      icon: null,
+      color: null,
+      polarity: 'neutral' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const x = a.saveTracker({ ...input, grp: 'Old' });
     const y = a.saveTracker({ ...input, name: 'B' });
     const z = a.saveTracker({ ...input, name: 'C', tagList: ['New', 'Old'] });
     const before = a.setTags([x.id, y.id, z.id, 'nope'], { add: [' New '], remove: ['old'] });
-    expect(before).toEqual([{ id: x.id, tags: ['Old'] }, { id: y.id, tags: [] }, { id: z.id, tags: ['New', 'Old'] }]);
+    expect(before).toEqual([
+      { id: x.id, tags: ['Old'] },
+      { id: y.id, tags: [] },
+      { id: z.id, tags: ['New', 'Old'] },
+    ]);
     expect([x, y, z].map((t) => tagsOf(a.getTracker(t.id)!))).toEqual([['New'], ['New'], ['New']]);
     expect(a.getTracker(z.id)!.grp).toBe('New');
     expect(a.setTags([x.id], { add: ['New'] })).toEqual([]);
@@ -453,7 +716,16 @@ describe('Store', () => {
 
   it('keeps every tag when a tracker is saved again with its own first tag as group', async () => {
     const a = await newStore();
-    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'A',
+      icon: null,
+      color: null,
+      polarity: 'neutral' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const x = a.saveTracker({ ...input, tagList: ['Sport', 'Santé'] });
     a.saveTracker({ ...input, id: x.id, grp: 'Sport' });
     expect(tagsOf(a.getTracker(x.id)!)).toEqual(['Sport', 'Santé']);
@@ -465,7 +737,16 @@ describe('Store', () => {
 
   it('renames and deletes a tag everywhere, archived trackers included', async () => {
     const a = await newStore();
-    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'A',
+      icon: null,
+      color: null,
+      polarity: 'neutral' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const x = a.saveTracker({ ...input, tagList: ['Sport', 'Santé'] });
     const y = a.saveTracker({ ...input, name: 'B', tagList: ['Santé'] });
     const z = a.saveTracker({ ...input, name: 'C', tagList: ['Sport'] });
@@ -483,7 +764,16 @@ describe('Store', () => {
 
   it('reads the legacy group when tags are missing or an older client changed the group alone', async () => {
     const a = await newStore();
-    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'A',
+      icon: null,
+      color: null,
+      polarity: 'neutral' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const x = a.saveTracker({ ...input, tagList: ['Sport', 'Santé'] });
     const b = await newStore();
     b.merge(a.snapshot());
@@ -501,7 +791,16 @@ describe('Store', () => {
 
   it('pins and unpins several trackers at once and reports what changed', async () => {
     const a = await newStore();
-    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'A',
+      icon: null,
+      color: null,
+      polarity: 'neutral' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const x = a.saveTracker({ ...input, pinned: 1 });
     const y = a.saveTracker({ ...input, name: 'B' });
     expect(a.setPinned([x.id, y.id, 'nope'], true)).toEqual([y.id]);
@@ -513,7 +812,16 @@ describe('Store', () => {
 
   it('archives, trashes and restores several trackers in one go', async () => {
     const a = await newStore();
-    const input = { name: 'A', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'A',
+      icon: null,
+      color: null,
+      polarity: 'neutral' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const x = a.saveTracker(input);
     const y = a.saveTracker({ ...input, name: 'B' });
     a.saveEvent({ tracker_id: x.id });
@@ -531,7 +839,16 @@ describe('Store', () => {
 
   it('keeps pinned trackers and syncs them', async () => {
     const a = await newStore();
-    const input = { name: 'Pas', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'Pas',
+      icon: null,
+      color: null,
+      polarity: 'neutral' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const t = a.saveTracker(input);
     expect(a.getTracker(t.id)!.pinned).toBeNull();
     a.saveTracker({ ...input, id: t.id, pinned: 1 });
@@ -551,7 +868,16 @@ describe('Store', () => {
 
   it('keeps the hidden +1 button choice and syncs it', async () => {
     const a = await newStore();
-    const input = { name: 'Poids', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'Poids',
+      icon: null,
+      color: null,
+      polarity: 'neutral' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const t = a.saveTracker(input);
     expect(a.getTracker(t.id)!.hide_log).toBeNull();
     a.saveTracker({ ...input, id: t.id, hide_log: 1 });
@@ -571,7 +897,16 @@ describe('Store', () => {
 
   it('saves and syncs what the tile shows, and rejects unknown choices', async () => {
     const a = await newStore();
-    const input = { name: 'Bière', icon: null, color: null, polarity: 'bad' as const, display_mode: 'abstinence' as const, goal_kind: null, goal_count: null, goal_period: null };
+    const input = {
+      name: 'Bière',
+      icon: null,
+      color: null,
+      polarity: 'bad' as const,
+      display_mode: 'abstinence' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
     const t = a.saveTracker({ ...input, display: 'measure:f1:sum:week' });
     expect(a.getTracker(t.id)!.display).toBe('measure:f1:sum:week');
     a.saveTracker({ ...input, id: t.id });
@@ -600,15 +935,34 @@ describe('Store', () => {
 
   it('enregistre la fin des périodes et refuse une fin avant le début', async () => {
     const a = await newStore();
-    const t = a.saveTracker({ name: 'Sommeil', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null, span: 1 });
+    const t = a.saveTracker({
+      name: 'Sommeil',
+      icon: null,
+      color: null,
+      polarity: 'neutral',
+      display_mode: 'frequency',
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+      span: 1,
+    });
     expect(a.getTracker(t.id)!.span).toBe(1);
     const running = a.saveEvent({ tracker_id: t.id, occurred_at: '2026-11-27T22:10:00.000Z', ended_at: null });
     expect(running.ended_at).toBeNull();
-    const done = a.saveEvent({ id: running.id, tracker_id: t.id, occurred_at: running.occurred_at, ended_at: '2026-11-28T05:35:00.000Z' });
+    const done = a.saveEvent({
+      id: running.id,
+      tracker_id: t.id,
+      occurred_at: running.occurred_at,
+      ended_at: '2026-11-28T05:35:00.000Z',
+    });
     expect(done.ended_at).toBe('2026-11-28T05:35:00.000Z');
     // Editing the note keeps the end.
-    expect(a.saveEvent({ id: running.id, tracker_id: t.id, occurred_at: running.occurred_at, note: 'bien dormi' }).ended_at).toBe(done.ended_at);
-    expect(() => a.saveEvent({ tracker_id: t.id, occurred_at: '2026-11-28T05:00:00.000Z', ended_at: '2026-11-28T04:00:00.000Z' })).toThrow();
+    expect(
+      a.saveEvent({ id: running.id, tracker_id: t.id, occurred_at: running.occurred_at, note: 'bien dormi' }).ended_at,
+    ).toBe(done.ended_at);
+    expect(() =>
+      a.saveEvent({ tracker_id: t.id, occurred_at: '2026-11-28T05:00:00.000Z', ended_at: '2026-11-28T04:00:00.000Z' }),
+    ).toThrow();
     const b = await newStore();
     b.merge(a.snapshot());
     expect(b.listEvents(t.id)[0].ended_at).toBe(done.ended_at);
@@ -617,23 +971,75 @@ describe('Store', () => {
 });
 
 describe('Store.importHealth', () => {
-  const item = (id: string, extra: Partial<import('../health/plan').HealthItem> = {}): import('../health/plan').HealthItem => ({
-    id, key: 'bp', uid: id, start: '2026-12-02T07:00:00.000Z', end: null, tz_offset: 60, measures: null, note: null, hash: 'h1', ...extra,
+  const item = (
+    id: string,
+    extra: Partial<import('../health/plan').HealthItem> = {},
+  ): import('../health/plan').HealthItem => ({
+    id,
+    key: 'bp',
+    uid: id,
+    start: '2026-12-02T07:00:00.000Z',
+    end: null,
+    tz_offset: 60,
+    measures: null,
+    note: null,
+    hash: 'h1',
+    ...extra,
   });
   const setup = async () => {
     const s = await newStore();
-    const t = s.saveTracker({ name: 'Tension', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, [{ name: 'Sys', unit: 'mmHg' }]);
+    const t = s.saveTracker(
+      {
+        name: 'Tension',
+        icon: null,
+        color: null,
+        polarity: 'neutral',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      },
+      [{ name: 'Sys', unit: 'mmHg' }],
+    );
     return { s, t, f: s.listFields(t.id)[0].id };
   };
 
   it('gives each tracker one tag per source feeding it, next to its own tags', async () => {
     const { s, t } = await setup();
-    const mine = s.saveTracker({ name: 'Pas', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null, grp: 'Sport' }, []);
-    const hand = s.saveTracker({ name: 'Eau', icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, []);
+    const mine = s.saveTracker(
+      {
+        name: 'Pas',
+        icon: null,
+        color: null,
+        polarity: 'neutral',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+        grp: 'Sport',
+      },
+      [],
+    );
+    const hand = s.saveTracker(
+      {
+        name: 'Eau',
+        icon: null,
+        color: null,
+        polarity: 'neutral',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      },
+      [],
+    );
     s.importHealth(t.id, [item('g1')]);
     s.importHealth(mine.id, [item('g2')]);
     const e = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T10:00:00Z' });
-    (s as unknown as { sql: { run(q: string, p: unknown[]): void } }).sql.run('UPDATE event SET source = ? WHERE id = ?', [JSON.stringify({ trace: 'gpx', uid: 'strava:1', from: 'strava', h: '' }), e.id]);
+    (s as unknown as { sql: { run(q: string, p: unknown[]): void } }).sql.run(
+      'UPDATE event SET source = ? WHERE id = ?',
+      [JSON.stringify({ trace: 'gpx', uid: 'strava:1', from: 'strava', h: '' }), e.id],
+    );
     const tags = { health: 'Apple Health', strava: 'Strava', lichess: 'Lichess' };
     expect(s.tagSources(tags)).toBe(2);
     expect(tagsOf(s.getTracker(t.id)!)).toEqual(['Apple Health', 'Strava']);
@@ -667,7 +1073,10 @@ describe('Store.importHealth', () => {
 
   it('imports a big batch in linear time', async () => {
     const { s, t } = await setup();
-    const many = (n: number) => Array.from({ length: n }, (_, i) => item(`b${i}`, { start: new Date(Date.UTC(2020, 0, 1) + i * 60_000).toISOString() }));
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        item(`b${i}`, { start: new Date(Date.UTC(2020, 0, 1) + i * 60_000).toISOString() }),
+      );
     const t0 = performance.now();
     s.importHealth(t.id, many(1000));
     const small = performance.now() - t0;
@@ -692,7 +1101,12 @@ describe('Store.importHealth', () => {
     const { s, t } = await setup();
     s.importHealth(t.id, [item('e1'), item('e2')]);
     s.deleteEvent('e1');
-    expect(s.importHealth(t.id, [item('e1', { hash: 'h2' })])).toEqual({ added: 0, updated: 0, unchanged: 0, skipped: 1 });
+    expect(s.importHealth(t.id, [item('e1', { hash: 'h2' })])).toEqual({
+      added: 0,
+      updated: 0,
+      unchanged: 0,
+      skipped: 1,
+    });
     s.deleteEvent('e2');
     s.purgeEvent('e2');
     expect(s.importHealth(t.id, [item('e2')])).toMatchObject({ added: 0, skipped: 1 });
@@ -706,16 +1120,34 @@ describe('Store.importHealth', () => {
 });
 
 describe('Store: merging trackers', () => {
-  const base = { icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+  const base = {
+    icon: null,
+    color: null,
+    polarity: 'neutral' as const,
+    display_mode: 'frequency' as const,
+    goal_kind: null,
+    goal_count: null,
+    goal_period: null,
+  };
 
   async function setup() {
     const s = await newStore();
-    const walk = s.saveTracker({ ...base, name: 'Marche' }, [{ name: 'Distance', unit: 'km' }, { name: 'Durée', unit: 'min' }]);
-    const hike = s.saveTracker({ ...base, name: 'Randonnée' }, [{ name: 'Distance', unit: 'km' }, { name: 'Énergie', unit: 'kcal' }]);
+    const walk = s.saveTracker({ ...base, name: 'Marche' }, [
+      { name: 'Distance', unit: 'km' },
+      { name: 'Durée', unit: 'min' },
+    ]);
+    const hike = s.saveTracker({ ...base, name: 'Randonnée' }, [
+      { name: 'Distance', unit: 'km' },
+      { name: 'Énergie', unit: 'kcal' },
+    ]);
     const wf = s.listFields(walk.id);
     const hf = s.listFields(hike.id);
     s.saveEvent({ tracker_id: walk.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [wf[0].id]: 3 } });
-    s.saveEvent({ tracker_id: hike.id, occurred_at: '2026-01-02T10:00:00Z', measures: { [hf[0].id]: 12, [hf[1].id]: 900 } });
+    s.saveEvent({
+      tracker_id: hike.id,
+      occurred_at: '2026-01-02T10:00:00Z',
+      measures: { [hf[0].id]: 12, [hf[1].id]: 900 },
+    });
     s.saveEvent({ tracker_id: hike.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [hf[0].id]: 3 } });
     return { s, walk, hike, wf, hf };
   }
@@ -743,7 +1175,10 @@ describe('Store: merging trackers', () => {
     expect(s.listEvents(hike.id)).toHaveLength(2);
     expect(s.listEvents(walk.id)).toHaveLength(1);
     expect(s.listFields(walk.id)).toHaveLength(2);
-    expect(s.listEvents(hike.id).find((e) => e.occurred_at.startsWith('2026-01-02'))!.measures).toEqual({ [hf[0].id]: 12, [hf[1].id]: 900 });
+    expect(s.listEvents(hike.id).find((e) => e.occurred_at.startsWith('2026-01-02'))!.measures).toEqual({
+      [hf[0].id]: 12,
+      [hf[1].id]: 900,
+    });
   });
 
   it('drops a value mapped to nothing', async () => {
@@ -754,13 +1189,33 @@ describe('Store: merging trackers', () => {
 
   it('points the Apple Health rules at the target, and the next import adds nothing twice', async () => {
     const { s, walk, hike, wf, hf } = await setup();
-    s.setMeta('health.rules', JSON.stringify({ hiking: { tracker: hike.id, aggregation: 'sum', fields: { distance: hf[0].id, energy: hf[1].id } }, other: { tracker: null, aggregation: 'sum', fields: {} } }));
-    const item = (uid: string, measures: Record<string, number>) => ({ id: `x-${uid}`, key: 'hiking', uid, start: '2026-01-02T10:00:00Z', end: null, tz_offset: 0, measures, note: null, hash: 'h' });
+    s.setMeta(
+      'health.rules',
+      JSON.stringify({
+        hiking: { tracker: hike.id, aggregation: 'sum', fields: { distance: hf[0].id, energy: hf[1].id } },
+        other: { tracker: null, aggregation: 'sum', fields: {} },
+      }),
+    );
+    const item = (uid: string, measures: Record<string, number>) => ({
+      id: `x-${uid}`,
+      key: 'hiking',
+      uid,
+      start: '2026-01-02T10:00:00Z',
+      end: null,
+      tz_offset: 0,
+      measures,
+      note: null,
+      hash: 'h',
+    });
     const first = s.importHealth(hike.id, [item('a', { [hf[0].id]: 12 })]);
     expect(first.added).toBe(1);
     s.mergeTrackers(walk.id, [{ id: hike.id, fields: { [hf[0].id]: wf[0].id, [hf[1].id]: null } }]);
     const rules = JSON.parse(s.getMeta('health.rules')!);
-    expect(rules.hiking).toEqual({ tracker: walk.id, aggregation: 'sum', fields: { distance: wf[0].id, energy: null } });
+    expect(rules.hiking).toEqual({
+      tracker: walk.id,
+      aggregation: 'sum',
+      fields: { distance: wf[0].id, energy: null },
+    });
     expect(rules.other.tracker).toBeNull();
     // Same sample, but its id now derives from the target: found by its uid, not added again.
     const again = s.importHealth(walk.id, [item('a', { [wf[0].id]: 12 })]);
@@ -771,10 +1226,17 @@ describe('Store: merging trackers', () => {
   it('converts values when the units differ (metres into kilometres)', async () => {
     const s = await newStore();
     const a = s.saveTracker({ ...base, name: 'Walk' }, [{ name: 'Distance', unit: 'km' }]);
-    const b = s.saveTracker({ ...base, name: 'Old walk' }, [{ name: 'Distance', unit: 'm' }, { name: 'Weight', unit: 'kg' }]);
+    const b = s.saveTracker({ ...base, name: 'Old walk' }, [
+      { name: 'Distance', unit: 'm' },
+      { name: 'Weight', unit: 'kg' },
+    ]);
     const [af] = s.listFields(a.id);
     const bf = s.listFields(b.id);
-    s.saveEvent({ tracker_id: b.id, occurred_at: '2026-01-02T10:00:00Z', measures: { [bf[0].id]: 2500, [bf[1].id]: 70 } });
+    s.saveEvent({
+      tracker_id: b.id,
+      occurred_at: '2026-01-02T10:00:00Z',
+      measures: { [bf[0].id]: 2500, [bf[1].id]: 70 },
+    });
     s.mergeTrackers(a.id, [{ id: b.id, fields: { [bf[0].id]: af.id, [bf[1].id]: af.id } }]);
     // metres become kilometres; kg cannot convert to km, so it is copied as it is (the last one wins here)
     const [e] = s.listEvents(a.id);
@@ -820,6 +1282,16 @@ describe('source looks', () => {
     expect(a.merge(b.changesSince('')).byTable.source_look).toMatchObject({ updated: 1 });
     expect(a.sourceLooks().find((r) => r.id === 'strava')).toEqual({ id: 'strava', name: 'Sport', icon: null });
     // Rows without a key or a stamp are refused.
-    expect(a.merge({ tracker: [], tracker_field: [], event: [], source_look: [{ id: '', updated_at: 'z', name: null, icon: null, device_id: 'd' }, { id: 'k', updated_at: '', name: null, icon: null, device_id: 'd' }] }).byTable.source_look.ignored).toBe(2);
+    expect(
+      a.merge({
+        tracker: [],
+        tracker_field: [],
+        event: [],
+        source_look: [
+          { id: '', updated_at: 'z', name: null, icon: null, device_id: 'd' },
+          { id: 'k', updated_at: '', name: null, icon: null, device_id: 'd' },
+        ],
+      }).byTable.source_look.ignored,
+    ).toBe(2);
   });
 });

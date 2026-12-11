@@ -62,7 +62,10 @@ export async function zipEntryStream(blob: Blob, e: ZipEntry): Promise<ReadableS
   const start = e.offset + 30 + head.getUint16(26, true) + head.getUint16(28, true);
   const data = blob.slice(start, start + e.compressedSize).stream() as ReadableStream<Uint8Array>;
   if (e.method === 0) return data;
-  if (e.method === 8) return data.pipeThrough(new DecompressionStream('deflate-raw') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
+  if (e.method === 8)
+    return data.pipeThrough(
+      new DecompressionStream('deflate-raw') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>,
+    );
   throw new Error(`Unsupported zip compression (${e.method})`);
 }
 

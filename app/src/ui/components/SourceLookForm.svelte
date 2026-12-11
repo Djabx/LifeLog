@@ -61,9 +61,20 @@
 </div>
 
 <style>
-  .look { display: grid; gap: 12px; }
-  .field { margin-bottom: 0; }
-  .banner { margin: 0; }
-  .end { justify-content: flex-end; }
-  p { margin: 0; }
+  .look {
+    display: grid;
+    gap: 12px;
+  }
+  .field {
+    margin-bottom: 0;
+  }
+  .banner {
+    margin: 0;
+  }
+  .end {
+    justify-content: flex-end;
+  }
+  p {
+    margin: 0;
+  }
 </style>

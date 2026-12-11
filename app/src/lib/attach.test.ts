@@ -33,11 +33,21 @@ describe('makeThumb', () => {
 
   it('draws a small JPEG', async () => {
     const close = vi.fn();
-    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 800, height: 400, close })));
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 800, height: 400, close })),
+    );
     const draw = vi.fn();
-    const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: draw }), toDataURL: () => 'data:image/jpeg;base64,AAAA' };
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({ drawImage: draw }),
+      toDataURL: () => 'data:image/jpeg;base64,AAAA',
+    };
     const real = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => (tag === 'canvas' ? (canvas as unknown as HTMLElement) : real(tag)));
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) =>
+      tag === 'canvas' ? (canvas as unknown as HTMLElement) : real(tag),
+    );
     expect(await makeThumb(photo)).toBe('data:image/jpeg;base64,AAAA');
     expect(canvas.width).toBe(160);
     expect(canvas.height).toBe(80);
@@ -46,12 +56,22 @@ describe('makeThumb', () => {
   });
 
   it('gives up quietly when decoding fails or the canvas returns something else', async () => {
-    vi.stubGlobal('createImageBitmap', vi.fn(async () => { throw new Error('bad image'); }));
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => {
+        throw new Error('bad image');
+      }),
+    );
     expect(await makeThumb(photo)).toBeNull();
-    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 10, height: 10, close: () => {} })));
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 10, height: 10, close: () => {} })),
+    );
     const canvas = { getContext: () => null, toDataURL: () => 'data:,' };
     const real = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => (tag === 'canvas' ? (canvas as unknown as HTMLElement) : real(tag)));
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) =>
+      tag === 'canvas' ? (canvas as unknown as HTMLElement) : real(tag),
+    );
     expect(await makeThumb(photo)).toBeNull();
     vi.restoreAllMocks();
   });

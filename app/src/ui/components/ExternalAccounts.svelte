@@ -5,7 +5,15 @@
   import { app, toast } from '../../lib/state.svelte';
   import { api } from '../../lib/sync/client';
   import { go } from '../../lib/router.svelte';
-  import { FORGE_ICONS, forgeDefaultName, forgeIcon, forgeName, type ForgeAccount, type ForgeKind, type ForgeLink } from '../../lib/forges';
+  import {
+    FORGE_ICONS,
+    forgeDefaultName,
+    forgeIcon,
+    forgeName,
+    type ForgeAccount,
+    type ForgeKind,
+    type ForgeLink,
+  } from '../../lib/forges';
   import ForgeAccountForm from './ForgeAccountForm.svelte';
   import { caldavName, type CaldavAccount, type RemoteCalendar } from '../../lib/caldav';
   import CaldavAccountForm from './CaldavAccountForm.svelte';
@@ -25,7 +33,16 @@
   let accounts = $state<ForgeAccount[]>([]);
   let links = $state<ForgeLink[]>([]);
   let calAccounts = $state<CaldavAccount[]>([]);
-  let feeds = $state<{ id: string; tracker_id: string; account_id: string | null; name: string; last_error: string | null; last_sync_at?: string | null }[]>([]);
+  let feeds = $state<
+    {
+      id: string;
+      tracker_id: string;
+      account_id: string | null;
+      name: string;
+      last_error: string | null;
+      last_sync_at?: string | null;
+    }[]
+  >([]);
   /** Whether the server reads a Lichess account (it is a row of the same list). */
   let lichessHas = $state(false);
   let adding = $state<'pick' | 'forge' | 'caldav' | 'lichess' | null>(null);
@@ -36,7 +53,11 @@
   /** « Read on 10/12 at 08:30 », from the last reading of the links of an account. */
   const readSub = (used: { last_sync_at?: string | null }[]) => {
     const last = used.reduce<string>((m, l) => (l.last_sync_at && l.last_sync_at > m ? l.last_sync_at : m), '');
-    return !used.length ? t('accounts.unused') : last ? t('accounts.lastRead', { when: fmtDateTime(last) }) : t('accounts.neverRead');
+    return !used.length
+      ? t('accounts.unused')
+      : last
+        ? t('accounts.lastRead', { when: fmtDateTime(last) })
+        : t('accounts.neverRead');
   };
   const trackerName = (id: string) => app.trackers.find((x) => x.id === id)?.name ?? id;
 
@@ -79,7 +100,8 @@
   }
 
   /** The trackers an account feeds, each named once. */
-  const trackersOf = (used: { tracker_id: string }[]) => [...new Set(used.map((l) => trackerName(l.tracker_id)))].join(', ');
+  const trackersOf = (used: { tracker_id: string }[]) =>
+    [...new Set(used.map((l) => trackerName(l.tracker_id)))].join(', ');
 
   /** Asks twice: remove the account, then what to do with the entries it brought. */
   async function remove(path: string, msg: string, name: string) {
@@ -113,9 +135,23 @@
       >
         {#snippet settings()}
           {#each used as l (l.id)}
-            <button class="btn small" onclick={() => go(`t/${l.tracker_id}/edit?fold=forges`)}>✏️ {trackerName(l.tracker_id)}</button>
+            <button class="btn small" onclick={() => go(`t/${l.tracker_id}/edit?fold=forges`)}>
+              ✏️ {trackerName(l.tracker_id)}
+            </button>
           {/each}
-          <button class="btn small danger" onclick={() => remove(`/api/v1/forge-accounts/${a.id}`, used.length ? t('accounts.removeConfirmUsed', { name: nameOf(a), trackers: trackersOf(used) }) : t('accounts.removeConfirm', { name: nameOf(a) }), nameOf(a))}>{t('accounts.remove')}</button>
+          <button
+            class="btn small danger"
+            onclick={() =>
+              remove(
+                `/api/v1/forge-accounts/${a.id}`,
+                used.length
+                  ? t('accounts.removeConfirmUsed', { name: nameOf(a), trackers: trackersOf(used) })
+                  : t('accounts.removeConfirm', { name: nameOf(a) }),
+                nameOf(a),
+              )}
+          >
+            {t('accounts.remove')}
+          </button>
         {/snippet}
       </SourceRow>
     {/each}
@@ -126,15 +162,33 @@
         icon={lookOf(`caldav:${a.id}`)?.icon || '📆'}
         name={lookOf(`caldav:${a.id}`)?.label || calName(a)}
         sub={readSub(used)}
-        feeds={used.map((f) => ({ id: f.tracker_id, name: `${trackerName(f.tracker_id)} · ${f.name}`, error: lastError(f.last_error) }))}
+        feeds={used.map((f) => ({
+          id: f.tracker_id,
+          name: `${trackerName(f.tracker_id)} · ${f.name}`,
+          error: lastError(f.last_error),
+        }))}
         defaultName={calName(a)}
         defaultIcon="📆"
       >
         {#snippet settings()}
           {#each used as f (f.id)}
-            <button class="btn small" onclick={() => go(`t/${f.tracker_id}/edit?fold=calendar`)}>✏️ {trackerName(f.tracker_id)}</button>
+            <button class="btn small" onclick={() => go(`t/${f.tracker_id}/edit?fold=calendar`)}>
+              ✏️ {trackerName(f.tracker_id)}
+            </button>
           {/each}
-          <button class="btn small danger" onclick={() => remove(`/api/v1/caldav-accounts/${a.id}`, used.length ? t('accounts.removeConfirmCaldavUsed', { name: calName(a), trackers: trackersOf(used) }) : t('accounts.removeConfirmCaldav', { name: calName(a) }), calName(a))}>{t('accounts.remove')}</button>
+          <button
+            class="btn small danger"
+            onclick={() =>
+              remove(
+                `/api/v1/caldav-accounts/${a.id}`,
+                used.length
+                  ? t('accounts.removeConfirmCaldavUsed', { name: calName(a), trackers: trackersOf(used) })
+                  : t('accounts.removeConfirmCaldav', { name: calName(a) }),
+                calName(a),
+              )}
+          >
+            {t('accounts.remove')}
+          </button>
         {/snippet}
       </SourceRow>
     {/each}
@@ -144,7 +198,12 @@
     <p class="small muted">{t('forge.overview.none')}</p>
   {/if}
 {:else if soloLichess || adding === 'lichess'}
-  <LichessPanel onchange={(has) => { soloLichess = has; adding = null; }} />
+  <LichessPanel
+    onchange={(has) => {
+      soloLichess = has;
+      adding = null;
+    }}
+  />
 {/if}
 {#if adding === 'forge'}
   <div class="card add"><ForgeAccountForm oncreated={created} oncancel={() => (adding = null)} /></div>
@@ -154,10 +213,20 @@
   <div class="pick add" role="group" aria-label={t('accounts.pick')}>
     <p class="small muted" style="margin:0">{t('accounts.pick')}</p>
     {#if server}
-      <button class="opt" onclick={() => (adding = 'caldav')}>📆 <span><b>{t('accounts.kind.caldav')}</b><small>{t('accounts.kind.caldav.help')}</small></span></button>
-      <button class="opt" onclick={() => (adding = 'forge')}>🧑‍💻 <span><b>{t('accounts.kind.forge')}</b><small>{t('accounts.kind.forge.help')}</small></span></button>
+      <button class="opt" onclick={() => (adding = 'caldav')}>
+        📆 <span><b>{t('accounts.kind.caldav')}</b><small>{t('accounts.kind.caldav.help')}</small></span>
+      </button>
+      <button class="opt" onclick={() => (adding = 'forge')}>
+        🧑‍💻 <span><b>{t('accounts.kind.forge')}</b><small>{t('accounts.kind.forge.help')}</small></span>
+      </button>
     {/if}
-    <button class="opt" onclick={() => (adding = 'lichess')}>♟️ <span><b>{t('lichess.title')}</b><small>{server ? t('accounts.kind.lichess.server') : t('accounts.kind.lichess.solo')}</small></span></button>
+    <button class="opt" onclick={() => (adding = 'lichess')}>
+      ♟️ <span>
+        <b>{t('lichess.title')}</b><small>
+          {server ? t('accounts.kind.lichess.server') : t('accounts.kind.lichess.solo')}
+        </small>
+      </span>
+    </button>
     <button class="btn small" onclick={() => (adding = null)}>{t('common.cancel')}</button>
   </div>
 {:else if adding === null && (server || !soloLichess)}
@@ -169,12 +238,44 @@
 <ImportedSources />
 
 <style>
-  .head { margin: 0 0 4px; font-size: 1rem; }
-  .accounts { padding: 0 16px; }
-  .accounts:not(:has(li)) { display: none; }
-  .add { padding: 14px 16px; margin-top: 10px; }
-  .add-btn { margin-top: 10px; flex-wrap: wrap; }
-  .pick { display: grid; gap: 8px; margin-top: 10px; }
-  .pick .opt { display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
-  .pick .opt small { display: block; color: var(--muted); }
+  .head {
+    margin: 0 0 4px;
+    font-size: 1rem;
+  }
+  .accounts {
+    padding: 0 16px;
+  }
+  .accounts:not(:has(li)) {
+    display: none;
+  }
+  .add {
+    padding: 14px 16px;
+    margin-top: 10px;
+  }
+  .add-btn {
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  .pick {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .pick .opt {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    text-align: left;
+    padding: 10px 12px;
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .pick .opt small {
+    display: block;
+    color: var(--muted);
+  }
 </style>

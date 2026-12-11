@@ -4,7 +4,14 @@
   import { app, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
   import { fmtDate, fmtNumber, t, tOr } from '../../lib/i18n/index.svelte';
-  import { run as runImport, status, upload, type MappingEntry, type Progress, type Scan } from '../../lib/io/health-server';
+  import {
+    run as runImport,
+    status,
+    upload,
+    type MappingEntry,
+    type Progress,
+    type Scan,
+  } from '../../lib/io/health-server';
   import type { TypeSummary } from '../../lib/health/collect';
   import { KNOWN, humanize, iconOf, kindOfKey, slotsOf, type Aggregation } from '../../lib/health/catalog';
   import { META_KEY, defaultRule, matchFields, readRules, type Rule, type Rules } from '../../lib/health/plan';
@@ -116,7 +123,11 @@
               name: label(ty.key),
               icon: iconOf(ty.key),
               group: t('health.group'),
-              fields: slotsOf(ty.key).map((s) => ({ slot: s.id, name: s.id === 'value' ? label(ty.key) : slotName(s.id, s.name), unit: s.unit })),
+              fields: slotsOf(ty.key).map((s) => ({
+                slot: s.id,
+                name: s.id === 'value' ? label(ty.key) : slotName(s.id, s.name),
+                unit: s.unit,
+              })),
             },
             aggregation: rule.aggregation,
             span: sleep,
@@ -162,7 +173,9 @@
     for (const ty of chosen) {
       const rule = rules[ty.key];
       const made = p.created.find((c) => c.key === ty.key);
-      remembered[ty.key] = made ? { tracker: made.tracker_id, aggregation: rule.aggregation, fields: made.fields } : { tracker: rule.tracker, aggregation: rule.aggregation, fields: rule.fields };
+      remembered[ty.key] = made
+        ? { tracker: made.tracker_id, aggregation: rule.aggregation, fields: made.fields }
+        : { tracker: rule.tracker, aggregation: rule.aggregation, fields: rule.fields };
     }
     await db.write('setMeta', META_KEY, JSON.stringify(remembered));
     step = 'done';
@@ -192,7 +205,9 @@
   {#if step === 'busy' || step === 'running'}
     <p><b>{busyText}</b></p>
     <progress max="1" value={progress} aria-label={busyText}></progress>
-    {#if step === 'running' && result}<p class="small muted">{t('health.progress', { done: fmtNumber(result.done, 0), total: fmtNumber(result.total, 0) })}</p>{/if}
+    {#if step === 'running' && result}<p class="small muted">
+        {t('health.progress', { done: fmtNumber(result.done, 0), total: fmtNumber(result.total, 0) })}
+      </p>{/if}
     {#if step === 'busy'}<p><button class="btn small" onclick={reset}>{t('common.cancel')}</button></p>{/if}
   {:else if step === 'choose' && scan}
     <p class="small"><b>{file.name}</b> · {fmtNumber(scan.total, 0)} {t('health.elements')}</p>
@@ -200,8 +215,22 @@
       <p class="small muted">{t('health.sources')}</p>
       <div class="chips" role="group" aria-label={t('health.sources')}>
         {#each scan.sources as s (s)}
-          <button class="origin" class:off={sources.length > 0 && !sources.includes(s)} aria-pressed={sources.length === 0 || sources.includes(s)}
-            onclick={() => (sources = sources.length === 0 ? scan!.sources.filter((x) => x !== s) : sources.includes(s) ? sources.filter((x) => x !== s) : [...sources, s].length === scan!.sources.length ? [] : [...sources, s])}>{s}</button>
+          <button
+            class="origin"
+            class:off={sources.length > 0 && !sources.includes(s)}
+            aria-pressed={sources.length === 0 || sources.includes(s)}
+            onclick={() =>
+              (sources =
+                sources.length === 0
+                  ? scan!.sources.filter((x) => x !== s)
+                  : sources.includes(s)
+                    ? sources.filter((x) => x !== s)
+                    : [...sources, s].length === scan!.sources.length
+                      ? []
+                      : [...sources, s])}
+          >
+            {s}
+          </button>
         {/each}
       </div>
     {/if}
@@ -223,7 +252,11 @@
               <label for={`h-${ty.key}`}><b>{label(ty.key)}</b></label>
               <div class="small muted">{fmtNumber(ty.count, 0)} · {kindText(ty.key)} · {period(ty)}</div>
             </div>
-            <button class="btn small" aria-expanded={open === ty.key} onclick={() => (open = open === ty.key ? null : ty.key)}>
+            <button
+              class="btn small"
+              aria-expanded={open === ty.key}
+              onclick={() => (open = open === ty.key ? null : ty.key)}
+            >
               {rules[ty.key].tracker ? (trackerOf(ty.key)?.name ?? '') : t('health.dest.new')} ▾
             </button>
           </div>
@@ -251,7 +284,13 @@
                   </label>
                 {/each}
               {:else if slotsOf(ty.key).length}
-                <p class="small muted">{t('health.field.created', { names: slotsOf(ty.key).map((s) => (s.id === 'value' ? label(ty.key) : slotName(s.id, s.name))).join(', ') })}</p>
+                <p class="small muted">
+                  {t('health.field.created', {
+                    names: slotsOf(ty.key)
+                      .map((s) => (s.id === 'value' ? label(ty.key) : slotName(s.id, s.name)))
+                      .join(', '),
+                  })}
+                </p>
               {/if}
               {#if kindOfKey(ty.key) === 'quantity'}
                 <label class="field">
@@ -271,7 +310,9 @@
     </ul>
     <div class="row actions">
       <button class="btn" onclick={reset}>{t('common.back')}</button>
-      <button class="btn primary" disabled={!chosen.length} onclick={run}>{t('health.importChosen', { n: chosen.length })}</button>
+      <button class="btn primary" disabled={!chosen.length} onclick={run}>
+        {t('health.importChosen', { n: chosen.length })}
+      </button>
     </div>
   {:else}
     <p class="banner">❤️ {t('health.done', { n: result?.added ?? 0 })}</p>
@@ -282,18 +323,73 @@
 </div>
 
 <style>
-  .types { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-  .type { padding: 12px; }
-  .row { display: flex; align-items: center; gap: 10px; }
-  .grow { flex: 1; min-width: 0; }
-  .detail { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
-  .field { display: grid; gap: 2px; }
-  .dates { align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
-  .dates label { display: grid; gap: 4px; flex: 1 1 140px; min-width: 0; }
-  .dates input { min-width: 0; max-width: 100%; box-sizing: border-box; -webkit-appearance: none; appearance: none; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .all { gap: 8px; margin-bottom: 8px; }
-  .actions { justify-content: flex-end; margin-top: 12px; }
-  progress { inline-size: 100%; }
-  h3 { font-size: 1rem; margin: 16px 0 8px; }
+  .types {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 8px;
+  }
+  .type {
+    padding: 12px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .detail {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .field {
+    display: grid;
+    gap: 2px;
+  }
+  .dates {
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .dates label {
+    display: grid;
+    gap: 4px;
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .dates input {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .all {
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .actions {
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+  progress {
+    inline-size: 100%;
+  }
+  h3 {
+    font-size: 1rem;
+    margin: 16px 0 8px;
+  }
 </style>

@@ -6,19 +6,50 @@ import { FakeServer } from '../../test/server';
 import { sampleZip } from '../../test/health';
 import { rawApi } from '../../test/db';
 
-const progress = { state: 'done', phase: 'writing', done: 4, total: 4, added: 4, updated: 0, unchanged: 0, skipped: 0, ignored: 2, created: [] as unknown[], error: null as string | null };
+const progress = {
+  state: 'done',
+  phase: 'writing',
+  done: 4,
+  total: 4,
+  added: 4,
+  updated: 0,
+  unchanged: 0,
+  skipped: 0,
+  ignored: 2,
+  created: [] as unknown[],
+  error: null as string | null,
+};
 const api = vi.hoisted(() => ({ upload: vi.fn(), run: vi.fn(), status: vi.fn() }));
-vi.mock('../../lib/io/health-server', async (orig) => ({ ...(await orig<typeof import('../../lib/io/health-server')>()), ...api }));
-vi.mock('../../lib/sync/client', async (orig) => ({ ...(await orig<typeof import('../../lib/sync/client')>()), syncNow: vi.fn() }));
+vi.mock('../../lib/io/health-server', async (orig) => ({
+  ...(await orig<typeof import('../../lib/io/health-server')>()),
+  ...api,
+}));
+vi.mock('../../lib/sync/client', async (orig) => ({
+  ...(await orig<typeof import('../../lib/sync/client')>()),
+  syncNow: vi.fn(),
+}));
 import HealthImport from '../components/HealthImport.svelte';
 import Toasts from '../components/Toasts.svelte';
 import { app } from '../../lib/state.svelte';
 
-const type = (key: string, count: number, unit = '') => ({ key, count, first: '2026-12-01T08:00:00.000Z', last: '2026-12-03T08:00:00.000Z', sources: ['iPhone'], unit });
+const type = (key: string, count: number, unit = '') => ({
+  key,
+  count,
+  first: '2026-12-01T08:00:00.000Z',
+  last: '2026-12-03T08:00:00.000Z',
+  sources: ['iPhone'],
+  unit,
+});
 const scan = {
   total: 20,
   sources: ['iPhone', 'Watch'],
-  types: [type('HKQuantityTypeIdentifierStepCount', 10, 'count'), type('HKQuantityTypeIdentifierBodyMass', 2, 'kg'), type('workout:HKWorkoutActivityTypeRunning', 1), type('sleep', 4), type('bp', 3)],
+  types: [
+    type('HKQuantityTypeIdentifierStepCount', 10, 'count'),
+    type('HKQuantityTypeIdentifierBodyMass', 2, 'kg'),
+    type('workout:HKWorkoutActivityTypeRunning', 1),
+    type('sleep', 4),
+    type('bp', 3),
+  ],
 };
 const file = new File(['x'], 'export.zip');
 
@@ -43,19 +74,29 @@ describe('Apple Health import through the server', () => {
     await waitFor(() => expect(api.run).toHaveBeenCalled());
     const [id, req] = api.run.mock.calls[0];
     expect(id).toBe('j1');
-    expect(Object.keys(req.mapping).sort()).toEqual(['HKQuantityTypeIdentifierStepCount', 'sleep', 'workout:HKWorkoutActivityTypeRunning']);
+    expect(Object.keys(req.mapping).sort()).toEqual([
+      'HKQuantityTypeIdentifierStepCount',
+      'sleep',
+      'workout:HKWorkoutActivityTypeRunning',
+    ]);
     const steps = req.mapping.HKQuantityTypeIdentifierStepCount;
     expect(steps).toMatchObject({ aggregation: 'day-sum', span: false });
     expect(steps.create).toMatchObject({ name: 'Steps', group: 'Apple Health' });
     expect(steps.create.fields).toEqual([{ slot: 'value', name: 'Steps', unit: null }]);
     expect(req.mapping.sleep.span).toBe(true);
-    expect(req.mapping['workout:HKWorkoutActivityTypeRunning'].create.fields.map((f: { slot: string }) => f.slot)).toEqual(['distance', 'duration', 'energy']);
+    expect(
+      req.mapping['workout:HKWorkoutActivityTypeRunning'].create.fields.map((f: { slot: string }) => f.slot),
+    ).toEqual(['distance', 'duration', 'energy']);
     expect(req.filter).toEqual({ from: '2026-12-02', to: undefined, sources: [] });
     expect(await screen.findByText(/Import done: 4 entries added/, { selector: '.banner' })).toBeInTheDocument();
     expect(screen.getByText(/2 ignored/)).toBeInTheDocument();
     // The choices are remembered for the next import, with the trackers the server made.
     const rules = JSON.parse((await (await rawApi()).getMeta('health.rules'))!);
-    expect(Object.keys(rules).sort()).toEqual(['HKQuantityTypeIdentifierStepCount', 'sleep', 'workout:HKWorkoutActivityTypeRunning']);
+    expect(Object.keys(rules).sort()).toEqual([
+      'HKQuantityTypeIdentifierStepCount',
+      'sleep',
+      'workout:HKWorkoutActivityTypeRunning',
+    ]);
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(onclose).toHaveBeenCalled();
   });
@@ -64,12 +105,26 @@ describe('Apple Health import through the server', () => {
     let tracker = '';
     let field = '';
     await loadApp('#/settings', async (a) => {
-      const t = await a.saveTracker({ name: 'Weight', icon: '⚖️', color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, [{ name: 'Mass', unit: 'kg' }]);
+      const t = await a.saveTracker(
+        {
+          name: 'Weight',
+          icon: '⚖️',
+          color: null,
+          polarity: 'neutral',
+          display_mode: 'frequency',
+          goal_kind: null,
+          goal_count: null,
+          goal_period: null,
+        },
+        [{ name: 'Mass', unit: 'kg' }],
+      );
       tracker = t.id;
       field = (await a.listFields(t.id))[0].id;
     });
     await waitFor(() => expect(app.trackers.length).toBe(1));
-    api.status.mockResolvedValueOnce({ ...progress, state: 'running', phase: 'writing', done: 1 }).mockResolvedValue(progress);
+    api.status
+      .mockResolvedValueOnce({ ...progress, state: 'running', phase: 'writing', done: 1 })
+      .mockResolvedValue(progress);
     const user = userEvent.setup();
     render(HealthImport, { file, onclose: () => {} });
     await user.click(await screen.findByRole('checkbox', { name: 'Weight' }));
@@ -142,7 +197,10 @@ describe('Apple Health file in Settings without a server', () => {
     const user = userEvent.setup();
     await loadApp('#/settings');
     await user.click(await screen.findByRole('button', { name: /^Data|^Données/ }));
-    await user.upload(screen.getByLabelText('Import a file'), new File([await sampleZip()], 'export.zip', { type: 'application/zip' }));
+    await user.upload(
+      screen.getByLabelText('Import a file'),
+      new File([await sampleZip()], 'export.zip', { type: 'application/zip' }),
+    );
     expect(await screen.findByText(/needs a LifeLog server/)).toBeInTheDocument();
   });
 });

@@ -4,8 +4,25 @@ import { buildView } from './domain/view';
 import type { LifeEvent, Tracker } from './types';
 
 const NOW = Date.parse('2026-12-07T10:00:00Z');
-const tracker = { id: 't', name: 'Jours sans elle', polarity: 'neutral', display_mode: 'frequency', span: 1, sort_order: 0, created_at: '2026-01-01T00:00:00Z' } as unknown as Tracker;
-const period = (from: string, to: string | null): LifeEvent => ({ id: from, tracker_id: 't', occurred_at: from, ended_at: to, tz_offset: 0, measures: null, note: null }) as LifeEvent;
+const tracker = {
+  id: 't',
+  name: 'Jours sans elle',
+  polarity: 'neutral',
+  display_mode: 'frequency',
+  span: 1,
+  sort_order: 0,
+  created_at: '2026-01-01T00:00:00Z',
+} as unknown as Tracker;
+const period = (from: string, to: string | null): LifeEvent =>
+  ({
+    id: from,
+    tracker_id: 't',
+    occurred_at: from,
+    ended_at: to,
+    tz_offset: 0,
+    measures: null,
+    note: null,
+  }) as LifeEvent;
 const view = (events: LifeEvent[]) => buildView(tracker, [], events, NOW, 0);
 
 describe('spanFigure', () => {
@@ -52,9 +69,21 @@ describe('success rate tile', () => {
   it('shows the average of a measure over the month, with the measure name', async () => {
     const { figureOf } = await import('./figure');
     const f = { id: 'w', tracker_id: 't', name: 'Win', unit: '%', sort_order: 0 } as never;
-    const ev = (at: string, v: number) => ({ id: at, tracker_id: 't', occurred_at: at, tz_offset: 0, measures: { w: v }, note: null }) as LifeEvent;
+    const ev = (at: string, v: number) =>
+      ({ id: at, tracker_id: 't', occurred_at: at, tz_offset: 0, measures: { w: v }, note: null }) as LifeEvent;
     const tr = { ...tracker, span: null, display: 'measure:w:avg:month' } as Tracker;
-    const v = buildView(tr, [f], [ev('2026-12-01T10:00:00Z', 100), ev('2026-12-02T10:00:00Z', 50), ev('2026-12-03T10:00:00Z', 0), ev('2026-11-20T10:00:00Z', 0)], NOW, 0);
+    const v = buildView(
+      tr,
+      [f],
+      [
+        ev('2026-12-01T10:00:00Z', 100),
+        ev('2026-12-02T10:00:00Z', 50),
+        ev('2026-12-03T10:00:00Z', 0),
+        ev('2026-11-20T10:00:00Z', 0),
+      ],
+      NOW,
+      0,
+    );
     const fig = figureOf(v, v.display, NOW);
     expect(fig.big).toMatch(/^50 %$/);
     expect(fig.sub).toBe("Win · this month's average");

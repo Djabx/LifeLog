@@ -4,8 +4,18 @@
    * the first `current` filled. Beyond the target, the extra sticks
    * take the `overColor` colour.
    */
-  let { current, target, color, overColor = color, label }: {
-    current: number; target: number; color: string; overColor?: string; label: string;
+  let {
+    current,
+    target,
+    color,
+    overColor = color,
+    label,
+  }: {
+    current: number;
+    target: number;
+    color: string;
+    overColor?: string;
+    label: string;
   } = $props();
 
   const STEP = 9;
@@ -27,12 +37,19 @@
   const width = $derived(Math.ceil(n / 5) * (4 * STEP + GROUP_GAP + 6));
 </script>
 
-<svg class="tally" viewBox="0 0 {width} 22" width={width} height="22" role="img" aria-label={label}>
+<svg class="tally" viewBox="0 0 {width} 22" {width} height="22" role="img" aria-label={label}>
   {#each marks as m, i (i)}
     <path d={m.d} style:stroke={m.stroke} style:stroke-opacity={m.filled ? 1 : 0.25} />
   {/each}
 </svg>
 
 <style>
-  .tally { display: block; max-width: 100%; height: 22px; fill: none; stroke-width: 3.5; stroke-linecap: round; }
+  .tally {
+    display: block;
+    max-width: 100%;
+    height: 22px;
+    fill: none;
+    stroke-width: 3.5;
+    stroke-linecap: round;
+  }
 </style>

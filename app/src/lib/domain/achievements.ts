@@ -71,7 +71,8 @@ function reached(th: Threshold, from: number, to: number): boolean {
 }
 
 function ratio(th: Threshold, from: number, to: number): number {
-  const target = th.unit === 'day' ? from + th.value * DAY : addMonths(from, th.unit === 'month' ? th.value : th.value * 12);
+  const target =
+    th.unit === 'day' ? from + th.value * DAY : addMonths(from, th.unit === 'month' ? th.value : th.value * 12);
   return Math.min(1, Math.max(0, (to - from) / (target - from)));
 }
 
@@ -105,7 +106,15 @@ export function achievements(tracker: Tracker, stats: TrackerStats, goal: GoalSt
   }
 
   for (const n of good ? COUNTS : []) {
-    out.push({ id: `count-${n}`, kind: 'count', value: n, unit: 'event', unlocked: stats.count >= n, active: false, progress: Math.min(1, stats.count / n) });
+    out.push({
+      id: `count-${n}`,
+      kind: 'count',
+      value: n,
+      unit: 'event',
+      unlocked: stats.count >= n,
+      active: false,
+      progress: Math.min(1, stats.count / n),
+    });
   }
 
   // Days in a row: for a good habit, whatever its tile shows.

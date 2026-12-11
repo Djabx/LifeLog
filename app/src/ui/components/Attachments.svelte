@@ -60,28 +60,71 @@
 </script>
 
 <section class="attach" aria-label={t('attach.title')}>
-  <strong class="title">{t('attach.title')}{#if list.length + pending.length}{' · '}{list.length + pending.length}{/if}</strong>
+  <strong class="title">
+    {t('attach.title')}{#if list.length + pending.length}{' · '}{list.length + pending.length}{/if}
+  </strong>
   {#if list.length || pending.length}
     <ul class="list">
       {#each list as a (a.id)}
         <li class="row">
-          {#if a.thumb}<img src={a.thumb} alt="" width="40" height="40" />{:else}<span class="ico" aria-hidden="true">{icon(a.kind)}</span>{/if}
+          {#if a.thumb}<img src={a.thumb} alt="" width="40" height="40" />{:else}<span class="ico" aria-hidden="true">
+              {icon(a.kind)}
+            </span>{/if}
           <span class="grow name"><span>{a.name}</span> <span class="small muted">{fmtBytes(a.size)}</span></span>
           {#if viewable(a)}
-            <button type="button" class="btn small" onclick={() => void toggle(a)} aria-expanded={open?.id === a.id} aria-label="{open?.id === a.id ? t('track.hide') : t('track.view')} {a.name}" title={open?.id === a.id ? t('track.hide') : t('track.view')}>🗺️</button>
+            <button
+              type="button"
+              class="btn small"
+              onclick={() => void toggle(a)}
+              aria-expanded={open?.id === a.id}
+              aria-label="{open?.id === a.id ? t('track.hide') : t('track.view')} {a.name}"
+              title={open?.id === a.id ? t('track.hide') : t('track.view')}
+            >
+              🗺️
+            </button>
           {/if}
-          <button type="button" class="btn small" onclick={() => void downloadAttachment(a)} aria-label="{t('attach.download')} {a.name}">⬇</button>
-          <button type="button" class="btn small danger" onclick={() => void remove(a)} aria-label="{t('attach.remove')} {a.name}">✕</button>
+          <button
+            type="button"
+            class="btn small"
+            onclick={() => void downloadAttachment(a)}
+            aria-label="{t('attach.download')} {a.name}"
+          >
+            ⬇
+          </button>
+          <button
+            type="button"
+            class="btn small danger"
+            onclick={() => void remove(a)}
+            aria-label="{t('attach.remove')} {a.name}"
+          >
+            ✕
+          </button>
         </li>
         {#if open?.id === a.id}
-          <li class="viewer">{#if open.bytes}<TrackView bytes={open.bytes} />{:else if open.bytes === null}<p class="muted">{t('attach.err.gone')}</p>{/if}</li>
+          <li class="viewer">
+            {#if open.bytes}<TrackView bytes={open.bytes} />{:else if open.bytes === null}<p class="muted">
+                {t('attach.err.gone')}
+              </p>{/if}
+          </li>
         {/if}
       {/each}
       {#each pending as p, i (i)}
         <li class="row">
-          {#if p.thumb}<img src={p.thumb} alt="" width="40" height="40" />{:else}<span class="ico" aria-hidden="true">📄</span>{/if}
-          <span class="grow name"><span>{p.name}</span> <span class="small muted">{fmtBytes(p.bytes.byteLength)} · {t('attach.pending')}</span></span>
-          <button type="button" class="btn small danger" onclick={() => (pending = pending.filter((_, k) => k !== i))} aria-label="{t('attach.remove')} {p.name}">✕</button>
+          {#if p.thumb}<img src={p.thumb} alt="" width="40" height="40" />{:else}<span class="ico" aria-hidden="true">
+              📄
+            </span>{/if}
+          <span class="grow name">
+            <span>{p.name}</span>
+            <span class="small muted">{fmtBytes(p.bytes.byteLength)} · {t('attach.pending')}</span>
+          </span>
+          <button
+            type="button"
+            class="btn small danger"
+            onclick={() => (pending = pending.filter((_, k) => k !== i))}
+            aria-label="{t('attach.remove')} {p.name}"
+          >
+            ✕
+          </button>
         </li>
       {/each}
     </ul>
@@ -93,13 +136,51 @@
 </section>
 
 <style>
-  .attach { margin: 4px 0 12px; }
-  .title { display: block; margin: 0 0 6px; }
-  .row { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
-  .name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-  .ico { width: 40px; height: 40px; display: grid; place-items: center; font-size: 1.4rem; background: var(--surface-2); border-radius: var(--radius-sm); }
-  img { object-fit: cover; border-radius: var(--radius-sm); }
-  .add { position: relative; display: inline-block; cursor: pointer; }
-  .add input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
-  .busy { opacity: 0.6; }
+  .attach {
+    margin: 4px 0 12px;
+  }
+  .title {
+    display: block;
+    margin: 0 0 6px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+  }
+  .name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .ico {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    font-size: 1.4rem;
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+  }
+  img {
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+  }
+  .add {
+    position: relative;
+    display: inline-block;
+    cursor: pointer;
+  }
+  .add input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+  }
+  .busy {
+    opacity: 0.6;
+  }
 </style>

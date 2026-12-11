@@ -157,7 +157,12 @@ export function untilLabel(at: number, now: number, size: 'full' | 'short' | 'ba
 /** Short date of a planned event: « sam. 26 déc. », with the year when it is not this year. */
 export function fmtShortDate(ms: number, now = Date.now()): string {
   const sameYear = new Date(ms).getFullYear() === new Date(now).getFullYear();
-  return new Intl.DateTimeFormat(locale(), { weekday: 'short', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) }).format(ms);
+  return new Intl.DateTimeFormat(locale(), {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(ms);
 }
 
 /**

@@ -18,7 +18,11 @@ export interface Origin {
 
 export const HAND: Origin = { key: 'hand', icon: '✍️', label: '' };
 /** The origin of a source that has no account to tell apart (Apple Health, Strava, Lichess, a GPS file): what its manifest says. */
-const fixed = (m: Manifest): Origin => ({ key: m.source.key, icon: m.icon, label: m.origin ? t(m.origin as 'health.origin') : '' });
+const fixed = (m: Manifest): Origin => ({
+  key: m.source.key,
+  icon: m.icon,
+  label: m.origin ? t(m.origin as 'health.origin') : '',
+});
 
 const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
 
@@ -26,7 +30,11 @@ const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
  * `kindLabel` turns `github` into « GitHub ». `look` gives the name and icon the user chose
  * for a source (by its key), which win over the ones read from the entry.
  */
-export function originsOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string, look?: (key: string) => { icon: string; label: string } | undefined): Origin[] {
+export function originsOf(
+  e: Pick<LifeEvent, 'source'>,
+  kindLabel: (k: ForgeKind) => string,
+  look?: (key: string) => { icon: string; label: string } | undefined,
+): Origin[] {
   const o = read(e, kindLabel);
   const style = (x: Origin): Origin => {
     const chosen = look?.(x.key);
@@ -36,7 +44,11 @@ export function originsOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind
 }
 
 /** The origins of an entry as one: the first one's key, the names joined when a second source saw it too. */
-export function originOf(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string, look?: (key: string) => { icon: string; label: string } | undefined): Origin {
+export function originOf(
+  e: Pick<LifeEvent, 'source'>,
+  kindLabel: (k: ForgeKind) => string,
+  look?: (key: string) => { icon: string; label: string } | undefined,
+): Origin {
   const all = originsOf(e, kindLabel, look);
   if (all.length === 1) return all[0];
   return { key: all[0].key, icon: all.map((x) => x.icon).join(''), label: all.map((x) => x.label).join(' + ') };
@@ -79,7 +91,11 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
   if (m.id === 'forge') {
     const kind = typeof s.kind === 'string' && KINDS.has(s.kind) ? (s.kind as ForgeKind) : null;
     const h = typeof s.host === 'string' ? s.host : '';
-    const where = kind ? (h === host(kind === 'github' ? 'github.com' : kind === 'gitlab' ? 'gitlab.com' : '') ? kindLabel(kind) : h || kindLabel(kind)) : '';
+    const where = kind
+      ? h === host(kind === 'github' ? 'github.com' : kind === 'gitlab' ? 'gitlab.com' : '')
+        ? kindLabel(kind)
+        : h || kindLabel(kind)
+      : '';
     const login = typeof s.login === 'string' ? s.login : '';
     return {
       key: `forge:${s.forge}`,
@@ -95,7 +111,11 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
 }
 
 /** The labels of where a tracker's entries come from (« Apple Santé », « GitHub · alex »…), hand-typed ones left out. */
-export function originLabels(events: readonly Pick<LifeEvent, 'source'>[], kindLabel: (k: ForgeKind) => string, look?: (key: string) => { icon: string; label: string } | undefined): string[] {
+export function originLabels(
+  events: readonly Pick<LifeEvent, 'source'>[],
+  kindLabel: (k: ForgeKind) => string,
+  look?: (key: string) => { icon: string; label: string } | undefined,
+): string[] {
   const seen = new Map<string, string>();
   for (const e of events) {
     if (!e.source) continue;

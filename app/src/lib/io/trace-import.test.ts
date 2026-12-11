@@ -7,14 +7,31 @@ import { originOf } from '../origin';
 const enc = (s: string) => new TextEncoder().encode(s);
 const pt = (lat: number, ele: number, min: number) =>
   `<trkpt lat="${lat}" lon="2"><ele>${ele}</ele><time>2026-12-01T08:${String(min).padStart(2, '0')}:00Z</time></trkpt>`;
-const GPX = enc(`<gpx><trk><name>Boucle</name><trkseg>${pt(48, 100, 0)}${pt(48.01, 130, 10)}${pt(48.02, 90, 20)}</trkseg></trk></gpx>`);
+const GPX = enc(
+  `<gpx><trk><name>Boucle</name><trkseg>${pt(48, 100, 0)}${pt(48.01, 130, 10)}${pt(48.02, 90, 20)}</trkseg></trk></gpx>`,
+);
 const NO_TIME = enc('<gpx><trk><trkseg><trkpt lat="1" lon="1"/><trkpt lat="1.01" lon="1"/></trkseg></trk></gpx>');
-const base = { icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null } as const;
+const base = {
+  icon: null,
+  color: null,
+  polarity: 'neutral',
+  display_mode: 'frequency',
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+} as const;
 
 describe('trace import', () => {
   it('reads what a file says', async () => {
     const i = await readTraceFile('a.gpx', GPX, 0);
-    expect(i).toMatchObject({ name: 'a.gpx', trace: 'gpx', title: 'Boucle', guessed: false, start: Date.parse('2026-12-01T08:00:00Z'), end: Date.parse('2026-12-01T08:20:00Z') });
+    expect(i).toMatchObject({
+      name: 'a.gpx',
+      trace: 'gpx',
+      title: 'Boucle',
+      guessed: false,
+      start: Date.parse('2026-12-01T08:00:00Z'),
+      end: Date.parse('2026-12-01T08:20:00Z'),
+    });
     expect(i.uid).toMatch(/^[0-9a-f]{64}$/);
     expect(i.minutes).toBe(20);
     expect(i.distanceKm).toBeGreaterThan(2);
@@ -31,23 +48,45 @@ describe('trace import', () => {
   });
 
   it('guesses which field takes each value, by name', () => {
-    expect(matchTraceFields([{ id: 'a', name: 'Distance', unit: 'km' }, { id: 'b', name: 'Durée', unit: 'min' }, { id: 'c', name: 'Dénivelé', unit: 'm' }])).toEqual({ distance: { id: 'a', factor: 1 }, duration: { id: 'b', factor: 1 }, ascent: { id: 'c', factor: 1 } });
-    expect(matchTraceFields([{ id: 'x', name: 'Humeur', unit: null }])).toEqual({ distance: null, duration: null, ascent: null });
+    expect(
+      matchTraceFields([
+        { id: 'a', name: 'Distance', unit: 'km' },
+        { id: 'b', name: 'Durée', unit: 'min' },
+        { id: 'c', name: 'Dénivelé', unit: 'm' },
+      ]),
+    ).toEqual({ distance: { id: 'a', factor: 1 }, duration: { id: 'b', factor: 1 }, ascent: { id: 'c', factor: 1 } });
+    expect(matchTraceFields([{ id: 'x', name: 'Humeur', unit: null }])).toEqual({
+      distance: null,
+      duration: null,
+      ascent: null,
+    });
   });
 
   it('converts to the unit of the field, and leaves a field in an unknown unit alone', () => {
-    const m = matchTraceFields([{ id: 'a', name: 'Distance', unit: 'm' }, { id: 'b', name: 'Durée', unit: 'h' }, { id: 'c', name: 'Dénivelé', unit: 'furlong' }]);
+    const m = matchTraceFields([
+      { id: 'a', name: 'Distance', unit: 'm' },
+      { id: 'b', name: 'Durée', unit: 'h' },
+      { id: 'c', name: 'Dénivelé', unit: 'furlong' },
+    ]);
     expect(m.distance).toEqual({ id: 'a', factor: 1000 });
     expect(m.duration?.factor).toBeCloseTo(1 / 60);
     expect(m.ascent).toBeNull();
   });
 
   it('does not match a name that merely contains a hint', () => {
-    expect(matchTraceFields([{ id: 'a', name: 'Admin', unit: null }, { id: 'b', name: 'Salt', unit: null }, { id: 'c', name: 'Sometimes', unit: null }])).toEqual({ distance: null, duration: null, ascent: null });
+    expect(
+      matchTraceFields([
+        { id: 'a', name: 'Admin', unit: null },
+        { id: 'b', name: 'Salt', unit: null },
+        { id: 'c', name: 'Sometimes', unit: null },
+      ]),
+    ).toEqual({ distance: null, duration: null, ascent: null });
   });
 
   it('reads a TCX file', async () => {
-    const tcx = enc(`<TrainingCenterDatabase><Activities><Activity><Lap><Track><Trackpoint><Time>2026-12-01T08:00:00Z</Time><Position><LatitudeDegrees>48</LatitudeDegrees><LongitudeDegrees>2</LongitudeDegrees></Position></Trackpoint><Trackpoint><Time>2026-12-01T08:10:00Z</Time><Position><LatitudeDegrees>48.01</LatitudeDegrees><LongitudeDegrees>2</LongitudeDegrees></Position></Trackpoint></Track></Lap></Activity></Activities></TrainingCenterDatabase>`);
+    const tcx = enc(
+      `<TrainingCenterDatabase><Activities><Activity><Lap><Track><Trackpoint><Time>2026-12-01T08:00:00Z</Time><Position><LatitudeDegrees>48</LatitudeDegrees><LongitudeDegrees>2</LongitudeDegrees></Position></Trackpoint><Trackpoint><Time>2026-12-01T08:10:00Z</Time><Position><LatitudeDegrees>48.01</LatitudeDegrees><LongitudeDegrees>2</LongitudeDegrees></Position></Trackpoint></Track></Lap></Activity></Activities></TrainingCenterDatabase>`,
+    );
     expect(await readTraceFile('a.tcx', tcx, 0)).toMatchObject({ trace: 'tcx', minutes: 10, ascent: null });
   });
 
@@ -58,7 +97,12 @@ describe('trace import', () => {
 
   it('turns files into items, keeping only the values that have a field', async () => {
     const i = await readTraceFile('a.gpx', GPX, 0);
-    const [it] = await traceItems('t1', [i], { distance: { id: 'f1', factor: 1 }, duration: null, ascent: { id: 'f3', factor: 1 } }, true);
+    const [it] = await traceItems(
+      't1',
+      [i],
+      { distance: { id: 'f1', factor: 1 }, duration: null, ascent: { id: 'f3', factor: 1 } },
+      true,
+    );
     expect(it.measures).toEqual({ f1: expect.any(Number), f3: 30 });
     expect(it.end).toBe('2026-12-01T08:20:00.000Z');
     const [plain] = await traceItems('t1', [i], { distance: null, duration: null, ascent: null }, false);
@@ -73,7 +117,12 @@ describe('Store.importTraces', () => {
     const store = new Store(sql);
     const tracker = store.saveTracker({ ...base, name: 'Course' }, [{ name: 'Distance', unit: 'km' }]);
     const field = store.listFields(tracker.id)[0].id;
-    const items = await traceItems(tracker.id, [await readTraceFile('a.gpx', GPX, 0)], { distance: { id: field, factor: 1 }, duration: null, ascent: null }, false);
+    const items = await traceItems(
+      tracker.id,
+      [await readTraceFile('a.gpx', GPX, 0)],
+      { distance: { id: field, factor: 1 }, duration: null, ascent: null },
+      false,
+    );
     return { store, tracker, items, field, sql };
   }
 
@@ -106,7 +155,12 @@ describe('Store.importTraces', () => {
 
   it('does not bring back an entry erased for good', async () => {
     const { store, tracker, items, sql } = await setup();
-    sql.run('INSERT INTO purge (id, tbl, updated_at, device_id) VALUES (?, ?, ?, ?)', [items[0].id, 'event', '1795600000000-0000-dev1', 'dev1']);
+    sql.run('INSERT INTO purge (id, tbl, updated_at, device_id) VALUES (?, ?, ?, ?)', [
+      items[0].id,
+      'event',
+      '1795600000000-0000-dev1',
+      'dev1',
+    ]);
     expect(store.importTraces(tracker.id, items)[0].status).toBe('skipped');
     expect(store.listEvents(tracker.id)).toHaveLength(0);
   });

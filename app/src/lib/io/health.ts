@@ -176,7 +176,16 @@ export class HealthReader {
     const e = parseAppleDate(a.endDate ?? '') ?? s;
     if (!a.type || !s || !e) return;
     this.elements++;
-    this.onRecord({ type: a.type, source: a.sourceName ?? '', unit: a.unit ?? '', start: s.iso, end: e.iso, tz: s.tz, value: a.value ?? null, day: s.day });
+    this.onRecord({
+      type: a.type,
+      source: a.sourceName ?? '',
+      unit: a.unit ?? '',
+      start: s.iso,
+      end: e.iso,
+      tz: s.tz,
+      value: a.value ?? null,
+      day: s.day,
+    });
   }
 
   private startWorkout(a: Record<string, string>) {
@@ -206,7 +215,8 @@ export class HealthReader {
     if (!w) return;
     const type = a.type ?? '';
     if (type.startsWith('HKQuantityTypeIdentifierDistance') && w.dist === null) w.dist = scaled(a.sum, a.unit, KM);
-    else if (type === 'HKQuantityTypeIdentifierActiveEnergyBurned' && w.energy === null) w.energy = scaled(a.sum, a.unit, KCAL);
+    else if (type === 'HKQuantityTypeIdentifierActiveEnergyBurned' && w.energy === null)
+      w.energy = scaled(a.sum, a.unit, KCAL);
   }
 
   private endWorkout(): void {
@@ -252,7 +262,9 @@ export async function readHealthFile(
     total = entry.size;
   }
   const reader = new HealthReader(onRecord, onWorkout);
-  const text = stream.pipeThrough(new TextDecoderStream() as unknown as ReadableWritablePair<string, Uint8Array>).getReader();
+  const text = stream
+    .pipeThrough(new TextDecoderStream() as unknown as ReadableWritablePair<string, Uint8Array>)
+    .getReader();
   let done = 0;
   for (;;) {
     if (signal?.aborted) {

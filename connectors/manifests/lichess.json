@@ -1,19 +1,14 @@
 {
   "$schema": "../manifest.schema.json",
   "id": "lichess",
-  "kinds": [
-    "live"
-  ],
+  "kinds": ["live"],
   "icon": "♟️",
   "origin": "lichess.origin",
   "live": {
     "server": true,
     "browser": true
   },
-  "auth": [
-    "none",
-    "token"
-  ],
+  "auth": ["none", "token"],
   "mode": "append",
   "schedule": {
     "interval_min": 30,
@@ -21,25 +16,15 @@
   },
   "ids": {
     "namespace": "lifelog-lichess",
-    "parts": [
-      "tracker",
-      "kind",
-      "uid"
-    ],
+    "parts": ["tracker", "kind", "uid"],
     "epoch": false
   },
   "source": {
     "key": "lichess",
     "match": {
-      "has": [
-        "lichess",
-        "uid"
-      ],
+      "has": ["lichess", "uid"],
       "in": {
-        "lichess": [
-          "game",
-          "puzzle"
-        ]
+        "lichess": ["game", "puzzle"]
       }
     }
   },
@@ -89,11 +74,6 @@
         }
       }
     ],
-    "at_least_one": [
-      [
-        "games",
-        "puzzles"
-      ]
-    ]
+    "at_least_one": [["games", "puzzles"]]
   }
 }

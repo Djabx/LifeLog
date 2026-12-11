@@ -24,13 +24,39 @@
 </div>
 
 <style>
-  .modes { display: grid; gap: 14px; }
-  .mode { position: relative; background: var(--surface); border: 2px solid var(--border); border-radius: 18px; padding: 12px 14px; }
-  .mode.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
-  .here {
-    position: absolute; top: -11px; right: 12px; background: var(--accent); color: var(--accent-text);
-    font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+  .modes {
+    display: grid;
+    gap: 14px;
   }
-  h3 { margin: 0 0 4px; font-size: 1rem; }
-  p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+  .mode {
+    position: relative;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 18px;
+    padding: 12px 14px;
+  }
+  .mode.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  }
+  .here {
+    position: absolute;
+    top: -11px;
+    right: 12px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+  h3 {
+    margin: 0 0 4px;
+    font-size: 1rem;
+  }
+  p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
 </style>

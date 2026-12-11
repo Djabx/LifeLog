@@ -19,7 +19,15 @@ export function localIso(e: Pick<LifeEvent, 'occurred_at' | 'tz_offset'>): strin
 export function toCsv(trackers: Tracker[], fields: TrackerField[], events: LifeEvent[]): string {
   const byId = new Map(trackers.map((t) => [t.id, t]));
   const cols = fields.filter((f) => byId.has(f.tracker_id));
-  const header = ['tracker', 'local_time', 'utc_time', 'local_end', 'duration_min', 'note', ...cols.map((f) => `${byId.get(f.tracker_id)!.name} / ${f.name}${f.unit ? ` (${f.unit})` : ''}`)];
+  const header = [
+    'tracker',
+    'local_time',
+    'utc_time',
+    'local_end',
+    'duration_min',
+    'note',
+    ...cols.map((f) => `${byId.get(f.tracker_id)!.name} / ${f.name}${f.unit ? ` (${f.unit})` : ''}`),
+  ];
   const lines = [header.map(cell).join(',')];
   for (const e of events) {
     const t = byId.get(e.tracker_id);

@@ -59,7 +59,9 @@ export function readCommitSource(raw: string | null | undefined): CommitSource |
   if (!raw) return null;
   try {
     const s = JSON.parse(raw);
-    return s && typeof s === 'object' && typeof s.sha === 'string' && typeof s.repo === 'string' ? (s as CommitSource) : null;
+    return s && typeof s === 'object' && typeof s.sha === 'string' && typeof s.repo === 'string'
+      ? (s as CommitSource)
+      : null;
   } catch {
     return null;
   }
@@ -116,7 +118,10 @@ export function forgeDefaultName(a: Pick<ForgeAccount, 'kind' | 'base_url' | 'lo
 }
 
 /** The name of an account in a list: the one the user gave it, else its default one. */
-export function forgeName(a: Pick<ForgeAccount, 'kind' | 'base_url' | 'login'> & { name?: string | null }, kindLabel: string): string {
+export function forgeName(
+  a: Pick<ForgeAccount, 'kind' | 'base_url' | 'login'> & { name?: string | null },
+  kindLabel: string,
+): string {
   return a.name?.trim() || forgeDefaultName(a, kindLabel);
 }
 

@@ -4,7 +4,15 @@
   import { go } from '../../lib/router.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { LichessError, PUZZLE_TOKEN_PAGE } from '../../lib/io/lichess';
-  import { forgetAccount, readAccount, saveAccount, syncLichess, type Backend, type Kind, type LichessAccount } from '../../lib/lichess';
+  import {
+    forgetAccount,
+    readAccount,
+    saveAccount,
+    syncLichess,
+    type Backend,
+    type Kind,
+    type LichessAccount,
+  } from '../../lib/lichess';
   import type { Key } from '../../lib/i18n/fr';
 
   let { onchange = () => {} }: { onchange?: (hasAccount: boolean) => void } = $props();
@@ -37,12 +45,32 @@
     busy = kind;
     progress = 0;
     try {
-      const { result, account: next } = await syncLichess(kind, account, backend, { full, onProgress: (n) => (progress = n) });
+      const { result, account: next } = await syncLichess(kind, account, backend, {
+        full,
+        onProgress: (n) => (progress = n),
+      });
       account = next;
       saveAccount(account);
-      toast(t('lichess.done', { read: result.read, added: result.added, unchanged: result.unchanged, skipped: result.skipped }), { icon: kind === 'game' ? '♟️' : '🧩' }, 6000);
+      toast(
+        t('lichess.done', {
+          read: result.read,
+          added: result.added,
+          unchanged: result.unchanged,
+          skipped: result.skipped,
+        }),
+        { icon: kind === 'game' ? '♟️' : '🧩' },
+        6000,
+      );
     } catch (err) {
-      toast(err instanceof LichessError ? t(`lichess.err.${err.code}` as Key) : err instanceof Error ? err.message : String(err), {}, 8000);
+      toast(
+        err instanceof LichessError
+          ? t(`lichess.err.${err.code}` as Key)
+          : err instanceof Error
+            ? err.message
+            : String(err),
+        {},
+        8000,
+      );
     } finally {
       busy = null;
     }
@@ -59,9 +87,28 @@
 
 <div class="card lichess">
   <p class="small muted" style="margin-top:0">{t('lichess.help')}</p>
-  <label class="field"><span>{t('lichess.user')}</span><input type="text" bind:value={name} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" /></label>
-  <label class="field"><span>{t('lichess.token')}</span><input type="password" bind:value={token} autocomplete="off" spellcheck="false" maxlength="100" /></label>
-  <p class="small muted">{t('lichess.token.help')} <a href={PUZZLE_TOKEN_PAGE} target="_blank" rel="noreferrer">{t('lichess.token.make')}</a></p>
+  <label class="field">
+    <span>{t('lichess.user')}</span><input
+      type="text"
+      bind:value={name}
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+      maxlength="40"
+    />
+  </label>
+  <label class="field">
+    <span>{t('lichess.token')}</span><input
+      type="password"
+      bind:value={token}
+      autocomplete="off"
+      spellcheck="false"
+      maxlength="100"
+    />
+  </label>
+  <p class="small muted">
+    {t('lichess.token.help')} <a href={PUZZLE_TOKEN_PAGE} target="_blank" rel="noreferrer">{t('lichess.token.make')}</a>
+  </p>
   {#if dirty}<div class="row"><button class="btn" onclick={save}>{t('lichess.save')}</button></div>{/if}
 
   {#each ['game', 'puzzle'] as const as kind (kind)}
@@ -69,7 +116,9 @@
     {@const blocked = !name.trim() || (kind === 'puzzle' && !token.trim())}
     <h3>{kind === 'game' ? '♟️' : '🧩'} {t(kind === 'game' ? 'lichess.games.title' : 'lichess.puzzles.title')}</h3>
     <div class="row">
-      <button class="btn primary" disabled={!!busy || blocked} onclick={() => read(kind, false)}>{busy === kind ? t('lichess.reading', { n: progress }) : t('lichess.read')}</button>
+      <button class="btn primary" disabled={!!busy || blocked} onclick={() => read(kind, false)}>
+        {busy === kind ? t('lichess.reading', { n: progress }) : t('lichess.read')}
+      </button>
       <button class="btn" disabled={!!busy || blocked} onclick={() => read(kind, true)}>{t('lichess.readAll')}</button>
       {#if tr}<button class="btn" onclick={() => go(`t/${tr.id}`)}>{t('lichess.open')}</button>{/if}
     </div>

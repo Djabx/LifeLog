@@ -7,7 +7,16 @@ import type { Api } from '../../lib/db/api';
 import type { TrackerInput } from '../../lib/types';
 import { events } from '../../test/db';
 
-const base: TrackerInput = { name: 'Run', icon: '🏃', color: '#46a758', polarity: 'good', display_mode: 'frequency', goal_kind: 'min', goal_count: 3, goal_period: 'week' };
+const base: TrackerInput = {
+  name: 'Run',
+  icon: '🏃',
+  color: '#46a758',
+  polarity: 'good',
+  display_mode: 'frequency',
+  goal_kind: 'min',
+  goal_count: 3,
+  goal_period: 'week',
+};
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
@@ -23,10 +32,18 @@ afterEach(() => vi.useRealTimers());
 
 /** A run tracker with two measures and a few weeks of history, plus one planned run. */
 function runs(api: Api) {
-  const t = api.saveTracker({ ...base }, [{ name: 'Distance', unit: 'km' }, { name: 'Time', unit: 'min' }]);
+  const t = api.saveTracker({ ...base }, [
+    { name: 'Distance', unit: 'km' },
+    { name: 'Time', unit: 'min' },
+  ]);
   const [dist, time] = api.listFields(t.id);
   for (let i = 0; i < 14; i++) {
-    api.saveEvent({ tracker_id: t.id, occurred_at: ago(i * 2 * DAY + HOUR), measures: { [dist.id]: 5 + i, [time.id]: 30 + i }, note: i === 0 ? 'park' : null });
+    api.saveEvent({
+      tracker_id: t.id,
+      occurred_at: ago(i * 2 * DAY + HOUR),
+      measures: { [dist.id]: 5 + i, [time.id]: 30 + i },
+      note: i === 0 ? 'park' : null,
+    });
   }
   api.saveEvent({ tracker_id: t.id, occurred_at: new Date(Date.now() + 2 * DAY).toISOString(), note: 'race' });
   return t;
@@ -58,7 +75,19 @@ describe('tracker page', () => {
     await open((api) => {
       const t = api.saveTracker({ ...base }, []);
       api.saveEvent({ tracker_id: t.id, occurred_at: ago(HOUR), note: 'typed' });
-      api.importHealth(t.id, [{ id: 'e1', key: 'bp', uid: 'u1', start: ago(2 * HOUR), end: null, tz_offset: 60, measures: null, note: null, hash: 'h' }]);
+      api.importHealth(t.id, [
+        {
+          id: 'e1',
+          key: 'bp',
+          uid: 'u1',
+          start: ago(2 * HOUR),
+          end: null,
+          tz_offset: 60,
+          measures: null,
+          note: null,
+          hash: 'h',
+        },
+      ]);
       return t;
     });
     expect(screen.getAllByRole('img', { name: 'Typed by hand' })).toHaveLength(1);
@@ -92,18 +121,20 @@ describe('tracker page', () => {
 
   it('logs from the hero, and plans', async () => {
     const user = userEvent.setup();
-    const m = await open((api) => api.saveTracker({ ...base, goal_kind: null, goal_count: null, goal_period: null }, []));
+    const m = await open((api) =>
+      api.saveTracker({ ...base, goal_kind: null, goal_count: null, goal_period: null }, []),
+    );
     expect(screen.getByText('Nothing yet. Tap +1 when it happens.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '+1' }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
-    await waitFor(async () => expect((await events())).toHaveLength(0));
+    await waitFor(async () => expect(await events()).toHaveLength(0));
 
     await user.click(screen.getByRole('button', { name: '📅 Plan' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Tomorrow' }));
     await user.click(within(dialog).getByRole('button', { name: 'Plan' }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
   });
 
   it('opens the entry dialog from the hero for a tracker with measures', async () => {
@@ -176,7 +207,9 @@ describe('tracker page', () => {
     // Planned events beyond the weeks shown: on to them, then back.
     const far = (await events()).find((e) => e.note === 'far')!;
     await user.click(later);
-    expect(screen.getByRole('button', { name: new RegExp(`${new Date(far.occurred_at).getFullYear()} · Planned$`) })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: new RegExp(`${new Date(far.occurred_at).getFullYear()} · Planned$`) }),
+    ).toBeInTheDocument();
     expect(later).toBeDisabled();
     expect(screen.queryByText('Today')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Earlier' }));
@@ -192,7 +225,9 @@ describe('tracker page', () => {
 
     // The planned race is shown ahead; tapping it opens its month with the day's events.
     const race = (await events()).find((e) => e.note === 'race')!;
-    const month = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(new Date(race.occurred_at));
+    const month = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(
+      new Date(race.occurred_at),
+    );
     await user.click(screen.getByRole('button', { name: /· Planned$/ }));
     expect(screen.getByText(month)).toBeInTheDocument();
     const day = screen.getByText(/race/).closest('button')!;
@@ -209,7 +244,9 @@ describe('tracker page', () => {
     expect(screen.queryByText(month)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Next month' }));
     expect(screen.getByText(month)).toBeInTheDocument();
-    const empty = screen.getAllByRole('button', { pressed: false }).find((b) => b.classList.contains('l0') && !b.classList.contains('planned'))!;
+    const empty = screen
+      .getAllByRole('button', { pressed: false })
+      .find((b) => b.classList.contains('l0') && !b.classList.contains('planned'))!;
     await user.click(empty);
     expect(screen.getByText('Nothing that day.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '← Back to the overview' }));
@@ -219,7 +256,18 @@ describe('tracker page', () => {
   it('shows the record of a bad habit', async () => {
     const user = userEvent.setup();
     await open((api) => {
-      const t = api.saveTracker({ ...base, name: 'Cigarette', polarity: 'bad', display_mode: 'abstinence', goal_kind: null, goal_count: null, goal_period: null }, []);
+      const t = api.saveTracker(
+        {
+          ...base,
+          name: 'Cigarette',
+          polarity: 'bad',
+          display_mode: 'abstinence',
+          goal_kind: null,
+          goal_count: null,
+          goal_period: null,
+        },
+        [],
+      );
       api.saveEvent({ tracker_id: t.id, occurred_at: ago(40 * DAY) });
       api.saveEvent({ tracker_id: t.id, occurred_at: ago(10 * DAY) });
       return t;
@@ -237,7 +285,8 @@ describe('tracker page', () => {
     const user = userEvent.setup();
     const m = await open((api) => {
       const t = api.saveTracker({ ...base, name: 'Sleep', span: 1, goal_count: 420, goal_period: 'day' }, []);
-      for (let i = 1; i <= 3; i++) api.saveEvent({ tracker_id: t.id, occurred_at: ago(i * DAY), ended_at: ago(i * DAY - 7 * HOUR) });
+      for (let i = 1; i <= 3; i++)
+        api.saveEvent({ tracker_id: t.id, occurred_at: ago(i * DAY), ended_at: ago(i * DAY - 7 * HOUR) });
       return t;
     });
     expect(screen.getByText(/average length 7 h/)).toBeInTheDocument();
@@ -256,7 +305,10 @@ describe('tracker page', () => {
   it('edits a running period', async () => {
     const user = userEvent.setup();
     const m = await open((api) => {
-      const t = api.saveTracker({ ...base, name: 'Fast', span: 1, goal_kind: null, goal_count: null, goal_period: null }, []);
+      const t = api.saveTracker(
+        { ...base, name: 'Fast', span: 1, goal_kind: null, goal_count: null, goal_period: null },
+        [],
+      );
       api.saveEvent({ tracker_id: t.id, occurred_at: ago(3 * HOUR), ended_at: null });
       return t;
     });
@@ -272,7 +324,10 @@ describe('tracker page', () => {
   it('stops a period with measures through the dialog', async () => {
     const user = userEvent.setup();
     const m = await open((api) => {
-      const t = api.saveTracker({ ...base, name: 'Work', span: 1, goal_kind: null, goal_count: null, goal_period: null }, [{ name: 'Tasks', unit: null }]);
+      const t = api.saveTracker(
+        { ...base, name: 'Work', span: 1, goal_kind: null, goal_count: null, goal_period: null },
+        [{ name: 'Tasks', unit: null }],
+      );
       api.saveEvent({ tracker_id: t.id, occurred_at: ago(3 * HOUR), ended_at: null });
       return t;
     });

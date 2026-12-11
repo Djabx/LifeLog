@@ -8,7 +8,17 @@ import type { Api } from '../../lib/db/api';
 import type { TrackerInput } from '../../lib/types';
 import { events } from '../../test/db';
 
-const base: TrackerInput = { name: 'Sleep', icon: '😴', color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null, span: 1 };
+const base: TrackerInput = {
+  name: 'Sleep',
+  icon: '😴',
+  color: null,
+  polarity: 'good',
+  display_mode: 'frequency',
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+  span: 1,
+};
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
@@ -34,7 +44,8 @@ describe('entry dialog for periods', () => {
     const user = userEvent.setup();
     const m = await detail((api) => {
       const t = api.saveTracker({ ...base }, []);
-      for (let i = 1; i <= 3; i++) api.saveEvent({ tracker_id: t.id, occurred_at: ago(i * DAY + 10 * HOUR), ended_at: ago(i * DAY + 3 * HOUR) });
+      for (let i = 1; i <= 3; i++)
+        api.saveEvent({ tracker_id: t.id, occurred_at: ago(i * DAY + 10 * HOUR), ended_at: ago(i * DAY + 3 * HOUR) });
       return t;
     });
     await user.click(screen.getByRole('button', { name: '📅 Plan' }));
@@ -53,8 +64,10 @@ describe('entry dialog for periods', () => {
     void startBtn;
     await user.click(within(dialog).getAllByRole('button', { name: 'Now' })[0]);
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(async () => expect((await events())).toHaveLength(4));
-    expect(Date.parse((await events()).at(-1)!.ended_at!)).toBeGreaterThan(Date.parse((await events()).at(-1)!.occurred_at));
+    await waitFor(async () => expect(await events()).toHaveLength(4));
+    expect(Date.parse((await events()).at(-1)!.ended_at!)).toBeGreaterThan(
+      Date.parse((await events()).at(-1)!.occurred_at),
+    );
   });
 
   it('logs a running period', async () => {
@@ -66,7 +79,7 @@ describe('entry dialog for periods', () => {
     await user.click(within(dialog).getByRole('checkbox', { name: /Running/ }));
     expect(within(dialog).getByText('optional')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
     expect((await events())[0].ended_at).toBeNull();
   });
 
@@ -74,7 +87,17 @@ describe('entry dialog for periods', () => {
     const user = userEvent.setup();
     const m = await detail((api) => {
       const t = api.saveTracker({ ...base, name: 'Shows', span: null }, []);
-      api.importCalendar(t.id, 'Gigs', [{ id: '0190a0c0-0000-7000-8000-000000000001', uid: 'u1', start: ago(2 * DAY), end: ago(2 * DAY - 2 * HOUR), tz_offset: 60, note: 'Show', cancelled: false }]);
+      api.importCalendar(t.id, 'Gigs', [
+        {
+          id: '0190a0c0-0000-7000-8000-000000000001',
+          uid: 'u1',
+          start: ago(2 * DAY),
+          end: ago(2 * DAY - 2 * HOUR),
+          tz_offset: 60,
+          note: 'Show',
+          cancelled: false,
+        },
+      ]);
       return t;
     });
     const ev = screen.getAllByTitle('Gigs')[0].closest('button')!;
@@ -115,7 +138,10 @@ describe('entry dialog for periods', () => {
 describe('tiles', () => {
   it('shows a small goal as tally marks', async () => {
     await loadApp('#/', (api) => {
-      const t = api.saveTracker({ ...base, name: 'Water', span: null, goal_kind: 'min', goal_count: 8, goal_period: 'day', display: 'goal' }, []);
+      const t = api.saveTracker(
+        { ...base, name: 'Water', span: null, goal_kind: 'min', goal_count: 8, goal_period: 'day', display: 'goal' },
+        [],
+      );
       for (let i = 0; i < 3; i++) api.saveEvent({ tracker_id: t.id });
     });
     expect(await screen.findByLabelText('3 / 8 today')).toBeInTheDocument();
@@ -123,9 +149,12 @@ describe('tiles', () => {
 
   it('shows the last measure with its curve', async () => {
     await loadApp('#/', (api) => {
-      const t = api.saveTracker({ ...base, name: 'Weight', span: null, polarity: 'neutral' }, [{ name: 'Weight', unit: 'kg' }]);
+      const t = api.saveTracker({ ...base, name: 'Weight', span: null, polarity: 'neutral' }, [
+        { name: 'Weight', unit: 'kg' },
+      ]);
       const [f] = api.listFields(t.id);
-      for (let i = 0; i < 4; i++) api.saveEvent({ tracker_id: t.id, occurred_at: ago((4 - i) * DAY), measures: { [f.id]: 80 - i } });
+      for (let i = 0; i < 4; i++)
+        api.saveEvent({ tracker_id: t.id, occurred_at: ago((4 - i) * DAY), measures: { [f.id]: 80 - i } });
     });
     expect((await screen.findAllByText('77 kg')).length).toBeGreaterThan(0);
     expect(document.querySelector('svg.spark path')).not.toBeNull();

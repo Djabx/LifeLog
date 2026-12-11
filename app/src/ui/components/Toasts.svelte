@@ -52,7 +52,16 @@
       {#if tst.icon}<span aria-hidden="true">{tst.icon}</span>{/if}
       <span class="grow">{tst.text}</span>
       {#if tst.action}
-        <button class="act" onclick={(e) => { e.stopPropagation(); tst.action!.run(); dismiss(tst.id); }}>{tst.action.label}</button>
+        <button
+          class="act"
+          onclick={(e) => {
+            e.stopPropagation();
+            tst.action!.run();
+            dismiss(tst.id);
+          }}
+        >
+          {tst.action.label}
+        </button>
       {/if}
     </div>
   {/each}
@@ -63,13 +72,34 @@
      Below the top bar rather than over it: on top of it, they hid back, edit and options.
      Floating, not pushing the page down: content jumping under the finger right after a tap invites mistaps. */
   .toasts {
-    position: fixed; left: 50%; transform: translateX(-50%); top: calc(12px + env(safe-area-inset-top));
-    z-index: 50; display: grid; gap: 8px; width: min(440px, calc(100vw - 32px));
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    top: calc(12px + env(safe-area-inset-top));
+    z-index: 50;
+    display: grid;
+    gap: 8px;
+    width: min(440px, calc(100vw - 32px));
   }
   .toast {
-    display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px;
-    background: var(--text); color: var(--bg); box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
-    cursor: pointer; touch-action: none; user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--text);
+    color: var(--bg);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
   }
-  .act { border: 0; background: none; color: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
+  .act {
+    border: 0;
+    background: none;
+    color: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: underline;
+  }
 </style>

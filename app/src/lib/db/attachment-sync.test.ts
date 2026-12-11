@@ -4,7 +4,15 @@ import { MemoryBlobs } from './blobs';
 import { Store } from './store';
 import { memorySql, sqlite3 } from '../../test/sqlite';
 
-const base = { icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null } as const;
+const base = {
+  icon: null,
+  color: null,
+  polarity: 'neutral',
+  display_mode: 'frequency',
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+} as const;
 const bytes = (...n: number[]) => new Uint8Array(n);
 
 /** A device: its API, and the blobs it keeps. */
@@ -35,7 +43,19 @@ describe('attachments in the sync', () => {
     expect(att.updated_at).toBeTruthy();
     const changes = a.api.changesSince('');
     expect(changes.attachment).toHaveLength(1);
-    expect(Object.keys(changes.attachment![0]).sort()).toEqual(['created_at', 'device_id', 'event_id', 'id', 'kind', 'mime', 'name', 'sha256', 'size', 'thumb', 'updated_at']);
+    expect(Object.keys(changes.attachment![0]).sort()).toEqual([
+      'created_at',
+      'device_id',
+      'event_id',
+      'id',
+      'kind',
+      'mime',
+      'name',
+      'sha256',
+      'size',
+      'thumb',
+      'updated_at',
+    ]);
     expect(a.api.changesSince(a.api.maxHlc()).attachment).toEqual([]);
   });
 
@@ -70,7 +90,9 @@ describe('attachments in the sync', () => {
     expect(sum.byTable.attachment).toMatchObject({ inserted: 0, ignored: 6 });
     // A newer version of the row replaces it.
     const next = { ...row, name: 'renamed.gpx', updated_at: '9999999999999-0000-z' };
-    expect((await b.api.merge({ tracker: [], tracker_field: [], event: [], attachment: [next] })).byTable.attachment).toMatchObject({ updated: 1 });
+    expect(
+      (await b.api.merge({ tracker: [], tracker_field: [], event: [], attachment: [next] })).byTable.attachment,
+    ).toMatchObject({ updated: 1 });
     expect(b.api.listAttachments(String(row.event_id))[0].name).toBe('renamed.gpx');
     // Rows with nothing but nonsense are ignored without a throw.
     await b.api.merge({ tracker: [], tracker_field: [], event: [], attachment: [null as never] });
@@ -86,7 +108,12 @@ describe('attachments in the sync', () => {
     await sync(a, b);
     expect(b.api.listAttachments(e.id)).toEqual([]);
     // And the row does not come back from a device that still has it.
-    const stale = { tracker: [], tracker_field: [], event: [], attachment: [{ ...att, updated_at: '9999999999999-0000-z' }] };
+    const stale = {
+      tracker: [],
+      tracker_field: [],
+      event: [],
+      attachment: [{ ...att, updated_at: '9999999999999-0000-z' }],
+    };
     expect((await b.api.merge(stale)).byTable.attachment).toMatchObject({ inserted: 0, ignored: 1 });
   });
 
@@ -94,7 +121,11 @@ describe('attachments in the sync', () => {
     const { a, b, att, e } = await arrange();
     // b holds the content too (it attached the same file itself).
     await b.api.removeAttachment(att.id);
-    const again = await b.api.addAttachment(e.id, { name: 'run.gpx', mime: 'application/gpx+xml', bytes: bytes(1, 2, 3) });
+    const again = await b.api.addAttachment(e.id, {
+      name: 'run.gpx',
+      mime: 'application/gpx+xml',
+      bytes: bytes(1, 2, 3),
+    });
     expect(await b.blobs.list()).toEqual([again.sha256]);
     // a erases the entry for good: the purge reaches b.
     const store = new Store(await memorySql());
@@ -131,14 +162,22 @@ describe('attachments in the sync', () => {
   it('stamps files attached before they could sync, and widens an old purge table', async () => {
     const sql = await memorySql();
     // A database as the previous version left it.
-    sql.exec(`CREATE TABLE purge (id TEXT PRIMARY KEY, tbl TEXT NOT NULL CHECK (tbl IN ('tracker','tracker_field','event')), updated_at TEXT NOT NULL, device_id TEXT NOT NULL)`);
-    sql.exec(`CREATE TABLE attachment (id TEXT PRIMARY KEY, event_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, thumb TEXT, created_at TEXT NOT NULL)`);
+    sql.exec(
+      `CREATE TABLE purge (id TEXT PRIMARY KEY, tbl TEXT NOT NULL CHECK (tbl IN ('tracker','tracker_field','event')), updated_at TEXT NOT NULL, device_id TEXT NOT NULL)`,
+    );
+    sql.exec(
+      `CREATE TABLE attachment (id TEXT PRIMARY KEY, event_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, thumb TEXT, created_at TEXT NOT NULL)`,
+    );
     sql.run(`INSERT INTO purge VALUES ('p1', 'event', '1795600000000-0000-dev1', 'dev1')`);
-    sql.run(`INSERT INTO attachment VALUES ('a1', 'e1', 'file', 'old.txt', '', 1, '${'a'.repeat(64)}', NULL, '2026-01-01T00:00:00.000Z')`);
+    sql.run(
+      `INSERT INTO attachment VALUES ('a1', 'e1', 'file', 'old.txt', '', 1, '${'a'.repeat(64)}', NULL, '2026-01-01T00:00:00.000Z')`,
+    );
     const store = new Store(sql);
     expect(sql.all('SELECT id FROM purge')).toEqual([{ id: 'p1' }]);
     sql.run(`INSERT INTO purge VALUES ('p2', 'attachment', '1795600000001-0000-dev1', 'dev1')`);
-    const [old] = sql.all<{ updated_at: string; device_id: string; held: number; uploaded: number }>(`SELECT * FROM attachment WHERE id = 'a1'`);
+    const [old] = sql.all<{ updated_at: string; device_id: string; held: number; uploaded: number }>(
+      `SELECT * FROM attachment WHERE id = 'a1'`,
+    );
     expect(old.updated_at).not.toBe('');
     expect(old.device_id).toBe(store.deviceId);
     expect(old).toMatchObject({ held: 1, uploaded: 0 });
