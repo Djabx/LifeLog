@@ -60,6 +60,10 @@ path = "../connectors/lichess/server/tests/lichess.rs"
 name = "steam"
 path = "../connectors/steam/server/tests/steam.rs"
 
+[[test]]
+name = "strava"
+path = "../connectors/strava/server/tests/strava.rs"
+
 [profile.release]
 lto = "thin"
 strip = true

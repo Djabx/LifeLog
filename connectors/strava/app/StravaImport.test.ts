@@ -22,11 +22,11 @@ const strava = vi.hoisted(() => ({
   run: vi.fn(),
   status: vi.fn(),
 }));
-vi.mock('../../lib/io/strava', async (orig) => ({
-  ...(await orig<typeof import('../../lib/io/strava')>()),
+vi.mock('./io', async (orig) => ({
+  ...(await orig<typeof import('./io')>()),
   ...strava,
 }));
-vi.mock('../../lib/sync/client', () => ({ syncNow: vi.fn() }));
+vi.mock('@app/lib/sync/client', () => ({ syncNow: vi.fn() }));
 import StravaImport from './StravaImport.svelte';
 
 const file = new File(['x'], 'export.zip');

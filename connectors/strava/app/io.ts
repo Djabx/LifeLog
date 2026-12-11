@@ -2,10 +2,11 @@
  * Import of a Strava export (zip). The zip is big (hundreds of traces): it is sent to the server,
  * which reads it and writes the entries; this device only chooses where each type of activity goes.
  */
-import { t } from '../i18n/index.svelte';
-import type { ZipEntry } from './zip';
-import type { Tracker, TrackerField } from '../types';
-import { matchTraceFields, TRACE_SLOTS, type FieldTarget, type TraceSlot } from './trace-import';
+import { t } from '@app/lib/i18n/index.svelte';
+import { uploadFile } from '@app/lib/io/upload';
+import type { ZipEntry } from '@app/lib/io/zip';
+import type { Tracker, TrackerField } from '@app/lib/types';
+import { matchTraceFields, TRACE_SLOTS, type FieldTarget, type TraceSlot } from '@app/lib/io/trace-import';
 
 /** An export has `activities.csv` and an `activities/` folder. */
 export function isStravaExport(entries: Pick<ZipEntry, 'name'>[]): boolean {
@@ -109,35 +110,6 @@ export function upload(
   signal?: AbortSignal,
 ): Promise<{ id: string; summary: Summary }> {
   return uploadFile('/api/v1/import/strava', file, onprogress, signal);
-}
-
-/** Sends a file as the body of a POST (with the progress of the upload) and reads the JSON answer. */
-export function uploadFile<T>(
-  url: string,
-  file: Blob,
-  onprogress: (fraction: number) => void,
-  signal?: AbortSignal,
-): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', url);
-    xhr.withCredentials = true;
-    xhr.upload.onprogress = (e) => e.lengthComputable && onprogress(e.loaded / e.total);
-    xhr.onerror = () => reject(new Error(t('strava.network')));
-    xhr.onabort = () => reject(new Error('aborted'));
-    xhr.onload = () => {
-      let body: { error?: string } = {};
-      try {
-        body = JSON.parse(xhr.responseText);
-      } catch {
-        /* not JSON */
-      }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(body as T);
-      else reject(new Error(body.error ?? xhr.statusText));
-    };
-    signal?.addEventListener('abort', () => xhr.abort());
-    xhr.send(file);
-  });
 }
 
 export async function run(id: string, mapping: Record<string, MappingEntry>, keepFiles: boolean): Promise<void> {

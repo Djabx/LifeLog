@@ -544,25 +544,8 @@ export const fr = {
   'trace.slot.distance': 'Distance',
   'trace.slot.duration': 'Durée',
   'trace.slot.ascent': 'Dénivelé positif',
-  'strava.title': 'Importer un export Strava',
-  'strava.sending': 'Envoi de l’export au serveur…',
-  'strava.found': '{n} activité(s), dont {files} avec une trace.',
-  'strava.count': '{n} activité(s), {files} avec trace',
-  'strava.new': 'Nouveau compteur',
-  'strava.skip': 'Ne pas importer',
-  'strava.keep': 'Garder les traces en pièces jointes (pour voir les parcours)',
-  'strava.help':
-    'Chaque activité devient une entrée (distance, durée, dénivelé). Le serveur lit l’export : ré-importer ne crée pas de doublons et ce que tu as mis à la corbeille ne revient pas.',
-  'strava.import': 'Importer',
-  'strava.progress': '{done} / {total} activités',
-  'strava.done': 'Strava : {added} ajoutée(s), {updated} mise(s) à jour, {unchanged} déjà là, {skipped} ignorée(s).',
-  'strava.unreadable': '{n} trace(s) illisible(s) :',
-  'strava.dropped': '{n} trace(s) non gardée(s) : plus de place pour les pièces jointes.',
-  'strava.needsServer': 'L’import d’un export Strava a besoin d’un serveur LifeLog : connecte-toi d’abord.',
   'settings.import.fmt.strava': 'Export Strava (serveur)',
-  'strava.network': 'Le serveur ne répond pas.',
-  'strava.group': 'Strava',
-  'strava.origin': 'Strava',
+  'upload.network': 'Le serveur ne répond pas.',
   'settings.import.fmt.trace': 'Traces GPX / TCX / FIT',
   'trace.notKept': 'non gardé (pas de mesure adaptée)',
   'settings.import.mixed':
@@ -1125,7 +1108,7 @@ export const fr = {
 export type CoreKey = keyof typeof fr;
 
 /** Connectors that bring their own strings, `connectors/<id>/i18n/{fr,en}.json` (list them here). */
-export type ConnectorId = 'steam' | 'lichess';
+export type ConnectorId = 'steam' | 'lichess' | 'strava';
 
 /** Every key of `t()`: the app's own, and the namespaces of the connectors (`<id>.*`, `serr.<id>.*`). */
 export type Key = CoreKey | `${ConnectorId}.${string}` | `serr.${ConnectorId}.${string}`;
