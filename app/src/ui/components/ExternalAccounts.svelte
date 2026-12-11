@@ -29,6 +29,7 @@
   import type { Key } from '../../lib/i18n/fr';
   import SourceRow from './SourceRow.svelte';
   import StreamTicks from './StreamTicks.svelte';
+  import ReadEvery from './ReadEvery.svelte';
   import { makeTracker } from '../../lib/connectors/streams';
   import { db } from '../../lib/db/client';
   import { syncNow } from '../../lib/sync/client';
@@ -180,6 +181,7 @@
         defaultIcon={FORGE_ICONS[a.kind]}
       >
         {#snippet settings()}
+          <ReadEvery kind="forge" />
           <StreamTicks
             streams={commits}
             feeding={{ commits: used[0]?.tracker_id }}
@@ -224,6 +226,7 @@
         defaultIcon="📆"
       >
         {#snippet settings()}
+          <ReadEvery kind="calendar" />
           {#each used.filter((f) => !isTrashed(f.tracker_id)) as f (f.id)}
             <button class="btn small" onclick={() => go(`t/${f.tracker_id}/edit?fold=calendar`)}>
               ✏️ {trackerName(f.tracker_id)}
