@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastError } from '../../lib/server-errors';
   import { calName as accountName } from '../../lib/account-names';
   import { db } from '../../lib/db/client';
   import { fmtDate, fmtDateTime, fmtRelative, t } from '../../lib/i18n/index.svelte';
@@ -305,7 +306,7 @@
         <span aria-hidden="true">{lookOf(`cal:${f.id}`)?.icon || f.icon || '📆'}</span> <b>{shown(f)}</b> <span class="pill">{t(`cal.kind.${f.kind}`)}</span>
         <div class="small muted hint">{f.hint}</div>
       </div>
-      {#if f.last_error}<div class="banner warn small">{f.last_error}</div>{/if}
+      {#if f.last_error}<div class="banner warn small">{lastError(f.last_error)}</div>{/if}
       <div class="small muted">
         {f.last_sync_at ? t('cal.lastSync', { when: fmtRelative(Date.parse(f.last_sync_at), clock.now) }) : t('cal.neverSynced')}
         {#if f.stats}· {t('cal.stats', { upcoming: f.stats.upcoming, past: f.stats.past })}{/if}

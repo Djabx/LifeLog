@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastError } from '../../lib/server-errors';
   import { calName, iconOf, kindLabel, nameOf } from '../../lib/account-names';
   import { t } from '../../lib/i18n/index.svelte';
   import { app, toast } from '../../lib/state.svelte';
@@ -106,7 +107,7 @@
         icon={iconOf(a)}
         name={nameOf(a)}
         sub={readSub(used)}
-        feeds={used.map((l) => ({ id: l.tracker_id, name: trackerName(l.tracker_id), error: l.last_error }))}
+        feeds={used.map((l) => ({ id: l.tracker_id, name: trackerName(l.tracker_id), error: lastError(l.last_error) }))}
         defaultName={forgeDefaultName(a, kindLabel(a.kind))}
         defaultIcon={FORGE_ICONS[a.kind]}
       >
@@ -125,7 +126,7 @@
         icon={lookOf(`caldav:${a.id}`)?.icon || '📆'}
         name={lookOf(`caldav:${a.id}`)?.label || calName(a)}
         sub={readSub(used)}
-        feeds={used.map((f) => ({ id: f.tracker_id, name: `${trackerName(f.tracker_id)} · ${f.name}`, error: f.last_error }))}
+        feeds={used.map((f) => ({ id: f.tracker_id, name: `${trackerName(f.tracker_id)} · ${f.name}`, error: lastError(f.last_error) }))}
         defaultName={calName(a)}
         defaultIcon="📆"
       >

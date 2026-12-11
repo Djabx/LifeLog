@@ -63,13 +63,14 @@ describe('Lichess with a server', () => {
   });
 
   it('needs a token for puzzles, reads on demand, and forgets the account', async () => {
-    account = { username: 'Alex', has_token: false, games_tracker: null, puzzles_tracker: null, last_sync_at: '2026-12-08T10:00:00Z', last_error: 'Lichess ne connaît pas ce nom', stats: { games: 3, puzzles: 0, added: 2 }, syncing: false };
+    account = { username: 'Alex', has_token: false, games_tracker: null, puzzles_tracker: null, last_sync_at: '2026-12-08T10:00:00Z', last_error: JSON.stringify({ code: 'lichess.unknown_user', args: {}, text: 'Lichess ne connaît pas ce nom' }), stats: { games: 3, puzzles: 0, added: 2 }, syncing: false };
     const { user } = await open();
     expect(await screen.findByText(/Alex · read every 30 min/)).toBeInTheDocument();
     expect(screen.getByText(/3 game\(s\), 0 puzzle\(s\) read, 2 added/)).toBeInTheDocument();
     const row = () => screen.getByText(/Alex · read every 30 min/).closest('li') as HTMLElement;
     await user.click(within(row()).getByRole('button', { name: 'Source settings' }));
-    expect(screen.getByText(/Lichess ne connaît pas/)).toBeInTheDocument();
+    // The server's failure is written in the language of the screen.
+    expect(screen.getByText(/Lichess does not know this username/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Read now' }));
     await waitFor(() => expect(sent.some((s) => s.path === '/api/v1/lichess/sync')).toBe(true));
     await user.click(screen.getByRole('button', { name: /Edit/ }));

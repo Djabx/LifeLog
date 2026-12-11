@@ -4,7 +4,7 @@
 use super::remote::{self, clean_emails, Kind, Remote};
 use super::{running, sync_with, Link, NewAccount};
 use crate::auth::{require_user, require_user_limited};
-use crate::error::{bad, AppError};
+use crate::error::{bad, AppError, Coded};
 use crate::AppState;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -29,10 +29,11 @@ async fn ask(
     state: &AppState,
     b: &TokenBody,
 ) -> Result<(Kind, String, remote::Me, usize), AppError> {
-    let kind = Kind::parse(&b.kind).ok_or_else(|| AppError::BadRequest("forge inconnue".into()))?;
+    let kind = Kind::parse(&b.kind)
+        .ok_or_else(|| AppError::from(Coded::new("forge.unknown_kind", "forge inconnue")))?;
     let token = b.token.trim();
     if token.is_empty() {
-        return Err(AppError::BadRequest("jeton manquant".into()));
+        return Err(Coded::new("forge.token_missing", "jeton manquant").into());
     }
     let base = remote::instance(kind, &b.url).map_err(bad)?;
     let r = Remote {
@@ -207,7 +208,9 @@ fn checked_since(since: Option<&str>) -> Result<Option<String>, AppError> {
         None => Ok(None),
         Some(s) => DateTime::parse_from_rfc3339(s)
             .map(|t| Some(t.to_utc().to_rfc3339()))
-            .map_err(|_| AppError::BadRequest("date de début invalide".into())),
+            .map_err(|_| {
+                AppError::from(Coded::new("forge.since_invalid", "date de début invalide"))
+            }),
     }
 }
 
@@ -219,29 +222,36 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let uid = require_user_limited(&state, &jar, "forge").await?;
     if !state.db.tracker_exists(&uid, &b.tracker_id).await? {
-        return Err(AppError::BadRequest(
-            "compteur inconnu (synchronise d'abord)".into(),
-        ));
+        return Err(Coded::new("tracker.unknown", "compteur inconnu (synchronise d'abord)").into());
     }
     if state.db.source_kind(&uid, &b.tracker_id).await? == Some("calendar") {
-        return Err(AppError::BadRequest(
-            "ce compteur suit déjà un calendrier : délie-le d'abord".into(),
-        ));
+        return Err(Coded::new(
+            "tracker.follows_calendar",
+            "ce compteur suit déjà un calendrier : délie-le d'abord",
+        )
+        .into());
     }
     let since = checked_since(b.since.as_deref())?;
     let acc = state
         .db
         .forge_account(&uid, &b.account_id)
         .await?
-        .ok_or_else(|| AppError::BadRequest("compte de forge inconnu".into()))?;
+        .ok_or_else(|| {
+            AppError::from(Coded::new(
+                "forge.account_unknown",
+                "compte de forge inconnu",
+            ))
+        })?;
     let mut emails = clean_emails(b.emails);
     if emails.is_empty() {
         emails = acc.emails;
     }
     if emails.is_empty() {
-        return Err(AppError::BadRequest(
-            "aucune adresse e-mail : indique celles de tes commits".into(),
-        ));
+        return Err(Coded::new(
+            "forge.emails_missing",
+            "aucune adresse e-mail : indique celles de tes commits",
+        )
+        .into());
     }
     let link = state
         .db
@@ -268,7 +278,7 @@ pub async fn update(
     let uid = require_user(&state, &jar).await?;
     let emails = clean_emails(b.emails);
     if emails.is_empty() {
-        return Err(AppError::BadRequest("indique au moins une adresse".into()));
+        return Err(Coded::new("forge.emails_missing", "indique au moins une adresse").into());
     }
     if !state.db.set_forge_link_emails(&uid, &id, &emails).await? {
         return Err(AppError::NotFound);
@@ -315,7 +325,7 @@ pub async fn reimport(
         .await?
         .ok_or(AppError::NotFound)?;
     if running(&state, &link.id) {
-        return Err(AppError::BadRequest("une lecture est déjà en cours".into()));
+        return Err(Coded::new("connector.busy", "une lecture est déjà en cours").into());
     }
     // What this account brought and was erased for good is forgotten: it can come back.
     state.db.bump_forge_epoch(&uid, &link.id).await?;

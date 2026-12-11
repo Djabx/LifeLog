@@ -62,6 +62,15 @@ describe('api', () => {
     expect(err).toMatchObject({ status: 403, message: 'nope' });
   });
 
+  it('writes a coded error in the language of the screen, and keeps the server text for an unknown code', async () => {
+    const { api } = await load();
+    server.handlers.push(() => json({ error: 'Lichess a répondu 500', code: 'lichess.status', args: { status: 500 } }, 400));
+    await expect(api('/x')).rejects.toMatchObject({ status: 400, message: expect.stringContaining('500') });
+    server.handlers.length = 0;
+    server.handlers.push(() => json({ error: 'texte du serveur', code: 'new.thing', args: {} }, 400));
+    await expect(api('/x')).rejects.toMatchObject({ message: 'texte du serveur' });
+  });
+
   it('falls back to the status text when the body is not JSON', async () => {
     const { api } = await load();
     server.handlers.push(() => new Response('<html>', { status: 502, statusText: 'Bad Gateway' }));

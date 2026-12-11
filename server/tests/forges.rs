@@ -663,6 +663,11 @@ async fn one_kind_of_external_data_per_tracker() {
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert!(v["error"].as_str().unwrap().contains("commits"), "{v}");
+    assert_eq!(
+        (v["code"].as_str(), v["args"].is_object()),
+        (Some("tracker.follows_forge"), true),
+        "{v}"
+    );
 
     // The other way round: a calendar first, then no forge account.
     let (s, v) = post(
