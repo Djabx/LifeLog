@@ -42,7 +42,12 @@ Outgoing webhooks and inbound webhooks are not connectors (yet).
    the embedded files in `FILES`). Tests fail when they differ.
 3. **Entry ids and fixtures**: add cases to `connectors/fixtures/ids.json` (inputs → expected id, sample
    `source` JSON). The app and server tests replay them.
-4. **Server, live connector**: implement `connector::Live` (`id`, `interval`, `first_delay`, `accounts`,
+4a. **Server, live connector with accounts** (`steam` is the example): when the connector is only a key or a
+   login plus a list of things to read, the manifest's `form` and `settings` are all the storage, routes and
+   forms it needs. Implement `accounts::Reader` (`check`: ask the service who the account is; `read`: read it
+   into the trackers its links point to, keep what must be remembered in the link's `state`) and add it to the
+   list in `accounts.rs`. The interval comes from `schedule.interval_min`. Otherwise:
+4b. **Server, live connector with its own storage**: implement `connector::Live` (`id`, `interval`, `first_delay`, `accounts`,
    `sync`), spawn it in `main.rs` with `connector::run`. In `sync`:
    - take `state.engine.guard(ID, account)` (one reading at a time; `None` → another is running),
    - read, then `state.engine.record(ID, account, ok)` (failing accounts are read every 2nd, 4th, 8th round),

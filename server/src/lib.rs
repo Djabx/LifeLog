@@ -1,5 +1,6 @@
 //! Serveur de synchronisation LifeLog.
 
+pub mod accounts;
 pub mod api;
 pub mod auth;
 pub mod blobs;
@@ -18,6 +19,7 @@ pub mod lichess;
 pub mod look;
 pub mod manifest;
 pub mod outhooks;
+pub mod steam;
 pub mod strava;
 pub mod traces;
 
@@ -201,6 +203,30 @@ pub fn router(state: AppState) -> Router {
                 .delete(lichess::routes::remove),
         )
         .route("/lichess/sync", post(lichess::routes::sync_now))
+        .route(
+            "/connectors/{id}/accounts",
+            get(accounts::accounts).post(accounts::add_account),
+        )
+        .route(
+            "/connectors/{id}/accounts/{account}",
+            delete(accounts::remove_account),
+        )
+        .route(
+            "/connectors/{id}/accounts/{account}/sync",
+            post(accounts::sync_account),
+        )
+        .route(
+            "/connectors/{id}/links",
+            get(accounts::links).post(accounts::add_link),
+        )
+        .route(
+            "/connectors/{id}/links/{link}",
+            delete(accounts::remove_link),
+        )
+        .route(
+            "/connectors/{id}/links/{link}/settings",
+            patch(accounts::set_link_settings),
+        )
         .route(
             "/outhooks",
             get(outhooks::routes::list).post(outhooks::routes::create),

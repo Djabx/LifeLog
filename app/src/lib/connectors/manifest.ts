@@ -175,7 +175,7 @@ export function matches(m: Match, source: Record<string, unknown>): boolean {
  * Which connector wins when a source matches several (a malformed one): the order the entries were
  * recognised in before manifests, and the order of the source buttons in a tracker's form.
  */
-export const PRIORITY = ['forge', 'health', 'strava', 'trace', 'lichess', 'calendar'];
+export const PRIORITY = ['forge', 'health', 'strava', 'trace', 'lichess', 'steam', 'calendar'];
 const rank = (id: string) => PRIORITY.indexOf(id);
 const byPriority = (a: Manifest, b: Manifest) => rank(a.id) - rank(b.id);
 

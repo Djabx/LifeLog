@@ -100,6 +100,26 @@
         "uid": "123456789"
       },
       "expected": "1e0e109f-d8de-8db1-a3bf-d43813c190fe"
+    },
+    {
+      "connector": "steam",
+      "name": "achievement",
+      "args": {
+        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "kind": "achievement",
+        "uid": "620:ACH_WIN_PORTAL"
+      },
+      "expected": "97d06d47-de45-8c18-b257-1d8e58c63e2e"
+    },
+    {
+      "connector": "steam",
+      "name": "playtime",
+      "args": {
+        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "kind": "playtime",
+        "uid": "620:1795000000"
+      },
+      "expected": "6967e2a3-08ea-8c0e-b298-f17d5e68e89f"
     }
   ],
   "sources": [
@@ -163,6 +183,22 @@
         "uid": "strava:1",
         "from": "strava",
         "h": "x"
+      }
+    },
+    {
+      "connector": "steam",
+      "source": {
+        "steam": "achievement",
+        "uid": "620:ACH_WIN_PORTAL",
+        "game": "Portal 2"
+      }
+    },
+    {
+      "connector": "steam",
+      "source": {
+        "steam": "playtime",
+        "uid": "620:1795000000",
+        "game": "Portal 2"
       }
     }
   ]

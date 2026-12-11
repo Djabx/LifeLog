@@ -14,6 +14,8 @@ timezone = "Europe/Paris"                  # webhooks received without a UTC off
 [webhooks]
 local_targets = true      # outgoing webhooks may call the local network (Home Assistant); false on a shared server
 
+# steam_api = "https://api.steampowered.com"   # where the Steam Web API is (tests, mirrors)
+
 [attachments]
 # Files attached to entries (photos, GPX traces). One file per distinct content and user.
 dir = "/var/lib/lifelog/attachments"   # LIFELOG_ATTACHMENTS_DIR (default: "attachments/" next to a SQLite database)

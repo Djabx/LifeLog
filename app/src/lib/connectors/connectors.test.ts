@@ -56,7 +56,15 @@ describe('connector manifests', () => {
   });
 
   it('has one manifest per id, with its own file name', () => {
-    expect(Object.keys(MANIFESTS).sort()).toEqual(['calendar', 'forge', 'health', 'lichess', 'strava', 'trace']);
+    expect(Object.keys(MANIFESTS).sort()).toEqual([
+      'calendar',
+      'forge',
+      'health',
+      'lichess',
+      'steam',
+      'strava',
+      'trace',
+    ]);
   });
 
   it('is coherent: where it runs, dedupe ranks, tags', () => {
@@ -89,14 +97,14 @@ describe('connector manifests', () => {
 
   it('lists every connector in the priority order, and the source buttons in it', () => {
     expect([...PRIORITY].sort()).toEqual(Object.keys(MANIFESTS).sort());
-    expect(sourceButtons().map((m) => m.id)).toEqual(['health', 'strava', 'lichess']);
+    expect(sourceButtons().map((m) => m.id)).toEqual(['health', 'strava', 'lichess', 'steam']);
   });
 
   it('has account forms that are consistent and fully translated', () => {
     const forms = Object.values(MANIFESTS).flatMap((m) =>
       [m.form, m.settings].filter((f) => f).map((f) => ({ id: m.id, f: f! })),
     );
-    expect(forms.map((m) => m.id).sort()).toEqual(['calendar', 'calendar', 'forge', 'lichess']);
+    expect(forms.map((m) => m.id).sort()).toEqual(['calendar', 'calendar', 'forge', 'lichess', 'steam', 'steam']);
     for (const { id: _id, f } of forms) {
       const m = { id: _id };
       const keys = f.fields.map((x) => x.key);

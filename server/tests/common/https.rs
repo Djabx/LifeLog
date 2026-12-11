@@ -10,13 +10,14 @@ use tokio_rustls::rustls;
 use tokio_rustls::server::TlsStream;
 use tokio_rustls::TlsAcceptor;
 
-pub const HOSTS: [&str; 6] = [
+pub const HOSTS: [&str; 7] = [
     "cal.example.org",
     "dav.example.org",
     "git.example.org",
     "lab.example.org",
     "ghe.example.org",
     "lichess.example.org",
+    "api.steampowered.com",
 ];
 
 struct TlsListener {
