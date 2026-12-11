@@ -14,8 +14,10 @@ rustPlatform.buildRustPackage {
   version = (lib.importTOML ../server/Cargo.toml).package.version;
 
   src = lib.fileset.toSource {
-    root = ../server;
+    root = ../.;
     fileset = lib.fileset.unions [
+      # Shared with the app; server/src/manifests links to it.
+      ../connectors
       ../server/Cargo.toml
       ../server/Cargo.lock
       ../server/src
@@ -23,6 +25,8 @@ rustPlatform.buildRustPackage {
       ../server/tests
     ];
   };
+
+  sourceRoot = "source/server";
 
   cargoLock.lockFile = ../server/Cargo.lock;
 

@@ -16,18 +16,24 @@ stdenv.mkDerivation (finalAttrs: {
   # Version tenue par release-please dans package.json.
   version = (lib.importJSON ../app/package.json).version;
 
+  # `connectors/` (manifests, schema, fixtures) is shared with the server: app/src/lib/connectors
+  # links to it, so the build sees both directories and works in `app/`.
   src = lib.fileset.toSource {
-    root = ../app;
-    fileset = lib.fileset.difference ../app (
-      lib.fileset.unions [
-        (lib.fileset.maybeMissing ../app/node_modules)
-        (lib.fileset.maybeMissing ../app/dist)
-      ]
-    );
+    root = ../.;
+    fileset = lib.fileset.unions [
+      (lib.fileset.difference ../app (
+        lib.fileset.unions [
+          (lib.fileset.maybeMissing ../app/node_modules)
+          (lib.fileset.maybeMissing ../app/dist)
+        ]
+      ))
+      ../connectors
+    ];
   };
+  sourceRoot = "source/app";
 
   pnpmDeps = fetchPnpmDeps {
-    inherit (finalAttrs) pname version src;
+    inherit (finalAttrs) pname version src sourceRoot;
     pnpm = pnpm;
     fetcherVersion = 4;
     hash = "sha256-IXGRxfVGK5JKnu+23Dsu/rqMw0pd3zEyFxqnQ3Mojps=";

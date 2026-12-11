@@ -10,6 +10,7 @@ on:
       - flake.nix
       - flake.lock
       - nix/**
+      - connectors/**
       - app/package.json
       - app/pnpm-lock.yaml
       - app/pnpm-workspace.yaml
@@ -22,6 +23,7 @@ on:
       - flake.nix
       - flake.lock
       - nix/**
+      - connectors/**
       - app/package.json
       - app/pnpm-lock.yaml
       - app/pnpm-workspace.yaml
