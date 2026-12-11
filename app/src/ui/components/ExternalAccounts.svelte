@@ -23,6 +23,10 @@
   import { sync } from '../../lib/sync/sync.svelte';
   import { lookOf } from '../../lib/sources.svelte';
   import ImportedSources from './ImportedSources.svelte';
+  import ConnectorAccounts from './ConnectorAccounts.svelte';
+  import AccountForm from './AccountForm.svelte';
+  import { accountConnectors, MANIFESTS } from '../../lib/connectors/manifest';
+  import type { Key } from '../../lib/i18n/fr';
   import SourceRow from './SourceRow.svelte';
   import { fmtDateTime } from '../../lib/i18n/index.svelte';
 
@@ -45,7 +49,13 @@
   >([]);
   /** Whether the server reads a Lichess account (it is a row of the same list). */
   let lichessHas = $state(false);
-  let adding = $state<'pick' | 'forge' | 'caldav' | 'lichess' | null>(null);
+  /** `conn:<id>`: a connector that is described by its manifest alone (Steam…). */
+  let adding = $state<'pick' | 'forge' | 'caldav' | 'lichess' | `conn:${string}` | null>(null);
+  const connectors = accountConnectors();
+  /** Changes when such an account was added, so the list is read again. */
+  let connectorsStamp = $state(0);
+  let connectorCount = $state(0);
+  const adder = $derived(adding?.startsWith('conn:') ? MANIFESTS[adding.slice(5)] : null);
   const server = $derived(sync.mode === 'server' && !!sync.user);
   /** Without a server, Lichess is read by this device: it shows once an account is set. */
   let soloLichess = $state(!!readAccount().username);
@@ -192,9 +202,10 @@
         {/snippet}
       </SourceRow>
     {/each}
+    <ConnectorAccounts reload={connectorsStamp} bind:count={connectorCount} />
     <LichessServer start={adding === 'lichess'} ondone={() => (adding = null)} bind:has={lichessHas} />
   </ul>
-  {#if !accounts.length && !calAccounts.length && !lichessHas && !adding}
+  {#if !accounts.length && !calAccounts.length && !lichessHas && !connectorCount && !adding}
     <p class="small muted">{t('forge.overview.none')}</p>
   {/if}
 {:else if soloLichess || adding === 'lichess'}
@@ -207,6 +218,19 @@
 {/if}
 {#if adding === 'forge'}
   <div class="card add"><ForgeAccountForm oncreated={created} oncancel={() => (adding = null)} /></div>
+{:else if adder}
+  <div class="card add">
+    <AccountForm
+      form={adder.form!}
+      oncreated={() => {
+        const name = t(adder.origin as Key);
+        adding = null;
+        connectorsStamp++;
+        toast(t('accounts.added.connector', { name }), { icon: adder.icon });
+      }}
+      oncancel={() => (adding = null)}
+    />
+  </div>
 {:else if adding === 'caldav'}
   <div class="card add"><CaldavAccountForm oncreated={calCreated} oncancel={() => (adding = null)} /></div>
 {:else if adding === 'pick'}
@@ -219,6 +243,14 @@
       <button class="opt" onclick={() => (adding = 'forge')}>
         🧑‍💻 <span><b>{t('accounts.kind.forge')}</b><small>{t('accounts.kind.forge.help')}</small></span>
       </button>
+    {/if}
+    {#if server}
+      {#each connectors as m (m.id)}
+        <button class="opt" onclick={() => (adding = `conn:${m.id}`)}>
+          {m.icon}
+          <span><b>{t(m.origin as Key)}</b><small>{t(m.form!.intro as Key)}</small></span>
+        </button>
+      {/each}
     {/if}
     <button class="opt" onclick={() => (adding = 'lichess')}>
       ♟️ <span>

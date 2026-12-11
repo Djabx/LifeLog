@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fr } from '../i18n/fr';
 import { en } from '../i18n/en';
 import { PUZZLE_TOKEN_PAGE } from '../io/lichess';
-import { connectorsOf, formDefaults, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
+import { accountConnectors, connectorsOf, formDefaults, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
 import fixtures from './fixtures/ids.json';
 import schema from './manifest.schema.json';
 import { LINK_HOOKS, submitBody, TRANSFORMS } from './form-hooks';
@@ -65,6 +65,10 @@ describe('connector manifests', () => {
       'strava',
       'trace',
     ]);
+  });
+
+  it('knows which connectors keep accounts from the manifest alone', () => {
+    expect(accountConnectors().map((m) => m.id)).toEqual(['steam']);
   });
 
   it('is coherent: where it runs, dedupe ranks, tags', () => {
