@@ -18,6 +18,14 @@
     "key": "cal:<feed>",
     "match": { "has": ["uid"], "any": ["cal", "feed"], "absent": ["health"] }
   },
+  "streams": [
+    {
+      "key": "events",
+      "name": "calendar.new.events",
+      "icon": "📆",
+      "fields": []
+    }
+  ],
   "tag": null,
   "dedupe": null,
   "form": {

@@ -851,6 +851,8 @@ export const fr = {
   'read.default': 'au rythme habituel',
   'read.hours': 'toutes les {n} h',
   'read.day': 'une fois par jour',
+  'calendar.new.events': 'Événements du calendrier',
+  'calendar.unreachable': 'Les calendriers de ce compte ne peuvent pas être listés pour le moment.',
   'connector.stream': 'Ce qu’elle apporte',
   'connector.streams': 'Compteurs alimentés par ce compte',
   'connector.link': 'Relier',

@@ -30,6 +30,7 @@
   import SourceRow from './SourceRow.svelte';
   import StreamTicks from './StreamTicks.svelte';
   import ReadEvery from './ReadEvery.svelte';
+  import CalendarTicks from './CalendarTicks.svelte';
   import { makeTracker } from '../../lib/connectors/streams';
   import { db } from '../../lib/db/client';
   import { syncNow } from '../../lib/sync/client';
@@ -227,6 +228,7 @@
       >
         {#snippet settings()}
           <ReadEvery kind="calendar" />
+          <CalendarTicks account={a.id} {feeds} onchanged={load} />
           {#each used.filter((f) => !isTrashed(f.tracker_id)) as f (f.id)}
             <button class="btn small" onclick={() => go(`t/${f.tracker_id}/edit?fold=calendar`)}>
               ✏️ {trackerName(f.tracker_id)}
