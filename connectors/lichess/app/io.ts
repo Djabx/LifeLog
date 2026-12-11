@@ -3,7 +3,7 @@
  * requests), so it works in standalone mode too. An entry's id comes from the game's id (or the
  * puzzle and the moment it was played), so reading the same history again adds nothing.
  */
-import { nameUuid } from '../db/ids';
+import { nameUuid } from '@app/lib/db/ids';
 
 export const LICHESS = 'https://lichess.org';
 

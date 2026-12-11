@@ -9,8 +9,8 @@ import {
   puzzleItem,
   readLichessSource,
   type LichessGame,
-} from './lichess';
-import { originOf } from '../origin';
+} from './io';
+import { originOf } from '@app/lib/origin';
 
 const game = (over: Partial<LichessGame> = {}): LichessGame => ({
   id: 'abc12345',

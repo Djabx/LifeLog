@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { app, toast } from '../../lib/state.svelte';
-  import { db } from '../../lib/db/client';
-  import { go } from '../../lib/router.svelte';
-  import { t } from '../../lib/i18n/index.svelte';
-  import { LichessError, PUZZLE_TOKEN_PAGE } from '../../lib/io/lichess';
+  import { app, toast } from '@app/lib/state.svelte';
+  import { db } from '@app/lib/db/client';
+  import { go } from '@app/lib/router.svelte';
+  import { t } from '@app/lib/i18n/index.svelte';
+  import { LichessError, PUZZLE_TOKEN_PAGE } from './io';
   import {
     forgetAccount,
     readAccount,
@@ -12,12 +12,12 @@
     type Backend,
     type Kind,
     type LichessAccount,
-  } from '../../lib/lichess';
-  import type { Key } from '../../lib/i18n/fr';
+  } from './account';
+  import type { Key } from '@app/lib/i18n/fr';
 
   let { onchange = () => {} }: { onchange?: (hasAccount: boolean) => void } = $props();
 
-  /** The Lichess account: the games and puzzles are read from this device. See `lib/lichess.ts`. */
+  /** The Lichess account: the games and puzzles are read from this device. See `account.ts`. */
   let account = $state<LichessAccount>(readAccount());
   let name = $state(readAccount().username);
   let token = $state(readAccount().token);

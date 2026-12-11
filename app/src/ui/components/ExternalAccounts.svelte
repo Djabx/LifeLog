@@ -17,9 +17,9 @@
   import ForgeAccountForm from './ForgeAccountForm.svelte';
   import { caldavName, type CaldavAccount, type RemoteCalendar } from '../../lib/caldav';
   import CaldavAccountForm from './CaldavAccountForm.svelte';
-  import LichessServer from './LichessServer.svelte';
-  import LichessPanel from './LichessPanel.svelte';
-  import { readAccount } from '../../lib/lichess';
+  import LichessServer from '@connectors/lichess/app/LichessServer.svelte';
+  import LichessPanel from '@connectors/lichess/app/LichessPanel.svelte';
+  import { readAccount } from '@connectors/lichess/app/account';
   import { sync } from '../../lib/sync/sync.svelte';
   import { lookOf } from '../../lib/sources.svelte';
   import ImportedSources from './ImportedSources.svelte';

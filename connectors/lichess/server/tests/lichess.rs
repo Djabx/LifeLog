@@ -1,5 +1,6 @@
 //! The Lichess account read over HTTPS from a fake Lichess: games, puzzles, the token, no duplicates.
 
+#[path = "../../../../server/tests/common/mod.rs"]
 mod common;
 
 use axum::extract::Request;

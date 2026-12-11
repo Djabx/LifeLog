@@ -15,7 +15,6 @@ pub mod forges;
 pub mod health;
 pub mod hlc;
 pub mod imports;
-pub mod lichess;
 pub mod look;
 pub mod manifest;
 pub mod outhooks;

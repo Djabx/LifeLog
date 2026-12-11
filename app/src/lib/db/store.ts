@@ -26,7 +26,7 @@ import type { Sql } from './sql';
 import { MANIFESTS, sourceKindSql } from '../connectors/manifest';
 import { readHealthSource, type HealthImportSummary, type HealthItem } from '../health/plan';
 import { readTraceSource, type TraceItem } from '../io/trace-import';
-import type { LichessItem } from '../io/lichess';
+import type { LichessItem } from '@connectors/lichess/app/io';
 import { readSource, type CalendarImportSummary, type CalendarItem, type EventSource } from '../io/ics';
 import type {
   ChangeSet,

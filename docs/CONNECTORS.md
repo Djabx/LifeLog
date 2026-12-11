@@ -24,12 +24,14 @@ connectors/steam/
   fixtures.json      entry ids and `source` samples (app and server tests replay them)
   i18n/{fr,en}.json  its strings: keys `steam.*` and `serr.steam.*`
   server/mod.rs      its server code: the module `crate::steam` (`server/tests/` holds its tests)
-  app/               its own screens, when the generic ones are not enough
+  app/               its own app code, screens and tests, when the generic ones are not enough
+                     (import the app with `@app/...`, e.g. `@app/lib/state.svelte`; `lichess` is the example)
 ```
 
 Only what is shared stays outside: `connectors/manifest.schema.json`, and the generic code (`accounts.rs`,
-`connector.rs`, the `Connector*` components). Two lines remain by hand: the id in `ConnectorId` (`i18n/fr.ts`,
-so `t()` knows the namespace) and, for server tests, a `[[test]]` entry in `server/Cargo.toml`.
+`connector.rs`, the `Connector*` components). Three things remain by hand: the id in `ConnectorId` (`i18n/fr.ts`,
+so `t()` knows the namespace), for server tests a `[[test]]` entry in `server/Cargo.toml`, and, for a connector
+with its own screens, importing them (`@connectors/<id>/app/...`) where they are shown.
 
 ## Steps
 

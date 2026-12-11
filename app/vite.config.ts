@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // BASE : "/lifelog/" pour GitHub Pages, "/" quand la PWA est servie par le serveur.
 const base = process.env.LIFELOG_BASE ?? './';
@@ -21,6 +22,20 @@ function commit(): string {
   } catch {
     return 'dev';
   }
+}
+
+/** The code of a connector (`../connectors/<id>/app`) is outside this package: its bare imports (`svelte`,
+    testing libraries…) are looked up from here, where `node_modules` is. */
+function connectorDeps(): Plugin {
+  const here = fileURLToPath(new URL('./package.json', import.meta.url));
+  const outside = fileURLToPath(new URL('../connectors/', import.meta.url));
+  return {
+    name: 'lifelog-connector-deps',
+    async resolveId(id, importer, options) {
+      if (!importer?.startsWith(outside) || /^([./]|@app|@connectors)/.test(id)) return null;
+      return (await this.resolve(id, here, { ...options, skipSelf: true })) ?? null;
+    },
+  };
 }
 
 /** Writes `version.json` (version and commit of this build) next to index.html. Never precached:
@@ -46,6 +61,7 @@ export default defineConfig({
     __LIFELOG_COMMIT__: JSON.stringify(commit()),
   },
   plugins: [
+    connectorDeps(),
     svelte(),
     versionFile(),
     // Tests only: Svelte's browser build and DOM cleanup after each test.
@@ -88,17 +104,27 @@ export default defineConfig({
       },
     }),
   ],
+  resolve: {
+    // The screens and code of a connector live in ../connectors/<id>/app and import the app by `@app`.
+    alias: {
+      '@app': fileURLToPath(new URL('./src', import.meta.url)),
+      '@connectors': fileURLToPath(new URL('../connectors', import.meta.url)),
+    },
+  },
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
   worker: { format: 'es' },
   build: { target: 'es2022' },
   test: {
     environment: 'jsdom',
     setupFiles: ['src/test/setup.ts'],
+    include: ['src/**/*.test.ts', '../connectors/*/app/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.{ts,svelte}'],
+      include: ['src/**/*.{ts,svelte}', '../connectors/*/app/**/*.{ts,svelte}'],
+      allowExternal: true,
       exclude: [
         'src/**/*.test.ts',
+        '../connectors/**/*.test.ts',
         'src/test/**',
         // Entry point: mounts the app and nothing else.
         'src/main.ts',

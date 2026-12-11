@@ -3,9 +3,9 @@
  * trackers. The name, the token and the « read up to » moments stay in this browser: they are not
  * synced and not exported. The token is a personal one with the read-only `puzzle:read` scope.
  */
-import { readJson, writeJson } from './local-json';
-import { t } from './i18n/index.svelte';
-import type { Key } from './i18n/fr';
+import { readJson, writeJson } from '@app/lib/local-json';
+import { t } from '@app/lib/i18n/index.svelte';
+import type { Key } from '@app/lib/i18n/fr';
 import {
   fetchGames,
   fetchPuzzles,
@@ -16,9 +16,9 @@ import {
   type LichessItem,
   type NoteParts,
   type Slot,
-} from './io/lichess';
-import { formatDisplay } from './domain/display';
-import type { FieldInput, Tracker, TrackerField, TrackerInput } from './types';
+} from './io';
+import { formatDisplay } from '@app/lib/domain/display';
+import type { FieldInput, Tracker, TrackerField, TrackerInput } from '@app/lib/types';
 
 export type Kind = 'game' | 'puzzle';
 
@@ -72,7 +72,7 @@ export interface Backend {
   saveTracker(input: TrackerInput & { id?: string }, fields: FieldInput[]): Promise<{ id: string }>;
   importLichess(
     trackerId: string,
-    items: Parameters<import('./db/store').Store['importLichess']>[1],
+    items: Parameters<import('@app/lib/db/store').Store['importLichess']>[1],
   ): Promise<{ added: number; unchanged: number; skipped: number }>;
 }
 

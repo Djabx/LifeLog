@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Store } from './db/store';
-import { memorySql } from '../test/sqlite';
-import { forgetAccount, noteOf, readAccount, saveAccount, syncLichess, type Backend } from './lichess';
-import { parseDisplay } from './domain/display';
+import { Store } from '@app/lib/db/store';
+import { memorySql } from '@app/test/sqlite';
+import { forgetAccount, noteOf, readAccount, saveAccount, syncLichess, type Backend } from './account';
+import { parseDisplay } from '@app/lib/domain/display';
 
 const game = (id: string, createdAt: number, winner: 'white' | 'black' | undefined) => ({
   id,
