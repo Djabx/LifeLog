@@ -863,6 +863,7 @@ export const en: Record<CoreKey, string> = {
   'forge.firstAccountHelp':
     'Add your account: it is kept in Settings → Account → External accounts and can feed other trackers too.',
   'forge.newAccountHelp': 'The new account joins Settings → Account → External accounts.',
+  'forge.new.commits': 'Commits',
   'forge.fold': 'Commits (GitHub, GitLab, Forgejo)',
   'forge.sum.none': 'No account',
   'forge.intro':

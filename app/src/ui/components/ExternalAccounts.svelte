@@ -28,6 +28,11 @@
   import { accountConnectors, MANIFESTS } from '../../lib/connectors/manifest';
   import type { Key } from '../../lib/i18n/fr';
   import SourceRow from './SourceRow.svelte';
+  import StreamTicks from './StreamTicks.svelte';
+  import { makeTracker } from '../../lib/connectors/streams';
+  import { db } from '../../lib/db/client';
+  import { syncNow } from '../../lib/sync/client';
+  import type { Stream } from '../../lib/connectors/manifest';
   import { fmtDateTime } from '../../lib/i18n/index.svelte';
 
   /**
@@ -112,6 +117,38 @@
   const trackersOf = (used: { tracker_id: string }[]) =>
     [...new Set(used.map((l) => trackerName(l.tracker_id)))].join(', ');
 
+  /** The commits stream of the forge manifest: ticking it makes a counter and feeds it with this account. */
+  const commits = MANIFESTS.forge.streams!;
+  let forgeBusy = $state<string | null>(null);
+  async function tickForge(a: ForgeAccount, st: Stream) {
+    forgeBusy = a.id;
+    try {
+      const made = await makeTracker(st, {
+        saveTracker: (input, fields) => db.write('saveTracker', input, fields),
+        listFields: (id) => db.write('listFields', id),
+      });
+      // The server only links a counter it knows.
+      await syncNow();
+      await api('/api/v1/forges', { method: 'POST', json: { tracker_id: made.id, account_id: a.id } });
+      toast(t('connector.linked'), { icon: FORGE_ICONS[a.kind] });
+      await load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), {}, 6000);
+    } finally {
+      forgeBusy = null;
+    }
+  }
+  async function untickForge(link: ForgeLink | undefined) {
+    if (!link || !confirm(t('connector.unlinkConfirm'))) return;
+    try {
+      await api(`/api/v1/forges/${link.id}`, { method: 'DELETE' });
+      toast(t('connector.unlinked'));
+      await load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), {}, 6000);
+    }
+  }
+
   /** Asks twice: remove the account, then what to do with the entries it brought. */
   async function remove(path: string, msg: string, name: string) {
     if (!confirm(msg)) return;
@@ -143,6 +180,13 @@
         defaultIcon={FORGE_ICONS[a.kind]}
       >
         {#snippet settings()}
+          <StreamTicks
+            streams={commits}
+            feeding={{ commits: used[0]?.tracker_id }}
+            busy={forgeBusy === a.id ? 'commits' : null}
+            ontick={(st) => tickForge(a, st)}
+            onuntick={() => untickForge(used[0])}
+          />
           {#each used.filter((l) => !isTrashed(l.tracker_id)) as l (l.id)}
             <button class="btn small" onclick={() => go(`t/${l.tracker_id}/edit?fold=forges`)}>
               ✏️ {trackerName(l.tracker_id)}

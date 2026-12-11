@@ -129,7 +129,7 @@
             "properties": {
               "field": { "type": "integer", "minimum": 0 },
               "agg": { "enum": ["sum", "avg"] },
-              "period": { "enum": ["day", "week", "month", "year"] }
+              "period": { "enum": ["day", "week", "month"] }
             }
           }
         }

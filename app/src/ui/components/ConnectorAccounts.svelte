@@ -17,6 +17,7 @@
   import { lookOf } from '../../lib/sources.svelte';
   import { trackerName } from '../../lib/account-names';
   import SourceRow from './SourceRow.svelte';
+  import StreamTicks from './StreamTicks.svelte';
 
   /**
    * The accounts of the connectors that are described by their manifest alone (Steam…), as rows of
@@ -172,23 +173,13 @@
     >
       {#snippet settings()}
         {#if m.streams?.length}
-          <fieldset class="streams">
-            <legend class="small muted">{t('connector.streams')}</legend>
-            {#each m.streams as st (st.key)}
-              {@const l = linkOf(m, a, st)}
-              <label class="stream">
-                <input
-                  type="checkbox"
-                  checked={!!l}
-                  disabled={busy === `${a.id}/${st.key}`}
-                  onchange={() => (l ? untick(m, a, st) : tick(m, a, st))}
-                />
-                <span aria-hidden="true">{st.icon}</span>
-                <span>{t(st.name as Key)}</span>
-                {#if l}<span class="small muted">→ {trackerName(l.tracker_id)}</span>{/if}
-              </label>
-            {/each}
-          </fieldset>
+          <StreamTicks
+            streams={m.streams}
+            feeding={Object.fromEntries(m.streams.map((st) => [st.key, linkOf(m, a, st)?.tracker_id]))}
+            busy={busy?.startsWith(`${a.id}/`) ? busy.slice(a.id.length + 1) : null}
+            ontick={(st) => tick(m, a, st)}
+            onuntick={(st) => untick(m, a, st)}
+          />
         {/if}
         <button class="btn small" onclick={() => syncNow(m, a)}>{t('accounts.syncNow')}</button>
         <button class="btn small danger" onclick={() => remove(m, a)}>{t('accounts.remove')}</button>
@@ -196,19 +187,3 @@
     </SourceRow>
   {/each}
 {/each}
-
-<style>
-  .streams {
-    display: grid;
-    gap: 6px;
-    flex-basis: 100%;
-    border: 0;
-    padding: 0;
-    margin: 0;
-  }
-  .stream {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-</style>

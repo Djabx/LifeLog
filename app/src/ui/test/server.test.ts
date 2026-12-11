@@ -1464,6 +1464,27 @@ describe('forge accounts', () => {
     );
   });
 
+  it('ticks the commits stream of a forge account: the counter is made and fed, unticking stops it', async () => {
+    const user = userEvent.setup();
+    accs = [fj];
+    const m = await loadApp('#/settings', () => {});
+    await waitFor(() => expect(m.sync.user).not.toBeNull());
+    await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
+    const row = (await screen.findByText('git.example.org · alex')).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: 'Source settings' }));
+    await user.click(within(row).getByRole('checkbox', { name: /Commits/ }));
+    await waitFor(() => expect(sent.some((r) => r.method === 'POST' && r.path === '/api/v1/forges')).toBe(true));
+    const post = sent.find((r) => r.method === 'POST' && r.path === '/api/v1/forges')!;
+    expect(post.body).toMatchObject({ account_id: 'a0' });
+    const made = m.app.trackers.find((x) => x.name === 'Commits');
+    expect(made?.manual).toBe(0);
+    expect(post.body.tracker_id).toBe(made?.id);
+    await waitFor(() => expect(within(row).getByRole('checkbox', { name: /Commits/ })).toBeChecked());
+    vi.stubGlobal('confirm', () => true);
+    await user.click(within(row).getByRole('checkbox', { name: /Commits/ }));
+    await waitFor(() => expect(sent.some((r) => r.method === 'DELETE' && r.path === '/api/v1/forges/f0')).toBe(true));
+  });
+
   it('lists the external accounts in the settings, with the trackers they feed', async () => {
     const user = userEvent.setup();
     let id = '';

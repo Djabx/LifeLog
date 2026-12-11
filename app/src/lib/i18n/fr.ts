@@ -871,6 +871,7 @@ export const fr = {
   'forge.firstAccountHelp':
     "Ajoute ton compte : il est gardé dans Réglages → Compte → Comptes externes et pourra servir à d'autres compteurs.",
   'forge.newAccountHelp': 'Le nouveau compte rejoint Réglages → Compte → Comptes externes.',
+  'forge.new.commits': 'Commits',
   'forge.fold': 'Commits (GitHub, GitLab, Forgejo)',
   'forge.sum.none': 'Aucun compte',
   'forge.intro':
