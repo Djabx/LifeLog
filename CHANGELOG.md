@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/Djabx/LifeLog/compare/v0.31.0...v0.32.0) (2026-12-11)
+
+
+### Features
+
+* **app,server:** make the counter from the source, clear orphan connector links ([8be91be](https://github.com/Djabx/LifeLog/commit/8be91beb11219d24d4da5998f718c3065df76f5e))
+
 ## [0.31.0](https://github.com/Djabx/LifeLog/compare/v0.30.0...v0.31.0) (2026-12-11)
 
 
