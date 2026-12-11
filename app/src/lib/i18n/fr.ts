@@ -515,6 +515,7 @@ export const fr = {
   'accounts.typed': 'Saisie',
   'source.settings': 'Réglages de la source',
   'source.feeds': 'Alimente :',
+  'source.trashed': 'corbeille',
   'source.settings.import': 'Pour importer ou réimporter, déposez un fichier dans Réglages › Données.',
   'accounts.lastRead': 'Lu le {when}',
   'accounts.neverRead': 'Pas encore lu',

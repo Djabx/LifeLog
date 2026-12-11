@@ -513,6 +513,7 @@ export const en: Record<CoreKey, string> = {
   'accounts.typed': 'Typing',
   'source.settings': 'Source settings',
   'source.feeds': 'Feeds:',
+  'source.trashed': 'trash',
   'source.settings.import': 'To import or import again, drop a file in Settings › Data.',
   'accounts.lastRead': 'Read {when}',
   'accounts.neverRead': 'Not read yet',

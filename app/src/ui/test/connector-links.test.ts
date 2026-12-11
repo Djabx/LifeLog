@@ -149,6 +149,18 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     expect((await screen.findAllByText(/Make your Steam profile/)).length).toBeGreaterThan(0);
   });
 
+  it('names a trashed counter and sends to the trash instead of a missing page', async () => {
+    (accounts[0] as Record<string, unknown>).links = [link({ tracker_id: 't9' })];
+    app.trackers = [];
+    app.deleted = [{ id: 't9', name: 'Games', icon: null, event_count: 0 } as Tracker & { event_count: number }];
+    render(ConnectorAccounts, {});
+    const chip = await screen.findByRole('button', { name: /Games \(trash\)/ });
+    expect(screen.queryByText('t9')).toBeNull();
+    await userEvent.click(chip);
+    expect(location.hash).toContain('settings?fold=trash');
+    app.deleted = [];
+  });
+
   it('links a counter from the account, with the settings of the manifest', async () => {
     app.trackers = [{ id: 't9', name: 'Games', icon: '🎮', archived_at: null } as Tracker];
     const user = userEvent.setup();

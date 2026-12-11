@@ -1,6 +1,6 @@
 <script lang="ts">
   import { lastError } from '../../lib/server-errors';
-  import { calName, iconOf, kindLabel, nameOf } from '../../lib/account-names';
+  import { calName, iconOf, isTrashed, kindLabel, nameOf, trackerName } from '../../lib/account-names';
   import { t } from '../../lib/i18n/index.svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { api } from '../../lib/sync/client';
@@ -69,7 +69,6 @@
         ? t('accounts.lastRead', { when: fmtDateTime(last) })
         : t('accounts.neverRead');
   };
-  const trackerName = (id: string) => app.trackers.find((x) => x.id === id)?.name ?? id;
 
   async function load() {
     try {
@@ -144,7 +143,7 @@
         defaultIcon={FORGE_ICONS[a.kind]}
       >
         {#snippet settings()}
-          {#each used as l (l.id)}
+          {#each used.filter((l) => !isTrashed(l.tracker_id)) as l (l.id)}
             <button class="btn small" onclick={() => go(`t/${l.tracker_id}/edit?fold=forges`)}>
               ✏️ {trackerName(l.tracker_id)}
             </button>
@@ -181,7 +180,7 @@
         defaultIcon="📆"
       >
         {#snippet settings()}
-          {#each used as f (f.id)}
+          {#each used.filter((f) => !isTrashed(f.tracker_id)) as f (f.id)}
             <button class="btn small" onclick={() => go(`t/${f.tracker_id}/edit?fold=calendar`)}>
               ✏️ {trackerName(f.tracker_id)}
             </button>

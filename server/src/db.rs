@@ -545,6 +545,7 @@ impl Db {
                 for child in [
                     "calendar_feed",
                     "forge_link",
+                    "connector_link",
                     "api_token",
                     "out_hook",
                     "event",
