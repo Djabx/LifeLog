@@ -17,7 +17,8 @@ import {
   type NoteParts,
   type Slot,
 } from './io';
-import { formatDisplay } from '@app/lib/domain/display';
+import { MANIFESTS } from '@app/lib/connectors/manifest';
+import { makeTracker, streamByKey } from '@app/lib/connectors/streams';
 import type { FieldInput, Tracker, TrackerField, TrackerInput } from '@app/lib/types';
 
 export type Kind = 'game' | 'puzzle';
@@ -76,10 +77,8 @@ export interface Backend {
   ): Promise<{ added: number; unchanged: number; skipped: number }>;
 }
 
-const SPEC = {
-  game: { slots: GAME_SLOTS, name: () => t('lichess.games.name'), icon: '♟️', group: 'Lichess' },
-  puzzle: { slots: PUZZLE_SLOTS, name: () => t('lichess.puzzles.name'), icon: '🧩', group: 'Lichess' },
-} as const;
+/** The measures of each kind, in the order of its stream's `fields` in the manifest. */
+const SPEC = { game: { slots: GAME_SLOTS }, puzzle: { slots: PUZZLE_SLOTS } } as const;
 
 /** The tracker of a kind, made (with its measures, showing this month's success rate) when it is not there. */
 export async function trackerFor(
@@ -87,41 +86,12 @@ export async function trackerFor(
   id: string | null,
   db: Backend,
 ): Promise<{ id: string; fields: TrackerField[] }> {
-  const spec = SPEC[kind];
   if (id) {
     const tr = await db.getTracker(id);
     if (tr && !tr.deleted_at) return { id, fields: await db.listFields(id) };
   }
-  const base: TrackerInput = {
-    name: spec.name(),
-    icon: spec.icon,
-    color: null,
-    polarity: 'neutral',
-    display_mode: 'frequency',
-    goal_kind: null,
-    goal_count: null,
-    goal_period: null,
-    achievements: null,
-    tile: null,
-    show_next: null,
-    span: null,
-    display: null,
-    manual: 0,
-    grp: spec.group,
-  };
-  const slotName = (s: (typeof spec.slots)[number]) => t(`lichess.slot.${kind}.${s.id}` as Key);
-  const made = await db.saveTracker(
-    base,
-    spec.slots.map((s) => ({ name: slotName(s), unit: s.unit })),
-  );
-  const fields = await db.listFields(made.id);
-  // The first measure is the success rate: the tile shows its average over the month.
-  const display = formatDisplay({ kind: 'measure', field: fields[0].id, agg: 'avg', period: 'month' });
-  await db.saveTracker(
-    { ...base, grp: undefined, id: made.id, display },
-    fields.map((f) => ({ id: f.id, name: f.name, unit: f.unit })),
-  );
-  return { id: made.id, fields };
+  // What it holds (name, measures, what the tile shows) is the manifest's stream.
+  return makeTracker(streamByKey(MANIFESTS.lichess, kind === 'game' ? 'games' : 'puzzles')!, db);
 }
 
 export interface SyncResult {

@@ -124,6 +124,21 @@ export interface Form {
   submit?: FormSubmit;
 }
 
+/** One kind of entries a source reads, and the tracker that holds them. */
+export interface Stream {
+  /** Stable id inside the connector. */
+  key: string;
+  /** i18n key of the tracker's name; `fields[].name` are i18n keys too. */
+  name: string;
+  icon: string;
+  group?: string | null;
+  /** The link settings that feed this stream. */
+  settings?: Record<string, string | boolean>;
+  fields: { name: string; unit?: string | null }[];
+  /** What the tile shows big: the measure at this position of `fields`, averaged or summed over a period. */
+  display?: { field: number; agg: 'sum' | 'avg'; period: 'day' | 'week' | 'month' } | null;
+}
+
 export interface Manifest {
   /** Points editors at `manifest.schema.json`. */
   $schema?: string;
@@ -148,11 +163,8 @@ export interface Manifest {
   stats?: string;
   /** Shown as a source button in a tracker's form when the tracker holds entries from it. */
   tracker_button?: boolean;
-  /** The tracker a new link can make: one spec (name and fields, i18n keys) per value of the setting `by`. */
-  new_tracker?: {
-    by: string;
-    specs: Record<string, { name: string; icon: string; fields: { name: string; unit?: string | null }[] }>;
-  };
+  /** What the source reads, one stream per kind of entries, with the tracker made for it (see `lib/connectors/streams.ts`). */
+  streams?: Stream[];
   /** The tag given to the trackers holding this source's entries (null: none). */
   tag: string | null;
   /** Two sources of one group seeing the same outing are merged; the higher rank keeps the entry. */
