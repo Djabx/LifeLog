@@ -144,6 +144,8 @@ export interface Manifest {
   /** The namespace (`lifelog-lichess`…) + the parts, joined with newlines, hashed: the id of an entry (see `nameUuid`). */
   ids: { namespace: string; parts: string[]; uid_prefix?: string; epoch: boolean };
   source: { key: string; match: Match };
+  /** i18n key of the line saying how the last reading went, filled with the figures the reader returned. */
+  stats?: string;
   /** Shown as a source button in a tracker's form when the tracker holds entries from it. */
   tracker_button?: boolean;
   /** The tag given to the trackers holding this source's entries (null: none). */

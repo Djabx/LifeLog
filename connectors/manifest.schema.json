@@ -77,6 +77,10 @@
         "match": { "$ref": "#/definitions/match" }
       }
     },
+    "stats": {
+      "type": "string",
+      "description": "i18n key of the line telling how the last reading went; its values ({games}, {added}…) are the figures the reader returned."
+    },
     "tracker_button": { "type": "boolean" },
     "tag": { "type": ["string", "null"] },
     "dedupe": {

@@ -122,16 +122,13 @@ async fn owned_games(state: &AppState, key: &str, steamid: &str) -> Result<Vec<G
     )
     .await?;
     let r = &v["response"];
-    // A private profile (or private game details) answers with nothing at all.
+    // A private profile (or private game details) answers with no list at all, sometimes with a
+    // count of 0: either way it is said, not taken for an empty library.
     let Some(games) = r["games"].as_array() else {
-        return if r["game_count"] == 0 {
-            Ok(vec![])
-        } else {
-            Err(coded(
-                "steam.private",
-                "profile or game details are private: make them public in Steam",
-            ))
-        };
+        return Err(coded(
+            "steam.private",
+            "profile or game details are private: make them public in Steam",
+        ));
     };
     Ok(games
         .iter()
@@ -179,7 +176,7 @@ impl Reader for Steam {
         let key = text(secrets, "key");
         let steamid = text(&account.settings, "steamid");
         if links.is_empty() {
-            return Ok(json!({ "games": 0, "added": 0, "erased": 0 }));
+            return Ok(json!({ "games": 0, "links": 0, "added": 0, "erased": 0 }));
         }
         let games = owned_games(state, key, steamid).await?;
         let (mut added, mut erased) = (0, 0);
@@ -210,7 +207,7 @@ impl Reader for Steam {
         if let Some(e) = failed {
             return Err(e);
         }
-        Ok(json!({ "games": games.len(), "added": added, "erased": erased }))
+        Ok(json!({ "games": games.len(), "links": links.len(), "added": added, "erased": erased }))
     }
 }
 

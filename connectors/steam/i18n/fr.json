@@ -20,5 +20,6 @@
   "serr.steam.rate_limited": "Steam demande de ralentir : il sera relu plus tard",
   "serr.steam.http": "Steam a répondu par une erreur",
   "serr.steam.unknown_id": "Steam ne connaît pas ce SteamID",
-  "serr.steam.private": "Rends ton profil Steam et les « Détails des jeux » publics"
+  "serr.steam.private": "Rends ton profil Steam et les « Détails des jeux » publics",
+  "steam.stats": "{games} jeux lus, {links} compteur(s) relié(s), {added} entrées ajoutées, {erased} ignorées (corbeille)"
 }

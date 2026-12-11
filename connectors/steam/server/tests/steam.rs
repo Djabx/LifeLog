@@ -49,7 +49,7 @@ async fn handle(
         }
         "/IPlayerService/GetOwnedGames/v1/" => {
             if *s.private.lock().unwrap() {
-                return Json(json!({ "response": {} })).into_response();
+                return Json(json!({ "response": { "game_count": 0 } })).into_response();
             }
             let games: Vec<Value> = s
                 .games
