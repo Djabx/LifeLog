@@ -190,6 +190,24 @@ describe('home screen', () => {
     expect(screen.queryByRole('button', { name: 'Keep this order' })).not.toBeInTheDocument();
   });
 
+  it('exports only the ticked trackers, in the chosen format', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const user = userEvent.setup();
+    const exp = await import('../../lib/io/export');
+    const spy = vi.spyOn(exp, 'exportAs').mockResolvedValue();
+    const m = await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
+      void api.saveTracker({ ...base, name: 'Steps', polarity: 'neutral' }, []);
+    });
+    await user.click(await screen.findByRole('button', { name: 'Organize trackers' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Steps' }));
+    await user.click(within(screen.getByRole('toolbar')).getByRole('button', { name: /Export/ }));
+    await user.click(await screen.findByRole('button', { name: 'JSON' }));
+    const steps = m.app.trackers.find((tr) => tr.name === 'Steps')!;
+    await waitFor(() => expect(spy).toHaveBeenCalledWith('json', [steps.id]));
+    spy.mockRestore();
+  });
+
   it('ticks several trackers in Organize and sends them to the trash, with undo', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     const user = userEvent.setup();

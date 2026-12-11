@@ -9,9 +9,9 @@
   import { traceFormat } from '../../lib/io/track';
   import { importerOf } from '../../lib/connectors/registry';
   import GpxImport from '../components/GpxImport.svelte';
-  import { exportBackup, importBackup, isBackup } from '../../lib/io/backup';
+  import { importBackup, isBackup } from '../../lib/io/backup';
+  import { exportAs as exportData, type ExportKind } from '../../lib/io/export';
   import { readZipEntries, type ZipEntry } from '../../lib/io/zip';
-  import { download, stamp } from '../../lib/io/download';
   import { APP_VERSION, TRASH_DAYS, purgeDate } from '../../lib/db/store';
   import { APP_COMMIT } from '../../lib/pwa.svelte';
   import SyncPanel from '../components/SyncPanel.svelte';
@@ -68,22 +68,10 @@
     navigator.storage?.persisted?.().then((p) => (persisted = p));
   });
 
-  async function exportAs(kind: 'zip' | 'sqlite' | 'json' | 'csv') {
+  async function exportAs(kind: ExportKind) {
     busy = true;
     try {
-      if (kind === 'zip') {
-        download(await exportBackup(), `lifelog-${stamp()}.lifelog.zip`, 'application/zip');
-      } else if (kind === 'sqlite') {
-        download(
-          (await db.call('exportSqlite')) as BlobPart,
-          `lifelog-${stamp()}.lifelog.sqlite`,
-          'application/vnd.sqlite3',
-        );
-      } else if (kind === 'json') {
-        download(JSON.stringify(await db.call('exportJson'), null, 2), `lifelog-${stamp()}.json`, 'application/json');
-      } else {
-        download(await db.call('exportCsv'), `lifelog-${stamp()}.csv`, 'text/csv');
-      }
+      await exportData(kind);
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e));
     } finally {

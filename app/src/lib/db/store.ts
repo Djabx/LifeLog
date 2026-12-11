@@ -477,10 +477,12 @@ export class Store {
   }
 
   /** All non-deleted events (for the dashboard), oldest first. */
-  listAllEvents(): LifeEvent[] {
+  listAllEvents(only?: string[]): LifeEvent[] {
+    const keep = only && new Set(only);
     return this.sql
       .all<Row>(`SELECT ${LIST_COLUMNS} FROM event WHERE deleted_at IS NULL ORDER BY occurred_at`)
-      .map(toEvent);
+      .map(toEvent)
+      .filter((e) => !keep || keep.has(e.tracker_id));
   }
 
   /**
@@ -1407,12 +1409,23 @@ export class Store {
   // ---------- export ----------
 
   /** All syncable rows (including deleted ones, to propagate the deletions). */
-  snapshot(): ChangeSet {
-    return this.dataSince('');
+  snapshot(only?: string[]): ChangeSet {
+    const all = this.dataSince('');
+    if (!only) return all;
+    // A partial export carries nothing that was deleted, not even the markers that propagate deletions.
+    const keep = new Set(only);
+    const live = <T extends Row>(rows: T[], key: string) =>
+      rows.filter((r) => r.deleted_at == null && keep.has(String(r[key])));
+    return {
+      ...all,
+      tracker: live(all.tracker, 'id'),
+      tracker_field: live(all.tracker_field, 'tracker_id'),
+      event: live(all.event, 'tracker_id'),
+    };
   }
 
-  exportJson(): JsonExport {
-    const s = this.snapshot();
+  exportJson(only?: string[]): JsonExport {
+    const s = this.snapshot(only);
     return {
       format: 'lifelog',
       schema_version: SCHEMA_VERSION,
@@ -1423,8 +1436,8 @@ export class Store {
     };
   }
 
-  /** Fills an empty database (export file) with the data. */
-  writeExport(target: Sql): void {
+  /** Fills an empty database (export file) with the data, or only with the given trackers' (live rows). */
+  writeExport(target: Sql, only?: string[]): void {
     target.exec(DATA_SCHEMA);
     const meta = new Store.Meta(target);
     meta.set('schema_version', String(SCHEMA_VERSION));
@@ -1432,7 +1445,7 @@ export class Store {
     meta.set('exported_at', nowIso());
     meta.set('device_id', this.deviceId);
     meta.set('created_at', this.getMeta('created_at') ?? nowIso());
-    const s = this.snapshot();
+    const s = this.snapshot(only);
     target.exec('BEGIN');
     for (const t of SYNC_TABLES) {
       const cols = COLUMNS[t];

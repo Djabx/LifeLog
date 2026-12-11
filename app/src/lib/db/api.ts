@@ -105,7 +105,7 @@ export function createApi(
       attachments.add(eventId, file),
     readAttachment: (id: string) => attachments.read(id),
     removeAttachment: (id: string) => attachments.remove(id),
-    allAttachments: () => attachments.all(),
+    allAttachments: (only?: string[]) => attachments.all(only),
     restoreAttachment: (row: Attachment, bytes: Uint8Array) => attachments.restore(row, bytes),
     pendingUploads: () => attachments.pendingUploads(),
     markUploaded: (sha: string) => attachments.markUploaded(sha),
@@ -113,17 +113,22 @@ export function createApi(
     attachmentUsage: () => ({ used: attachments.used(), cap: attachments.cap() }),
     setAttachmentCap: (bytes: number) => attachments.setCap(bytes),
 
-    exportSqlite: (): Uint8Array => {
+    exportSqlite: (only?: string[]): Uint8Array => {
       const file = SqliteSql.memory(sqlite3);
       try {
-        store.writeExport(file);
+        store.writeExport(file, only);
         return file.serialize();
       } finally {
         file.close();
       }
     },
-    exportJson: () => store.exportJson(),
-    exportCsv: () => toCsv(store.listTrackers({ includeArchived: true }), store.listFields(), store.listAllEvents()),
+    exportJson: (only?: string[]) => store.exportJson(only),
+    exportCsv: (only?: string[]) =>
+      toCsv(
+        store.listTrackers({ includeArchived: true }).filter((tr) => !only || only.includes(tr.id)),
+        store.listFields(),
+        store.listAllEvents(only),
+      ),
 
     /** Imports a file (SQLite or JSON) by merging. */
     importFile: (bytes: Uint8Array) => {
