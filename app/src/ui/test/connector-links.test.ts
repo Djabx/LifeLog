@@ -6,7 +6,7 @@ import ConnectorLinks from '../components/ConnectorLinks.svelte';
 import ConnectorAccounts from '../components/ConnectorAccounts.svelte';
 import ExternalAccounts from '../components/ExternalAccounts.svelte';
 import { sync } from '../../lib/sync/sync.svelte';
-import { app } from '../../lib/state.svelte';
+import { app, toasts } from '../../lib/state.svelte';
 import type { Tracker } from '../../lib/types';
 import { FakeServer, json } from '../../test/server';
 import { rawApi, resetDb } from '../../test/db';
@@ -65,7 +65,9 @@ describe('ConnectorLinks', () => {
     const linked = vi.fn();
     render(ConnectorLinks, { props: { connector: 'steam', tracker, onlinked: linked } });
     await user.click(await screen.findByRole('button', { name: /Link an account/ }));
-    await user.click(screen.getByRole('button', { name: /Time played/ }));
+    // The stream is picked; the setting it fixes is not asked again.
+    expect(screen.queryByRole('button', { name: /Time played/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Steam playtime/ }));
     await user.type(screen.getByLabelText('Only games whose name contains…'), ' portal ');
     await user.click(screen.getByRole('button', { name: 'Link' }));
     await waitFor(() => expect(linked).toHaveBeenCalled());
@@ -163,84 +165,81 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     app.deleted = [];
   });
 
-  it('links a counter from the account, with the settings of the manifest', async () => {
+  const ticks = () => screen.getAllByRole('checkbox');
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    await screen.findByText('Steam · Gabe');
+    await user.click(screen.getByRole('button', { name: 'Source settings' }));
+  };
+
+  it('lists the streams of the source, ticked when a counter is fed', async () => {
+    (accounts[0] as Record<string, unknown>).links = [link({ tracker_id: 't9', settings: { what: 'playtime' } })];
     app.trackers = [{ id: 't9', name: 'Games', icon: '🎮', archived_at: null } as Tracker];
     const user = userEvent.setup();
     render(ConnectorAccounts, {});
-    await screen.findByText('Steam · Gabe');
-    await user.click(screen.getByRole('button', { name: 'Source settings' }));
-    await user.click(screen.getByRole('button', { name: /Link a counter/ }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Counter' }), 't9');
-    await user.click(screen.getByRole('button', { name: 'Link' }));
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({
-      method: 'POST',
-      path: '/api/v1/connectors/steam/links',
-      body: { account_id: 'a1', tracker_id: 't9', settings: { what: 'achievements' } },
-    });
+    await open(user);
+    expect(screen.getByRole('checkbox', { name: /Steam achievements/ })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Steam playtime/ })).toBeChecked();
+    expect(screen.getByText(/→ Games/)).toBeInTheDocument();
   });
 
-  it('says why linking a counter failed', async () => {
-    app.trackers = [{ id: 't9', name: 'Games', icon: null, archived_at: null } as Tracker];
-    server.handlers.unshift(({ url, method }) =>
-      method === 'POST' && url.pathname.endsWith('/links') ? json({ error: 'nope' }, 400) : undefined,
-    );
-    const user = userEvent.setup();
-    render(ConnectorAccounts, {});
-    await screen.findByText('Steam · Gabe');
-    await user.click(screen.getByRole('button', { name: 'Source settings' }));
-    await user.click(screen.getByRole('button', { name: /Link a counter/ }));
-    await user.click(screen.getByRole('button', { name: 'Link' }));
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('button', { name: 'Link' })).toBeNull();
-  });
-
-  it('makes the counter itself by default, with the fields the settings need', async () => {
+  it('ticking a stream makes its counter, with the fields it needs, and feeds it', async () => {
     const api = await rawApi();
     const user = userEvent.setup();
     render(ConnectorAccounts, {});
-    await screen.findByText('Steam · Gabe');
-    await user.click(screen.getByRole('button', { name: 'Source settings' }));
-    await user.click(screen.getByRole('button', { name: /Link a counter/ }));
-    expect(screen.getByRole('combobox', { name: 'Counter' })).toHaveDisplayValue(/New counter/);
-    await user.click(screen.getByRole('button', { name: /Time played/ }));
-    await user.click(screen.getByRole('button', { name: 'Link' }));
+    await open(user);
+    await user.click(screen.getByRole('checkbox', { name: /Steam playtime/ }));
     await waitFor(() => expect(sent).toHaveLength(1));
     const [made] = api.listTrackers().filter((x) => x.name === 'Steam playtime');
     expect(made.icon).toBe('⏱️');
     expect(api.listFields(made.id).map((f) => [f.name, f.unit])).toEqual([['Minutes', 'min']]);
-    expect(sent[0]).toMatchObject({ body: { tracker_id: made.id, settings: { what: 'playtime' } } });
-  });
-
-  it('does not make a second counter when linking is retried after a failure', async () => {
-    const api = await rawApi();
-    server.handlers.unshift(({ url, method }) =>
-      method === 'POST' && url.pathname.endsWith('/links') ? json({ error: 'nope' }, 400) : undefined,
-    );
-    const user = userEvent.setup();
-    render(ConnectorAccounts, {});
-    await screen.findByText('Steam · Gabe');
-    await user.click(screen.getByRole('button', { name: 'Source settings' }));
-    await user.click(screen.getByRole('button', { name: /Link a counter/ }));
-    await user.click(screen.getByRole('button', { name: 'Link' }));
-    await screen.findByRole('alert');
-    await user.click(screen.getByRole('button', { name: 'Link' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
-    expect(api.listTrackers().filter((x) => x.name === 'Steam achievements')).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      method: 'POST',
+      path: '/api/v1/connectors/steam/links',
+      body: { account_id: 'a1', tracker_id: made.id, settings: { what: 'playtime' } },
+    });
   });
 
   it('makes a counter without fields for achievements', async () => {
     const api = await rawApi();
     const user = userEvent.setup();
     render(ConnectorAccounts, {});
-    await screen.findByText('Steam · Gabe');
-    await user.click(screen.getByRole('button', { name: 'Source settings' }));
-    await user.click(screen.getByRole('button', { name: /Link a counter/ }));
-    await user.click(screen.getByRole('button', { name: 'Link' }));
+    await open(user);
+    await user.click(ticks()[0]);
     await waitFor(() => expect(sent).toHaveLength(1));
     const [made] = api.listTrackers().filter((x) => x.name === 'Steam achievements');
     expect(api.listFields(made.id)).toHaveLength(0);
+    expect(sent[0].body).toMatchObject({ settings: { what: 'achievements' } });
+  });
+
+  it('says why feeding a counter failed, and a retry feeds the counter already made', async () => {
+    const api = await rawApi();
+    server.handlers.unshift(({ url, method }) =>
+      method === 'POST' && url.pathname.endsWith('/links') ? json({ error: 'nope' }, 400) : undefined,
+    );
+    const user = userEvent.setup();
+    render(ConnectorAccounts, {});
+    await open(user);
+    await user.click(ticks()[0]);
+    await waitFor(() => expect(toasts.list.some((x) => x.text === 'nope')).toBe(true));
+    await user.click(ticks()[0]);
+    await waitFor(() => expect(toasts.list.filter((x) => x.text === 'nope')).toHaveLength(2));
+    expect(api.listTrackers().filter((x) => x.name === 'Steam achievements')).toHaveLength(1);
+  });
+
+  it('unticking stops feeding the counter, after a confirmation, and keeps it', async () => {
+    (accounts[0] as Record<string, unknown>).links = [link({ tracker_id: 't9', settings: { what: 'achievements' } })];
+    app.trackers = [{ id: 't9', name: 'Games', icon: null, archived_at: null } as Tracker];
+    const user = userEvent.setup();
+    vi.stubGlobal('confirm', () => false);
+    render(ConnectorAccounts, {});
+    await open(user);
+    await user.click(screen.getByRole('checkbox', { name: /Steam achievements/ }));
+    expect(sent).toHaveLength(0);
+    vi.stubGlobal('confirm', () => true);
+    await user.click(screen.getByRole('checkbox', { name: /Steam achievements/ }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: 'DELETE', path: '/api/v1/connectors/steam/links/l1' });
+    expect(app.trackers.map((x) => x.id)).toContain('t9');
   });
 
   it('lists the accounts, reads one now and removes one', async () => {
