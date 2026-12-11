@@ -12,6 +12,7 @@ import type { MergePreviewSource, MergeResult, MergeSource } from '../domain/mer
 import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
+import { MANIFESTS, sourceKindSql } from '../connectors/manifest';
 import { readHealthSource, type HealthImportSummary, type HealthItem } from '../health/plan';
 import { readTraceSource, type TraceItem } from '../io/trace-import';
 import type { LichessItem } from '../io/lichess';
@@ -74,6 +75,9 @@ function toEvent(r: Row): LifeEvent {
   return r as unknown as LifeEvent;
 }
 
+/** The other sources that saw the same outing (see `dedupe`), as the JSON array in `event.source`. */
+const ALSO_SQL = "CASE WHEN json_valid(source) THEN json_extract(source, '$.also') END";
+
 /**
  * Access to LifeLog data. All writes go through here,
  * get an HLC timestamp, and are mergeable (last-writer-wins per row).
@@ -100,6 +104,7 @@ export class Store {
       const cols = sql.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name);
       if (!cols.includes(column)) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     }
+    this.ensureSourceKind();
     let deviceId = this.getMeta('device_id');
     if (!deviceId) {
       deviceId = newDeviceId();
@@ -118,6 +123,27 @@ export class Store {
     for (const { id } of sql.all<{ id: string }>("SELECT id FROM attachment WHERE updated_at = ''")) {
       sql.run('UPDATE attachment SET updated_at = ?, device_id = ? WHERE id = ?', [this.hlc.now(), deviceId, id]);
     }
+  }
+
+  /**
+   * `event.source_kind` (which connector an entry comes from) and `event.source_also` (the other
+   * sources that saw the same outing) are computed by SQLite from `source`, and indexed: what the
+   * imports brought, the tags and the origins are then read without scanning every entry. Local
+   * only (never synced nor exported). Rebuilt when the connectors' rules change.
+   */
+  private ensureSourceKind(): void {
+    const expr = `${sourceKindSql('source')}|${ALSO_SQL}`;
+    const cols = this.sql.all<{ name: string }>('PRAGMA table_xinfo(event)').map((c) => c.name);
+    if (cols.includes('source_kind') && this.getMeta('source_kind_rules') === expr) return;
+    // Rebuilding the index of a big database takes a moment, once per change of the rules.
+    this.sql.exec('DROP INDEX IF EXISTS event_by_source_kind');
+    this.sql.exec('DROP INDEX IF EXISTS event_by_source_also');
+    for (const c of ['source_kind', 'source_also']) if (cols.includes(c)) this.sql.exec(`ALTER TABLE event DROP COLUMN ${c}`);
+    this.sql.exec(`ALTER TABLE event ADD COLUMN source_kind TEXT GENERATED ALWAYS AS (${sourceKindSql('source')}) VIRTUAL`);
+    this.sql.exec(`ALTER TABLE event ADD COLUMN source_also TEXT GENERATED ALWAYS AS (${ALSO_SQL}) VIRTUAL`);
+    this.sql.exec('CREATE INDEX event_by_source_kind ON event(source_kind) WHERE source_kind IS NOT NULL');
+    this.sql.exec('CREATE INDEX event_by_source_also ON event(source_also) WHERE source_also IS NOT NULL');
+    this.setMeta('source_kind_rules', expr);
   }
 
   // ---------- meta ----------
@@ -345,19 +371,13 @@ export class Store {
    * a source to the tag's text. Returns the number of trackers that gained a tag.
    */
   tagSources(tags: Partial<Record<'health' | 'strava' | 'lichess', string>>): number {
-    const patterns: Record<string, string[]> = {
-      health: ['%"health":%', '%"also":%"health"%'],
-      strava: ['%"from":"strava"%', '%"also":%"strava"%'],
-      lichess: ['%"lichess":%'],
-    };
     const gains = new Map<string, string[]>();
     for (const [source, tag] of Object.entries(tags)) {
       if (!tag) continue;
-      const likes = patterns[source];
       const rows = this.sql.all<{ tracker_id: string }>(
         `SELECT DISTINCT e.tracker_id FROM event e JOIN tracker t ON t.id = e.tracker_id
-         WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL AND (${likes.map(() => 'e.source LIKE ?').join(' OR ')})`,
-        likes,
+         WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL AND (e.source_kind = ? OR e.source_also LIKE ?)`,
+        [source, `%"${source}"%`],
       );
       for (const { tracker_id: id } of rows) {
         const t = this.getTracker(id);
@@ -476,21 +496,18 @@ export class Store {
    * entries and the last time one was added, per kind. Computed in SQL, without reading the entries.
    */
   importSummary(): { kind: string; count: number; last: string | null; trackers: string[] }[] {
-    const also = (k: string) => `COALESCE(json_extract(source, '$.also'), '') LIKE '%"${k}"%'`;
-    const kinds: [string, string][] = [
-      ['health', `json_extract(source, '$.health') IS NOT NULL OR ${also('health')}`],
-      ['strava', `json_extract(source, '$.from') = 'strava' OR ${also('strava')}`],
-      ['trace', `(json_extract(source, '$.trace') IS NOT NULL AND COALESCE(json_extract(source, '$.from'), '') <> 'strava') OR ${also('trace')}`],
-    ];
+    // The sources that only exist as file imports; entries of one outing seen by two of them count for both.
+    const kinds = Object.values(MANIFESTS)
+      .filter((m) => m.kinds.length === 1 && m.kinds[0] === 'import')
+      .map((m) => m.id)
+      .sort();
     const rows: { kind: string; count: number; last: string | null; trackers: string[] }[] = [];
-    for (const [kind, cond] of kinds) {
-      const [r] = this.sql.all<{ count: number; last: string | null }>(
-        `SELECT COUNT(*) AS count, MAX(created_at) AS last FROM event WHERE deleted_at IS NULL AND source IS NOT NULL AND json_valid(source) AND (${cond})`,
-      );
+    for (const kind of kinds) {
+      const where = `deleted_at IS NULL AND (source_kind = ? OR source_also LIKE ?)`;
+      const args = [kind, `%"${kind}"%`];
+      const [r] = this.sql.all<{ count: number; last: string | null }>(`SELECT COUNT(*) AS count, MAX(created_at) AS last FROM event WHERE ${where}`, args);
       if (!r.count) continue;
-      const trackers = this.sql
-        .all<{ tracker_id: string }>(`SELECT DISTINCT tracker_id FROM event WHERE deleted_at IS NULL AND source IS NOT NULL AND json_valid(source) AND (${cond})`)
-        .map((x) => x.tracker_id);
+      const trackers = this.sql.all<{ tracker_id: string }>(`SELECT DISTINCT tracker_id FROM event WHERE ${where}`, args).map((x) => x.tracker_id);
       rows.push({ kind, count: r.count, last: r.last, trackers });
     }
     return rows;
@@ -1034,7 +1051,7 @@ export class Store {
   private dataSince(hlc: string): ChangeSet {
     const out = {} as ChangeSet;
     for (const t of SYNC_TABLES) {
-      out[t] = this.sql.all<Row>(`SELECT * FROM ${t} WHERE updated_at > ? ORDER BY updated_at`, [hlc]);
+      out[t] = this.sql.all<Row>(`SELECT ${COLUMNS[t].join(', ')} FROM ${t} WHERE updated_at > ? ORDER BY updated_at`, [hlc]);
     }
     return out;
   }

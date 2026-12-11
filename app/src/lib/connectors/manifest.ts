@@ -78,3 +78,23 @@ export function connectorsOf(raw: string | null | undefined): Manifest[] {
   if (!s || typeof s !== 'object') return [];
   return Object.values(MANIFESTS).filter((m) => matches(m.source.match, s as Record<string, unknown>));
 }
+
+/** The SQL (SQLite) that tells, from a `source` column, which connector an entry comes from: its id, or NULL. Same rules as `matches`. */
+export function sourceKindSql(column = 'source'): string {
+  const get = (k: string) => `json_extract(${column}, '$.${k}')`;
+  const lit = (v: string) => `'${v.replace(/'/g, "''")}'`;
+  const cases = Object.values(MANIFESTS)
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((m) => {
+      const r = m.source.match;
+      const all = [
+        ...(r.has ?? []).map((k) => `${get(k)} IS NOT NULL`),
+        ...(r.any ? [`(${r.any.map((k) => `${get(k)} IS NOT NULL`).join(' OR ')})`] : []),
+        ...(r.absent ?? []).map((k) => `${get(k)} IS NULL`),
+        ...Object.entries(r.equals ?? {}).map(([k, v]) => `${get(k)} = ${lit(v)}`),
+        ...Object.entries(r.differs ?? {}).map(([k, v]) => `COALESCE(${get(k)}, '') <> ${lit(v)}`),
+      ];
+      return `WHEN ${all.join(' AND ') || '1'} THEN ${lit(m.id)}`;
+    });
+  return `CASE WHEN json_valid(${column}) THEN CASE ${cases.join(' ')} END END`;
+}
