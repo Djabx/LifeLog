@@ -72,7 +72,7 @@ export interface LifeEvent extends Partial<SyncMeta> {
   note: string | null;
   /** End of a period (span trackers). Null: an instant event, or a period still running. */
   ended_at?: string | null;
-  /** Calendar the event comes from (JSON, see `io/ics.ts`). Null: entered in LifeLog. */
+  /** Calendar the event comes from (JSON, see `connectors/calendar/app/ics.ts`). Null: entered in LifeLog. */
   source?: string | null;
 }
 

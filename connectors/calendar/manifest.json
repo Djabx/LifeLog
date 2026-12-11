@@ -25,17 +25,17 @@
       {
         "key": "service",
         "type": "choice",
-        "label": "cal.dav.service",
+        "label": "calendar.dav.service",
         "default": "icloud",
         "options": [
-          { "value": "icloud", "label": "cal.dav.icloud" },
-          { "value": "other", "label": "cal.dav.other" }
+          { "value": "icloud", "label": "calendar.dav.icloud" },
+          { "value": "other", "label": "calendar.dav.other" }
         ]
       },
       {
         "key": "server",
         "type": "text",
-        "label": "cal.dav.server",
+        "label": "calendar.dav.server",
         "mono": true,
         "required": true,
         "placeholder": "https://cloud.example.org/remote.php/dav",
@@ -44,25 +44,25 @@
       {
         "key": "username",
         "type": "text",
-        "label": "cal.dav.user",
+        "label": "calendar.dav.user",
         "required": true,
         "variants": [
           {
             "when": { "field": "service", "in": ["icloud"] },
-            "label": "cal.dav.userIcloud"
+            "label": "calendar.dav.userIcloud"
           }
         ]
       },
       {
         "key": "password",
         "type": "secret",
-        "label": "cal.dav.password",
+        "label": "calendar.dav.password",
         "required": true,
         "autocomplete": "new-password",
         "variants": [
           {
             "when": { "field": "service", "in": ["icloud"] },
-            "label": "cal.dav.passwordIcloud"
+            "label": "calendar.dav.passwordIcloud"
           }
         ]
       },
@@ -70,7 +70,7 @@
         "key": "appPassword",
         "type": "note",
         "link": {
-          "label": "cal.dav.appPassword",
+          "label": "calendar.dav.appPassword",
           "url": "https://account.apple.com/account/manage",
           "standalone": true
         },
@@ -80,7 +80,7 @@
         "key": "privacy",
         "type": "note",
         "tone": "warn",
-        "help": "cal.dav.privacy"
+        "help": "calendar.dav.privacy"
       }
     ],
     "submit": {
@@ -96,7 +96,7 @@
           "body": { "server": "https://caldav.icloud.com/" }
         }
       ],
-      "busy": "cal.dav.checking",
+      "busy": "calendar.dav.checking",
       "clear": ["password"]
     }
   },
@@ -105,21 +105,21 @@
       {
         "key": "include_past",
         "type": "checkbox",
-        "label": "cal.past",
-        "help": "cal.pastHelp",
+        "label": "calendar.past",
+        "help": "calendar.pastHelp",
         "default": true
       },
       {
         "key": "title_filter",
         "type": "text",
-        "label": "cal.filter",
-        "placeholder": "cal.filterPlaceholder"
+        "label": "calendar.filter",
+        "placeholder": "calendar.filterPlaceholder"
       }
     ],
     "submit": {
       "path": "/api/v1/calendars/{id}/settings",
       "method": "PATCH",
-      "busy": "cal.reading"
+      "busy": "calendar.reading"
     }
   }
 }

@@ -218,7 +218,7 @@ pub async fn list(http: &reqwest::Client, acc: &Account<'_>) -> Result<Vec<Remot
         match dav(http, acc, "PROPFIND", &start, "0", who).await {
             Ok((at, xml)) => {
                 let doc = roxmltree::Document::parse(&xml)
-                    .map_err(|_| coded("caldav.unreadable", "réponse CalDAV illisible"))?;
+                    .map_err(|_| coded("calendar.unreadable", "réponse CalDAV illisible"))?;
                 if let Some(h) = first_href(&doc, "current-user-principal") {
                     principal = Some(at.join(&h)?);
                     break;
@@ -235,22 +235,22 @@ pub async fn list(http: &reqwest::Client, acc: &Account<'_>) -> Result<Vec<Remot
         }
     }
     let principal =
-        principal.ok_or_else(|| coded("caldav.unsupported", "ce serveur ne propose pas CalDAV"))?;
+        principal.ok_or_else(|| coded("calendar.unsupported", "ce serveur ne propose pas CalDAV"))?;
     // 2. Where are my calendars?
     let home = r#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-home-set/></d:prop></d:propfind>"#;
     let (at, xml) = dav(http, acc, "PROPFIND", &principal, "0", home).await?;
     let doc = roxmltree::Document::parse(&xml)
-        .map_err(|_| coded("caldav.unreadable", "réponse CalDAV illisible"))?;
+        .map_err(|_| coded("calendar.unreadable", "réponse CalDAV illisible"))?;
     let home = at.join(
         &first_href(&doc, "calendar-home-set")
-            .ok_or_else(|| coded("caldav.no_calendar", "aucun calendrier"))?,
+            .ok_or_else(|| coded("calendar.no_calendar", "aucun calendrier"))?,
     )?;
     check_url(home.as_str())?;
     // 3. Which ones hold events?
     let props = r#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop><d:displayname/><d:resourcetype/><c:supported-calendar-component-set/><a:calendar-color/></d:prop></d:propfind>"#;
     let (at, xml) = dav(http, acc, "PROPFIND", &home, "1", props).await?;
     let doc = roxmltree::Document::parse(&xml)
-        .map_err(|_| coded("caldav.unreadable", "réponse CalDAV illisible"))?;
+        .map_err(|_| coded("calendar.unreadable", "réponse CalDAV illisible"))?;
     let mut out = Vec::new();
     for resp in doc
         .descendants()
@@ -308,7 +308,7 @@ pub async fn events(
     let query = r#"<?xml version="1.0"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"/></c:comp-filter></c:filter></c:calendar-query>"#;
     let (_, xml) = dav(http, acc, "REPORT", &url, "1", query).await?;
     let doc = roxmltree::Document::parse(&xml)
-        .map_err(|_| coded("caldav.unreadable", "réponse CalDAV illisible"))?;
+        .map_err(|_| coded("calendar.unreadable", "réponse CalDAV illisible"))?;
     Ok(doc
         .descendants()
         .filter(|n| n.has_tag_name((CALDAV, "calendar-data")))

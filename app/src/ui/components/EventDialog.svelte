@@ -7,7 +7,7 @@
   import { toast } from '../../lib/state.svelte';
   import { PLANNED_SLACK, needsCompletion } from '../../lib/domain/planned';
   import DateTimeInput from './DateTimeInput.svelte';
-  import { readSource } from '../../lib/io/ics';
+  import { readSource } from '@connectors/calendar/app/ics';
   import { readCommitSource, shortSha, type ForgeKind } from '../../lib/forges';
   import { readHealthSource } from '@connectors/health/app/plan';
   import { originOf } from '../../lib/origin';
@@ -222,7 +222,7 @@
       <p class="banner small from">{origin.icon} {t('health.imported', { name: origin.label })}</p>
     {/if}
     {#if source && event}
-      <p class="banner small from">{origin.icon} {t('cal.from', { name: origin.label || source.cal })}</p>
+      <p class="banner small from">{origin.icon} {t('calendar.from', { name: origin.label || source.cal })}</p>
       <div class="field">
         <span>{t('event.when')}</span>
         <div class="ro">

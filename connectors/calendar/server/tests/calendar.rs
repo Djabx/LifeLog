@@ -1,5 +1,6 @@
 //! Linked calendars read over HTTPS: a published link and a CalDAV account, from fake servers.
 
+#[path = "../../../../server/tests/common/mod.rs"]
 mod common;
 
 use axum::extract::Request;

@@ -5,7 +5,7 @@
 import { FORGE_ICONS, host, type ForgeKind } from './forges';
 import { connectorsOf, MANIFESTS, type Manifest } from './connectors/manifest';
 import { t } from './i18n/index.svelte';
-import { readSource } from './io/ics';
+import { readSource } from '@connectors/calendar/app/ics';
 import type { LifeEvent } from './types';
 
 export interface Origin {

@@ -33,7 +33,7 @@ use std::time::Duration;
 pub const INTERVAL: Duration = Duration::from_secs(30 * 60);
 
 /// Id of the LifeLog event made from a calendar event. Same recipe in the app
-/// (`app/src/lib/io/ics.ts`), so a file import and a linked calendar meet on the same rows.
+/// (`connectors/calendar/app/ics.ts`), so a file import and a linked calendar meet on the same rows.
 pub fn event_id(tracker_id: &str, uid: &str, recurrence: Option<&str>) -> String {
     event_id_at(tracker_id, uid, recurrence, 0)
 }
@@ -108,7 +108,7 @@ impl Source {
             .db
             .caldav_account(user_id, account)
             .await?
-            .ok_or_else(|| coded("caldav.account_gone", "compte CalDAV supprimé"))?;
+            .ok_or_else(|| coded("calendar.account_gone", "compte CalDAV supprimé"))?;
         Ok(Source::Caldav {
             password: state.secrets()?.open(&acc.secret)?,
             server: acc.server,
@@ -192,7 +192,7 @@ impl Source {
                     .collect();
                 Ok((name.clone(), events))
             }
-            Source::Account { .. } => Err(coded("caldav.unresolved", "compte CalDAV non résolu")),
+            Source::Account { .. } => Err(coded("calendar.unresolved", "compte CalDAV non résolu")),
         }
     }
 }
@@ -786,7 +786,7 @@ mod tests {
         assert_ne!(a, event_id("t2", "abc@icloud.com", None));
         assert_ne!(a, event_id("t1", "abc@icloud.com", Some("20261212T200000")));
         assert_eq!(&a[14..15], "8");
-        // Shared with the app: see app/src/lib/io/ics.test.ts.
+        // Shared with the app: see connectors/calendar/app/ics.test.ts.
         assert_eq!(a, "84473459-d246-8fea-ba5a-f5fad77b2996");
     }
 }

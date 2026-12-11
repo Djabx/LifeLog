@@ -15,8 +15,8 @@
     type ForgeLink,
   } from '../../lib/forges';
   import ForgeAccountForm from './ForgeAccountForm.svelte';
-  import { caldavName, type CaldavAccount, type RemoteCalendar } from '../../lib/caldav';
-  import CaldavAccountForm from './CaldavAccountForm.svelte';
+  import { caldavName, type CaldavAccount, type RemoteCalendar } from '@connectors/calendar/app/caldav';
+  import CaldavAccountForm from '@connectors/calendar/app/CaldavAccountForm.svelte';
   import LichessServer from '@connectors/lichess/app/LichessServer.svelte';
   import LichessPanel from '@connectors/lichess/app/LichessPanel.svelte';
   import { readAccount } from '@connectors/lichess/app/account';

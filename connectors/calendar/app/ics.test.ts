@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calendarEventId, calendarItems, parseIcs, readSource } from './ics';
-import { Store } from '../db/store';
-import { memorySql } from '../../test/sqlite';
+import { Store } from '@app/lib/db/store';
+import { memorySql } from '@app/test/sqlite';
 
 const SAMPLE = [
   'BEGIN:VCALENDAR',
@@ -66,7 +66,7 @@ describe('ics', () => {
   });
 
   it('derives the same event ids as the server', async () => {
-    // server/src/calendar/mod.rs, test stable_ids.
+    // connectors/calendar/server/mod.rs, test stable_ids.
     expect(await calendarEventId('t1', 'abc@icloud.com', null)).toBe('84473459-d246-8fea-ba5a-f5fad77b2996');
   });
 
