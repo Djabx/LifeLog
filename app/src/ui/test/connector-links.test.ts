@@ -6,6 +6,7 @@ import ConnectorLinks from '../components/ConnectorLinks.svelte';
 import ConnectorAccounts from '../components/ConnectorAccounts.svelte';
 import ExternalAccounts from '../components/ExternalAccounts.svelte';
 import { sync } from '../../lib/sync/sync.svelte';
+import { app } from '../../lib/state.svelte';
 import type { Tracker } from '../../lib/types';
 import { FakeServer, json } from '../../test/server';
 
@@ -43,6 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  app.trackers = [];
   sync.mode = 'solo';
   sync.user = null;
 });
@@ -131,6 +133,49 @@ describe('ConnectorLinks', () => {
 });
 
 describe('Settings: accounts of a connector described by its manifest', () => {
+  it('links a counter from the account, with the settings of the manifest', async () => {
+    app.trackers = [{ id: 't9', name: 'Games', icon: '🎮', archived_at: null } as Tracker];
+    const user = userEvent.setup();
+    render(ConnectorAccounts, {});
+    await screen.findByText('Steam · Gabe');
+    await user.click(screen.getByRole('button', { name: 'Source settings' }));
+    await user.click(screen.getByRole('button', { name: /Link a counter/ }));
+    await user.click(screen.getByRole('button', { name: 'Link' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      method: 'POST',
+      path: '/api/v1/connectors/steam/links',
+      body: { account_id: 'a1', tracker_id: 't9', settings: { what: 'achievements' } },
+    });
+  });
+
+  it('says why linking a counter failed', async () => {
+    app.trackers = [{ id: 't9', name: 'Games', icon: null, archived_at: null } as Tracker];
+    server.handlers.unshift(({ url, method }) =>
+      method === 'POST' && url.pathname.endsWith('/links') ? json({ error: 'nope' }, 400) : undefined,
+    );
+    const user = userEvent.setup();
+    render(ConnectorAccounts, {});
+    await screen.findByText('Steam · Gabe');
+    await user.click(screen.getByRole('button', { name: 'Source settings' }));
+    await user.click(screen.getByRole('button', { name: /Link a counter/ }));
+    await user.click(screen.getByRole('button', { name: 'Link' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: 'Link' })).toBeNull();
+  });
+
+  it('says when every counter is already linked to the account', async () => {
+    app.trackers = [{ id: 't1', name: 'Games', icon: null, archived_at: null } as Tracker];
+    (accounts[0] as { links: object[] }).links = [link()];
+    const user = userEvent.setup();
+    render(ConnectorAccounts, {});
+    await screen.findByText('Steam · Gabe');
+    await user.click(screen.getByRole('button', { name: 'Source settings' }));
+    await user.click(screen.getByRole('button', { name: /Link a counter/ }));
+    expect(screen.getByText(/already linked/)).toBeInTheDocument();
+  });
+
   it('lists the accounts, reads one now and removes one', async () => {
     (accounts[0] as { links: object[] }).links = [link()];
     vi.stubGlobal('confirm', () => true);

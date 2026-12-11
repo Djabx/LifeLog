@@ -2,7 +2,9 @@
   import { lastError } from '../../lib/server-errors';
   import { t, fmtDateTime } from '../../lib/i18n/index.svelte';
   import type { Key } from '../../lib/i18n/fr';
-  import { accountConnectors, type Manifest } from '../../lib/connectors/manifest';
+  import { accountConnectors, formDefaults, type Form, type Manifest } from '../../lib/connectors/manifest';
+  import { submitBody } from '../../lib/connectors/form-hooks';
+  import ConnectorForm from './ConnectorForm.svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { api } from '../../lib/sync/client';
   import { lookOf } from '../../lib/sources.svelte';
@@ -77,6 +79,46 @@
     }
   }
 
+  // ----- link a counter to an account (the same as from the counter's form, the other way round) -----
+  let linking = $state<string | null>(null);
+  let chosen = $state('');
+  let valid = $state(false);
+  let values = $state<Record<string, string | boolean>>({});
+  let busy = $state(false);
+  let linkError = $state('');
+  /** The counters this account does not feed yet. */
+  const free = (a: Account) =>
+    app.trackers.filter((x) => !x.archived_at && !a.links.some((l) => l.tracker_id === x.id));
+  /** The counter picked, or the first one when it is gone meanwhile (synced, archived, just linked). */
+  const trackerOf = (a: Account) => (free(a).some((x) => x.id === chosen) ? chosen : (free(a)[0]?.id ?? ''));
+  function startLinking(m: Manifest, a: Account) {
+    if (linking === a.id) {
+      linking = null;
+      return;
+    }
+    linking = a.id;
+    chosen = '';
+    values = formDefaults(m.settings as Form);
+    linkError = '';
+  }
+  async function link(m: Manifest, a: Account) {
+    busy = true;
+    linkError = '';
+    try {
+      await api(`/api/v1/connectors/${m.id}/links`, {
+        method: 'POST',
+        json: { account_id: a.id, tracker_id: trackerOf(a), settings: submitBody(m.settings as Form, values) },
+      });
+      toast(t('connector.linked'), { icon: m.icon });
+      linking = null;
+      await load();
+    } catch (e) {
+      linkError = e instanceof Error ? e.message : String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
   /** What it brought stays: the entries are the user's. */
   async function remove(m: Manifest, a: Account) {
     const trackers = [...new Set(a.links.map((l) => trackerName(l.tracker_id)))].join(', ');
@@ -107,9 +149,50 @@
       defaultIcon={m.icon}
     >
       {#snippet settings()}
+        <button
+          class="btn small"
+          aria-expanded={linking === a.id}
+          aria-controls={`link-${a.id}`}
+          onclick={() => startLinking(m, a)}
+        >
+          <span aria-hidden="true">＋</span>
+          {t('connector.linkTracker')}
+        </button>
+        {#if linking === a.id}
+          <div class="linking" id={`link-${a.id}`}>
+            {#if free(a).length}
+              <label class="small">
+                {t('connector.tracker')}
+                <select value={trackerOf(a)} onchange={(e) => (chosen = e.currentTarget.value)}>
+                  {#each free(a) as tr (tr.id)}
+                    <option value={tr.id}>{tr.icon ?? ''} {tr.name}</option>
+                  {/each}
+                </select>
+              </label>
+              <ConnectorForm form={m.settings as Form} bind:values bind:valid />
+              <div class="row">
+                <button class="btn small primary" disabled={busy || !valid || !trackerOf(a)} onclick={() => link(m, a)}>
+                  {t('connector.link')}
+                </button>
+                <button class="btn small" onclick={() => (linking = null)}>{t('common.cancel')}</button>
+              </div>
+              {#if linkError}<p class="banner warn small" role="alert">{linkError}</p>{/if}
+            {:else}
+              <p class="small muted">{t('connector.noTracker')}</p>
+            {/if}
+          </div>
+        {/if}
         <button class="btn small" onclick={() => syncNow(m, a)}>{t('accounts.syncNow')}</button>
         <button class="btn small danger" onclick={() => remove(m, a)}>{t('accounts.remove')}</button>
       {/snippet}
     </SourceRow>
   {/each}
 {/each}
+
+<style>
+  .linking {
+    display: grid;
+    gap: 8px;
+    flex-basis: 100%;
+  }
+</style>
