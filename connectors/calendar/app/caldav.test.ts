@@ -3,7 +3,9 @@ import { calName, caldavName, ICLOUD } from './caldav';
 
 describe('caldav', () => {
   it('names an account in the current language', () => {
-    expect(calName({ id: 'a', server: ICLOUD, username: 'me@icloud.com', hint: '' })).toMatch(/me@icloud.com$/);
+    expect(calName({ id: 'a', server: ICLOUD, username: 'me@icloud.com', hint: '', created_at: '' })).toMatch(
+      /me@icloud.com$/,
+    );
   });
 
   it('names accounts', () => {
