@@ -7,8 +7,9 @@ import {
   readHealthFile,
   type HealthRecord,
   type HealthWorkout,
-} from './health';
-import { makeZip, recordXml, sampleXml, sampleZip } from '../../test/health';
+} from './file';
+import { recordXml, sampleXml, sampleZip } from './fixtures';
+import { makeZip } from '@app/test/zip';
 
 function read(xml: string, chunk = 0) {
   const records: HealthRecord[] = [];

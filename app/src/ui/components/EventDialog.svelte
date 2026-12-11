@@ -9,7 +9,7 @@
   import DateTimeInput from './DateTimeInput.svelte';
   import { readSource } from '../../lib/io/ics';
   import { readCommitSource, shortSha, type ForgeKind } from '../../lib/forges';
-  import { readHealthSource } from '../../lib/health/plan';
+  import { readHealthSource } from '@connectors/health/app/plan';
   import { originOf } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
   import Attachments from './Attachments.svelte';

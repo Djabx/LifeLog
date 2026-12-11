@@ -3,7 +3,7 @@
   import { db } from '../../lib/db/client';
   import { attachAll, readFile } from '../../lib/attach';
   import { fmtDateTime, fmtNumber, humanDuration, t, tOr } from '../../lib/i18n/index.svelte';
-  import { newTracker } from '../../lib/health/plan';
+  import { newTracker } from '@connectors/health/app/plan';
   import { gunzip } from '../../lib/io/fit';
   import {
     matchTraceFields,

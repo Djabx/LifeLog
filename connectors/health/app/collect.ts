@@ -4,7 +4,7 @@
  */
 import { categoryLabel, isSleepAsleep, isSleepInBed, keyOfRecord, kindOfKey, normalize, workoutKey } from './catalog';
 import type { Aggregation } from './catalog';
-import type { HealthRecord, HealthWorkout } from '../io/health';
+import type { HealthRecord, HealthWorkout } from './file';
 
 export interface TypeSummary {
   key: string;

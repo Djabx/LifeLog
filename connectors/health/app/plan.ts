@@ -2,8 +2,8 @@
  * From the types the person selected to rows in trackers: which tracker each type feeds, which
  * measure each value goes into, and the stable id of every entry.
  */
-import { nameUuid } from '../db/ids';
-import type { FieldInput, TrackerField, TrackerInput } from '../types';
+import { nameUuid } from '@app/lib/db/ids';
+import type { FieldInput, TrackerField, TrackerInput } from '@app/lib/types';
 import { defaultAggregation, iconOf, kindOfKey, slotsOf, type Aggregation } from './catalog';
 import type { HealthEntry } from './collect';
 

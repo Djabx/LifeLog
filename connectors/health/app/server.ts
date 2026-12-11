@@ -2,9 +2,9 @@
  * Import of an Apple Health export through the server: the export can weigh gigabytes, so it is
  * sent as it is and read there. This device only chooses where each type goes.
  */
-import type { Aggregation } from '../health/catalog';
-import type { TypeSummary } from '../health/collect';
-import { uploadFile } from './upload';
+import type { Aggregation } from './catalog';
+import type { TypeSummary } from './collect';
+import { uploadFile } from '@app/lib/io/upload';
 
 export interface Scan {
   total: number;

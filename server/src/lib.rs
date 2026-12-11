@@ -12,7 +12,6 @@ pub mod dedupe;
 pub mod error;
 pub mod export;
 pub mod forges;
-pub mod health;
 pub mod hlc;
 pub mod imports;
 pub mod look;

@@ -3,7 +3,7 @@
  * which values it carries (slots), in which unit, and how often the types that flood the file
  * (steps, heart rate) are grouped.
  */
-import type { HealthRecord } from '../io/health';
+import type { HealthRecord } from './file';
 
 export type Kind = 'workout' | 'sleep' | 'bp' | 'quantity' | 'category';
 /** `each`: one entry per sample. `day-sum` / `day-avg`: one entry per day. */
