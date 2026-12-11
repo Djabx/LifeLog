@@ -1,7 +1,7 @@
-//! What the server needs to know of the connector manifests (`connectors/manifests`):
+//! What the server needs to know of the connector manifests (`connectors/<id>/manifest.json`):
 //! how to tell which connector an entry's `source` comes from, and how connectors are
-//! deduplicated. The files are the ones in `connectors/manifests` (`server/src/manifests` is a
-//! link to that shared directory, which the app reads too).
+//! deduplicated. The files are the ones of the shared `connectors` directory, which the app
+//! reads too (`build.rs` finds them).
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -188,15 +188,8 @@ pub fn exists(connector: &str) -> bool {
     manifest(connector).is_ok()
 }
 
-const FILES: [&str; 7] = [
-    include_str!("manifests/calendar.json"),
-    include_str!("manifests/forge.json"),
-    include_str!("manifests/health.json"),
-    include_str!("manifests/lichess.json"),
-    include_str!("manifests/steam.json"),
-    include_str!("manifests/strava.json"),
-    include_str!("manifests/trace.json"),
-];
+/// The manifests of `../connectors/*/manifest.json`, found by build.rs.
+const FILES: &[&str] = include!(concat!(env!("OUT_DIR"), "/connector_manifests.rs"));
 
 /// Which connector wins when a source matches several (a malformed one): the same order as
 /// `PRIORITY` in `manifest.ts` (a test keeps them equal).

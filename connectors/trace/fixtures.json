@@ -1,0 +1,22 @@
+{
+  "$comment": "Entry ids and source samples replayed by the app and the server tests.",
+  "cases": [
+    {
+      "name": "file hash",
+      "args": {
+        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "uid": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "expected": "dfd0223c-5719-8b16-bc24-03ae17ba6480"
+    }
+  ],
+  "sources": [
+    {
+      "source": {
+        "trace": "gpx",
+        "uid": "e3b0",
+        "h": "x"
+      }
+    }
+  ]
+}

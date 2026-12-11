@@ -1,6 +1,6 @@
 //! Accounts of the connectors that are described by their manifest alone.
 //!
-//! A manifest (`connectors/manifests/<id>.json`) says what identifies an account and what is
+//! A manifest (`connectors/<id>/manifest.json`) says what identifies an account and what is
 //! secret (`form`), and what can be chosen for each tracker the account feeds (`settings`). This
 //! module does the rest for every such connector: it checks what a request sends against those
 //! fields, keeps the secrets sealed with the server key, serves the routes
@@ -121,9 +121,8 @@ macro_rules! readers {
     };
 }
 
-readers! {
-    "steam" => crate::steam::Steam,
-}
+// The connectors that implement `Reader` in `../connectors/<id>/server` (see build.rs).
+include!(concat!(env!("OUT_DIR"), "/connector_readers.rs"));
 
 /// A [`Reader`] on the schedule of the connector engine.
 pub struct Generic<R>(PhantomData<R>);

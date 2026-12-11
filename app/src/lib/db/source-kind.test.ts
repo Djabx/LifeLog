@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Store } from './store';
 import { connectorsOf } from '../connectors/manifest';
-import fixtures from '../connectors/fixtures/ids.json';
+import { fixtures } from '../connectors/fixtures';
 import { memorySql } from '../../test/sqlite';
 
 const tracker = {

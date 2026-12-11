@@ -1,6 +1,6 @@
-import type { Key } from './fr';
+import type { CoreKey } from './fr';
 
-export const en: Record<Key, string> = {
+export const en: Record<CoreKey, string> = {
   'app.name': 'LifeLog',
   'app.tagline': 'Track what matters. Your habits, your trackers, your data.',
   'common.back': 'Back',
@@ -496,23 +496,6 @@ export const en: Record<Key, string> = {
   'settings.import.files': '{n} attached file(s) restored, {skipped} skipped.',
   'settings.import.fmt.backup': 'LifeLog backup',
   'settings.import.fmt.health': 'Apple Health',
-  'steam.origin': 'Steam',
-  'steam.help':
-    'Steam: your achievements with their date, and the time you play each game. LifeLog reads them from Steam’s public Web API with your own key, every hour.',
-  'steam.id': 'SteamID or profile name',
-  'steam.id.help': 'The 17 digits of your SteamID64, or the name in your profile address (steamcommunity.com/id/name).',
-  'steam.id.find': 'Find my SteamID',
-  'steam.key': 'Steam Web API key',
-  'steam.key.help': 'A personal key: Steam asks for any domain name, put your own. The server keeps it encrypted.',
-  'steam.key.make': 'Get a key on Steam',
-  'steam.privacy': 'Your Steam profile and “Game details” must be public, or Steam answers with nothing.',
-  'steam.checking': 'Checking with Steam…',
-  'steam.reading': 'Reading Steam…',
-  'steam.what': 'What this tracker receives',
-  'steam.what.achievements': 'Achievements',
-  'steam.what.playtime': 'Time played',
-  'steam.filter': 'Only games whose name contains…',
-  'steam.filterPlaceholder': 'Leave empty for every game',
   'lichess.origin': 'Lichess',
   'lichess.title': 'Lichess',
   'lichess.summary.user': '{name}',
@@ -1166,12 +1149,6 @@ export const en: Record<Key, string> = {
   'serr.forge.status': 'The forge answered {status}',
   'serr.forge.token_no_access': 'Token refused: it gives no access to the account',
   'serr.forge.unreadable': 'The forge answer cannot be read',
-  'serr.steam.unreachable': 'Steam is unreachable',
-  'serr.steam.bad_key': 'Steam refused the API key',
-  'serr.steam.rate_limited': 'Steam asks to slow down: it will be read again later',
-  'serr.steam.http': 'Steam answered with an error',
-  'serr.steam.unknown_id': 'Steam does not know this SteamID',
-  'serr.steam.private': 'Make your Steam profile and “Game details” public',
   'serr.accounts.no_key': 'The server has no encryption key',
   'serr.lichess.invalid_name': 'Invalid Lichess username',
   'serr.lichess.puzzles_need_token': 'Puzzles need a token',

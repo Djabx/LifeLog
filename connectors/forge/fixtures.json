@@ -1,0 +1,37 @@
+{
+  "$comment": "Entry ids and source samples replayed by the app and the server tests.",
+  "cases": [
+    {
+      "name": "sha is lowercased",
+      "args": {
+        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "sha": "ABCDEF0123456789abcdef0123456789abcdef01",
+        "epoch": 0
+      },
+      "expected": "ed873b54-c296-8770-9d8a-c3db39ac6c6c"
+    },
+    {
+      "name": "epoch 1",
+      "args": {
+        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "sha": "abcdef0123456789abcdef0123456789abcdef01",
+        "epoch": 1
+      },
+      "expected": "4b06160a-f6f0-8924-bfc4-b8a7ab4d5a6d"
+    }
+  ],
+  "sources": [
+    {
+      "source": {
+        "forge": "a1",
+        "kind": "github",
+        "host": "github.com",
+        "login": "alex",
+        "repo": "alex/lifelog",
+        "sha": "abc",
+        "url": "https://x",
+        "note": "n"
+      }
+    }
+  ]
+}

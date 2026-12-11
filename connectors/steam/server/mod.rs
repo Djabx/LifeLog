@@ -1,5 +1,5 @@
 //! Steam, read with the official Web API (`api.steampowered.com`): the account is a key and a
-//! SteamID (everything else comes from `connectors/manifests/steam.json`, see `accounts.rs`).
+//! SteamID (everything else comes from `connectors/steam/manifest.json`, see `accounts.rs`).
 //!
 //! Each link of the account to a tracker brings one thing, chosen in its settings:
 //! - `achievements`: one entry per unlocked achievement, at the moment it was unlocked, noted

@@ -152,7 +152,10 @@ export interface Manifest {
   dedupe: { group: string; rank: number } | null;
 }
 
-const modules = import.meta.glob<Manifest>('./manifests/*.json', { eager: true, import: 'default' });
+const modules = import.meta.glob<Manifest>('../../../../connectors/*/manifest.json', {
+  eager: true,
+  import: 'default',
+});
 
 /** Every connector, by id. */
 export const MANIFESTS: Record<string, Manifest> = Object.fromEntries(Object.values(modules).map((m) => [m.id, m]));

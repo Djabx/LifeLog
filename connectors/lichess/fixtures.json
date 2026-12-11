@@ -1,0 +1,32 @@
+{
+  "$comment": "Entry ids and source samples replayed by the app and the server tests.",
+  "cases": [
+    {
+      "name": "game",
+      "args": {
+        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "kind": "game",
+        "uid": "q7ZvsdUF"
+      },
+      "expected": "03afe100-17f3-888c-a77c-b72b643211ee"
+    },
+    {
+      "name": "puzzle",
+      "args": {
+        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "kind": "puzzle",
+        "uid": "0009B@1700000000000"
+      },
+      "expected": "a2cb2b18-5ecb-87e3-b1d2-ee9eb349f31f"
+    }
+  ],
+  "sources": [
+    {
+      "source": {
+        "lichess": "game",
+        "uid": "q7ZvsdUF",
+        "user": "alex"
+      }
+    }
+  ]
+}

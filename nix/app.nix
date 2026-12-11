@@ -16,8 +16,8 @@ stdenv.mkDerivation (finalAttrs: {
   # Version tenue par release-please dans package.json.
   version = (lib.importJSON ../app/package.json).version;
 
-  # `connectors/` (manifests, schema, fixtures) is shared with the server: app/src/lib/connectors
-  # links to it, so the build sees both directories and works in `app/`.
+  # `connectors/` (manifests, strings, fixtures) is shared with the server: the app reads it with
+  # `import.meta.glob` (and links the schema), so the build sees both directories and works in `app/`.
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [

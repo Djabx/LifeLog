@@ -16,9 +16,10 @@ rustPlatform.buildRustPackage {
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
-      # Shared with the app; server/src/manifests links to it.
+      # The connectors (manifests, strings, Rust modules): build.rs reads ../connectors.
       ../connectors
       ../server/Cargo.toml
+      ../server/build.rs
       ../server/Cargo.lock
       ../server/src
       ../server/migrations
