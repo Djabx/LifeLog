@@ -15,9 +15,10 @@ pub mod routes;
 
 use crate::connector::{self, Live, NewEntry};
 use crate::db::{now, Db, Row};
+use crate::error::{coded, Coded};
 use crate::iso;
 use crate::AppState;
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, Result};
 use chrono::{Offset, TimeZone, Utc};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -301,18 +302,39 @@ impl Lines {
             req = req.bearer_auth(t);
         }
         let res = req.send().await.map_err(|e| {
-            anyhow!(if e.is_timeout() {
-                "Lichess : délai dépassé"
+            if e.is_timeout() {
+                coded("lichess.timeout", "Lichess : délai dépassé")
             } else {
-                "Lichess injoignable"
-            })
+                coded("lichess.unreachable", "Lichess injoignable")
+            }
         })?;
         match res.status().as_u16() {
             s if (200..300).contains(&s) => {}
-            404 => bail!("Lichess ne connaît pas ce nom d'utilisateur"),
-            401 | 403 => bail!("jeton refusé par Lichess (permission puzzle:read nécessaire)"),
-            429 => bail!("Lichess demande de patienter : nouvelle tentative plus tard"),
-            s => bail!("Lichess a répondu {s}"),
+            404 => {
+                return Err(coded(
+                    "lichess.unknown_user",
+                    "Lichess ne connaît pas ce nom d'utilisateur",
+                ))
+            }
+            401 | 403 => {
+                return Err(coded(
+                    "lichess.token_refused",
+                    "jeton refusé par Lichess (permission puzzle:read nécessaire)",
+                ))
+            }
+            429 => {
+                return Err(coded(
+                    "lichess.rate_limited",
+                    "Lichess demande de patienter : nouvelle tentative plus tard",
+                ))
+            }
+            s => {
+                return Err(
+                    Coded::new("lichess.status", format!("Lichess a répondu {s}"))
+                        .with("status", s)
+                        .into(),
+                )
+            }
         }
         Ok(Self::new(res))
     }
@@ -339,12 +361,19 @@ impl Lines {
                     self.newlines += c.iter().filter(|b| **b == b'\n').count();
                     self.buf.extend_from_slice(&c);
                     if self.newlines == 0 && self.buf.len() > MAX_LINE {
-                        bail!("réponse de Lichess inattendue");
+                        return Err(coded("lichess.unexpected", "réponse de Lichess inattendue"));
                     }
                 }
                 Ok(None) => self.done = true,
-                Err(e) if e.is_timeout() => bail!("Lichess : délai dépassé"),
-                Err(_) => bail!("réponse de Lichess interrompue"),
+                Err(e) if e.is_timeout() => {
+                    return Err(coded("lichess.timeout", "Lichess : délai dépassé"))
+                }
+                Err(_) => {
+                    return Err(coded(
+                        "lichess.interrupted",
+                        "réponse de Lichess interrompue",
+                    ))
+                }
             }
         }
         // Everything up to the n-th newline; at the very end, the rest too.
@@ -429,7 +458,10 @@ async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Op
     let (mut games_since, mut puzzles_since) = (acc.games_since, acc.puzzles_since);
     if let Some(tr) = acc.games_tracker.as_deref() {
         if !state.db.tracker_exists(&acc.user_id, tr).await? {
-            bail!("le compteur des parties n'existe plus");
+            return Err(coded(
+                "lichess.games_tracker_gone",
+                "le compteur des parties n'existe plus",
+            ));
         }
         let url = endpoint(
             acc,
@@ -472,7 +504,10 @@ async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Op
     }
     if let (Some(tr), Some(token)) = (acc.puzzles_tracker.as_deref(), token.as_deref()) {
         if !state.db.tracker_exists(&acc.user_id, tr).await? {
-            bail!("le compteur des problèmes n'existe plus");
+            return Err(coded(
+                "lichess.puzzles_tracker_gone",
+                "le compteur des problèmes n'existe plus",
+            ));
         }
         let url = endpoint(acc, "/api/puzzle/activity", acc.puzzles_since, &[])?;
         let mut lines = Lines::open(state, url, Some(token)).await?;
@@ -514,7 +549,7 @@ pub async fn sync(state: &AppState, acc: &Account) -> Result<Option<Stats>> {
             state
                 .db
                 // A failed reading keeps how far it got.
-                .lichess_synced(&acc.id, Some(&format!("{e:#}")), None, None, None)
+                .lichess_synced(&acc.id, Some(&crate::error::describe(e)), None, None, None)
                 .await?;
         }
     }

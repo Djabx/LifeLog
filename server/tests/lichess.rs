@@ -268,10 +268,10 @@ async fn mistakes_are_said() {
     );
     // An unknown name and a refused token are shown on the account.
     put(body(&server, json!({ "username": "ghost" }))).await;
-    assert!(settled(&c).await["last_error"]
-        .as_str()
-        .unwrap()
-        .contains("nom d'utilisateur"));
+    // The failure carries a code the app translates, and its French text.
+    let e: Value = serde_json::from_str(settled(&c).await["last_error"].as_str().unwrap()).unwrap();
+    assert_eq!(e["code"], "lichess.unknown_user");
+    assert!(e["text"].as_str().unwrap().contains("nom d'utilisateur"));
     put(body(
         &server,
         json!({ "puzzles_tracker": "puzzles", "token": "wrong" }),

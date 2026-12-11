@@ -16,9 +16,10 @@ pub mod routes;
 pub mod secret;
 
 use crate::db::{now, ChangeSet, Db, Row};
+use crate::error::coded;
 use crate::iso;
 use crate::AppState;
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, Context, Result};
 use chrono::{DateTime, Utc};
 use ics::CalEvent;
 use serde::{Deserialize, Serialize};
@@ -106,7 +107,7 @@ impl Source {
             .db
             .caldav_account(user_id, account)
             .await?
-            .ok_or_else(|| anyhow!("compte CalDAV supprimé"))?;
+            .ok_or_else(|| coded("caldav.account_gone", "compte CalDAV supprimé"))?;
         Ok(Source::Caldav {
             password: state.secrets()?.open(&acc.secret)?,
             server: acc.server,
@@ -190,7 +191,7 @@ impl Source {
                     .collect();
                 Ok((name.clone(), events))
             }
-            Source::Account { .. } => bail!("compte CalDAV non résolu"),
+            Source::Account { .. } => Err(coded("caldav.unresolved", "compte CalDAV non résolu")),
         }
     }
 }
@@ -439,7 +440,7 @@ pub async fn sync_with(state: &AppState, feed: &Feed, reset: bool) -> Result<Sta
             .tracker_exists(&feed.user_id, &feed.tracker_id)
             .await?
         {
-            anyhow::bail!("le compteur n'existe plus");
+            return Err(coded("tracker.gone", "le compteur n'existe plus"));
         }
         let source = state.open_source(&feed.secret)?;
         let (_, events) = source.read(state, &feed.user_id).await?;
@@ -472,7 +473,7 @@ pub async fn sync_with(state: &AppState, feed: &Feed, reset: bool) -> Result<Sta
     .await;
     let (error, stats) = match &result {
         Ok(s) => (None, Some(json!(s))),
-        Err(e) => (Some(format!("{e:#}")), None),
+        Err(e) => (Some(crate::error::describe(e)), None),
     };
     state
         .db
@@ -501,9 +502,12 @@ pub async fn run(state: AppState) {
 
 impl AppState {
     pub(crate) fn secrets(&self) -> Result<&secret::SecretBox> {
-        self.secrets
-            .as_ref()
-            .ok_or_else(|| anyhow!("clé secrète du serveur indisponible (voir les logs)"))
+        self.secrets.as_ref().ok_or_else(|| {
+            coded(
+                "secrets.unavailable",
+                "clé secrète du serveur indisponible (voir les logs)",
+            )
+        })
     }
 
     pub(crate) fn open_source(&self, sealed: &str) -> Result<Source> {

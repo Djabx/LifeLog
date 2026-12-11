@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastError } from '../../lib/server-errors';
   import { app, tagSources, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
   import { api, syncNow } from '../../lib/sync/client';
@@ -138,7 +139,7 @@
     defaultIcon="♟️"
   >
     {#snippet settings()}
-      {#if account?.last_error}<p class="small danger" style="margin:0">⚠️ {account.last_error}</p>{/if}
+      {#if account?.last_error}<p class="small danger" style="margin:0">⚠️ {lastError(account.last_error)}</p>{/if}
       <div class="row">
         <button class="btn small" disabled={account?.syncing} onclick={readNow}>{t('lichess.server.sync')}</button>
         <button class="btn small" onclick={edit}>✏️ {t('common.edit')}</button>

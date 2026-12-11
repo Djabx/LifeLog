@@ -5,7 +5,8 @@
 //! before it is merged would otherwise count its commits twice, under two SHAs.
 
 use crate::calendar::fetch::check_url;
-use anyhow::{anyhow, bail, Context, Result};
+use crate::error::{coded, Coded};
+use anyhow::Result;
 use chrono::{DateTime, FixedOffset, SecondsFormat, Utc};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -96,7 +97,7 @@ pub fn instance(kind: Kind, raw: &str) -> Result<Url> {
     let raw = raw.trim();
     let raw = if raw.is_empty() {
         kind.default_url()
-            .ok_or_else(|| anyhow!("indique l'adresse de l'instance"))?
+            .ok_or_else(|| coded("forge.instance_missing", "indique l'adresse de l'instance"))?
             .to_string()
     } else if raw.contains("://") {
         raw.to_string()
@@ -151,14 +152,16 @@ pub fn title(message: &str) -> String {
 
 /// A network error without its URL (paths name private repositories).
 fn hide(e: reqwest::Error) -> anyhow::Error {
-    let why = if e.is_timeout() {
-        "délai dépassé"
+    let (why, fr) = if e.is_timeout() {
+        ("timeout", "délai dépassé")
     } else if e.is_connect() {
-        "connexion impossible"
+        ("connect", "connexion impossible")
     } else {
-        "erreur réseau"
+        ("network", "erreur réseau")
     };
-    anyhow!("forge injoignable ({why})")
+    Coded::new("forge.unreachable", format!("forge injoignable ({fr})"))
+        .with("why", why)
+        .into()
 }
 
 impl Remote<'_> {
@@ -188,10 +191,16 @@ impl Remote<'_> {
         tracing::debug!("forge {} {path} -> {status}", self.kind.as_str());
         match status {
             s if s.is_success() => {
-                let v: Value = res.json().await.context("réponse de la forge illisible")?;
+                let v: Value = res
+                    .json()
+                    .await
+                    .map_err(|_| coded("forge.unreadable", "réponse de la forge illisible"))?;
                 Ok(Some(v))
             }
-            StatusCode::UNAUTHORIZED => bail!("jeton refusé : vérifie-le ou crées-en un nouveau"),
+            StatusCode::UNAUTHORIZED => Err(coded(
+                "forge.token_refused",
+                "jeton refusé : vérifie-le ou crées-en un nouveau",
+            )),
             StatusCode::CONFLICT | StatusCode::NOT_FOUND => Ok(None),
             StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS
                 if res
@@ -199,10 +208,17 @@ impl Remote<'_> {
                     .get("x-ratelimit-remaining")
                     .is_some_and(|v| v == "0") =>
             {
-                bail!("limite de requêtes de la forge atteinte, nouvel essai plus tard")
+                Err(coded(
+                    "forge.rate_limited",
+                    "limite de requêtes de la forge atteinte, nouvel essai plus tard",
+                ))
             }
             StatusCode::FORBIDDEN => Ok(None),
-            s => bail!("la forge a répondu {}", s.as_u16()),
+            s => Err(
+                Coded::new("forge.status", format!("la forge a répondu {}", s.as_u16()))
+                    .with("status", s.as_u16())
+                    .into(),
+            ),
         }
     }
 
@@ -245,10 +261,12 @@ impl Remote<'_> {
 
     /// Who the token belongs to, and the addresses the forge knows for them.
     pub async fn me(&self) -> Result<Me> {
-        let user = self
-            .get("/user", &[])
-            .await?
-            .ok_or_else(|| anyhow!("jeton refusé : il ne donne pas accès au compte"))?;
+        let user = self.get("/user", &[]).await?.ok_or_else(|| {
+            coded(
+                "forge.token_no_access",
+                "jeton refusé : il ne donne pas accès au compte",
+            )
+        })?;
         let login_key = if self.kind == Kind::Gitlab {
             "username"
         } else {
@@ -256,7 +274,7 @@ impl Remote<'_> {
         };
         let login = text(&user[login_key])
             .filter(|s| !s.is_empty())
-            .ok_or_else(|| anyhow!("réponse de la forge illisible"))?;
+            .ok_or_else(|| coded("forge.unreadable", "réponse de la forge illisible"))?;
         let mut emails: Vec<String> = ["email", "commit_email", "public_email"]
             .iter()
             .filter_map(|k| text(&user[*k]))

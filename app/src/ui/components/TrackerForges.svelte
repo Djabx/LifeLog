@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastError } from '../../lib/server-errors';
   import { iconOf, kindLabel, nameOf } from '../../lib/account-names';
   import { fmtDate, fmtRelative, t } from '../../lib/i18n/index.svelte';
   import { clock, toast } from '../../lib/state.svelte';
@@ -178,7 +179,7 @@
           <b>{nameOf(l)}</b> <span class="pill">{kindLabel(l.kind)}</span>
         </div>
         <div class="small muted">{l.since ? t('forge.sinceDate', { date: fmtDate(l.since) }) : t('forge.allHistory')} · {l.emails.join(', ')}</div>
-        {#if l.last_error}<div class="banner warn small">{l.last_error}</div>{/if}
+        {#if l.last_error}<div class="banner warn small">{lastError(l.last_error)}</div>{/if}
         <div class="small muted" role="status">
           {#if l.syncing}
             {t('forge.reading')}

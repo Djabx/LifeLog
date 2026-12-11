@@ -335,22 +335,40 @@ async fn erased_events_are_remembered_until_a_reimport() {
 async fn link_errors() {
     let server = calendars().await;
     let (_, c) = signed_in(&server).await;
-    for (path, why) in [
-        ("/pub/page", "pas un calendrier"),
-        ("/pub/gone", "introuvable"),
-        ("/pub/oops", "502"),
-        ("/missing", "accès refusé"),
+    for (path, why, code) in [
+        ("/pub/page", "pas un calendrier", "calendar.not_ics"),
+        ("/pub/gone", "introuvable", "calendar.not_found"),
+        ("/pub/oops", "502", "calendar.status"),
+        ("/missing", "accès refusé", "calendar.access_refused"),
     ] {
         let source = json!({ "kind": "link", "url": server.url("cal.example.org", path) });
         let (s, v) = post(&c, "/api/v1/calendars/preview", json!({ "source": source })).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{path}");
         assert!(v["error"].as_str().unwrap().contains(why), "{path}: {v}");
+        assert_eq!(v["code"], code, "{path}: {v}");
+        if code == "calendar.status" {
+            assert_eq!(v["args"]["status"], 502, "{v}");
+        }
     }
+    // A plain `http://` address is refused with its own code.
+    let source = json!({ "kind": "link", "url": "http://cal.example.org/x.ics" });
+    let (_, v) = post(&c, "/api/v1/calendars/preview", json!({ "source": source })).await;
+    assert_eq!(v["code"], "calendar.bad_scheme", "{v}");
     // Nothing listens there.
     let source = json!({ "kind": "link", "url": "https://cal.example.org:1/x.ics" });
     let (s, v) = post(&c, "/api/v1/calendars/preview", json!({ "source": source })).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert!(v["error"].as_str().unwrap().contains("injoignable"), "{v}");
+    // The app builds its sentence from the step and the reason.
+    assert_eq!(
+        (
+            v["code"].as_str(),
+            v["args"]["step"].as_str(),
+            v["args"]["why"].as_str()
+        ),
+        (Some("calendar.network"), Some("fetch"), Some("connect")),
+        "{v}"
+    );
 }
 
 #[tokio::test]

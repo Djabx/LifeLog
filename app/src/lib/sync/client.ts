@@ -3,6 +3,7 @@ import { app } from '../state.svelte';
 import { sync, type Health } from './sync.svelte';
 import * as webauthn from './webauthn';
 import type { ChangeSet, Row } from '../types';
+import { describeError } from '../server-errors';
 
 declare const __LIFELOG_MODE__: 'solo' | 'auto';
 
@@ -26,7 +27,8 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   if (!res.ok) {
     let msg = res.statusText;
     try {
-      msg = (await res.json()).error ?? msg;
+      const body = await res.json();
+      msg = describeError(body.code, body.args, body.error ?? msg);
     } catch {
       /* body is not JSON */
     }

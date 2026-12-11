@@ -2,7 +2,7 @@
 
 use super::{fetch, ics, select, sync_with, Feed, NewFeed, Source};
 use crate::auth::{require_user, require_user_limited};
-use crate::error::{bad, AppError};
+use crate::error::{bad, AppError, Coded};
 use crate::forges::routes::Removal;
 use crate::AppState;
 use axum::extract::{Path, Query, State};
@@ -208,14 +208,14 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let uid = require_user(&state, &jar).await?;
     if !state.db.tracker_exists(&uid, &b.tracker_id).await? {
-        return Err(AppError::BadRequest(
-            "compteur inconnu (synchronise d'abord)".into(),
-        ));
+        return Err(Coded::new("tracker.unknown", "compteur inconnu (synchronise d'abord)").into());
     }
     if state.db.source_kind(&uid, &b.tracker_id).await? == Some("forge") {
-        return Err(AppError::BadRequest(
-            "ce compteur suit déjà des commits : délie d'abord ses comptes".into(),
-        ));
+        return Err(Coded::new(
+            "tracker.follows_forge",
+            "ce compteur suit déjà des commits : délie d'abord ses comptes",
+        )
+        .into());
     }
     // Checked now, so a typo shows up here rather than at the first read.
     match &b.source {

@@ -2,7 +2,7 @@
 
 use super::{running, sync, Account, NewAccount, DEFAULT_URL};
 use crate::auth::{require_user, require_user_limited};
-use crate::error::{bad, AppError};
+use crate::error::{bad, AppError, Coded};
 use crate::AppState;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -58,9 +58,9 @@ pub async fn put(
     let uid = require_user_limited(&state, &jar, "lichess").await?;
     let username = b.username.trim();
     if !valid_name(username) {
-        return Err(AppError::BadRequest(
-            "nom d'utilisateur Lichess invalide".into(),
-        ));
+        return Err(
+            Coded::new("lichess.invalid_name", "nom d'utilisateur Lichess invalide").into(),
+        );
     }
     let base = if b.url.trim().is_empty() {
         DEFAULT_URL.to_string()
@@ -77,20 +77,24 @@ pub async fn put(
     let games = b.games_tracker.filter(|t| !t.is_empty());
     let puzzles = b.puzzles_tracker.filter(|t| !t.is_empty());
     if puzzles.is_some() && !has_token {
-        return Err(AppError::BadRequest(
-            "les problèmes demandent un jeton".into(),
-        ));
+        return Err(Coded::new(
+            "lichess.puzzles_need_token",
+            "les problèmes demandent un jeton",
+        )
+        .into());
     }
     if games.is_none() && puzzles.is_none() {
-        return Err(AppError::BadRequest(
-            "choisis un compteur pour les parties ou les problèmes".into(),
-        ));
+        return Err(Coded::new(
+            "lichess.no_tracker",
+            "choisis un compteur pour les parties ou les problèmes",
+        )
+        .into());
     }
     for t in games.iter().chain(puzzles.iter()) {
         if !state.db.tracker_exists(&uid, t).await? {
-            return Err(AppError::BadRequest(
-                "compteur inconnu (synchronise d'abord)".into(),
-            ));
+            return Err(
+                Coded::new("tracker.unknown", "compteur inconnu (synchronise d'abord)").into(),
+            );
         }
     }
     let sealed = if token.is_empty() {

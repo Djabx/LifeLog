@@ -15,6 +15,7 @@ pub mod remote;
 pub mod routes;
 
 use crate::db::{now, ChangeSet, Db, Row};
+use crate::error::coded;
 use crate::iso;
 use crate::AppState;
 use anyhow::{anyhow, Context, Result};
@@ -99,7 +100,7 @@ pub struct Link {
 
 impl Link {
     fn kind(&self) -> Result<Kind> {
-        Kind::parse(&self.kind).ok_or_else(|| anyhow!("forge inconnue"))
+        Kind::parse(&self.kind).ok_or_else(|| coded("forge.unknown_kind", "forge inconnue"))
     }
 }
 
@@ -289,7 +290,7 @@ async fn read(state: &AppState, acc: &Link, started: DateTime<Utc>, reset: bool)
         .tracker_exists(&acc.user_id, &acc.tracker_id)
         .await?
     {
-        anyhow::bail!("le compteur n'existe plus");
+        return Err(coded("tracker.gone", "le compteur n'existe plus"));
     }
     let token = state.secrets()?.open(&acc.secret)?;
     let kind = acc.kind()?;
@@ -413,7 +414,7 @@ pub async fn sync_with(state: &AppState, acc: &Link, reset: bool) -> Result<Opti
         Ok(s) => (None, Some(json!(s)), Some(iso(started))),
         Err(e) => {
             tracing::warn!("forge {} not read: {e:#}", acc.kind);
-            (Some(format!("{e:#}")), None, None)
+            (Some(crate::error::describe(e)), None, None)
         }
     };
     state
