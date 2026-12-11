@@ -8,8 +8,8 @@
   import { gunzip, isGzip } from '../../lib/io/fit';
   import { traceFormat } from '../../lib/io/track';
   import GpxImport from '../components/GpxImport.svelte';
-  import StravaImport from '../components/StravaImport.svelte';
-  import { isStravaExport } from '../../lib/io/strava';
+  import StravaImport from '@connectors/strava/app/StravaImport.svelte';
+  import { isStravaExport } from '@connectors/strava/app/io';
   import { looksLikeHealth } from '../../lib/io/health-server';
   import { exportBackup, importBackup, isBackup } from '../../lib/io/backup';
   import { readZipEntries } from '../../lib/io/zip';

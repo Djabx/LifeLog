@@ -1,5 +1,6 @@
 //! Import of a Strava data export: the zip is sent, summarised, then imported in the background.
 
+#[path = "../../../../server/tests/common/mod.rs"]
 mod common;
 
 use axum::http::StatusCode;

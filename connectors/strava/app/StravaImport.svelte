@@ -1,19 +1,10 @@
 <script lang="ts">
-  import { tagSources } from '../../lib/state.svelte';
+  import { tagSources } from '@app/lib/state.svelte';
   import { onDestroy } from 'svelte';
-  import { app, toast } from '../../lib/state.svelte';
-  import { db } from '../../lib/db/client';
-  import { fmtDate, t, tOr } from '../../lib/i18n/index.svelte';
-  import {
-    buildMapping,
-    defaultChoices,
-    run,
-    status,
-    upload,
-    type Choice,
-    type Progress,
-    type Summary,
-  } from '../../lib/io/strava';
+  import { app, toast } from '@app/lib/state.svelte';
+  import { db } from '@app/lib/db/client';
+  import { fmtDate, t, tOr } from '@app/lib/i18n/index.svelte';
+  import { buildMapping, defaultChoices, run, status, upload, type Choice, type Progress, type Summary } from './io';
 
   /** Import of a Strava export: the zip goes to the server, which reads it; here, each type of activity gets its tracker. */
   let { file, onclose }: { file: File; onclose: () => void } = $props();
@@ -79,7 +70,7 @@
         return;
       }
       if (progress.state === 'running' || progress.state === 'analyzed') return poll();
-      if (progress.state === 'failed') void import('../../lib/sync/client').then((m) => m.syncNow());
+      if (progress.state === 'failed') void import('@app/lib/sync/client').then((m) => m.syncNow());
       if (progress.state === 'done') {
         toast(
           t('strava.done', {
@@ -92,7 +83,7 @@
           8000,
         );
         // The server wrote the entries: the next sync brings them here.
-        void import('../../lib/sync/client')
+        void import('@app/lib/sync/client')
           .then((m) => m.syncNow())
           .then(() => tagSources())
           .catch(() => {

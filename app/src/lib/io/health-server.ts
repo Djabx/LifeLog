@@ -4,7 +4,7 @@
  */
 import type { Aggregation } from '../health/catalog';
 import type { TypeSummary } from '../health/collect';
-import { uploadFile } from './strava';
+import { uploadFile } from './upload';
 
 export interface Scan {
   total: number;

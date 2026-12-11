@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildMapping, defaultChoices, isStravaExport, run, status, upload } from './strava';
+import { buildMapping, defaultChoices, isStravaExport, run, status, upload } from './io';
 
 const slot = (_: string, f: string) => f;
 
