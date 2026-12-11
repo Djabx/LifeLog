@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { loadApp } from '../../test/app.svelte';
-import { rawApi } from '../../test/db';
+import { loadApp } from '@app/test/app.svelte';
+import { rawApi } from '@app/test/db';
 
 const game = (id: string, winner: 'white' | 'black') =>
   JSON.stringify({

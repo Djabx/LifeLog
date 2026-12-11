@@ -10,8 +10,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "format": "prettier --write \"{src,public}/**/*.{ts,svelte,css,json}\" \"*.{ts,json,yaml}\" index.html \"../connectors/**/*.json\" \"../.github/**/*.yml\" \"../*.json\" \"../docs/*.yml\"",
-    "format:check": "prettier --check \"{src,public}/**/*.{ts,svelte,css,json}\" \"*.{ts,json,yaml}\" index.html \"../connectors/**/*.json\" \"../.github/**/*.yml\" \"../*.json\" \"../docs/*.yml\""
+    "format": "prettier --write \"{src,public}/**/*.{ts,svelte,css,json}\" \"*.{ts,json,yaml}\" index.html \"../connectors/**/*.json\" \"../.github/**/*.yml\" \"../*.json\" \"../docs/*.yml\" && prettier --config .prettierrc.json --write \"../connectors/*/app/**/*.{ts,svelte}\"",
+    "format:check": "prettier --check \"{src,public}/**/*.{ts,svelte,css,json}\" \"*.{ts,json,yaml}\" index.html \"../connectors/**/*.json\" \"../.github/**/*.yml\" \"../*.json\" \"../docs/*.yml\" && prettier --config .prettierrc.json --check \"../connectors/*/app/**/*.{ts,svelte}\""
   },
   "dependencies": {
     "@sqlite.org/sqlite-wasm": "3.54.1-build1",

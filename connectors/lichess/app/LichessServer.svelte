@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { lastError } from '../../lib/server-errors';
-  import { app, tagSources, toast } from '../../lib/state.svelte';
-  import { db } from '../../lib/db/client';
-  import { api, syncNow } from '../../lib/sync/client';
-  import { fmtDateTime, i18n, t } from '../../lib/i18n/index.svelte';
-  import { trackerFor, type Backend } from '../../lib/lichess';
-  import { go } from '../../lib/router.svelte';
-  import { lookOf } from '../../lib/sources.svelte';
-  import SourceRow from './SourceRow.svelte';
-  import ConnectorForm from './ConnectorForm.svelte';
-  import { formDefaults, MANIFESTS } from '../../lib/connectors/manifest';
+  import { lastError } from '@app/lib/server-errors';
+  import { app, tagSources, toast } from '@app/lib/state.svelte';
+  import { db } from '@app/lib/db/client';
+  import { api, syncNow } from '@app/lib/sync/client';
+  import { fmtDateTime, i18n, t } from '@app/lib/i18n/index.svelte';
+  import { trackerFor, type Backend } from './account';
+  import { go } from '@app/lib/router.svelte';
+  import { lookOf } from '@app/lib/sources.svelte';
+  import SourceRow from '@app/ui/components/SourceRow.svelte';
+  import ConnectorForm from '@app/ui/components/ConnectorForm.svelte';
+  import { formDefaults, MANIFESTS } from '@app/lib/connectors/manifest';
 
   /**
    * The Lichess account when there is a server: the server reads it (games and puzzles) every

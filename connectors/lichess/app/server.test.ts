@@ -2,8 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { loadApp } from '../../test/app.svelte';
-import { FakeServer, json } from '../../test/server';
+import { loadApp } from '@app/test/app.svelte';
+import { FakeServer, json } from '@app/test/server';
 
 let server: FakeServer;
 let account: Record<string, unknown> | null;

@@ -1,7 +1,7 @@
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import { hasKey } from '../i18n/index.svelte';
-import { PUZZLE_TOKEN_PAGE } from '../io/lichess';
+import { PUZZLE_TOKEN_PAGE } from '@connectors/lichess/app/io';
 import { accountConnectors, connectorsOf, formDefaults, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
 import { fixtures } from './fixtures';
 import schema from './manifest.schema.json';
@@ -11,7 +11,7 @@ import { defaultInstance, FORGE_ICONS, FORGE_KINDS, type ForgeKind } from '../fo
 import { nameUuid } from '../db/ids';
 import { calendarEventId } from '../io/ics';
 import { healthEventId } from '../health/plan';
-import { lichessEventId } from '../io/lichess';
+import { lichessEventId } from '@connectors/lichess/app/io';
 import { traceEventId } from '../io/trace-import';
 
 type Args = Record<string, string | number | null>;
