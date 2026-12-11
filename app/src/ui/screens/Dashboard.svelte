@@ -8,6 +8,8 @@
   import { go } from '../../lib/router.svelte';
   import { db } from '../../lib/db/client';
   import TagDialog from '../components/TagDialog.svelte';
+  import ExportDialog from '../components/ExportDialog.svelte';
+  import { exportAs, type ExportKind } from '../../lib/io/export';
   import MergeDialog from '../components/MergeDialog.svelte';
   import type { FieldTarget, MergeResult } from '../../lib/domain/merge';
   import CompactRow from '../components/CompactRow.svelte';
@@ -169,6 +171,17 @@
         action: { label: t('common.undo'), run: () => void db.write('setArchivedMany', ids, false) },
       });
     });
+  let exporting = $state(false);
+  async function exportPicked(kind: ExportKind) {
+    exporting = false;
+    await working(async () => {
+      try {
+        await exportAs(kind, $state.snapshot(picked));
+      } catch (e) {
+        toast(e instanceof Error ? e.message : String(e));
+      }
+    });
+  }
   let merging = $state(false);
   async function mergePicked(target: string, sources: { id: string; fields: Record<string, FieldTarget> }[]) {
     merging = false;
@@ -725,10 +738,15 @@
       <button class="btn" disabled={busy || picked.length < 2} onclick={() => (merging = true)}>
         🔀 {t('merge.button')}
       </button>
+      <button class="btn" disabled={busy} onclick={() => (exporting = true)}>📤 {t('dash.export.button')}</button>
       <button class="btn" disabled={busy} onclick={archivePicked}>📦 {t('dash.archive.button')}</button>
       <button class="btn danger" disabled={busy} onclick={trashPicked}>🗑️ {t('dash.select.trash')}</button>
     </div>
   {/if}
+{/if}
+
+{#if exporting}
+  <ExportDialog total={picked.length} onpick={exportPicked} onclose={() => (exporting = false)} />
 {/if}
 
 {#if merging}

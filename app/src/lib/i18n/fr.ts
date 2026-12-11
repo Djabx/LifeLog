@@ -194,6 +194,10 @@ export const fr = {
   'merge.unitMismatch': 'Unités incompatibles ({from} → {to}) : valeurs copiées telles quelles',
   'merge.go': 'Fusionner',
   'merge.done': '{n} entrée(s) fusionnée(s)',
+  'dash.export.button': 'Exporter',
+  'dash.export.title': 'Exporter {n} compteur(s)',
+  'dash.export.note':
+    "Seulement les compteurs choisis et leurs entrées. Rien de ce qui a été supprimé n'est dans ce fichier.",
   'dash.archive.button': 'Archiver',
   'dash.pin.done': '{n} compteur(s) épinglé(s)',
   'dash.unpin.done': '{n} compteur(s) désépinglé(s)',

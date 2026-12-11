@@ -13,11 +13,14 @@ export function isBackup(entries: ZipEntry[]): boolean {
   return entries.some((e) => e.name === BACKUP_DB);
 }
 
-/** Database and attached files in one archive: what to keep, or to move to another device. */
-export async function exportBackup(): Promise<Blob> {
+/**
+ * Database and attached files in one archive: what to keep, or to move to another device.
+ * `only`: the ids of the trackers to keep (everything when omitted).
+ */
+export async function exportBackup(only?: string[]): Promise<Blob> {
   const zip = new ZipWriter();
-  zip.add(BACKUP_DB, (await db.call('exportSqlite')) as Uint8Array);
-  const rows = (await db.call('allAttachments')) as Attachment[];
+  zip.add(BACKUP_DB, (await db.call('exportSqlite', only)) as Uint8Array);
+  const rows = (await db.call('allAttachments', only)) as Attachment[];
   zip.add(BACKUP_MANIFEST, new TextEncoder().encode(JSON.stringify(rows)));
   const done = new Set<string>();
   for (const a of rows) {

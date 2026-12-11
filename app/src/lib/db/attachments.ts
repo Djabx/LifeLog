@@ -179,8 +179,15 @@ export class Attachments {
   }
 
   /** Every file's row, for a backup. */
-  all(): Attachment[] {
-    return this.sql.all<Attachment>('SELECT * FROM attachment ORDER BY created_at, id');
+  all(only?: string[]): Attachment[] {
+    if (!only) return this.sql.all<Attachment>('SELECT * FROM attachment ORDER BY created_at, id');
+    // Only the files of live entries of these trackers.
+    const marks = only.map(() => '?').join(', ');
+    return this.sql.all<Attachment>(
+      `SELECT * FROM attachment WHERE event_id IN
+         (SELECT id FROM event WHERE deleted_at IS NULL AND tracker_id IN (${marks})) ORDER BY created_at, id`,
+      only,
+    );
   }
 
   /**
