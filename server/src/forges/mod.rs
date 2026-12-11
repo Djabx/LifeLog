@@ -455,6 +455,9 @@ impl Live for Connector {
             .map(|l| l.id)
             .collect())
     }
+    async fn owner(&self, state: &AppState, account: &str) -> Result<Option<String>> {
+        state.db.owner_of("forge_link", account).await
+    }
     async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
         let Some(link) = state.db.forge_link_by_id(account).await? else {
             return Ok(());

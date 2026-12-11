@@ -152,6 +152,9 @@ impl<R: Reader> Live for Generic<R> {
     async fn accounts(&self, state: &AppState) -> Result<Vec<String>> {
         state.db.connector_account_ids(R::ID).await
     }
+    async fn owner(&self, state: &AppState, account: &str) -> Result<Option<String>> {
+        state.db.owner_of("connector_account", account).await
+    }
     async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
         let Some(acc) = state.db.connector_account_by_id(account).await? else {
             return Ok(());

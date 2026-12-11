@@ -512,6 +512,9 @@ impl Live for Connector {
             .map(|f| f.id)
             .collect())
     }
+    async fn owner(&self, state: &AppState, account: &str) -> Result<Option<String>> {
+        state.db.owner_of("calendar_feed", account).await
+    }
     async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
         let Some(feed) = state.db.feed_by_id(account).await? else {
             return Ok(());

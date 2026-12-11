@@ -319,6 +319,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0022_calendar_settings.sql"),
     include_str!("../migrations/postgres/0023_connector_accounts.sql"),
     include_str!("../migrations/postgres/0024_connector_link_orphans.sql"),
+    include_str!("../migrations/postgres/0025_source_schedule.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -345,6 +346,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0022_calendar_settings.sql"),
     include_str!("../migrations/sqlite/0023_connector_accounts.sql"),
     include_str!("../migrations/sqlite/0024_connector_link_orphans.sql"),
+    include_str!("../migrations/sqlite/0025_source_schedule.sql"),
 ];
 
 impl Db {
