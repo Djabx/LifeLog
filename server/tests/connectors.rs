@@ -1,4 +1,4 @@
-//! The connector manifests and the id fixtures shared with the app (`app/src/lib/connectors/`):
+//! The connector manifests and the id fixtures shared with the app (`connectors/`, at the root of the repository):
 //! the server must name an entry exactly as the manifest says and as the app does.
 
 use lifelog_server::{calendar, dedupe, forges, health, lichess, name_uuid, strava};
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 // Read from the repository checkout: the Nix package does not run tests (`doCheck = false`).
 fn dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../app/src/lib/connectors")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../connectors")
 }
 
 fn json(path: &str) -> Value {
@@ -188,31 +188,24 @@ fn source_shapes_and_dedupe_ranks_match_the_code() {
     }
 }
 
-/// The copies the server embeds (the Nix build only sees `server/`) are the app's manifests.
+/// The server embeds every manifest of the shared directory (`server/src/manifests` is a link to it).
 #[test]
-fn the_embedded_manifests_are_the_apps() {
-    let mut n = 0;
-    for f in std::fs::read_dir(dir().join("manifests")).unwrap() {
-        let path = f.unwrap().path();
-        let name = path.file_name().unwrap().to_owned();
-        let copy = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("src/manifests")
-            .join(&name);
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            std::fs::read_to_string(&copy)
-                .unwrap_or_else(|_| panic!("{name:?} is not copied to server/src/manifests")),
-            "{name:?} differs: copy app/src/lib/connectors/manifests/* to server/src/manifests/"
-        );
-        n += 1;
-    }
-    assert_eq!(n, lifelog_server::manifest::all().len());
+fn every_manifest_is_embedded() {
+    let n = std::fs::read_dir(dir().join("manifests")).unwrap().count();
+    assert_eq!(
+        n,
+        lifelog_server::manifest::all().len(),
+        "add the new manifest to FILES in server/src/manifest.rs"
+    );
 }
 
 /// The order that settles an ambiguous source is the app's.
 #[test]
 fn the_priority_is_the_apps() {
-    let ts = std::fs::read_to_string(dir().join("manifest.ts")).unwrap();
+    let ts = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../app/src/lib/connectors/manifest.ts"),
+    )
+    .unwrap();
     let line = ts
         .lines()
         .find(|l| l.contains("export const PRIORITY"))

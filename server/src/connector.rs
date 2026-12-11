@@ -5,7 +5,7 @@
 //! one of them ([`Live`]). It does not run its own loop: [`run`] reads every account of a
 //! connector, forever, and a reading of one account never overlaps another of the same account,
 //! whether the loop or a user asked for it ([`Engine::guard`]). Its manifest
-//! (`app/src/lib/connectors/manifests/<id>.json`) says how often.
+//! (`connectors/manifests/<id>.json`) says how often.
 
 use crate::db::{ChangeSet, Db, Row};
 use crate::AppState;

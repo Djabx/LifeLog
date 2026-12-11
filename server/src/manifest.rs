@@ -1,7 +1,7 @@
-//! What the server needs to know of the connector manifests (`app/src/lib/connectors/manifests`):
+//! What the server needs to know of the connector manifests (`connectors/manifests`):
 //! how to tell which connector an entry's `source` comes from, and how connectors are
-//! deduplicated. The files are copies of the app's (the Nix build of the server only sees
-//! `server/`); a test keeps them identical.
+//! deduplicated. The files are the ones in `connectors/manifests` (`server/src/manifests` is a
+//! link to that shared directory, which the app reads too).
 
 use serde::Deserialize;
 use serde_json::{Map, Value};

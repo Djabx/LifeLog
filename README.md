@@ -183,6 +183,8 @@ Add your forge accounts once, under Settings → Account → External accounts: 
 
 ## Development
 
+The connector manifests live in `connectors/` and are linked from `app/` and `server/`: on Windows, enable symlinks (`git config core.symlinks true`, Developer Mode) before cloning.
+
 ```sh
 nix develop                     # Rust, Node.js, pnpm, SQLite, PostgreSQL
 

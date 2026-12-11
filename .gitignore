@@ -1,0 +1,2 @@
+# Key files (the server writes lifelog-secret.key next to where it runs).
+*.key
