@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { isTrashed } from '../../lib/account-names';
   import { go } from '../../lib/router.svelte';
   import { chosenLook, setLook } from '../../lib/sources.svelte';
   import SourceLookForm from './SourceLookForm.svelte';
@@ -67,9 +68,15 @@
     <div class="row feeds">
       <span class="small muted">{t('source.feeds')}</span>
       {#each feeds as f (f.id)}
-        <button class="chip" onclick={() => go(`t/${f.id}`)}>
-          {f.name}{#if f.error}{' '}⚠️{/if}
-        </button>
+        {#if isTrashed(f.id)}
+          <button class="chip" onclick={() => go('settings?fold=trash')}>
+            {f.name} ({t('source.trashed')}){#if f.error}{' '}⚠️{/if}
+          </button>
+        {:else}
+          <button class="chip" onclick={() => go(`t/${f.id}`)}>
+            {f.name}{#if f.error}{' '}⚠️{/if}
+          </button>
+        {/if}
       {/each}
     </div>
     {#each feeds.filter((f) => f.error) as f (f.id)}<p class="small danger" style="margin:0">

@@ -8,6 +8,7 @@
   import { app, toast } from '../../lib/state.svelte';
   import { api } from '../../lib/sync/client';
   import { lookOf } from '../../lib/sources.svelte';
+  import { trackerName } from '../../lib/account-names';
   import SourceRow from './SourceRow.svelte';
 
   /**
@@ -40,7 +41,6 @@
 
   const connectors = accountConnectors();
   let accounts = $state<Record<string, Account[]>>({});
-  const trackerName = (id: string) => app.trackers.find((x) => x.id === id)?.name ?? id;
   const label = (m: Manifest) => t(m.origin as Key);
 
   let latest = 0;

@@ -138,6 +138,45 @@ async fn source_looks_sync_and_are_not_erasable() {
 }
 
 #[tokio::test]
+async fn purging_a_tracker_erases_its_connector_links() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let data = json!({ "changes": {
+            "tracker": [tracker("t1", "Games", "1795600000000-0000-dev1"), tracker("t2", "Course", "1795600000000-0000-dev1")],
+        }});
+        c.req("POST", "/api/v1/changes", Some(data), None).await;
+        let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
+        let uid = me["user"]["id"].as_str().unwrap().to_string();
+        let settings = serde_json::Map::new();
+        let acc = state
+            .db
+            .insert_connector_account(&uid, "steam", "Gabe", &settings, None)
+            .await
+            .unwrap();
+        for t in ["t1", "t2"] {
+            state
+                .db
+                .insert_connector_link(&uid, &acc.id, "steam", t, &settings)
+                .await
+                .unwrap();
+        }
+        let purge = json!({ "changes": { "purge": [
+            {"id": "t1", "tbl": "tracker", "updated_at": "1795600000010-0000-dev1", "device_id": "dev1"},
+        ]}});
+        c.req("POST", "/api/v1/changes", Some(purge), None).await;
+        let left: Vec<String> = state
+            .db
+            .connector_links_of(&acc.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|l| l.tracker_id)
+            .collect();
+        assert_eq!(left, vec!["t2".to_string()], "{url}");
+    }
+}
+
+#[tokio::test]
 async fn purge_erases_rows_for_good() {
     for (url, state) in backends().await {
         let c = login(&state).await;
