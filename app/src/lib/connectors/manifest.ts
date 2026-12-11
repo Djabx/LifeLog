@@ -100,8 +100,12 @@ export interface FormField {
 
 /** Sends the form to the server: `body` maps each key to `<field>` or `<field>|<transform>` (`trim`, `instance`). */
 export interface FormSubmit {
+  /** Where to send it; `{id}` is the id of the thing being changed (a linked calendar). */
   path: string;
-  body: Record<string, string>;
+  /** `POST` (default) creates, `PATCH` changes. */
+  method?: 'POST' | 'PATCH';
+  /** Without it, the body holds every field of the form under its own key (text trimmed): a new field needs nothing more. */
+  body?: Record<string, string>;
   /** i18n key of the sentence shown while the server checks the account. */
   busy: string;
   /** Fields to empty once it worked (secrets). */
@@ -126,6 +130,8 @@ export interface Manifest {
   id: string;
   /** The form to add or edit an account, for a connector that has accounts. */
   form?: Form;
+  /** What can be chosen for each thing it reads (a linked calendar): shown when adding it, and to change it later. */
+  settings?: Form;
   kinds: Kind[];
   icon: string;
   /** i18n key of the name shown for this source when the user did not name it (null: named per account). */

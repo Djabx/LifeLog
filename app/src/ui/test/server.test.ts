@@ -401,8 +401,7 @@ describe('linked calendars', () => {
         tracker_id: m.id,
         name: 'Gigs',
         source: { kind: 'link', url: 'webcal://p01.icloud.com/x' },
-        include_past: true,
-        title_filter: null,
+        settings: { include_past: true, title_filter: '' },
       }),
     ]);
     expect(screen.getByText('Not read yet')).toBeInTheDocument();
@@ -437,7 +436,7 @@ describe('linked calendars', () => {
     await waitFor(() => expect(linked).toHaveLength(1));
     expect(linked[0]).toMatchObject({
       name: 'Work',
-      include_past: false,
+      settings: { include_past: false },
       source: { kind: 'account', account: 'c0', calendar: 'https://dav/2', name: 'Work' },
     });
   });
@@ -505,7 +504,7 @@ describe('linked calendars', () => {
     await user.type(screen.getByRole('textbox', { name: 'Only if the title contains…' }), 'show');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(linked).toHaveLength(1));
-    expect(linked[0]).toMatchObject({ name: 'example.org', title_filter: 'show' });
+    expect(linked[0]).toMatchObject({ name: 'example.org', settings: { title_filter: 'show' } });
     await waitFor(() => expect(m.router.route.name).toBe('dashboard'));
   });
 

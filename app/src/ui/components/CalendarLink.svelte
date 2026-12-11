@@ -3,6 +3,9 @@
   import { calName as accountName } from '../../lib/account-names';
   import { db } from '../../lib/db/client';
   import { fmtDate, fmtDateTime, fmtRelative, t } from '../../lib/i18n/index.svelte';
+  import { MANIFESTS, formDefaults } from '../../lib/connectors/manifest';
+  import { submitBody } from '../../lib/connectors/form-hooks';
+  import ConnectorForm from './ConnectorForm.svelte';
   import { calendarItems, parseIcs, type Calendar } from '../../lib/io/ics';
   import { clock, toast } from '../../lib/state.svelte';
   import { api, syncNow } from '../../lib/sync/client';
@@ -29,6 +32,8 @@
     hint: string;
     account_id: string | null;
     icon: string | null;
+    /** What it brings: the fields of the manifest's `settings`. */
+    settings: Record<string, string | boolean | null>;
     last_sync_at: string | null;
     last_error: string | null;
     stats: { upcoming: number; past: number; erased?: number } | null;
@@ -65,8 +70,11 @@
   let newAccount = $state(false);
   let remotes = $state<Remote[] | null>(null);
   let chosen = $state<Remote | null>(null);
-  let includePast = $state(true);
-  let filter = $state('');
+  /** What a calendar brings (past events, title filter): declared in the manifest, same when adding and changing. */
+  const settings = MANIFESTS.calendar.settings!;
+  let options = $state(formDefaults(settings));
+  const includePast = $derived(options.include_past === true);
+  const filter = $derived(String(options.title_filter ?? ''));
   let preview = $state<Preview | null>(null);
   let file = $state<{ name: string; cal: Calendar } | null>(null);
 
@@ -166,7 +174,7 @@
       try {
         preview = await api<Preview>('/api/v1/calendars/preview', {
           method: 'POST',
-          json: { source: sourceBody(), title_filter: filter.trim() || null },
+          json: { source: sourceBody(), settings: submitBody(settings, options) },
         });
       } finally {
         doing = '';
@@ -195,8 +203,7 @@
           tracker_id: tracker.id,
           source: sourceBody(),
           name,
-          include_past: includePast,
-          title_filter: filter.trim() || null,
+          settings: submitBody(settings, options),
         },
       });
       await syncNow();
@@ -226,6 +233,31 @@
     looking = null;
     toast(t('look.saved'), { icon: icon || '📆' });
   }
+
+  /** The calendar whose settings are being changed, and the values being typed. */
+  let filtering = $state<string | null>(null);
+  let edited = $state(formDefaults(settings));
+  function editFilterOf(f: Feed) {
+    if (filtering === f.id) {
+      filtering = null;
+      return;
+    }
+    filtering = f.id;
+    edited = {
+      ...formDefaults(settings),
+      ...Object.fromEntries(Object.entries(f.settings).map(([k, v]) => [k, v ?? ''])),
+    };
+  }
+  const saveFilter = (f: Feed) =>
+    run(async () => {
+      doing = t('cal.reading');
+      const submit = settings.submit!;
+      await api(submit.path.replace('{id}', f.id), { method: submit.method, json: submitBody(settings, edited) });
+      await syncNow();
+      filtering = null;
+      toast(t('cal.filterSaved'), { icon: '📆' });
+      await loadFeeds();
+    });
 
   const reimport = (f: Feed) =>
     run(async () => {
@@ -339,6 +371,18 @@
           oncancel={() => (looking = null)}
         />
       {/if}
+      {#if filtering === f.id}
+        <div class="editfilter">
+          <ConnectorForm form={settings} bind:values={edited} />
+          <p class="small muted">{t('cal.settingsKept')}</p>
+          <div class="row">
+            <button type="button" class="btn small primary" disabled={busy} onclick={() => saveFilter(f)}>
+              {t('common.save')}
+            </button>
+            <button type="button" class="btn small" onclick={() => (filtering = null)}>{t('common.cancel')}</button>
+          </div>
+        </div>
+      {/if}
       <div class="row">
         <button type="button" class="btn small" disabled={busy} onclick={() => syncFeed(f)}>{t('cal.syncNow')}</button>
         <button
@@ -348,6 +392,9 @@
           onclick={() => (looking = looking === f.id ? null : f.id)}
         >
           🎨 {t('look.edit')}
+        </button>
+        <button type="button" class="btn small" aria-expanded={filtering === f.id} onclick={() => editFilterOf(f)}>
+          🔎 {t('cal.editFilter')}
         </button>
         <button type="button" class="btn small" disabled={busy} onclick={() => reimport(f)}>
           ♻️ {t('reimport.button')}
@@ -440,19 +487,17 @@
     {/if}
 
     {#if source === 'file' || server}
-      <label class="toggle">
-        <span>{t('cal.past')}<br /><span class="small muted">{t('cal.pastHelp')}</span></span>
-        <input type="checkbox" bind:checked={includePast} />
-      </label>
-      <label class="field">
-        <span>{t('cal.filter')}</span>
-        <input
-          type="text"
-          bind:value={filter}
-          placeholder={t('cal.filterPlaceholder')}
-          oninput={() => (source === 'file' ? filePreview() : reset())}
-        />
-      </label>
+      <div
+        role="presentation"
+        oninput={(e) => {
+          // Typing a filter changes what the preview shows; the switch for past events does not.
+          if ((e.target as HTMLInputElement).type !== 'text') return;
+          if (source === 'file') filePreview();
+          else reset();
+        }}
+      >
+        <ConnectorForm form={settings} bind:values={options} />
+      </div>
 
       <div bind:this={result} class="result">
         {#if doing}<p class="small muted doing" role="status">⏳ {doing}</p>{/if}
@@ -551,20 +596,6 @@
   }
   .banner {
     margin: 0;
-  }
-  .toggle {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    justify-content: space-between;
-    border-top: 1px solid var(--border);
-    padding-top: 10px;
-  }
-  .toggle input {
-    width: 22px;
-    height: 22px;
-    accent-color: var(--accent);
-    flex: none;
   }
   .end {
     justify-content: flex-end;

@@ -24,7 +24,7 @@ use anyhow::{anyhow, Context, Result};
 use chrono::{DateTime, Utc};
 use ics::CalEvent;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sqlx::Row as _;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -209,8 +209,8 @@ pub struct Feed {
     pub account_id: Option<String>,
     /// The icon the user gave it, shown on its entries (the calendar one by default).
     pub icon: Option<String>,
-    pub include_past: bool,
-    pub title_filter: Option<String>,
+    /// What it brings, as the `settings` of the calendar manifest declare (past events, title filter…).
+    pub settings: Map<String, Value>,
     pub created_at: String,
     pub last_sync_at: Option<String>,
     pub last_error: Option<String>,
@@ -448,11 +448,11 @@ pub async fn sync_with(state: &AppState, feed: &Feed, reset: bool) -> Result<Sta
         }
         let source = state.open_source(&feed.secret)?;
         let (_, events) = source.read(state, &feed.user_id).await?;
-        let since = (!feed.include_past)
+        let since = (!feed.include_past())
             .then(|| DateTime::parse_from_rfc3339(&feed.created_at).ok())
             .flatten()
             .map(|t| t.with_timezone(&Utc));
-        let events = select(events, since, feed.title_filter.as_deref());
+        let events = select(events, since, feed.title_filter());
         let (changes, stats) = plan(
             state,
             &feed.user_id,
@@ -553,14 +553,25 @@ impl AppState {
     }
 }
 
+impl Feed {
+    /// Whether past events come too (yes unless the setting says otherwise).
+    pub fn include_past(&self) -> bool {
+        self.settings.get("include_past").and_then(Value::as_bool) != Some(false)
+    }
+
+    /// Only the events whose title contains this, if set.
+    pub fn title_filter(&self) -> Option<&str> {
+        self.settings.get("title_filter").and_then(Value::as_str)
+    }
+}
+
 pub struct NewFeed<'a> {
     pub tracker_id: &'a str,
     pub source: &'a Source,
     /// What the app shows of the source (see [`Source::hint`]).
     pub hint: &'a str,
     pub name: &'a str,
-    pub include_past: bool,
-    pub title_filter: Option<&'a str>,
+    pub settings: &'a Map<String, Value>,
 }
 
 fn feed_from(r: &sqlx::any::AnyRow) -> Result<Feed> {
@@ -575,8 +586,10 @@ fn feed_from(r: &sqlx::any::AnyRow) -> Result<Feed> {
         icon: r.try_get("icon")?,
         epoch: r.try_get("epoch")?,
         secret: r.try_get("secret")?,
-        include_past: r.try_get::<i64, _>("include_past")? != 0,
-        title_filter: r.try_get("title_filter")?,
+        settings: r
+            .try_get::<Option<String>, _>("settings")?
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default(),
         created_at: r.try_get("created_at")?,
         last_sync_at: r.try_get("last_sync_at")?,
         last_error: r.try_get("last_error")?,
@@ -586,12 +599,12 @@ fn feed_from(r: &sqlx::any::AnyRow) -> Result<Feed> {
     })
 }
 
-const FEED_COLUMNS: &str = "id, user_id, tracker_id, kind, name, hint, account_id, icon, CAST(COALESCE(epoch, 0) AS BIGINT) AS epoch, secret, CAST(include_past AS BIGINT) AS include_past, title_filter, created_at, last_sync_at, last_error, stats";
+const FEED_COLUMNS: &str = "id, user_id, tracker_id, kind, name, hint, account_id, icon, CAST(COALESCE(epoch, 0) AS BIGINT) AS epoch, secret, settings, created_at, last_sync_at, last_error, stats";
 
 impl Db {
     pub async fn insert_feed(&self, user_id: &str, sealed: &str, f: &NewFeed<'_>) -> Result<Feed> {
         let id = uuid::Uuid::now_v7().to_string();
-        sqlx::query("INSERT INTO calendar_feed (id, user_id, tracker_id, kind, name, hint, secret, include_past, title_filter, created_at, account_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)")
+        sqlx::query("INSERT INTO calendar_feed (id, user_id, tracker_id, kind, name, hint, secret, settings, created_at, account_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)")
             .bind(&id)
             .bind(user_id)
             .bind(f.tracker_id)
@@ -599,8 +612,7 @@ impl Db {
             .bind(f.name)
             .bind(f.hint)
             .bind(sealed)
-            .bind(i64::from(f.include_past))
-            .bind(f.title_filter)
+            .bind(Value::Object(f.settings.clone()).to_string())
             .bind(now())
             .bind(f.source.account_id())
             .execute(&self.pool)
@@ -677,6 +689,25 @@ impl Db {
         .await?
         .rows_affected()
             > 0)
+    }
+
+    /// Replaces what a calendar brings (see [`crate::manifest::clean_settings`]).
+    pub async fn set_feed_settings(
+        &self,
+        user_id: &str,
+        id: &str,
+        settings: &Map<String, Value>,
+    ) -> Result<bool> {
+        Ok(
+            sqlx::query("UPDATE calendar_feed SET settings = $1 WHERE user_id = $2 AND id = $3")
+                .bind(Value::Object(settings.clone()).to_string())
+                .bind(user_id)
+                .bind(id)
+                .execute(&self.pool)
+                .await?
+                .rows_affected()
+                > 0,
+        )
     }
 
     /// Moves a calendar to the next epoch: what it brought and was erased for good can come back.

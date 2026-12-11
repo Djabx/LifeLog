@@ -138,7 +138,7 @@ async fn published_link() {
     let (s, v) = post(
         &c,
         "/api/v1/calendars/preview",
-        json!({ "source": source, "title_filter": "show" }),
+        json!({ "source": source, "settings": { "title_filter": "show" } }),
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{v}");
@@ -157,7 +157,7 @@ async fn published_link() {
     let (s, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source, "name": "  Gigs  ", "include_past": true }),
+        json!({ "tracker_id": "t1", "source": source, "name": "  Gigs  ", "settings": { "include_past": true } }),
     )
     .await;
     assert_eq!(s, StatusCode::CREATED, "{v}");
@@ -215,6 +215,80 @@ async fn a_calendar_has_a_name_and_an_icon() {
         .req("PATCH", "/api/v1/calendars/nope", Some(json!({})), None)
         .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_settings_of_a_linked_calendar_can_be_changed() {
+    let server = calendars().await;
+    let (_, c) = signed_in(&server).await;
+    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
+    let (_, v) = post(
+        &c,
+        "/api/v1/calendars",
+        json!({ "tracker_id": "t1", "source": source }),
+    )
+    .await;
+    let feed = &v["calendar"];
+    assert_eq!(feed["settings"]["include_past"], true);
+    assert!(feed["settings"]["title_filter"].is_null());
+    let uri = format!(
+        "/api/v1/calendars/{}/settings",
+        feed["id"].as_str().unwrap()
+    );
+
+    let (s, v, _) = c
+        .req(
+            "PATCH",
+            &uri,
+            Some(json!({ "include_past": false, "title_filter": " Concert " })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["calendar"]["settings"]["include_past"], false);
+    assert_eq!(v["calendar"]["settings"]["title_filter"], "Concert");
+    // An empty filter takes everything again; past events are back by default.
+    let (_, v, _) = c
+        .req("PATCH", &uri, Some(json!({ "title_filter": "  " })), None)
+        .await;
+    assert_eq!(v["calendar"]["settings"]["include_past"], true);
+    assert!(v["calendar"]["settings"]["title_filter"].is_null());
+    // Wrong types are refused, and nothing is stored.
+    let (s, _, _) = c
+        .req("PATCH", &uri, Some(json!({ "include_past": "no" })), None)
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _, _) = c
+        .req(
+            "PATCH",
+            "/api/v1/calendars/nope/settings",
+            Some(json!({})),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn an_older_app_can_still_send_the_filter_at_the_top_level() {
+    let server = calendars().await;
+    let (_, c) = signed_in(&server).await;
+    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
+    let (_, v) = post(
+        &c,
+        "/api/v1/calendars",
+        json!({ "tracker_id": "t1", "source": source, "include_past": false, "title_filter": "show" }),
+    )
+    .await;
+    assert_eq!(v["calendar"]["settings"]["include_past"], false);
+    assert_eq!(v["calendar"]["settings"]["title_filter"], "show");
+    let (s, v) = post(
+        &c,
+        "/api/v1/calendars",
+        json!({ "tracker_id": "t1", "source": source, "settings": [1] }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
 }
 
 #[tokio::test]
@@ -440,7 +514,7 @@ async fn caldav_account() {
     let (s, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source, "name": "Work", "include_past": false }),
+        json!({ "tracker_id": "t1", "source": source, "name": "Work", "settings": { "include_past": false } }),
     )
     .await;
     assert_eq!(s, StatusCode::CREATED, "{v}");
@@ -533,8 +607,7 @@ async fn caldav_feeds_get_an_account() {
                     source: &source,
                     hint: &source.hint(),
                     name,
-                    include_past: true,
-                    title_filter: None,
+                    settings: &serde_json::Map::new(),
                 },
             )
             .await
@@ -584,6 +657,7 @@ async fn calendar_routes_need_a_session() {
         ("DELETE", "/api/v1/caldav-accounts/x"),
         ("POST", "/api/v1/calendars/preview"),
         ("PATCH", "/api/v1/calendars/x"),
+        ("PATCH", "/api/v1/calendars/x/settings"),
         ("POST", "/api/v1/calendars/x/reimport"),
     ] {
         let body = (m == "POST" || m == "PATCH").then(|| json!({ "server": "", "username": "", "password": "", "source": { "kind": "link", "url": "" } }));
@@ -605,7 +679,7 @@ async fn the_engine_reads_linked_calendars_one_at_a_time() {
     let (_, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source, "include_past": true }),
+        json!({ "tracker_id": "t1", "source": source, "settings": { "include_past": true } }),
     )
     .await;
     let id = v["calendar"]["id"].as_str().unwrap().to_string();

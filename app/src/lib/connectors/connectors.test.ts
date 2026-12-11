@@ -6,7 +6,7 @@ import { PUZZLE_TOKEN_PAGE } from '../io/lichess';
 import { connectorsOf, formDefaults, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
 import fixtures from './fixtures/ids.json';
 import schema from './manifest.schema.json';
-import { LINK_HOOKS, TRANSFORMS } from './form-hooks';
+import { LINK_HOOKS, submitBody, TRANSFORMS } from './form-hooks';
 import { ICLOUD } from '../caldav';
 import { defaultInstance, FORGE_ICONS, FORGE_KINDS, type ForgeKind } from '../forges';
 import { nameUuid } from '../db/ids';
@@ -93,10 +93,12 @@ describe('connector manifests', () => {
   });
 
   it('has account forms that are consistent and fully translated', () => {
-    const forms = Object.values(MANIFESTS).filter((m) => m.form);
-    expect(forms.map((m) => m.id).sort()).toEqual(['calendar', 'forge', 'lichess']);
-    for (const m of forms) {
-      const f = m.form!;
+    const forms = Object.values(MANIFESTS).flatMap((m) =>
+      [m.form, m.settings].filter((f) => f).map((f) => ({ id: m.id, f: f! })),
+    );
+    expect(forms.map((m) => m.id).sort()).toEqual(['calendar', 'calendar', 'forge', 'lichess']);
+    for (const { id: _id, f } of forms) {
+      const m = { id: _id };
       const keys = f.fields.map((x) => x.key);
       expect(new Set(keys).size, `${m.id} keys`).toBe(keys.length);
       const texts = [
@@ -135,7 +137,8 @@ describe('connector manifests', () => {
       for (const k of f.submit?.clear ?? []) expect(keys).toContain(k);
       for (const o of f.submit?.override ?? []) {
         expect(choice(o.when.field), `${m.id} override`).toBe(true);
-        for (const k of Object.keys(o.body)) expect(Object.keys(f.submit!.body), `${m.id} override ${k}`).toContain(k);
+        for (const k of Object.keys(o.body))
+          expect(Object.keys(f.submit!.body ?? {}), `${m.id} override ${k}`).toContain(k);
       }
       for (const x of f.fields)
         if (x.needs)
@@ -145,6 +148,16 @@ describe('connector manifests', () => {
       for (const g of f.at_least_one ?? [])
         for (const k of g) expect(f.fields.find((y) => y.key === k)?.type, `${m.id}.${k}`).toBe('checkbox');
     }
+  });
+
+  it('builds the body of a form from its values: without a `body`, every field goes under its own key', () => {
+    const settings = MANIFESTS.calendar.settings!;
+    expect(settings.submit).toMatchObject({ method: 'PATCH', path: '/api/v1/calendars/{id}/settings' });
+    expect(formDefaults(settings)).toEqual({ include_past: true, title_filter: '' });
+    expect(submitBody(settings, { include_past: false, title_filter: '  Opéra ' })).toEqual({
+      include_past: false,
+      title_filter: 'Opéra',
+    });
   });
 
   it('starts a form empty, with its checkboxes at their default and its first button picked', () => {

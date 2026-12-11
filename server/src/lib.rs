@@ -170,6 +170,10 @@ pub fn router(state: AppState) -> Router {
             "/calendars/{id}",
             patch(calendar::routes::update).delete(calendar::routes::remove),
         )
+        .route(
+            "/calendars/{id}/settings",
+            patch(calendar::routes::set_settings),
+        )
         .route("/calendars/{id}/sync", post(calendar::routes::sync_now))
         .route("/calendars/{id}/reimport", post(calendar::routes::reimport))
         .route(

@@ -33,6 +33,11 @@ Outgoing webhooks and inbound webhooks are not connectors (yet).
      (path, body as `field` or `field|transform`, `override` for values a choice fixes, busy text, fields to clear) the form creates the account with
      one request: `AccountForm.svelte` does it, see `ForgeAccountForm.svelte`. Texts are i18n keys, add them in
      `app/src/lib/i18n/{fr,en}.ts`.
+   - `settings`: same shape as `form`, for what can be chosen for each thing the connector reads (a linked
+     calendar: past events, title filter). The server checks what it receives against these fields
+     (`manifest::clean_settings`) and keeps it as JSON, so a new setting is one more field here, no route or
+     migration. Without `submit.body`, every field goes under its own key. It is shown when adding it and to change it later, with `submit.method`
+     `PATCH` and `{id}` in `submit.path`.
 2. **Register the id**: add it to `PRIORITY` in `manifest.ts` and in `server/src/manifest.rs` (which also lists
    the embedded files in `FILES`). Tests fail when they differ.
 3. **Entry ids and fixtures**: add cases to `connectors/fixtures/ids.json` (inputs → expected id, sample
