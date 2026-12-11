@@ -24,7 +24,7 @@ import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
 import { MANIFESTS, sourceKindSql } from '../connectors/manifest';
-import { readHealthSource, type HealthImportSummary, type HealthItem } from '../health/plan';
+import { readHealthSource, type HealthImportSummary, type HealthItem } from '@connectors/health/app/plan';
 import { readTraceSource, type TraceItem } from '../io/trace-import';
 import type { LichessItem } from '@connectors/lichess/app/io';
 import { readSource, type CalendarImportSummary, type CalendarItem, type EventSource } from '../io/ics';

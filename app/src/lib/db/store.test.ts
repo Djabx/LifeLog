@@ -973,8 +973,8 @@ describe('Store', () => {
 describe('Store.importHealth', () => {
   const item = (
     id: string,
-    extra: Partial<import('../health/plan').HealthItem> = {},
-  ): import('../health/plan').HealthItem => ({
+    extra: Partial<import('@connectors/health/app/plan').HealthItem> = {},
+  ): import('@connectors/health/app/plan').HealthItem => ({
     id,
     key: 'bp',
     uid: id,

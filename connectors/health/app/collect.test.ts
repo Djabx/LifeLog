@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Collector, Scanner, sleepNights } from './collect';
-import { HealthReader } from '../io/health';
-import { sampleXml, recordXml } from '../../test/health';
+import { HealthReader } from './file';
+import { sampleXml, recordXml } from './fixtures';
 
 function feed(
   xml: string,

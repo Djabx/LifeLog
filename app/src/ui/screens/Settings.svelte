@@ -10,7 +10,7 @@
   import GpxImport from '../components/GpxImport.svelte';
   import StravaImport from '@connectors/strava/app/StravaImport.svelte';
   import { isStravaExport } from '@connectors/strava/app/io';
-  import { looksLikeHealth } from '../../lib/io/health-server';
+  import { looksLikeHealth } from '@connectors/health/app/server';
   import { exportBackup, importBackup, isBackup } from '../../lib/io/backup';
   import { readZipEntries } from '../../lib/io/zip';
   import { download, stamp } from '../../lib/io/download';
@@ -20,7 +20,7 @@
   import Fold from '../components/Fold.svelte';
   import AboutContent from '../components/AboutContent.svelte';
   import DemoButton from '../components/DemoButton.svelte';
-  import HealthImport from '../components/HealthImport.svelte';
+  import HealthImport from '@connectors/health/app/HealthImport.svelte';
   import { tagNames } from '../../lib/domain/groups';
   import TagsManager from '../components/TagsManager.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';

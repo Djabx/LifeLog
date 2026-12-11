@@ -10,7 +10,7 @@ import { ICLOUD } from '../caldav';
 import { defaultInstance, FORGE_ICONS, FORGE_KINDS, type ForgeKind } from '../forges';
 import { nameUuid } from '../db/ids';
 import { calendarEventId } from '../io/ics';
-import { healthEventId } from '../health/plan';
+import { healthEventId } from '@connectors/health/app/plan';
 import { lichessEventId } from '@connectors/lichess/app/io';
 import { traceEventId } from '../io/trace-import';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultRule, healthEventId, healthItems, matchFields, newTracker, readHealthSource, readRules } from './plan';
-import type { TrackerField } from '../types';
+import type { TrackerField } from '@app/lib/types';
 
 const field = (id: string, name: string, unit: string | null = null): TrackerField => ({
   id,

@@ -4,7 +4,7 @@ import { MemoryBlobs, type BlobStore } from './blobs';
 import { Store, readJsonExport, readSqliteExport } from './store';
 import { toCsv } from '../io/csv';
 import type { ChangeSet, EventInput, FieldInput, TrackerInput } from '../types';
-import type { HealthItem } from '../health/plan';
+import type { HealthItem } from '@connectors/health/app/plan';
 import type { TraceItem } from '../io/trace-import';
 import type { CalendarItem } from '../io/ics';
 import type { DemoTracker } from '../demo';

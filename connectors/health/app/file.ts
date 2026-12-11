@@ -4,7 +4,7 @@
  * The XML can weigh gigabytes, so it is tokenised chunk by chunk and only the elements that
  * matter (`Record`, `Workout`) are reported, one at a time. Everything happens on the device.
  */
-import { readZipEntries, zipEntryStream } from './zip';
+import { readZipEntries, zipEntryStream } from '@app/lib/io/zip';
 
 export interface HealthRecord {
   type: string;

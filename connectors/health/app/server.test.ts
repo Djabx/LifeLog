@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { looksLikeHealth, run, status, upload } from './health-server';
+import { looksLikeHealth, run, status, upload } from './server';
 
 afterEach(() => vi.unstubAllGlobals());
 

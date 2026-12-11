@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { crc32, readZipEntries, zipEntryStream, ZipWriter } from './zip';
-import { makeZip } from '../../test/health';
+import { makeZip } from '../../test/zip';
 
 const text = (s: ReadableStream<Uint8Array>) => new Response(s).text();
 

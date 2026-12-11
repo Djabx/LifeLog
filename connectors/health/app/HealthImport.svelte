@@ -1,21 +1,14 @@
 <script lang="ts">
-  import { tagSources } from '../../lib/state.svelte';
+  import { tagSources } from '@app/lib/state.svelte';
   import { onDestroy } from 'svelte';
-  import { app, toast } from '../../lib/state.svelte';
-  import { db } from '../../lib/db/client';
-  import { fmtDate, fmtNumber, t, tOr } from '../../lib/i18n/index.svelte';
-  import {
-    run as runImport,
-    status,
-    upload,
-    type MappingEntry,
-    type Progress,
-    type Scan,
-  } from '../../lib/io/health-server';
-  import type { TypeSummary } from '../../lib/health/collect';
-  import { KNOWN, humanize, iconOf, kindOfKey, slotsOf, type Aggregation } from '../../lib/health/catalog';
-  import { META_KEY, defaultRule, matchFields, readRules, type Rule, type Rules } from '../../lib/health/plan';
-  import type { Key } from '../../lib/i18n/fr';
+  import { app, toast } from '@app/lib/state.svelte';
+  import { db } from '@app/lib/db/client';
+  import { fmtDate, fmtNumber, t, tOr } from '@app/lib/i18n/index.svelte';
+  import { run as runImport, status, upload, type MappingEntry, type Progress, type Scan } from './server';
+  import type { TypeSummary } from './collect';
+  import { KNOWN, humanize, iconOf, kindOfKey, slotsOf, type Aggregation } from './catalog';
+  import { META_KEY, defaultRule, matchFields, readRules, type Rule, type Rules } from './plan';
+  import type { Key } from '@app/lib/i18n/fr';
 
   /**
    * Import from the Apple Health app (`export.zip`). The export can weigh gigabytes: it is sent
@@ -181,7 +174,7 @@
     step = 'done';
     toast(t('health.done', { n: p.added }), { icon: '❤️' }, 8000);
     try {
-      await (await import('../../lib/sync/client')).syncNow();
+      await (await import('@app/lib/sync/client')).syncNow();
     } catch {
       /* offline: the next sync brings the entries */
     }

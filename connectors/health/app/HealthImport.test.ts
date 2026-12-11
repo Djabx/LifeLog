@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { loadApp } from '../../test/app.svelte';
-import { FakeServer } from '../../test/server';
-import { sampleZip } from '../../test/health';
-import { rawApi } from '../../test/db';
+import { loadApp } from '@app/test/app.svelte';
+import { FakeServer } from '@app/test/server';
+import { sampleZip } from './fixtures';
+import { rawApi } from '@app/test/db';
 
 const progress = {
   state: 'done',
@@ -20,17 +20,17 @@ const progress = {
   error: null as string | null,
 };
 const api = vi.hoisted(() => ({ upload: vi.fn(), run: vi.fn(), status: vi.fn() }));
-vi.mock('../../lib/io/health-server', async (orig) => ({
-  ...(await orig<typeof import('../../lib/io/health-server')>()),
+vi.mock('./server', async (orig) => ({
+  ...(await orig<typeof import('./server')>()),
   ...api,
 }));
-vi.mock('../../lib/sync/client', async (orig) => ({
-  ...(await orig<typeof import('../../lib/sync/client')>()),
+vi.mock('@app/lib/sync/client', async (orig) => ({
+  ...(await orig<typeof import('@app/lib/sync/client')>()),
   syncNow: vi.fn(),
 }));
-import HealthImport from '../components/HealthImport.svelte';
-import Toasts from '../components/Toasts.svelte';
-import { app } from '../../lib/state.svelte';
+import HealthImport from './HealthImport.svelte';
+import Toasts from '@app/ui/components/Toasts.svelte';
+import { app } from '@app/lib/state.svelte';
 
 const type = (key: string, count: number, unit = '') => ({
   key,
