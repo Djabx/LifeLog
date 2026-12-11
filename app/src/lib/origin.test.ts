@@ -79,3 +79,30 @@ describe('originsOf', () => {
     expect(originsOf(e, kind, () => ({ icon: '💗', label: '' }))[0].label).not.toBe('');
   });
 });
+
+describe('origins read from the connectors\' manifests', () => {
+  const kind = (k: string) => k;
+  it('names every fixed source from its manifest', () => {
+    expect(originOf({ source: JSON.stringify({ health: 'w', uid: 'u', h: '' }) }, kind)).toMatchObject({ key: 'health', icon: '❤️' });
+    expect(originOf({ source: JSON.stringify({ lichess: 'game', uid: 'u' }) }, kind)).toMatchObject({ key: 'lichess', icon: '♟️' });
+  });
+  it('ignores a source in `also` that cannot be merged, or that does not exist', () => {
+    const e = { source: JSON.stringify({ trace: 'fit', uid: 'strava:1', from: 'strava', h: '', also: ['health', 'lichess', 'nope', 3] }) };
+    expect(originsOf(e, kind).map((o) => o.key)).toEqual(['strava', 'health']);
+  });
+  it('keeps a calendar event without a readable calendar as typed by hand', () => {
+    expect(originOf({ source: JSON.stringify({ uid: 'u', feed: 5 }) }, kind).key).toBe('hand');
+  });
+  it('does not trust a source whose values have the wrong type', () => {
+    for (const odd of [{ trace: 5, uid: 'u' }, { trace: 'gpx' }, { lichess: 'x', uid: 'u' }, { lichess: 'game' }, { sha: 1, forge: 2 }]) {
+      expect(originOf({ source: JSON.stringify(odd) }, kind).key, JSON.stringify(odd)).toBe('hand');
+    }
+    // A number under `health` does not make a calendar event a health sample, nor hide it.
+    expect(originOf({ source: JSON.stringify({ health: 5, uid: 'u', cal: 'x' }) }, kind).key).toBe('cal:x');
+  });
+  it('picks the same source as before when a malformed one fits several', () => {
+    expect(originOf({ source: JSON.stringify({ uid: 'u', feed: 'f', cal: 'c', trace: 'gpx' }) }, kind).key).toBe('trace');
+    expect(originOf({ source: JSON.stringify({ lichess: 'game', trace: 'gpx', uid: 'u' }) }, kind).key).toBe('trace');
+  });
+});
+

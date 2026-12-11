@@ -18,7 +18,8 @@ async function withSources(sources: (string | null)[]) {
 
 describe('event.source_kind', () => {
   it('says the same as the connectors\' rules, for every real source shape', async () => {
-    const raws = [...fixtures.sources.map((x) => JSON.stringify(x.source)), null, 'not json', '"text"', '{"note":"x"}'];
+    const odd = [{ trace: 5, uid: 'u' }, { trace: 'gpx' }, { lichess: 'x', uid: 'u' }, { sha: 1, forge: 2 }, { health: 5, uid: 'u', cal: 'x' }, { uid: 'u', feed: 'f', trace: 'gpx' }, { lichess: 'game', trace: 'gpx', uid: 'u' }];
+    const raws = [...fixtures.sources.map((x) => JSON.stringify(x.source)), ...odd.map((x) => JSON.stringify(x)), null, 'not json', '"text"', '{"note":"x"}'];
     const { sql } = await withSources(raws);
     const kinds = sql.all<{ source: string | null; source_kind: string | null }>('SELECT source, source_kind FROM event ORDER BY id');
     expect(kinds.map((r) => r.source_kind)).toEqual(raws.map((r) => connectorsOf(r)[0]?.id ?? null));

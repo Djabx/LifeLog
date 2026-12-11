@@ -24,6 +24,7 @@
   import TrashEvents from '../components/TrashEvents.svelte';
   import { readSource } from '../../lib/io/ics';
   import { originsOf } from '../../lib/origin';
+  import { sourceButtons } from '../../lib/connectors/manifest';
   import { lookOf } from '../../lib/sources.svelte';
   import { toast } from '../../lib/state.svelte';
   import type { DisplayMode, GoalKind, Period, Polarity, TileSize, Tracker, TrackerField } from '../../lib/types';
@@ -150,7 +151,7 @@
         for (const { key: origin } of originsOf(e, () => '')) {
           // Forge accounts and calendars are sources like the others: one button each.
           const key = origin.startsWith('forge:') ? 'forges' : origin.startsWith('cal:') ? 'calendar' : origin;
-          if (key !== 'health' && key !== 'strava' && key !== 'lichess' && key !== 'forges' && key !== 'calendar') continue;
+          if (key !== 'forges' && key !== 'calendar' && !BROUGHT.some((b) => b.key === key)) continue;
           const b = (by[key] ??= { n: 0, last: '' });
           b.n++;
           if ((e.created_at ?? '') > b.last) b.last = e.created_at ?? '';
@@ -159,11 +160,8 @@
     return by;
   });
   const healthCount = $derived(brought.health?.n ?? 0);
-  const BROUGHT = [
-    { key: 'health', icon: '❤️', label: 'health.origin' },
-    { key: 'strava', icon: '🚴', label: 'strava.origin' },
-    { key: 'lichess', icon: '♟️', label: 'lichess.origin' },
-  ] as const;
+  /** The sources that bring entries from outside and have a button here (declared in their manifest). */
+  const BROUGHT = sourceButtons().map((m) => ({ key: m.id, icon: m.icon, label: m.origin as 'health.origin' }));
   /** External data: the calendars and forge accounts that feed the tracker. */
   const sumSources = $derived.by(() => {
     const cal = sumCalendar === t('cal.sum.none') ? '' : t('sources.sum.calendar', { names: sumCalendar });

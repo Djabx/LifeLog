@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectorsOf, MANIFESTS, matches } from './manifest';
+import { connectorsOf, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
 import fixtures from './fixtures/ids.json';
 import { nameUuid } from '../db/ids';
 import { calendarEventId } from '../io/ics';
@@ -46,6 +46,15 @@ describe('connector manifests', () => {
     }
   });
 
+  it('gives a name to every source that has a button or can be merged', () => {
+    for (const m of Object.values(MANIFESTS)) if (m.tracker_button || m.dedupe) expect(m.origin, m.id).toBeTruthy();
+  });
+
+  it('lists every connector in the priority order, and the source buttons in it', () => {
+    expect([...PRIORITY].sort()).toEqual(Object.keys(MANIFESTS).sort());
+    expect(sourceButtons().map((m) => m.id)).toEqual(['health', 'strava', 'lichess']);
+  });
+
   it('has fixtures for every connector, built from its declared recipe', async () => {
     for (const m of Object.values(MANIFESTS)) {
       const own = fixtures.cases.filter((c) => c.connector === m.id);
@@ -83,8 +92,11 @@ describe('event.source shapes', () => {
 
   it('reads the rules', () => {
     expect(matches({ has: ['a'] }, { a: null })).toBe(false);
-    expect(matches({ any: ['a', 'b'] }, { b: 1 })).toBe(true);
-    expect(matches({ absent: ['a'] }, { a: 1 })).toBe(false);
+    expect(matches({ has: ['a'] }, { a: 1 })).toBe(false);
+    expect(matches({ in: { a: ['x', 'y'] } }, { a: 'y' })).toBe(true);
+    expect(matches({ in: { a: ['x'] } }, { a: 'z' })).toBe(false);
+    expect(matches({ any: ['a', 'b'] }, { b: 'x' })).toBe(true);
+    expect(matches({ absent: ['a'] }, { a: 'x' })).toBe(false);
     expect(matches({ equals: { a: 'x' } }, { a: 'y' })).toBe(false);
     expect(matches({ differs: { a: 'x' } }, { a: 'y' })).toBe(true);
   });
