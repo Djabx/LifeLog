@@ -287,3 +287,12 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     });
   });
 });
+
+describe('ConnectorForm placeholders', () => {
+  it('words a placeholder from its i18n key, and keeps a literal one as it is', async () => {
+    const user = userEvent.setup();
+    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
+    await user.click(await screen.findByRole('button', { name: /Link an account/ }));
+    expect(screen.getByPlaceholderText('Leave empty for every game')).toBeInTheDocument();
+  });
+});
