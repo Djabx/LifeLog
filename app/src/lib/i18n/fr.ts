@@ -846,6 +846,7 @@ export const fr = {
   'connector.link': 'Relier',
   'connector.linked': 'Relié',
   'connector.linkTracker': 'Relier un compteur',
+  'connector.newTracker': 'Nouveau compteur, créé pour moi',
   'connector.tracker': 'Compteur',
   'connector.noTracker': 'Tous tes compteurs sont déjà reliés à ce compte.',
   'connector.account': 'Compte',

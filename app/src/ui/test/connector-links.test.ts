@@ -9,6 +9,7 @@ import { sync } from '../../lib/sync/sync.svelte';
 import { app } from '../../lib/state.svelte';
 import type { Tracker } from '../../lib/types';
 import { FakeServer, json } from '../../test/server';
+import { rawApi, resetDb } from '../../test/db';
 
 let server: FakeServer;
 let sent: { method: string; path: string; body: unknown }[];
@@ -24,7 +25,8 @@ const link = (over: object = {}) => ({
 });
 let accounts: object[];
 
-beforeEach(() => {
+beforeEach(async () => {
+  await resetDb();
   server = new FakeServer();
   server.install();
   sent = [];
@@ -168,6 +170,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     await screen.findByText('Steam · Gabe');
     await user.click(screen.getByRole('button', { name: 'Source settings' }));
     await user.click(screen.getByRole('button', { name: /Link a counter/ }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Counter' }), 't9');
     await user.click(screen.getByRole('button', { name: 'Link' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({
@@ -193,15 +196,51 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     expect(screen.queryByRole('button', { name: 'Link' })).toBeNull();
   });
 
-  it('says when every counter is already linked to the account', async () => {
-    app.trackers = [{ id: 't1', name: 'Games', icon: null, archived_at: null } as Tracker];
-    (accounts[0] as { links: object[] }).links = [link()];
+  it('makes the counter itself by default, with the fields the settings need', async () => {
+    const api = await rawApi();
     const user = userEvent.setup();
     render(ConnectorAccounts, {});
     await screen.findByText('Steam · Gabe');
     await user.click(screen.getByRole('button', { name: 'Source settings' }));
     await user.click(screen.getByRole('button', { name: /Link a counter/ }));
-    expect(screen.getByText(/already linked/)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Counter' })).toHaveDisplayValue(/New counter/);
+    await user.click(screen.getByRole('button', { name: /Time played/ }));
+    await user.click(screen.getByRole('button', { name: 'Link' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const [made] = api.listTrackers().filter((x) => x.name === 'Steam playtime');
+    expect(made.icon).toBe('⏱️');
+    expect(api.listFields(made.id).map((f) => [f.name, f.unit])).toEqual([['Minutes', 'min']]);
+    expect(sent[0]).toMatchObject({ body: { tracker_id: made.id, settings: { what: 'playtime' } } });
+  });
+
+  it('does not make a second counter when linking is retried after a failure', async () => {
+    const api = await rawApi();
+    server.handlers.unshift(({ url, method }) =>
+      method === 'POST' && url.pathname.endsWith('/links') ? json({ error: 'nope' }, 400) : undefined,
+    );
+    const user = userEvent.setup();
+    render(ConnectorAccounts, {});
+    await screen.findByText('Steam · Gabe');
+    await user.click(screen.getByRole('button', { name: 'Source settings' }));
+    await user.click(screen.getByRole('button', { name: /Link a counter/ }));
+    await user.click(screen.getByRole('button', { name: 'Link' }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Link' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    expect(api.listTrackers().filter((x) => x.name === 'Steam achievements')).toHaveLength(1);
+  });
+
+  it('makes a counter without fields for achievements', async () => {
+    const api = await rawApi();
+    const user = userEvent.setup();
+    render(ConnectorAccounts, {});
+    await screen.findByText('Steam · Gabe');
+    await user.click(screen.getByRole('button', { name: 'Source settings' }));
+    await user.click(screen.getByRole('button', { name: /Link a counter/ }));
+    await user.click(screen.getByRole('button', { name: 'Link' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const [made] = api.listTrackers().filter((x) => x.name === 'Steam achievements');
+    expect(api.listFields(made.id)).toHaveLength(0);
   });
 
   it('lists the accounts, reads one now and removes one', async () => {

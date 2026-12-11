@@ -22,6 +22,21 @@
   },
   "stats": "steam.stats",
   "tracker_button": true,
+  "new_tracker": {
+    "by": "what",
+    "specs": {
+      "achievements": {
+        "name": "steam.new.achievements",
+        "icon": "🏆",
+        "fields": []
+      },
+      "playtime": {
+        "name": "steam.new.playtime",
+        "icon": "⏱️",
+        "fields": [{ "name": "steam.new.minutes", "unit": "min" }]
+      }
+    }
+  },
   "tag": "steam",
   "dedupe": null,
   "form": {
