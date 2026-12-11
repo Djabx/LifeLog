@@ -40,7 +40,7 @@ import type {
   TrackerInput,
 } from '../types';
 
-export const APP_VERSION = '0.29.0'; // x-release-please-version
+export const APP_VERSION = '0.30.0'; // x-release-please-version
 
 /** JSON export format. */
 export interface JsonExport {

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.30.0](https://github.com/Djabx/LifeLog/compare/v0.29.0...v0.30.0) (2026-12-11)
+
+
+### Features
+
+* **app:** screens for the Steam connector, drawn from its manifest ([5a6bef3](https://github.com/Djabx/LifeLog/commit/5a6bef3878f7ff2e5376eb7d919d3ab130fa41d8))
+* **server:** read Steam achievements and playtime, from manifest-driven accounts ([851b52a](https://github.com/Djabx/LifeLog/commit/851b52a61f5482a30a6a0c6941602d70e02f90fd))
+
 ## [0.29.0](https://github.com/Djabx/LifeLog/compare/v0.28.0...v0.29.0) (2026-12-11)
 
 
