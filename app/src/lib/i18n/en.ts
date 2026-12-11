@@ -843,6 +843,8 @@ export const en: Record<CoreKey, string> = {
   'read.default': 'at the usual rhythm',
   'read.hours': 'every {n} h',
   'read.day': 'once a day',
+  'calendar.new.events': 'Calendar events',
+  'calendar.unreachable': 'This account’s calendars cannot be listed right now.',
   'connector.stream': 'What it brings',
   'connector.streams': 'Counters fed by this account',
   'connector.link': 'Link',
