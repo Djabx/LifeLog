@@ -81,4 +81,6 @@ SELECT e.id,
        e.source
 FROM event e
 JOIN tracker t ON t.id = e.tracker_id
-WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL;
+WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL
+  -- An entry shown by another one (the same run read from two sources) is not counted twice.
+  AND NOT EXISTS (SELECT 1 FROM event p WHERE p.id = e.same_as AND p.deleted_at IS NULL AND p.same_as IS NULL);

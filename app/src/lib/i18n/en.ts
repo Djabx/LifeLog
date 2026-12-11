@@ -357,6 +357,12 @@ export const en: Record<CoreKey, string> = {
   'event.newTitle': 'Log an event',
   'event.when': 'When',
   'event.now': 'Now',
+  'same.title': 'Same fact',
+  'same.hint':
+    'If another source saw the same thing, link its entry: the measures of both are shown together, and it counts once.',
+  'same.link': 'Same fact',
+  'same.unlink': 'Not the same',
+  'same.linkWith': 'Same fact as {what}',
   'event.note': 'Note',
   'attach.title': 'Attachments',
   'attach.add': 'Attach a file',
