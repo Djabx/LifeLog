@@ -1,9 +1,11 @@
+import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import { fr } from '../i18n/fr';
 import { en } from '../i18n/en';
 import { PUZZLE_TOKEN_PAGE } from '../io/lichess';
 import { connectorsOf, formDefaults, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
 import fixtures from './fixtures/ids.json';
+import schema from './manifest.schema.json';
 import { nameUuid } from '../db/ids';
 import { calendarEventId } from '../io/ics';
 import { healthEventId } from '../health/plan';
@@ -23,6 +25,24 @@ const computeApp: Record<string, ((a: Args) => Promise<string>) | null> = {
 };
 
 describe('connector manifests', () => {
+  it('follows its JSON Schema (and the schema rejects what it should)', () => {
+    const ajv = new Ajv({ allErrors: true, strict: true, strictRequired: false, validateFormats: false });
+    const check = ajv.compile(schema);
+    for (const m of Object.values(MANIFESTS)) expect(check(m), `${m.id}: ${ajv.errorsText(check.errors)}`).toBe(true);
+    const lichess = MANIFESTS.lichess as unknown as Record<string, unknown>;
+    for (const [what, bad] of [
+      ['an unknown key', { ...lichess, nope: 1 }],
+      ['no live part for a live connector', { ...lichess, live: undefined }],
+      ['no import part for an import connector', { ...(MANIFESTS.health as unknown as Record<string, unknown>), import: undefined }],
+      ['a bad dedupe', { ...lichess, dedupe: { group: 'outing' } }],
+      ['a bad id', { ...lichess, id: 'Lichess' }],
+      ['a bad auth', { ...lichess, auth: ['password'] }],
+      ['a form field without a type', { ...lichess, form: { fields: [{ key: 'a', label: 'x' }] } }],
+    ] as const) {
+      expect(check(JSON.parse(JSON.stringify(bad))), what).toBe(false);
+    }
+  });
+
   it('has one manifest per id, with its own file name', () => {
     expect(Object.keys(MANIFESTS).sort()).toEqual(['calendar', 'forge', 'health', 'lichess', 'strava', 'trace']);
   });

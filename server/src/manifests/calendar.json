@@ -1,4 +1,5 @@
 {
+  "$schema": "../manifest.schema.json",
   "id": "calendar",
   "kinds": ["live", "import"],
   "icon": "📆",

@@ -10,3 +10,7 @@ The server embeds a copy of the manifests (`server/src/manifests/`, read by `ser
 to recognise an entry's source and to deduplicate): the Nix build of the server only sees `server/`.
 After changing a manifest, copy it there (`cp app/src/lib/connectors/manifests/*.json server/src/manifests/`);
 a server test fails when the two differ.
+
+`manifest.schema.json` is the JSON Schema of a manifest: every manifest points at it with `$schema`
+(editors then complete and check the file), and `connectors.test.ts` validates all of them against it.
+Keep it in step with the types in `manifest.ts`.
