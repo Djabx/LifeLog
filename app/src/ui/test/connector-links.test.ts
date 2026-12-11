@@ -1,0 +1,176 @@
+/** The screens of a connector described by its manifest alone (Steam): the links of a tracker, the accounts, adding one. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import ConnectorLinks from '../components/ConnectorLinks.svelte';
+import ConnectorAccounts from '../components/ConnectorAccounts.svelte';
+import ExternalAccounts from '../components/ExternalAccounts.svelte';
+import { sync } from '../../lib/sync/sync.svelte';
+import type { Tracker } from '../../lib/types';
+import { FakeServer, json } from '../../test/server';
+
+let server: FakeServer;
+let sent: { method: string; path: string; body: unknown }[];
+
+const link = (over: object = {}) => ({
+  id: 'l1',
+  tracker_id: 't1',
+  account_id: 'a1',
+  connector: 'steam',
+  settings: { what: 'achievements' },
+  created_at: '2026-12-11T10:00:00.000Z',
+  ...over,
+});
+let accounts: object[];
+
+beforeEach(() => {
+  server = new FakeServer();
+  server.install();
+  sent = [];
+  sync.mode = 'server';
+  sync.user = { id: 'u1', display_name: 'Alex' };
+  accounts = [
+    { id: 'a1', connector: 'steam', name: 'Gabe', last_sync_at: null, last_error: null, stored: ['key'], links: [] },
+  ];
+  server.handlers.push(({ url, method, body }) => {
+    if (!url.pathname.startsWith('/api/v1/connectors/steam/')) return undefined;
+    if (method === 'GET' && url.pathname.endsWith('/accounts')) return json({ accounts });
+    sent.push({ method, path: url.pathname, body });
+    if (method === 'DELETE') return new Response(null, { status: 204 });
+    if (url.pathname.endsWith('/sync')) return json({ account: accounts[0] }, 202);
+    return json(url.pathname.endsWith('/accounts') ? { account: accounts[0] } : { link: link() }, 201);
+  });
+});
+
+afterEach(() => {
+  sync.mode = 'solo';
+  sync.user = null;
+});
+
+const tracker = { id: 't1' } as Tracker;
+
+describe('ConnectorLinks', () => {
+  it('asks for an account first when there is none', async () => {
+    accounts = [];
+    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
+    expect(await screen.findByText('Add a Steam account first, in the settings.')).toBeInTheDocument();
+  });
+
+  it('links an account with the settings of the manifest', async () => {
+    const user = userEvent.setup();
+    const linked = vi.fn();
+    render(ConnectorLinks, { props: { connector: 'steam', tracker, onlinked: linked } });
+    await user.click(await screen.findByRole('button', { name: /Link an account/ }));
+    await user.click(screen.getByRole('button', { name: /Time played/ }));
+    await user.type(screen.getByLabelText('Only games whose name contains…'), ' portal ');
+    await user.click(screen.getByRole('button', { name: 'Link' }));
+    await waitFor(() => expect(linked).toHaveBeenCalled());
+    expect(sent).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/connectors/steam/links',
+        body: { account_id: 'a1', tracker_id: 't1', settings: { what: 'playtime', title_filter: 'portal' } },
+      },
+    ]);
+  });
+
+  it('shows the links of the tracker, changes their settings and unlinks them', async () => {
+    (accounts[0] as { links: object[] }).links = [
+      link({ settings: { what: 'playtime', title_filter: 'portal' } }),
+      link({ id: 'l2', tracker_id: 'other' }),
+    ];
+    vi.stubGlobal('confirm', () => true);
+    const user = userEvent.setup();
+    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
+    // Only this tracker's link, worded by the manifest.
+    expect(await screen.findByText('Time played · Only games whose name contains… portal')).toBeInTheDocument();
+    expect(screen.getAllByText('Gabe')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: /Settings/ }));
+    expect(screen.getByLabelText('Only games whose name contains…')).toHaveValue('portal');
+    await user.click(screen.getByRole('button', { name: /Achievements/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      method: 'PATCH',
+      path: '/api/v1/connectors/steam/links/l1/settings',
+      body: { what: 'achievements', title_filter: 'portal' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Unlink' }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ method: 'DELETE', path: '/api/v1/connectors/steam/links/l1' });
+    vi.unstubAllGlobals();
+  });
+
+  it('says why it failed instead of pretending there is no account', async () => {
+    server.handlers.unshift(({ url, method }) =>
+      url.pathname === '/api/v1/connectors/steam/accounts' && method === 'GET'
+        ? json({ error: 'boom' }, 500)
+        : undefined,
+    );
+    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('Add a Steam account first, in the settings.')).toBeNull();
+  });
+
+  it('keeps the link when unlinking is not confirmed', async () => {
+    (accounts[0] as { links: object[] }).links = [link()];
+    vi.stubGlobal('confirm', () => false);
+    const user = userEvent.setup();
+    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
+    await user.click(await screen.findByRole('button', { name: /Unlink/ }));
+    expect(sent).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  it('says it needs a server in standalone mode', () => {
+    sync.mode = 'solo';
+    sync.user = null;
+    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
+    expect(screen.getByText(/read by the server/)).toBeInTheDocument();
+  });
+});
+
+describe('Settings: accounts of a connector described by its manifest', () => {
+  it('lists the accounts, reads one now and removes one', async () => {
+    (accounts[0] as { links: object[] }).links = [link()];
+    vi.stubGlobal('confirm', () => true);
+    const user = userEvent.setup();
+    render(ConnectorAccounts, {});
+    expect(await screen.findByText('Steam · Gabe')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Source settings' }));
+    await user.click(screen.getByRole('button', { name: /Read now/ }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: 'POST', path: '/api/v1/connectors/steam/accounts/a1/sync' });
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ method: 'DELETE', path: '/api/v1/connectors/steam/accounts/a1' });
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the account when removing is not confirmed', async () => {
+    vi.stubGlobal('confirm', () => false);
+    const user = userEvent.setup();
+    render(ConnectorAccounts, {});
+    await user.click(await screen.findByRole('button', { name: 'Source settings' }));
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(sent).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  it('adds an account from the picker, with the form of the manifest', async () => {
+    accounts = [];
+    const user = userEvent.setup();
+    render(ExternalAccounts, {});
+    await user.click(await screen.findByRole('button', { name: /Add an account/ }));
+    await user.click(screen.getByRole('button', { name: /Steam/ }));
+    await user.type(screen.getByLabelText('SteamID or profile name'), ' gaben ');
+    await user.type(screen.getByLabelText('Steam Web API key'), ' KEY ');
+    await user.click(screen.getByRole('button', { name: 'Add the account' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      method: 'POST',
+      path: '/api/v1/connectors/steam/accounts',
+      body: { steamid: 'gaben', key: 'KEY' },
+    });
+  });
+});

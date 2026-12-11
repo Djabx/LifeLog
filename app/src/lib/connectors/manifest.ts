@@ -185,6 +185,12 @@ export const sourceButtons = (): Manifest[] =>
     .filter((m) => m.tracker_button && m.origin)
     .sort(byPriority);
 
+/** The connectors whose accounts the server keeps for them from the manifest alone (see `accounts.rs`): one account form, one `settings` form per link. */
+export const accountConnectors = (): Manifest[] =>
+  Object.values(MANIFESTS)
+    .filter((m) => m.form?.submit?.path.startsWith('/api/v1/connectors/') && m.settings)
+    .sort(byPriority);
+
 /** The connectors whose `source` shape matches this entry source (exactly one for a well-formed one), best first. */
 export function connectorsOf(raw: string | null | undefined): Manifest[] {
   if (!raw) return [];

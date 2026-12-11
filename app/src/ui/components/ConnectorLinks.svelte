@@ -1,0 +1,216 @@
+<script lang="ts">
+  import { t } from '../../lib/i18n/index.svelte';
+  import type { Key } from '../../lib/i18n/fr';
+  import { formDefaults, MANIFESTS, type Form } from '../../lib/connectors/manifest';
+  import { submitBody } from '../../lib/connectors/form-hooks';
+  import { toast } from '../../lib/state.svelte';
+  import { api } from '../../lib/sync/client';
+  import { sync } from '../../lib/sync/sync.svelte';
+  import type { Tracker } from '../../lib/types';
+  import ConnectorForm from './ConnectorForm.svelte';
+
+  /**
+   * What a connector described by its manifest alone (Steam…) brings to one tracker: the accounts
+   * of the user, the links of this tracker with their settings, drawn from the manifest's
+   * `settings` form, and a way to add one. All of it is the manifest: a new setting is a new field.
+   */
+  let { connector, tracker, onlinked }: { connector: string; tracker: Tracker; onlinked?: () => void } = $props();
+
+  interface Account {
+    id: string;
+    name: string;
+    links: Link[];
+  }
+  interface Link {
+    id: string;
+    tracker_id: string;
+    account_id: string;
+    settings: Record<string, string | boolean | null>;
+  }
+  // svelte-ignore state_referenced_locally
+  const m = MANIFESTS[connector];
+  // svelte-ignore state_referenced_locally
+  const settings = m.settings as Form;
+  const server = $derived(sync.mode === 'server' && !!sync.user);
+
+  let accounts = $state<Account[]>([]);
+  let loaded = $state(false);
+  let busy = $state(false);
+  let error = $state('');
+  const mine = $derived(
+    accounts.flatMap((a) => a.links.filter((l) => l.tracker_id === tracker.id).map((l) => ({ ...l, account: a.name }))),
+  );
+
+  async function load() {
+    try {
+      accounts = (await api<{ accounts: Account[] }>(`/api/v1/connectors/${connector}/accounts`)).accounts;
+      loaded = true;
+      // The account picked may be gone (removed meanwhile).
+      if (!accounts.some((a) => a.id === accountId)) accountId = accounts[0]?.id ?? '';
+    } catch (e) {
+      // Offline is no news; anything else is said, not taken for "no account".
+      if (navigator.onLine) error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  $effect(() => {
+    if (server) void load();
+  });
+
+  async function run(fn: () => Promise<void>) {
+    busy = true;
+    error = '';
+    try {
+      await fn();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  // ----- add -----
+  let adding = $state(false);
+  let accountId = $state('');
+  let values = $state<Record<string, string | boolean>>(formDefaults(settings));
+  function startAdding() {
+    adding = true;
+    accountId = accounts[0]?.id ?? '';
+    values = formDefaults(settings);
+  }
+  const add = () =>
+    run(async () => {
+      await api(`/api/v1/connectors/${connector}/links`, {
+        method: 'POST',
+        json: { account_id: accountId, tracker_id: tracker.id, settings: submitBody(settings, values) },
+      });
+      toast(t('connector.linked'), { icon: m.icon });
+      adding = false;
+      onlinked?.();
+      await load();
+    });
+
+  // ----- change -----
+  let editing = $state<string | null>(null);
+  let edited = $state<Record<string, string | boolean>>({});
+  function edit(l: Link) {
+    if (editing === l.id) {
+      editing = null;
+      return;
+    }
+    editing = l.id;
+    edited = {
+      ...formDefaults(settings),
+      ...Object.fromEntries(Object.entries(l.settings).map(([k, v]) => [k, v ?? ''])),
+    };
+  }
+  const save = (l: Link) =>
+    run(async () => {
+      const submit = settings.submit!;
+      await api(submit.path.replace('{id}', l.id), { method: submit.method, json: submitBody(settings, edited) });
+      editing = null;
+      toast(t('connector.saved'), { icon: m.icon });
+      await load();
+    });
+
+  const unlink = (l: Link) =>
+    run(async () => {
+      if (!confirm(t('connector.unlinkConfirm'))) return;
+      await api(`/api/v1/connectors/${connector}/links/${l.id}`, { method: 'DELETE' });
+      toast(t('connector.unlinked'));
+      await load();
+    });
+
+  /** « Achievements · only Portal »: the choices as the manifest words them, the texts as typed. */
+  function summary(l: Link): string {
+    return settings.fields
+      .map((f) => {
+        const v = l.settings[f.key];
+        if (f.type === 'choice') return t((f.options?.find((o) => o.value === v)?.label ?? '') as Key);
+        return typeof v === 'string' && v ? `${t((f.label ?? '') as Key)} ${v}` : '';
+      })
+      .filter(Boolean)
+      .join(' · ');
+  }
+</script>
+
+<div class="links">
+  {#if !server}
+    <p class="small muted">{t('connector.needServer')}</p>
+  {:else}
+    <p class="small muted intro">{t(m.form!.intro as Key)}</p>
+    {#each mine as l (l.id)}
+      <div class="link">
+        <div class="head">
+          <span aria-hidden="true">{m.icon}</span>
+          <b>{l.account}</b>
+          <span class="small muted">{summary(l)}</span>
+        </div>
+        {#if editing === l.id}
+          <ConnectorForm form={settings} bind:values={edited} />
+          <div class="row">
+            <button type="button" class="btn small primary" disabled={busy} onclick={() => save(l)}>
+              {t('common.save')}
+            </button>
+            <button type="button" class="btn small" onclick={() => (editing = null)}>{t('common.cancel')}</button>
+          </div>
+        {/if}
+        <div class="row">
+          <button type="button" class="btn small" aria-expanded={editing === l.id} onclick={() => edit(l)}>
+            ⚙️ {t('connector.settings')}
+          </button>
+          <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(l)}>
+            {t('connector.unlink')}
+          </button>
+        </div>
+      </div>
+    {/each}
+
+    {#if adding}
+      <div class="link">
+        {#if accounts.length > 1}
+          <div class="segmented" role="group" aria-label={t('connector.account')}>
+            {#each accounts as a (a.id)}
+              <button type="button" aria-pressed={accountId === a.id} onclick={() => (accountId = a.id)}>
+                {a.name}
+              </button>
+            {/each}
+          </div>
+        {/if}
+        <ConnectorForm form={settings} bind:values />
+        <div class="row">
+          <button type="button" class="btn small primary" disabled={busy || !accountId} onclick={add}>
+            {t('connector.link')}
+          </button>
+          <button type="button" class="btn small" onclick={() => (adding = false)}>{t('common.cancel')}</button>
+        </div>
+      </div>
+    {:else if loaded && !accounts.length}
+      <p class="small muted">{t('connector.noAccount', { name: t(m.origin as Key) })}</p>
+    {:else if loaded}
+      <button type="button" class="btn small" onclick={startAdding}>＋ {t('connector.add')}</button>
+    {/if}
+    {#if error}<p class="banner warn small" role="alert">{error}</p>{/if}
+  {/if}
+</div>
+
+<style>
+  .links,
+  .link {
+    display: grid;
+    gap: 8px;
+  }
+  .link {
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: baseline;
+  }
+  .intro {
+    margin: 0;
+  }
+</style>

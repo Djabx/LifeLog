@@ -24,7 +24,8 @@
   import TrashEvents from '../components/TrashEvents.svelte';
   import { readSource } from '../../lib/io/ics';
   import { originsOf } from '../../lib/origin';
-  import { sourceButtons } from '../../lib/connectors/manifest';
+  import { accountConnectors, sourceButtons } from '../../lib/connectors/manifest';
+  import ConnectorLinks from '../components/ConnectorLinks.svelte';
   import { lookOf } from '../../lib/sources.svelte';
   import { toast } from '../../lib/state.svelte';
   import type { DisplayMode, GoalKind, Period, Polarity, TileSize, Tracker, TrackerField } from '../../lib/types';
@@ -194,6 +195,8 @@
       }
     return by;
   });
+  /** The connectors whose accounts and links are described by their manifest alone. */
+  const GENERIC = accountConnectors().map((m) => m.id);
   const healthCount = $derived(brought.health?.n ?? 0);
   /** The sources that bring entries from outside and have a button here (declared in their manifest). */
   const BROUGHT = sourceButtons().map((m) => ({ key: m.id, icon: m.icon, label: m.origin as 'health.origin' }));
@@ -613,6 +616,8 @@
                   />
                 {:else if b.key === 'forges'}
                   <TrackerForges tracker={existing} onnames={(names) => (forgeNames = names)} onlinked={linked} />
+                {:else if GENERIC.includes(b.key)}
+                  <ConnectorLinks connector={b.key} tracker={existing} onlinked={linked} />
                 {:else if !brought[b.key]}
                   <p class="small muted">{t(`sources.${b.key}.none` as 'sources.health.none')}</p>
                 {/if}
