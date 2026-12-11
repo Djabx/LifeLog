@@ -585,6 +585,9 @@ impl Live for Connector {
             .map(|a| a.id)
             .collect())
     }
+    async fn owner(&self, state: &AppState, account: &str) -> Result<Option<String>> {
+        state.db.owner_of("lichess_account", account).await
+    }
     async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
         let Some(acc) = state.db.lichess_account_by_id(account).await? else {
             return Ok(());

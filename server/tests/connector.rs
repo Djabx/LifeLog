@@ -14,6 +14,8 @@ use std::time::Duration;
 #[derive(Clone, Default)]
 struct Fake {
     seen: Arc<Mutex<Vec<String>>>,
+    /// The user the accounts belong to, when the test has a schedule for them.
+    owner: Option<String>,
 }
 
 impl Live for Fake {
@@ -25,6 +27,9 @@ impl Live for Fake {
     }
     fn first_delay(&self) -> Duration {
         Duration::from_millis(1)
+    }
+    async fn owner(&self, _: &AppState, _: &str) -> Result<Option<String>> {
+        Ok(self.owner.clone())
     }
     async fn accounts(&self, _: &AppState) -> Result<Vec<String>> {
         Ok(vec!["ok".into(), "bad".into()])
@@ -121,4 +126,52 @@ async fn lichess_plugs_into_the_engine() {
     // An account removed between the list and the reading is nothing to read, not a failure.
     live.sync(&state, "gone").await.unwrap();
     assert!(!state.engine.running("lichess", "gone"));
+}
+
+#[tokio::test]
+async fn a_user_who_wants_fewer_readings_is_read_less_often() {
+    let state = state_with(|_| {}).await;
+    let user = state.db.create_user(Some("Alex")).await.unwrap();
+    state
+        .db
+        .set_read_every(&user.id, "fake", Some(180))
+        .await
+        .unwrap();
+    let fake = Fake {
+        owner: Some(user.id.clone()),
+        ..Default::default()
+    };
+    for _ in 0..4 {
+        connector::round(&state, &fake).await;
+    }
+    // Read once, then nothing before three hours have passed.
+    assert_eq!(count(&fake, "ok"), 1);
+    // Back to the default: every round again.
+    state
+        .db
+        .set_read_every(&user.id, "fake", None)
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        connector::round(&state, &fake).await;
+    }
+    assert_eq!(count(&fake, "ok"), 4);
+}
+
+#[tokio::test]
+async fn a_schedule_shorter_than_the_interval_changes_nothing() {
+    let state = state_with(|_| {}).await;
+    let user = state.db.create_user(Some("Alex")).await.unwrap();
+    // The fake reads every 10 ms: asking for 30 minutes is longer, so 'every minute' cannot be
+    // tested with it; an unknown owner has no schedule at all.
+    state
+        .db
+        .set_read_every(&user.id, "fake", Some(30))
+        .await
+        .unwrap();
+    let fake = Fake::default();
+    for _ in 0..3 {
+        connector::round(&state, &fake).await;
+    }
+    assert_eq!(count(&fake, "ok"), 3);
 }

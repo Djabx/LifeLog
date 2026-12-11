@@ -15,7 +15,7 @@ use sqlx::Row as _;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// A connector that reads accounts on a schedule.
 pub trait Live: Send + Sync + 'static {
@@ -27,6 +27,15 @@ pub trait Live: Send + Sync + 'static {
     fn first_delay(&self) -> Duration;
     /// The id of every account to read.
     fn accounts(&self, state: &AppState) -> impl Future<Output = Result<Vec<String>>> + Send;
+    /// The user an account belongs to, so that their reading schedule applies (`None`: the interval of
+    /// the connector, whatever the user chose).
+    fn owner(
+        &self,
+        _state: &AppState,
+        _account: &str,
+    ) -> impl Future<Output = Result<Option<String>>> + Send {
+        async { Ok(None) }
+    }
     /// Reads one account. It keeps its own status (last reading, error, figures) and returns an
     /// error when the reading failed; `Ok` also when another reading of it was already running.
     fn sync(&self, state: &AppState, account: &str) -> impl Future<Output = Result<()>> + Send;
@@ -40,6 +49,8 @@ struct Book {
     running: HashSet<String>,
     /// Consecutive failures, and rounds left to skip, per account.
     failing: HashMap<String, (u32, u32)>,
+    /// When each account was last read (this run of the server).
+    read: HashMap<String, Instant>,
 }
 
 /// What the server knows about readings in progress and failing accounts (in memory only).
@@ -80,6 +91,7 @@ impl Engine {
     /// then every 2nd, 4th, 8th at most) until a reading works.
     pub fn record(&self, kind: &str, id: &str, ok: bool) {
         let mut book = crate::lock(&self.0);
+        book.read.insert(key(kind, id), Instant::now());
         if ok {
             book.failing.remove(&key(kind, id));
         } else {
@@ -87,6 +99,15 @@ impl Engine {
             let skip = ((1u32 << (n - 1).min(3)) - 1).min(MAX_SKIP);
             book.failing.insert(key(kind, id), (n, skip));
         }
+    }
+
+    /// Whether an account was read less than `every` ago, a round (`tick`) earlier or later being
+    /// the same moment: the schedule of a user who wants fewer readings than the connector makes.
+    pub fn read_within(&self, kind: &str, id: &str, every: Duration, tick: Duration) -> bool {
+        crate::lock(&self.0)
+            .read
+            .get(&key(kind, id))
+            .is_some_and(|at| at.elapsed() + tick / 2 < every)
     }
 
     /// Forgets the failures of an account (a user asked for a reading, or removed the account).
@@ -117,6 +138,13 @@ fn jitter(base: Duration) -> Duration {
     base + Duration::from_millis(u64::from(nanos) % max)
 }
 
+/// How often its user wants an account read, when they chose (longer than the connector's interval).
+async fn every_of<L: Live>(state: &AppState, live: &L, id: &str) -> Option<Duration> {
+    let user = live.owner(state, id).await.ok()??;
+    let min = state.db.read_every(&user, live.id()).await.ok()??;
+    Some(Duration::from_secs(min.max(1) as u64 * 60)).filter(|e| *e > live.interval())
+}
+
 /// One round: reads every account that is due.
 pub async fn round<L: Live>(state: &AppState, live: &L) {
     match live.accounts(state).await {
@@ -124,6 +152,14 @@ pub async fn round<L: Live>(state: &AppState, live: &L) {
             for id in ids {
                 if !state.engine.due(live.id(), &id) {
                     continue;
+                }
+                if let Some(every) = every_of(state, live, &id).await {
+                    if state
+                        .engine
+                        .read_within(live.id(), &id, every, live.interval())
+                    {
+                        continue;
+                    }
                 }
                 // The connector records its own failures: the loop only has to go on.
                 let _ = live.sync(state, &id).await;

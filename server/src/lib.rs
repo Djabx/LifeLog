@@ -17,6 +17,7 @@ pub mod look;
 pub mod manifest;
 pub mod merge_links;
 pub mod outhooks;
+pub mod schedule;
 pub mod traces;
 
 // The connectors that live in `../connectors/<id>/server` (see build.rs).
@@ -26,7 +27,7 @@ use axum::extract::Request;
 use axum::http::{header, HeaderValue};
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 use std::sync::Arc;
 use std::time::Duration;
@@ -227,6 +228,8 @@ pub fn router(state: AppState) -> Router {
             patch(accounts::set_link_settings),
         )
         .route("/trackers/merge-links", post(merge_links::merge))
+        .route("/schedules", get(schedule::list))
+        .route("/schedules/{kind}", put(schedule::set))
         .route(
             "/outhooks",
             get(outhooks::routes::list).post(outhooks::routes::create),
