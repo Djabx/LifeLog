@@ -1,0 +1,15 @@
+{
+  "id": "calendar",
+  "kinds": ["live", "import"],
+  "icon": "📆",
+  "origin": null,
+  "live": { "server": true, "browser": false },
+  "import": { "server": false, "browser": true },
+  "auth": ["url_secret", "basic", "file"],
+  "mode": "reconcile",
+  "schedule": { "interval_min": 30, "overlap": null },
+  "ids": { "namespace": "lifelog-calendar", "parts": ["tracker", "uid", "recurrence"], "epoch": true },
+  "source": { "key": "cal:<feed>", "match": { "has": ["uid"], "any": ["cal", "feed"], "absent": ["health"] } },
+  "tag": null,
+  "dedupe": null
+}

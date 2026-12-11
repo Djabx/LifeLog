@@ -1,0 +1,14 @@
+{
+  "id": "lichess",
+  "kinds": ["live"],
+  "icon": "♟️",
+  "origin": "lichess.origin",
+  "live": { "server": true, "browser": true },
+  "auth": ["none", "token"],
+  "mode": "append",
+  "schedule": { "interval_min": 30, "overlap": "1d" },
+  "ids": { "namespace": "lifelog-lichess", "parts": ["tracker", "kind", "uid"], "epoch": false },
+  "source": { "key": "lichess", "match": { "has": ["lichess"] } },
+  "tag": "lichess",
+  "dedupe": null
+}

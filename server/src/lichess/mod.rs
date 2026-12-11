@@ -28,7 +28,7 @@ use std::time::Duration;
 pub const INTERVAL: Duration = Duration::from_secs(30 * 60);
 pub const DEFAULT_URL: &str = "https://lichess.org";
 /// A day back from the newest entry read: a game that was still running gets its result.
-const OVERLAP_MS: i64 = 86_400_000;
+pub const OVERLAP_MS: i64 = 86_400_000;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Account {
