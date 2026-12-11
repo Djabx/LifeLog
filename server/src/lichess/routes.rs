@@ -137,6 +137,8 @@ pub async fn sync_now(
         .lichess_account(&uid)
         .await?
         .ok_or(AppError::NotFound)?;
+    // A reading asked for starts the waits after failures over.
+    state.engine.forget(super::ID, &acc.id);
     spawn(&state, &acc);
     Ok((
         StatusCode::ACCEPTED,
@@ -147,7 +149,11 @@ pub async fn sync_now(
 /// DELETE /api/v1/lichess — forgets the account and its token; the entries stay.
 pub async fn remove(State(state): State<AppState>, jar: CookieJar) -> Result<StatusCode, AppError> {
     let uid = require_user(&state, &jar).await?;
+    let id = state.db.lichess_account(&uid).await?.map(|a| a.id);
     if state.db.delete_lichess_account(&uid).await? {
+        if let Some(id) = id {
+            state.engine.forget(super::ID, &id);
+        }
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::NotFound)

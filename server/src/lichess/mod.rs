@@ -13,7 +13,8 @@
 
 pub mod routes;
 
-use crate::db::{now, ChangeSet, Db, Row};
+use crate::connector::{self, Live, NewEntry};
+use crate::db::{now, Db, Row};
 use crate::iso;
 use crate::AppState;
 use anyhow::{anyhow, bail, Result};
@@ -21,7 +22,6 @@ use chrono::{Offset, TimeZone, Utc};
 use serde::Serialize;
 use serde_json::{json, Value};
 use sqlx::Row as _;
-use std::collections::HashSet;
 use std::time::Duration;
 
 /// How often the server reads the account.
@@ -404,30 +404,15 @@ async fn add(
     notify: bool,
 ) -> Result<(u32, u32)> {
     let fields = state.db.lichess_fields(&acc.user_id, tracker).await?;
-    let existing = state.db.lichess_event_ids(&acc.user_id, tracker).await?;
-    let purged = state.db.purged_event_ids(&acc.user_id).await?;
     let now_s = iso(Utc::now());
-    let mut changes = ChangeSet::default();
-    let mut seen = HashSet::new();
-    let mut erased = 0;
-    for i in items {
-        let id = event_id(tracker, i.kind, &i.uid);
-        if existing.contains(&id) || !seen.insert(id.clone()) {
-            continue;
-        }
-        if purged.contains(&id) {
-            erased += 1;
-            continue;
-        }
-        changes
-            .event
-            .push(entry_row(state, acc, tracker, &fields, i, &now_s));
-    }
-    let added = changes.event.len() as u32;
-    if !changes.is_empty() {
-        state.db.apply_with(&acc.user_id, &changes, notify).await?;
-    }
-    Ok((added, erased))
+    let entries = items
+        .iter()
+        .map(|i| NewEntry {
+            id: event_id(tracker, i.kind, &i.uid),
+            row: entry_row(state, acc, tracker, &fields, i, &now_s),
+        })
+        .collect();
+    connector::append(state, &acc.user_id, tracker, entries, notify).await
 }
 
 /// One reading: new games, then new puzzles. Returns the figures and the cursors to keep.
@@ -512,11 +497,11 @@ async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Op
 
 /// Reads the account, unless a reading of it is already running (None then).
 pub async fn sync(state: &AppState, acc: &Account) -> Result<Option<Stats>> {
-    if !crate::lock(&state.lichess_running).insert(acc.id.clone()) {
+    let Some(_guard) = state.engine.guard(ID, &acc.id) else {
         return Ok(None);
-    }
+    };
     let result = read(state, acc).await;
-    crate::lock(&state.lichess_running).remove(&acc.id);
+    state.engine.record(ID, &acc.id, result.is_ok());
     match &result {
         Ok((stats, g, p)) => {
             state
@@ -537,22 +522,39 @@ pub async fn sync(state: &AppState, acc: &Account) -> Result<Option<Stats>> {
 }
 
 pub fn running(state: &AppState, id: &str) -> bool {
-    crate::lock(&state.lichess_running).contains(id)
+    state.engine.running(ID, id)
 }
 
-/// Reads every account, forever.
-pub async fn run(state: AppState) {
-    tokio::time::sleep(Duration::from_secs(120)).await;
-    loop {
-        match state.db.all_lichess_accounts().await {
-            Ok(list) => {
-                for a in list {
-                    let _ = sync(&state, &a).await;
-                }
-            }
-            Err(e) => tracing::warn!("lichess accounts not listed: {e:#}"),
-        }
-        tokio::time::sleep(INTERVAL).await;
+/// The id of the connector in its manifest.
+pub(crate) const ID: &str = "lichess";
+
+/// Lichess, read every [`INTERVAL`] (see `connector::run`).
+pub struct Connector;
+
+impl Live for Connector {
+    fn id(&self) -> &'static str {
+        ID
+    }
+    fn interval(&self) -> Duration {
+        INTERVAL
+    }
+    fn first_delay(&self) -> Duration {
+        Duration::from_secs(120)
+    }
+    async fn accounts(&self, state: &AppState) -> Result<Vec<String>> {
+        Ok(state
+            .db
+            .all_lichess_accounts()
+            .await?
+            .into_iter()
+            .map(|a| a.id)
+            .collect())
+    }
+    async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
+        let Some(acc) = state.db.lichess_account_by_id(account).await? else {
+            return Ok(());
+        };
+        self::sync(state, &acc).await.map(|_| ())
     }
 }
 
@@ -590,6 +592,18 @@ pub struct NewAccount<'a> {
 }
 
 impl Db {
+    pub async fn lichess_account_by_id(&self, id: &str) -> Result<Option<Account>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {COLUMNS} FROM lichess_account WHERE id = $1"
+        )))
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .as_ref()
+        .map(account_from)
+        .transpose()
+    }
+
     pub async fn lichess_account(&self, user_id: &str) -> Result<Option<Account>> {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM lichess_account WHERE user_id = $1"
@@ -704,24 +718,6 @@ impl Db {
             .iter()
             .map(|r| r.get::<String, _>("id"))
             .collect())
-    }
-
-    /// Ids of all the entries of a tracker, trashed ones included.
-    pub async fn lichess_event_ids(
-        &self,
-        user_id: &str,
-        tracker_id: &str,
-    ) -> Result<HashSet<String>> {
-        Ok(
-            sqlx::query("SELECT id FROM event WHERE user_id = $1 AND tracker_id = $2")
-                .bind(user_id)
-                .bind(tracker_id)
-                .fetch_all(&self.pool)
-                .await?
-                .iter()
-                .map(|r| r.get::<String, _>("id"))
-                .collect(),
-        )
     }
 }
 
