@@ -23,6 +23,8 @@ export interface Match {
   any?: string[];
   /** Keys that must be absent. */
   absent?: string[];
+  /** Keys whose value must be one of these. */
+  in?: Record<string, string[]>;
   /** Keys that must have exactly this value. */
   equals?: Record<string, string>;
   /** Keys that must not have this value. */
@@ -43,6 +45,8 @@ export interface Manifest {
   /** The namespace (`lifelog-lichess`…) + the parts, joined with newlines, hashed: the id of an entry (see `nameUuid`). */
   ids: { namespace: string; parts: string[]; uid_prefix?: string; epoch: boolean };
   source: { key: string; match: Match };
+  /** Shown as a source button in a tracker's form when the tracker holds entries from it. */
+  tracker_button?: boolean;
   /** The tag given to the trackers holding this source's entries (null: none). */
   tag: string | null;
   /** Two sources of one group seeing the same outing are merged; the higher rank keeps the entry. */
@@ -56,17 +60,33 @@ export const MANIFESTS: Record<string, Manifest> = Object.fromEntries(Object.val
 
 /** Whether the JSON of an `event.source` matches. */
 export function matches(m: Match, source: Record<string, unknown>): boolean {
-  const present = (k: string) => source[k] !== undefined && source[k] !== null;
+  // A key counts when it holds text: that is what every source writes, and what the readers always required.
+  const present = (k: string) => typeof source[k] === 'string';
   return (
     (m.has ?? []).every(present) &&
     (!m.any || m.any.some(present)) &&
     (m.absent ?? []).every((k) => !present(k)) &&
+    Object.entries(m.in ?? {}).every(([k, v]) => typeof source[k] === 'string' && v.includes(source[k] as string)) &&
     Object.entries(m.equals ?? {}).every(([k, v]) => source[k] === v) &&
     Object.entries(m.differs ?? {}).every(([k, v]) => source[k] !== v)
   );
 }
 
-/** The connectors whose `source` shape matches this entry source (exactly one for a well-formed one). */
+/**
+ * Which connector wins when a source matches several (a malformed one): the order the entries were
+ * recognised in before manifests, and the order of the source buttons in a tracker's form.
+ */
+export const PRIORITY = ['forge', 'health', 'strava', 'trace', 'lichess', 'calendar'];
+const rank = (id: string) => PRIORITY.indexOf(id);
+const byPriority = (a: Manifest, b: Manifest) => rank(a.id) - rank(b.id);
+
+/** The sources that get a button in a tracker's form (next to the calendar and forge ones), in order. */
+export const sourceButtons = (): Manifest[] =>
+  Object.values(MANIFESTS)
+    .filter((m) => m.tracker_button && m.origin)
+    .sort(byPriority);
+
+/** The connectors whose `source` shape matches this entry source (exactly one for a well-formed one), best first. */
 export function connectorsOf(raw: string | null | undefined): Manifest[] {
   if (!raw) return [];
   let s: unknown;
@@ -76,21 +96,25 @@ export function connectorsOf(raw: string | null | undefined): Manifest[] {
     return [];
   }
   if (!s || typeof s !== 'object') return [];
-  return Object.values(MANIFESTS).filter((m) => matches(m.source.match, s as Record<string, unknown>));
+  return Object.values(MANIFESTS)
+    .filter((m) => matches(m.source.match, s as Record<string, unknown>))
+    .sort(byPriority);
 }
 
 /** The SQL (SQLite) that tells, from a `source` column, which connector an entry comes from: its id, or NULL. Same rules as `matches`. */
 export function sourceKindSql(column = 'source'): string {
   const get = (k: string) => `json_extract(${column}, '$.${k}')`;
+  const type = (k: string) => `json_type(${column}, '$.${k}')`;
   const lit = (v: string) => `'${v.replace(/'/g, "''")}'`;
   const cases = Object.values(MANIFESTS)
-    .sort((a, b) => a.id.localeCompare(b.id))
+    .sort(byPriority)
     .map((m) => {
       const r = m.source.match;
       const all = [
-        ...(r.has ?? []).map((k) => `${get(k)} IS NOT NULL`),
-        ...(r.any ? [`(${r.any.map((k) => `${get(k)} IS NOT NULL`).join(' OR ')})`] : []),
-        ...(r.absent ?? []).map((k) => `${get(k)} IS NULL`),
+        ...(r.has ?? []).map((k) => `${type(k)} = 'text'`),
+        ...(r.any ? [`(${r.any.map((k) => `${type(k)} = 'text'`).join(' OR ')})`] : []),
+        ...(r.absent ?? []).map((k) => `COALESCE(${type(k)}, '') <> 'text'`),
+        ...Object.entries(r.in ?? {}).map(([k, v]) => `${get(k)} IN (${v.map(lit).join(', ')})`),
         ...Object.entries(r.equals ?? {}).map(([k, v]) => `${get(k)} = ${lit(v)}`),
         ...Object.entries(r.differs ?? {}).map(([k, v]) => `COALESCE(${get(k)}, '') <> ${lit(v)}`),
       ];

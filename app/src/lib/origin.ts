@@ -3,11 +3,9 @@
  * brought by a calendar. Each origin has a stable key, so the calendar view can filter on it.
  */
 import { FORGE_ICONS, host, type ForgeKind } from './forges';
-import { readHealthSource } from './health/plan';
+import { connectorsOf, MANIFESTS, type Manifest } from './connectors/manifest';
 import { t } from './i18n/index.svelte';
 import { readSource } from './io/ics';
-import { readLichessSource } from './io/lichess';
-import { readTraceSource } from './io/trace-import';
 import type { LifeEvent } from './types';
 
 export interface Origin {
@@ -19,10 +17,8 @@ export interface Origin {
 }
 
 export const HAND: Origin = { key: 'hand', icon: '✍️', label: '' };
-const TRACE = (): Origin => ({ key: 'trace', icon: '🗺️', label: t('trace.origin') });
-const STRAVA = (): Origin => ({ key: 'strava', icon: '🚴', label: t('strava.origin') });
-const LICHESS = (): Origin => ({ key: 'lichess', icon: '♟️', label: t('lichess.origin') });
-const HEALTH = (): Origin => ({ key: 'health', icon: '❤️', label: t('health.origin') });
+/** The origin of a source that has no account to tell apart (Apple Health, Strava, Lichess, a GPS file): what its manifest says. */
+const fixed = (m: Manifest): Origin => ({ key: m.source.key, icon: m.icon, label: m.origin ? t(m.origin as 'health.origin') : '' });
 
 const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
 
@@ -58,7 +54,9 @@ function alsoOf(e: Pick<LifeEvent, 'source'>, primary: string): Origin[] {
   const seen = new Set([primary]);
   const out: Origin[] = [];
   for (const k of also) {
-    const x = k === 'strava' ? STRAVA() : k === 'trace' ? TRACE() : k === 'health' ? HEALTH() : null;
+    // Only the sources that merge duplicates can be named in `also` (a stray key is ignored).
+    const m = typeof k === 'string' ? MANIFESTS[k] : undefined;
+    const x = m?.dedupe ? fixed(m) : null;
     if (x && !seen.has(x.key)) {
       seen.add(x.key);
       out.push(x);
@@ -76,7 +74,9 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
     return HAND;
   }
   if (!s || typeof s !== 'object') return HAND;
-  if (typeof s.sha === 'string' && typeof s.forge === 'string') {
+  const m = connectorsOf(e.source)[0];
+  if (!m) return HAND;
+  if (m.id === 'forge') {
     const kind = typeof s.kind === 'string' && KINDS.has(s.kind) ? (s.kind as ForgeKind) : null;
     const h = typeof s.host === 'string' ? s.host : '';
     const where = kind ? (h === host(kind === 'github' ? 'github.com' : kind === 'gitlab' ? 'gitlab.com' : '') ? kindLabel(kind) : h || kindLabel(kind)) : '';
@@ -87,12 +87,11 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
       label: [where, login].filter(Boolean).join(' · '),
     };
   }
-  if (readHealthSource(e.source)) return HEALTH();
-  if (readTraceSource(e.source)) return s.from === 'strava' ? STRAVA() : TRACE();
-  if (readLichessSource(e.source)) return LICHESS();
-  const cal = readSource(e.source);
-  if (cal) return { key: `cal:${cal.feed ?? cal.cal}`, icon: '📆', label: cal.cal };
-  return HAND;
+  if (m.id === 'calendar') {
+    const cal = readSource(e.source);
+    return cal ? { key: `cal:${cal.feed ?? cal.cal}`, icon: m.icon, label: cal.cal } : HAND;
+  }
+  return fixed(m);
 }
 
 /** The labels of where a tracker's entries come from (« Apple Santé », « GitHub · alex »…), hand-typed ones left out. */

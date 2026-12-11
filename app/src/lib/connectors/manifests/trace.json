@@ -1,13 +1,41 @@
 {
   "id": "trace",
-  "kinds": ["import"],
+  "kinds": [
+    "import"
+  ],
   "icon": "🗺️",
   "origin": "trace.origin",
-  "import": { "server": false, "browser": true },
-  "auth": ["file"],
+  "import": {
+    "server": false,
+    "browser": true
+  },
+  "auth": [
+    "file"
+  ],
   "mode": "import",
-  "ids": { "namespace": "lifelog-trace", "parts": ["tracker", "uid"], "epoch": false },
-  "source": { "key": "trace", "match": { "has": ["trace"], "differs": { "from": "strava" } } },
+  "ids": {
+    "namespace": "lifelog-trace",
+    "parts": [
+      "tracker",
+      "uid"
+    ],
+    "epoch": false
+  },
+  "source": {
+    "key": "trace",
+    "match": {
+      "has": [
+        "trace",
+        "uid"
+      ],
+      "differs": {
+        "from": "strava"
+      }
+    }
+  },
   "tag": null,
-  "dedupe": { "group": "outing", "rank": 1 }
+  "dedupe": {
+    "group": "outing",
+    "rank": 1
+  }
 }

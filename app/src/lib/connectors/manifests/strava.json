@@ -1,13 +1,43 @@
 {
   "id": "strava",
-  "kinds": ["import"],
+  "kinds": [
+    "import"
+  ],
   "icon": "🚴",
   "origin": "strava.origin",
-  "import": { "server": true, "browser": false },
-  "auth": ["file"],
+  "import": {
+    "server": true,
+    "browser": false
+  },
+  "auth": [
+    "file"
+  ],
   "mode": "import",
-  "ids": { "namespace": "lifelog-trace", "parts": ["tracker", "uid"], "uid_prefix": "strava:", "epoch": false },
-  "source": { "key": "strava", "match": { "has": ["trace"], "equals": { "from": "strava" } } },
+  "ids": {
+    "namespace": "lifelog-trace",
+    "parts": [
+      "tracker",
+      "uid"
+    ],
+    "uid_prefix": "strava:",
+    "epoch": false
+  },
+  "source": {
+    "key": "strava",
+    "match": {
+      "has": [
+        "trace",
+        "uid"
+      ],
+      "equals": {
+        "from": "strava"
+      }
+    }
+  },
+  "tracker_button": true,
   "tag": "strava",
-  "dedupe": { "group": "outing", "rank": 2 }
+  "dedupe": {
+    "group": "outing",
+    "rank": 2
+  }
 }
