@@ -5,6 +5,7 @@ pub mod auth;
 pub mod blobs;
 pub mod calendar;
 pub mod config;
+pub mod connector;
 pub mod db;
 pub mod dedupe;
 pub mod error;
@@ -49,7 +50,8 @@ pub struct Inner {
     pub hooks_http: reqwest::Client,
     /// Forge accounts being read right now (one reading at a time per account).
     pub forges_running: std::sync::Mutex<std::collections::HashSet<String>>,
-    pub lichess_running: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// Live connectors' readings in progress and failing accounts.
+    pub engine: connector::Engine,
     /// Strava exports being imported (or waiting to be), by id.
     pub strava_jobs: strava::Jobs,
     pub health_jobs: health::Jobs,
@@ -90,7 +92,7 @@ impl AppState {
             http,
             hooks_http: outhooks::send::client(),
             forges_running: Default::default(),
-            lichess_running: Default::default(),
+            engine: Default::default(),
             strava_jobs: Default::default(),
             health_jobs: Default::default(),
             config,
