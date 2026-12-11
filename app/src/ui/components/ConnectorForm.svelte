@@ -99,7 +99,7 @@
           autocapitalize={f.autocapitalize}
           spellcheck="false"
           maxlength={f.maxlength}
-          placeholder={f.placeholder}
+          placeholder={f.placeholder ? text(f.placeholder) : undefined}
         />
       </label>
       {#if f.link?.standalone && link}
