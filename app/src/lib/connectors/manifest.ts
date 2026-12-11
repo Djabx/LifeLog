@@ -60,6 +60,8 @@ export interface Form {
 }
 
 export interface Manifest {
+  /** Points editors at `manifest.schema.json`. */
+  $schema?: string;
   id: string;
   /** The form to add or edit an account, for a connector that has accounts. */
   form?: Form;

@@ -1,0 +1,207 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Djabx/lifelog/app/src/lib/connectors/manifest.schema.json",
+  "title": "LifeLog connector manifest",
+  "description": "What a connector declares about itself (see manifest.ts and README.md). Texts ending in a key are i18n keys.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "kinds",
+    "icon",
+    "origin",
+    "auth",
+    "mode",
+    "ids",
+    "source",
+    "tag",
+    "dedupe"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "description": "Also the file name."
+    },
+    "kinds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["live", "import"] }
+    },
+    "icon": { "type": "string", "minLength": 1 },
+    "origin": {
+      "type": ["string", "null"],
+      "description": "i18n key of the name shown when the user did not name the source (null: named per account)."
+    },
+    "live": { "$ref": "#/definitions/where" },
+    "import": { "$ref": "#/definitions/where" },
+    "auth": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["none", "token", "basic", "url_secret", "file"] }
+    },
+    "mode": { "enum": ["append", "reconcile", "import"] },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["interval_min", "overlap"],
+      "properties": {
+        "interval_min": { "type": "integer", "minimum": 1 },
+        "overlap": { "type": ["string", "null"], "pattern": "^[0-9]+[dhm]$" }
+      }
+    },
+    "ids": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespace", "parts", "epoch"],
+      "properties": {
+        "namespace": { "type": "string", "minLength": 1 },
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "uid_prefix": { "type": "string" },
+        "epoch": { "type": "boolean" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "match"],
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "match": { "$ref": "#/definitions/match" }
+      }
+    },
+    "tracker_button": { "type": "boolean" },
+    "tag": { "type": ["string", "null"] },
+    "dedupe": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["group", "rank"],
+          "properties": {
+            "group": { "type": "string", "minLength": 1 },
+            "rank": { "type": "integer", "minimum": 0, "maximum": 255 }
+          }
+        }
+      ]
+    },
+    "form": { "$ref": "#/definitions/form" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kinds": { "type": "array", "contains": { "const": "live" } }
+        }
+      },
+      "then": { "required": ["live", "schedule"] }
+    },
+    {
+      "if": {
+        "properties": {
+          "kinds": { "type": "array", "contains": { "const": "import" } }
+        }
+      },
+      "then": { "required": ["import"] }
+    }
+  ],
+  "definitions": {
+    "where": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["server", "browser"],
+      "properties": {
+        "server": { "type": "boolean" },
+        "browser": { "type": "boolean" }
+      }
+    },
+    "keys": { "type": "array", "items": { "type": "string" } },
+    "values": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "match": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How to tell, from the JSON in event.source, that an entry comes from this connector (only text values count).",
+      "properties": {
+        "has": { "$ref": "#/definitions/keys" },
+        "any": { "$ref": "#/definitions/keys" },
+        "absent": { "$ref": "#/definitions/keys" },
+        "in": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "equals": { "$ref": "#/definitions/values" },
+        "differs": { "$ref": "#/definitions/values" }
+      }
+    },
+    "form": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fields"],
+      "properties": {
+        "intro": { "type": "string" },
+        "outro": { "type": "string" },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "type", "label"],
+            "properties": {
+              "key": { "type": "string" },
+              "type": { "enum": ["text", "secret", "checkbox"] },
+              "label": { "type": "string" },
+              "required": { "type": "boolean" },
+              "maxlength": { "type": "integer", "minimum": 1 },
+              "autocapitalize": { "const": "off" },
+              "help": { "type": "string" },
+              "help_stored": { "type": "string" },
+              "link": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["label", "url"],
+                "properties": {
+                  "label": { "type": "string" },
+                  "url": { "type": "string" }
+                }
+              },
+              "icon": { "type": "string" },
+              "default": { "type": "boolean" },
+              "needs": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["field", "message"],
+                "properties": {
+                  "field": { "type": "string" },
+                  "message": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "at_least_one": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
