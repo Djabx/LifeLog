@@ -192,6 +192,22 @@ export async function fetchFile(sha256: string): Promise<Uint8Array | null> {
   }
 }
 
+export interface MergedLinks {
+  moved: number;
+  duplicates: number;
+  skipped: number;
+}
+
+/**
+ * After counters are merged, the sources that fed them (accounts, calendars, Lichess…) feed the one
+ * that was kept. The server must know every counter first, so this syncs. `null` without a server.
+ */
+export async function mergeLinks(target: string, sources: string[]): Promise<MergedLinks | null> {
+  if (sync.mode !== 'server' || !sync.user) return null;
+  await syncNow();
+  return api<MergedLinks>('/api/v1/trackers/merge-links', { method: 'POST', json: { target, sources } });
+}
+
 /** Starts a sync (only one at a time; reruns if requested meanwhile). */
 export function syncNow(): Promise<void> {
   if (sync.mode !== 'server' || !sync.user || app.displaced) return Promise.resolve();

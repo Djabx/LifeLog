@@ -3,6 +3,7 @@
   import Welcome from '../components/Welcome.svelte';
   import { memoryWarning } from '../../lib/storage';
   import { sync } from '../../lib/sync/sync.svelte';
+  import { mergeLinks } from '../../lib/sync/client';
   import { app, clock, toast, trackerView, type TrackerView } from '../../lib/state.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { go } from '../../lib/router.svelte';
@@ -192,7 +193,17 @@
         icon: '🔀',
         action: { label: t('common.undo'), run: () => void db.write('undoMerge', r.undo) },
       });
+      await carryLinks(target, r.undo.sources);
     });
+  }
+  /** The accounts and calendars that fed the merged trackers feed the kept one (server only). */
+  async function carryLinks(target: string, sources: string[]) {
+    try {
+      const l = await mergeLinks(target, sources);
+      if (l && l.skipped) toast(t('merge.linksKept', { n: l.skipped }), { icon: '🔗' });
+    } catch {
+      toast(t('merge.linksFailed'), { icon: '⚠️' });
+    }
   }
   async function trashPicked() {
     const ids = $state.snapshot(picked);

@@ -4,6 +4,7 @@ import { tagsOf } from '../../lib/domain/tags';
 import userEvent from '@testing-library/user-event';
 import { loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
+import { sync } from '../../lib/sync/sync.svelte';
 import type { TrackerInput } from '../../lib/types';
 import { events, rawApi } from '../../test/db';
 
@@ -364,6 +365,58 @@ describe('home screen', () => {
     await waitFor(() => expect(m.app.trackers.find((x) => x.name === 'Hike')).toBeUndefined());
     await user.click((await screen.findAllByRole('button', { name: 'Undo' })).at(0)!);
     await waitFor(() => expect(m.app.trackers.find((x) => x.name === 'Hike')).toBeDefined());
+  });
+
+  it('asks the server to carry the sources of merged trackers over, and says what could not follow', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const server = new FakeServer();
+    server.install();
+    const asked: unknown[] = [];
+    server.handlers.push(({ url, method, body }) => {
+      if (url.pathname !== '/api/v1/trackers/merge-links' || method !== 'POST') return undefined;
+      asked.push(body);
+      return new Response(JSON.stringify({ moved: 2, duplicates: 0, skipped: 1 }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const user = userEvent.setup();
+    const m = await loadApp('#/', async (api) => {
+      await api.saveTracker({ ...base, name: 'Walk', polarity: 'neutral', manual: 0 }, []);
+      await api.saveTracker({ ...base, name: 'Hike', polarity: 'neutral', manual: 0 }, []);
+    });
+    sync.mode = 'server';
+    sync.user = { id: 'u1', display_name: 'Alex' };
+    await user.click(await screen.findByRole('button', { name: 'Organize trackers' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Walk' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Hike' }));
+    await user.click(screen.getByRole('button', { name: /Merge$/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Merge' }));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    const body = asked[0] as { target: string; sources: string[] };
+    expect(m.app.trackers.map((x) => x.id)).toContain(body.target);
+    expect(body.sources).toHaveLength(1);
+    expect(body.sources).not.toContain(body.target);
+    expect(await screen.findByText(/could not follow/)).toBeInTheDocument();
+    sync.mode = 'solo';
+    sync.user = null;
+  });
+
+  it('does not call the server to carry sources over when there is none', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const server = new FakeServer();
+    server.install();
+    const user = userEvent.setup();
+    await loadApp('#/', async (api) => {
+      await api.saveTracker({ ...base, name: 'Walk', polarity: 'neutral', manual: 0 }, []);
+      await api.saveTracker({ ...base, name: 'Hike', polarity: 'neutral', manual: 0 }, []);
+    });
+    await user.click(await screen.findByRole('button', { name: 'Organize trackers' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Walk' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Hike' }));
+    await user.click(screen.getByRole('button', { name: /Merge$/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Merge' }));
+    await screen.findByText(/entries merged/);
+    expect(server.calls.some((c) => c.includes('merge-links'))).toBe(false);
   });
 
   it('lists an external-only group by default, and switches to tiles', async () => {
