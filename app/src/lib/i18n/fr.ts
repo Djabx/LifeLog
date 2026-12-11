@@ -357,6 +357,12 @@ export const fr = {
   'event.newTitle': 'Noter un événement',
   'event.when': 'Quand',
   'event.now': 'Maintenant',
+  'same.title': 'Même fait',
+  'same.hint':
+    'Si une autre source a vu la même chose, liez son entrée : les mesures des deux s’affichent ensemble et elle ne compte qu’une fois.',
+  'same.link': 'Même fait',
+  'same.unlink': 'Pas le même',
+  'same.linkWith': 'Même fait que {what}',
   'event.note': 'Note',
   'attach.title': 'Fichiers joints',
   'attach.add': 'Joindre un fichier',

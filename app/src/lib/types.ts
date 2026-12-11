@@ -74,6 +74,8 @@ export interface LifeEvent extends Partial<SyncMeta> {
   ended_at?: string | null;
   /** Calendar the event comes from (JSON, see `connectors/calendar/app/ics.ts`). Null: entered in LifeLog. */
   source?: string | null;
+  /** The entry that shows the same fact (a run read from two sources); null: its own fact. */
+  same_as?: string | null;
 }
 
 /** Raw row as stored / exchanged (measures as JSON text). */

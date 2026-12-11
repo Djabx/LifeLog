@@ -53,6 +53,7 @@ export const COLUMNS: Record<SyncTable, readonly string[]> = {
     'note',
     'ended_at',
     'source',
+    'same_as',
     'created_at',
     'updated_at',
     'deleted_at',
@@ -129,6 +130,8 @@ CREATE TABLE IF NOT EXISTS event (
   ended_at     TEXT,
   -- Calendar an event comes from (JSON: feed, cal, uid, note). NULL: entered in LifeLog.
   source       TEXT,
+  -- Entry that shows the same fact (a run read from two sources). NULL: its own fact.
+  same_as      TEXT,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   deleted_at   TEXT,
@@ -147,6 +150,7 @@ export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[]
   { table: 'event', column: 'ended_at', type: 'TEXT' },
   { table: 'tracker', column: 'display', type: 'TEXT' },
   { table: 'event', column: 'source', type: 'TEXT' },
+  { table: 'event', column: 'same_as', type: 'TEXT' },
   { table: 'tracker', column: 'manual', type: 'INTEGER' },
   { table: 'tracker', column: 'grp', type: 'TEXT' },
   { table: 'tracker', column: 'tags', type: 'TEXT' },

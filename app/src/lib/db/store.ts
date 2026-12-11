@@ -474,16 +474,59 @@ export class Store {
       `SELECT * FROM event WHERE tracker_id = ? AND deleted_at IS NULL ORDER BY occurred_at DESC${opts.limit ? ' LIMIT ' + Math.floor(opts.limit) : ''}`,
       [trackerId],
     );
-    return rows.map(toEvent);
+    return this.fold(rows.map(toEvent));
+  }
+
+  /**
+   * Entries that are the same fact as another one (`event.same_as`), as they read: the secondary
+   * entries (live, in the tracker of a live primary) are left out and their measures complete the
+   * primary one. The primary wins; a secondary only fills what it lacks, oldest secondary first. Only direct, flat links
+   * count: if two devices link in opposite ways (a cycle or a chain), every entry of it stays visible.
+   */
+  private folding(): { hidden: Set<string>; extra: Map<string, Record<string, number>[]> } {
+    const hidden = new Set<string>();
+    const extra = new Map<string, Record<string, number>[]>();
+    const rows = this.sql.all<Row>(
+      `SELECT s.id, s.same_as AS root, s.measures FROM event s
+       JOIN event r ON r.id = s.same_as AND r.deleted_at IS NULL AND r.same_as IS NULL AND r.tracker_id = s.tracker_id
+       WHERE s.same_as IS NOT NULL AND s.deleted_at IS NULL ORDER BY s.occurred_at`,
+    );
+    for (const r of rows) {
+      hidden.add(String(r.id));
+      const list = extra.get(String(r.root)) ?? [];
+      if (r.measures) list.push(JSON.parse(String(r.measures)));
+      extra.set(String(r.root), list);
+    }
+    return { hidden, extra };
+  }
+
+  private fold(events: LifeEvent[]): LifeEvent[] {
+    const { hidden, extra } = this.folding();
+    if (!hidden.size) return events;
+    const out: LifeEvent[] = [];
+    for (const e of events) {
+      if (hidden.has(e.id)) continue;
+      const more = extra.get(e.id);
+      if (more?.length) {
+        const merged: Record<string, number> = {};
+        for (const m of [e.measures ?? {}, ...more])
+          for (const [k, v] of Object.entries(m)) if (!(k in merged)) merged[k] = v;
+        e.measures = merged;
+      }
+      out.push(e);
+    }
+    return out;
   }
 
   /** All non-deleted events (for the dashboard), oldest first. */
   listAllEvents(only?: string[]): LifeEvent[] {
     const keep = only && new Set(only);
-    return this.sql
-      .all<Row>(`SELECT ${LIST_COLUMNS} FROM event WHERE deleted_at IS NULL ORDER BY occurred_at`)
-      .map(toEvent)
-      .filter((e) => !keep || keep.has(e.tracker_id));
+    return this.fold(
+      this.sql
+        .all<Row>(`SELECT ${LIST_COLUMNS} FROM event WHERE deleted_at IS NULL ORDER BY occurred_at`)
+        .map(toEvent)
+        .filter((e) => !keep || keep.has(e.tracker_id)),
+    );
   }
 
   /**
@@ -491,7 +534,7 @@ export class Store {
    * no origin, and a note only on the entries a tile can show (planned, or a period still running).
    */
   private tileEventsOf(trackerId: string, nowIso: string): LifeEvent[] {
-    return this.sql
+    const rows = this.sql
       .all<Row>(
         `SELECT id, tracker_id, occurred_at, tz_offset, measures, ended_at, created_at,
                 CASE WHEN occurred_at > ? OR ended_at IS NULL THEN note END AS note
@@ -499,6 +542,7 @@ export class Store {
         [nowIso, trackerId],
       )
       .map(toEvent);
+    return this.fold(rows);
   }
 
   /**
@@ -571,7 +615,7 @@ export class Store {
     );
     const next = rows.length === limit ? Number(rows[rows.length - 1].rid) : null;
     for (const r of rows) delete r.rid;
-    return { events: rows.map(toEvent), next };
+    return { events: this.fold(rows.map(toEvent)), next };
   }
 
   getEvent(id: string): LifeEvent | null {
@@ -1171,6 +1215,60 @@ export class Store {
     );
     if (!r) return;
     this.upsert('event', this.stamp(r, { deleted_at: null }));
+  }
+
+  // ---------- same fact seen by several entries ----------
+
+  /** The primary entry an entry points to (itself when it is not a secondary one). */
+  private primaryOf(id: string): string {
+    const [r] = this.sql.all<Row>('SELECT same_as FROM event WHERE id = ?', [id]);
+    return r?.same_as ? String(r.same_as) : id;
+  }
+
+  /**
+   * Says that `otherId` is the same fact as `primaryId` (two sources saw the same run, say): the
+   * other entry is shown through the primary one, whose measures it completes. Both must live in
+   * the same tracker. Trees stay flat: whatever pointed at `otherId` now points at the primary.
+   */
+  linkEvents(primaryId: string, otherId: string): void {
+    const root = this.primaryOf(primaryId);
+    if (root === otherId) throw new Error('An entry cannot be the same fact as itself');
+    const [p] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND deleted_at IS NULL', [root]);
+    const [o] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND deleted_at IS NULL', [otherId]);
+    if (!p || !o) throw new Error('Entry not found');
+    if (p.tracker_id !== o.tracker_id) throw new Error('Both entries must be in the same counter');
+    for (const c of this.sql.all<Row>('SELECT * FROM event WHERE same_as = ?', [otherId]))
+      this.upsert('event', this.stamp(c, { same_as: root }));
+    this.upsert('event', this.stamp(o, { same_as: root }));
+  }
+
+  /** Makes an entry its own fact again. */
+  unlinkEvent(id: string): void {
+    const [r] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND same_as IS NOT NULL', [id]);
+    if (r) this.upsert('event', this.stamp(r, { same_as: null }));
+  }
+
+  /** The live entries shown through `id` (its secondary ones), oldest first. */
+  linkedEvents(id: string): LifeEvent[] {
+    return this.sql
+      .all<Row>('SELECT * FROM event WHERE same_as = ? AND deleted_at IS NULL ORDER BY occurred_at', [id])
+      .map(toEvent);
+  }
+
+  /** Live entries of the same tracker close in time to `id` that could be the same fact. */
+  linkCandidates(id: string, withinMs = 6 * 3600_000): LifeEvent[] {
+    const e = this.getEvent(id);
+    if (!e || e.deleted_at || e.same_as) return [];
+    const at = Date.parse(e.occurred_at);
+    const from = new Date(at - withinMs).toISOString();
+    const to = new Date(at + withinMs).toISOString();
+    return this.sql
+      .all<Row>(
+        `SELECT * FROM event WHERE tracker_id = ? AND id <> ? AND deleted_at IS NULL AND same_as IS NULL
+         AND occurred_at BETWEEN ? AND ? ORDER BY occurred_at`,
+        [e.tracker_id, id, from, to],
+      )
+      .map(toEvent);
   }
 
   // ---------- merge (import, sync) ----------

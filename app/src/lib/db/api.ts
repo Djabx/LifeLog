@@ -82,6 +82,10 @@ export function createApi(
     listEventsPage: (cursor: number, limit: number) => store.listEventsPage(cursor, limit),
     saveEvent: (input: EventInput) => store.saveEvent(input),
     deleteEvent: (id: string) => store.deleteEvent(id),
+    linkEvents: (primary: string, other: string) => store.linkEvents(primary, other),
+    unlinkEvent: (id: string) => store.unlinkEvent(id),
+    linkedEvents: (id: string) => store.linkedEvents(id),
+    linkCandidates: (id: string) => store.linkCandidates(id),
     loadDemo: (demo: DemoTracker[]) => store.loadDemo(demo),
     importCalendar: (trackerId: string, cal: string, items: CalendarItem[]) =>
       store.importCalendar(trackerId, cal, items),

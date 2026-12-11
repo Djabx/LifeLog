@@ -354,6 +354,7 @@ fn json_cols(table: &str, present: &[String]) -> String {
             "note",
             "ended_at",
             "source",
+            "same_as",
             "created_at",
             "updated_at",
             "deleted_at",

@@ -13,6 +13,7 @@
   import { originOf } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
   import Attachments from './Attachments.svelte';
+  import SameFact from './SameFact.svelte';
   import { attachAll, type PendingFile } from '../../lib/attach';
 
   let {
@@ -281,6 +282,7 @@
       <textarea bind:value={note} placeholder={t('event.notePlaceholder')}></textarea>
     </label>
     <Attachments eventId={event?.id ?? null} bind:pending={pendingFiles} />
+    {#if event}<SameFact eventId={event.id} />{/if}
     <div class="dialog-actions">
       {#if completing}
         <button type="button" class="btn" onclick={close}>{t('todo.later')}</button>

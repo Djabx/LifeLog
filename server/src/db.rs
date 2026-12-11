@@ -97,6 +97,7 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
             ("note", OptText),
             ("ended_at", OptText),
             ("source", OptText),
+            ("same_as", OptText),
             ("created_at", Text),
             ("updated_at", Text),
             ("deleted_at", OptText),
@@ -320,6 +321,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0023_connector_accounts.sql"),
     include_str!("../migrations/postgres/0024_connector_link_orphans.sql"),
     include_str!("../migrations/postgres/0025_source_schedule.sql"),
+    include_str!("../migrations/postgres/0026_event_same_as.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -347,6 +349,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0023_connector_accounts.sql"),
     include_str!("../migrations/sqlite/0024_connector_link_orphans.sql"),
     include_str!("../migrations/sqlite/0025_source_schedule.sql"),
+    include_str!("../migrations/sqlite/0026_event_same_as.sql"),
 ];
 
 impl Db {
