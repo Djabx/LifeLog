@@ -1,0 +1,41 @@
+{
+  "id": "trace",
+  "kinds": [
+    "import"
+  ],
+  "icon": "🗺️",
+  "origin": "trace.origin",
+  "import": {
+    "server": false,
+    "browser": true
+  },
+  "auth": [
+    "file"
+  ],
+  "mode": "import",
+  "ids": {
+    "namespace": "lifelog-trace",
+    "parts": [
+      "tracker",
+      "uid"
+    ],
+    "epoch": false
+  },
+  "source": {
+    "key": "trace",
+    "match": {
+      "has": [
+        "trace",
+        "uid"
+      ],
+      "differs": {
+        "from": "strava"
+      }
+    }
+  },
+  "tag": null,
+  "dedupe": {
+    "group": "outing",
+    "rank": 1
+  }
+}

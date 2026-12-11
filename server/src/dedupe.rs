@@ -14,45 +14,25 @@ use std::collections::BTreeSet;
 /// How far apart two starts (and two ends) can be for one outing, in minutes.
 pub const WINDOW_MIN: i64 = 10;
 
+/// Which connector an entry comes from and how it is deduplicated (its manifest's `dedupe`):
+/// hand-typed entries and other connectors are left alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Strava,
-    Trace,
-    Health,
+pub struct Kind {
+    /// The connector's id, what `source.also` lists.
+    pub name: &'static str,
+    /// Entries of one group can be the same thing seen by two connectors.
+    pub group: &'static str,
+    /// Who keeps the entry: the higher rank (the one that carries the trace first).
+    pub rank: u8,
 }
 
-impl Kind {
-    fn name(self) -> &'static str {
-        match self {
-            Kind::Strava => "strava",
-            Kind::Trace => "trace",
-            Kind::Health => "health",
-        }
-    }
-    /// Who keeps the entry: the one that carries the trace first.
-    pub fn rank(self) -> u8 {
-        match self {
-            Kind::Strava => 2,
-            Kind::Trace => 1,
-            Kind::Health => 0,
-        }
-    }
-}
-
-/// Which importer an entry comes from; hand-typed and other sources are left alone.
 pub fn kind_of(source: Option<&str>) -> Option<Kind> {
-    let v: Value = serde_json::from_str(source?).ok()?;
-    if v["health"].is_string() {
-        Some(Kind::Health)
-    } else if v["trace"].is_string() {
-        Some(if v["from"] == "strava" {
-            Kind::Strava
-        } else {
-            Kind::Trace
-        })
-    } else {
-        None
-    }
+    let (name, d) = crate::manifest::dedupe_of(source)?;
+    Some(Kind {
+        name,
+        group: d.group,
+        rank: d.rank,
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -107,7 +87,10 @@ pub fn plan(events: &[Candidate]) -> Vec<Merge> {
             if d > WINDOW_MIN * 60_000 {
                 break;
             }
-            if items[j].1 != items[i].1 && same_end(items[i].0, items[j].0) {
+            if items[j].1.group == items[i].1.group
+                && items[j].1.name != items[i].1.name
+                && same_end(items[i].0, items[j].0)
+            {
                 pairs.push((d, i, j));
             }
         }
@@ -121,7 +104,7 @@ pub fn plan(events: &[Candidate]) -> Vec<Merge> {
         }
         used.insert(i);
         used.insert(j);
-        let (keep, drop) = if items[i].1.rank() > items[j].1.rank() {
+        let (keep, drop) = if items[i].1.rank > items[j].1.rank {
             (&items[i], &items[j])
         } else {
             (&items[j], &items[i])
@@ -138,8 +121,8 @@ pub fn plan(events: &[Candidate]) -> Vec<Merge> {
             .get("also")
             .and_then(|a| a.as_array().cloned())
             .unwrap_or_default();
-        if !also.iter().any(|a| a == drop.1.name()) {
-            also.push(json!(drop.1.name()));
+        if !also.iter().any(|a| a == drop.1.name) {
+            also.push(json!(drop.1.name));
         }
         source.insert("also".into(), Value::Array(also));
         out.push(Merge {
@@ -297,15 +280,14 @@ mod tests {
 
     #[test]
     fn tells_the_importers_apart() {
-        assert_eq!(kind_of(Some(&strava().to_string())), Some(Kind::Strava));
-        assert_eq!(
-            kind_of(Some(r#"{"trace":"fit","uid":"x"}"#)),
-            Some(Kind::Trace)
-        );
-        assert_eq!(kind_of(Some(&health().to_string())), Some(Kind::Health));
-        assert_eq!(kind_of(Some(r#"{"sha":"x","forge":"f"}"#)), None);
-        assert_eq!(kind_of(Some("nope")), None);
-        assert_eq!(kind_of(None), None);
+        let name = |s: Option<&str>| kind_of(s).map(|k| k.name);
+        assert_eq!(name(Some(&strava().to_string())), Some("strava"));
+        assert_eq!(name(Some(r#"{"trace":"fit","uid":"x"}"#)), Some("trace"));
+        assert_eq!(name(Some(&health().to_string())), Some("health"));
+        assert_eq!(name(Some(r#"{"sha":"x","forge":"f"}"#)), None);
+        assert_eq!(name(Some(r#"{"lichess":"game","uid":"x"}"#)), None);
+        assert_eq!(name(Some("nope")), None);
+        assert_eq!(name(None), None);
     }
 
     #[test]

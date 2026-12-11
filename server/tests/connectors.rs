@@ -169,11 +169,16 @@ fn source_shapes_and_dedupe_ranks_match_the_code() {
         let connector = s(sample, "connector");
         let manifest = all.iter().find(|m| m["id"] == connector).unwrap();
         let kind = dedupe::kind_of(Some(&sample["source"].to_string()));
+        // Every sample source is recognised as its own connector, and only that one.
+        let (id, _) = lifelog_server::manifest::connector_of(Some(&sample["source"].to_string()))
+            .unwrap_or_else(|| panic!("{connector} is not recognised"));
+        assert_eq!(id, connector, "{sample}");
         match manifest["dedupe"].as_object() {
             Some(d) => {
                 let kind = kind.unwrap_or_else(|| panic!("{connector} is not a dedupe kind"));
+                assert_eq!(kind.group, d["group"].as_str().unwrap(), "{connector}");
                 assert_eq!(
-                    u64::from(kind.rank()),
+                    u64::from(kind.rank),
                     d["rank"].as_u64().unwrap(),
                     "{connector}"
                 );
@@ -181,4 +186,37 @@ fn source_shapes_and_dedupe_ranks_match_the_code() {
             None => assert!(kind.is_none(), "{connector} should not be deduplicated"),
         }
     }
+}
+
+/// The copies the server embeds (the Nix build only sees `server/`) are the app's manifests.
+#[test]
+fn the_embedded_manifests_are_the_apps() {
+    let mut n = 0;
+    for f in std::fs::read_dir(dir().join("manifests")).unwrap() {
+        let path = f.unwrap().path();
+        let name = path.file_name().unwrap().to_owned();
+        let copy = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("src/manifests")
+            .join(&name);
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            std::fs::read_to_string(&copy)
+                .unwrap_or_else(|_| panic!("{name:?} is not copied to server/src/manifests")),
+            "{name:?} differs: copy app/src/lib/connectors/manifests/* to server/src/manifests/"
+        );
+        n += 1;
+    }
+    assert_eq!(n, lifelog_server::manifest::all().len());
+}
+
+/// The order that settles an ambiguous source is the app's.
+#[test]
+fn the_priority_is_the_apps() {
+    let ts = std::fs::read_to_string(dir().join("manifest.ts")).unwrap();
+    let line = ts
+        .lines()
+        .find(|l| l.contains("export const PRIORITY"))
+        .expect("PRIORITY in manifest.ts");
+    let ids: Vec<&str> = line.split('\'').skip(1).step_by(2).collect();
+    assert_eq!(ids, lifelog_server::manifest::PRIORITY);
 }
