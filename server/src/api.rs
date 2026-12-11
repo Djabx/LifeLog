@@ -174,32 +174,22 @@ pub async fn export_data(
 ) -> Result<Response, AppError> {
     let (uid, _) = user_or_token(&state, &jar, &headers, "export:read").await?;
     let data = state.db.snapshot(&uid).await?;
-    let date = chrono::Utc::now().format("%Y-%m-%d");
-    match q.format.as_deref().unwrap_or("json") {
-        "sqlite" => {
-            let bytes = export::to_sqlite(&data, crate::hlc::SERVER_DEVICE).await?;
-            Ok((
-                [
-                    (header::CONTENT_TYPE, "application/vnd.sqlite3".to_string()),
-                    (
-                        header::CONTENT_DISPOSITION,
-                        format!("attachment; filename=\"lifelog-{date}.lifelog.sqlite\""),
-                    ),
-                ],
-                bytes,
-            )
-                .into_response())
-        }
-        "json" => Ok((
-            [(
+    let date = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let formats: Vec<_> = export::Format::ALL.iter().map(|f| f.name()).collect();
+    let format = export::Format::parse(q.format.as_deref())
+        .ok_or_else(|| AppError::BadRequest(format!("format: {}", formats.join(" or "))))?;
+    let bytes = format.render(&data).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, format.content_type().to_string()),
+            (
                 header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"lifelog-{date}.json\""),
-            )],
-            Json(export::to_json(&data)),
-        )
-            .into_response()),
-        _ => Err(AppError::BadRequest("format : json ou sqlite".into())),
-    }
+                format!("attachment; filename=\"{}\"", format.filename(&date)),
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
 }
 
 // ---------- events pushed from outside ----------

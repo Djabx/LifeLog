@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  import type { ExportKind } from '../../lib/io/export';
+  import { EXPORT_FORMATS, type ExportKind } from '../../lib/io/export';
 
   /** Format choice for exporting the selected trackers only. */
   let { total, onpick, onclose }: { total: number; onpick: (kind: ExportKind) => void; onclose: () => void } = $props();
@@ -18,10 +18,9 @@
   <div class="dialog-body">
     <h2 id="export-title" style="margin-top:0">📤 {t('dash.export.title', { n: total })}</h2>
     <div class="col">
-      <button type="button" class="btn" onclick={() => pick('zip')}>{t('settings.export.zip')}</button>
-      <button type="button" class="btn" onclick={() => pick('sqlite')}>{t('settings.export.sqlite')}</button>
-      <button type="button" class="btn" onclick={() => pick('json')}>{t('settings.export.json')}</button>
-      <button type="button" class="btn" onclick={() => pick('csv')}>{t('settings.export.csv')}</button>
+      {#each EXPORT_FORMATS as f (f.id)}
+        <button type="button" class="btn" onclick={() => pick(f.id)}>{t(f.label)}</button>
+      {/each}
     </div>
     <p class="small muted">{t('dash.export.note')}</p>
     <div class="row actions">

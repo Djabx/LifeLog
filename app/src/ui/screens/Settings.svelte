@@ -10,7 +10,7 @@
   import { importerOf } from '../../lib/connectors/registry';
   import GpxImport from '../components/GpxImport.svelte';
   import { importBackup, isBackup } from '../../lib/io/backup';
-  import { exportAs as exportData, type ExportKind } from '../../lib/io/export';
+  import { EXPORT_FORMATS, exportAs as exportData, type ExportKind } from '../../lib/io/export';
   import { readZipEntries, type ZipEntry } from '../../lib/io/zip';
   import { APP_VERSION, TRASH_DAYS, purgeDate } from '../../lib/db/store';
   import { APP_COMMIT } from '../../lib/pwa.svelte';
@@ -275,12 +275,9 @@
         {#if !connectorFile && !traceFiles}
           <h3>{t('settings.export')}</h3>
           <div class="row">
-            <button class="btn" disabled={busy} onclick={() => exportAs('zip')}>{t('settings.export.zip')}</button>
-            <button class="btn" disabled={busy} onclick={() => exportAs('sqlite')}>
-              {t('settings.export.sqlite')}
-            </button>
-            <button class="btn" disabled={busy} onclick={() => exportAs('json')}>{t('settings.export.json')}</button>
-            <button class="btn" disabled={busy} onclick={() => exportAs('csv')}>{t('settings.export.csv')}</button>
+            {#each EXPORT_FORMATS as f (f.id)}
+              <button class="btn" disabled={busy} onclick={() => exportAs(f.id)}>{t(f.label)}</button>
+            {/each}
           </div>
         {/if}
       </div>

@@ -1,0 +1,150 @@
+//! The readable layer of a SQLite export: tags, one row per measure, attachments, source looks and the
+//! `v_event` view, built by the same SQL file as the app's.
+
+use lifelog_server::db::ChangeSet;
+use lifelog_server::export::{from_sqlite, to_sqlite, Format};
+use serde_json::{json, Value};
+use sqlx::any::AnyPoolOptions;
+use sqlx::Row;
+
+fn rows(v: Value) -> Vec<serde_json::Map<String, Value>> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r.as_object().unwrap().clone())
+        .collect()
+}
+
+fn data() -> ChangeSet {
+    let stamp = json!({"created_at": "2026-12-01T00:00:00.000Z", "updated_at": "2026-12-01T00:00:00.000Z", "deleted_at": null, "device_id": "d"});
+    let mut tracker = json!({
+        "id": "t1", "name": "Run", "polarity": "good", "display_mode": "frequency", "sort_order": 0,
+        "tags": "[\"Sport\",\"Health\"]",
+    });
+    tracker
+        .as_object_mut()
+        .unwrap()
+        .extend(stamp.as_object().unwrap().clone());
+    let mut field =
+        json!({"id": "f1", "tracker_id": "t1", "name": "Distance", "unit": "km", "sort_order": 0});
+    field
+        .as_object_mut()
+        .unwrap()
+        .extend(stamp.as_object().unwrap().clone());
+    let event = |id: &str, deleted: Option<&str>, measures: Value| {
+        let mut e = json!({
+            "id": id, "tracker_id": "t1", "occurred_at": "2026-12-01T08:00:00.000Z", "tz_offset": 60,
+            "ended_at": "2026-12-01T08:45:00.000Z", "measures": measures.to_string(),
+        });
+        e.as_object_mut()
+            .unwrap()
+            .extend(stamp.as_object().unwrap().clone());
+        e["deleted_at"] = deleted.map(Value::from).unwrap_or(Value::Null);
+        e
+    };
+    let file = |id: &str, event_id: &str| {
+        json!({"id": id, "event_id": event_id, "kind": "trace", "name": "a.gpx", "mime": "application/gpx+xml",
+               "size": 3, "sha256": "ab", "thumb": null, "created_at": "2026-12-01T00:00:00.000Z",
+               "updated_at": "2026-12-01T00:00:00.000Z", "device_id": "d"})
+    };
+    ChangeSet {
+        tracker: rows(json!([tracker])),
+        tracker_field: rows(json!([field])),
+        event: rows(json!([
+            event("e1", None, json!({"f1": 7.5})),
+            event("e2", Some("2026-12-02T00:00:00.000Z"), json!({"f1": 99}))
+        ])),
+        attachment: rows(json!([file("a1", "e1"), file("a2", "e2")])),
+        source_look: rows(
+            json!([{"id": "health", "name": "Santé", "icon": "❤️", "updated_at": "x", "device_id": "d"}]),
+        ),
+        purge: Vec::new(),
+    }
+}
+
+async fn open(bytes: &[u8]) -> (sqlx::AnyPool, std::path::PathBuf) {
+    sqlx::any::install_default_drivers();
+    let path = std::env::temp_dir().join(format!("lifelog-test-{}.sqlite", uuid::Uuid::new_v4()));
+    std::fs::write(&path, bytes).unwrap();
+    let pool = AnyPoolOptions::new()
+        .max_connections(1)
+        .connect(&format!("sqlite://{}", path.display()))
+        .await
+        .unwrap();
+    (pool, path)
+}
+
+#[tokio::test]
+async fn readable_layer_has_only_live_rows() {
+    let bytes = to_sqlite(&data(), "server").await.unwrap();
+    let (pool, path) = open(&bytes).await;
+    let one = |sql: &'static str| {
+        let pool = pool.clone();
+        async move { sqlx::query(sql).fetch_one(&pool).await.unwrap() }
+    };
+    let tags: String = one(
+        "SELECT group_concat(tag, ',') AS s FROM (SELECT tag FROM tracker_tag ORDER BY position)",
+    )
+    .await
+    .get("s");
+    assert_eq!(tags, "Sport,Health");
+    let m = one("SELECT field, value, count(*) OVER () AS n FROM event_measure").await;
+    assert_eq!(m.get::<String, _>("field"), "Distance");
+    assert_eq!(m.get::<f64, _>("value"), 7.5);
+    assert_eq!(m.get::<i64, _>("n"), 1); // the deleted entry's measure is not there
+    assert_eq!(
+        one("SELECT count(*) AS n FROM attachment")
+            .await
+            .get::<i64, _>("n"),
+        1
+    );
+    assert_eq!(
+        one("SELECT name FROM source_look")
+            .await
+            .get::<String, _>("name"),
+        "Santé"
+    );
+    let v =
+        one("SELECT tracker, local_time, duration_min, count(*) OVER () AS n FROM v_event").await;
+    assert_eq!(v.get::<String, _>("tracker"), "Run");
+    assert_eq!(v.get::<String, _>("local_time"), "2026-12-01T09:00:00");
+    assert_eq!(v.get::<i64, _>("duration_min"), 45);
+    assert_eq!(v.get::<i64, _>("n"), 1);
+    pool.close().await;
+    let _ = std::fs::remove_file(path);
+
+    // The extra tables are ignored on the way back: the data comes back whole.
+    let back = from_sqlite(&bytes).await.unwrap();
+    assert_eq!((back.tracker.len(), back.event.len()), (1, 2));
+}
+
+#[tokio::test]
+async fn a_trashed_tracker_takes_its_files_with_it() {
+    let mut d = data();
+    d.tracker[0].insert("deleted_at".into(), json!("2026-12-02T00:00:00.000Z"));
+    let bytes = to_sqlite(&d, "server").await.unwrap();
+    let (pool, path) = open(&bytes).await;
+    for table in ["attachment", "event_measure", "tracker_tag", "v_event"] {
+        let n: i64 = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT count(*) AS n FROM {table}"
+        )))
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        .get("n");
+        assert_eq!(n, 0, "{table}");
+    }
+    pool.close().await;
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn formats_are_found_by_name() {
+    assert_eq!(Format::parse(None), Some(Format::Json));
+    assert_eq!(Format::parse(Some("sqlite")), Some(Format::Sqlite));
+    assert_eq!(Format::parse(Some("csv")), None);
+    for f in Format::ALL {
+        assert!(f.filename("2026-12-11").contains("2026-12-11"));
+        assert!(!f.content_type().is_empty());
+    }
+}

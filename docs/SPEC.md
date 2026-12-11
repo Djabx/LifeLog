@@ -263,9 +263,13 @@ The server's SQLite backend uses the same schema (`REAL` and `INTEGER` instead o
 
 **Main format: SQLite file** `lifelog-YYYY-MM-DD.lifelog.sqlite`.
 
-- It is a copy of the client database, without the local tables (`sync_state`), with `meta.exported_at` set.
+- It is rebuilt from scratch on every export, from the same schema in the app and on the server: it is *not* a copy of either database. Local tables (`sync_state`), accounts, tokens and credentials never go in, and no free page of the real database can leak erased rows.
+- The tables that carry the data are `meta`, `tracker`, `tracker_field` and `event`. They are what an import reads.
+- A **readable layer** sits next to them, for SQL and third-party tools: `tracker_tag` (one row per tag), `event_measure` (one row per value, with its field and unit), `attachment` (the rows, not the files: those are in the `.zip` archive), `source_look`, and the view `v_event` (tracker name, local time, duration of a period). It is built by a single SQL file, `exports/derived.sql`, which the app and the server both run, and it is ignored on import. Nothing in the trash goes into it.
 - It opens with `sqlite3`, DB Browser, Datasette, Python, etc.
 - `meta.schema_version` lets an old file be migrated on import.
+- **Partial export**: the app can export only chosen trackers (Organize > Export). The file is built from their live rows and files only: no trash, no deletion markers, no source names.
+- **Adding a format**: an entry in `EXPORT_FORMATS` (app, `lib/io/export.ts`) and a variant of `Format` (server, `export.rs`).
 
 **Secondary format: JSON**, for readability and scripts:
 

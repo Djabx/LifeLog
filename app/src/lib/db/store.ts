@@ -23,6 +23,7 @@ import type { MergePreviewSource, MergeResult, MergeSource } from '../domain/mer
 import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
+import EXPORT_DERIVED from './export-derived.sql?raw';
 import { MANIFESTS, sourceKindSql } from '../connectors/manifest';
 import { readHealthSource, type HealthImportSummary, type HealthItem } from '@connectors/health/app/plan';
 import { readTraceSource, type TraceItem } from '../io/trace-import';
@@ -1455,6 +1456,40 @@ export class Store {
           cols.map((c) => row[c] ?? null),
         );
       }
+    }
+    target.exec('COMMIT');
+    this.writeReadable(target, only);
+  }
+
+  /**
+   * The readable layer (tags, one row per measure, attachments, source looks, a view): built by the
+   * SQL file the server runs too, from the rows just written. Only live rows, whatever `only` says.
+   */
+  private writeReadable(target: Sql, only?: string[]): void {
+    target.exec(EXPORT_DERIVED);
+    const files = this.sql.all<Row>(
+      `SELECT id, event_id, kind, name, mime, size, sha256, created_at FROM attachment ORDER BY created_at, id`,
+    );
+    // What counts as live is decided once, by the view of the shared SQL file.
+    const liveEvents = new Set(target.all<{ id: string }>('SELECT id FROM v_event').map((r) => r.id));
+    target.exec('BEGIN');
+    for (const f of files) {
+      if (!liveEvents.has(String(f.event_id))) continue;
+      target.run('INSERT INTO attachment VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+        f.id,
+        f.event_id,
+        f.kind,
+        f.name,
+        f.mime,
+        f.size,
+        f.sha256,
+        f.created_at,
+      ]);
+    }
+    // A source's name belongs to the whole account, not to some trackers: a partial export leaves it out.
+    if (!only) {
+      for (const l of this.sql.all<Row>('SELECT id, name, icon FROM source_look ORDER BY id'))
+        target.run('INSERT INTO source_look VALUES (?, ?, ?)', [l.id, l.name ?? null, l.icon ?? null]);
     }
     target.exec('COMMIT');
   }
