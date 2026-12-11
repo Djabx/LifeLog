@@ -716,7 +716,7 @@ impl Db {
     /// All the user's rows (export).
     pub async fn snapshot(&self, user_id: &str) -> Result<ChangeSet> {
         let mut out = ChangeSet::default();
-        for table in TABLES {
+        for table in SYNC_TABLES {
             let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "SELECT * FROM {table} WHERE user_id = $1 ORDER BY server_seq"
             )))

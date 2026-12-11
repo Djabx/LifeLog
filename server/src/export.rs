@@ -8,6 +8,54 @@ use sqlx::Row as _;
 
 pub const SCHEMA_VERSION: i64 = 1;
 const EXPORT_SCHEMA: &str = include_str!("export_schema.sql");
+/// The readable layer of an export (tags, one row per measure, attachments, a view): the very file
+/// the app runs, so both produce the same layout. Importers ignore it.
+const EXPORT_DERIVED: &str = include_str!("export_derived.sql");
+
+/// A way to take the account's data out. Adding one is adding a variant here and in `ALL`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Format {
+    Json,
+    Sqlite,
+}
+
+impl Format {
+    pub const ALL: [Format; 2] = [Format::Json, Format::Sqlite];
+
+    /// The `format` query parameter (`json` when absent).
+    pub fn parse(name: Option<&str>) -> Option<Format> {
+        let name = name.unwrap_or("json");
+        Self::ALL.into_iter().find(|f| f.name() == name)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Format::Json => "json",
+            Format::Sqlite => "sqlite",
+        }
+    }
+
+    pub fn content_type(self) -> &'static str {
+        match self {
+            Format::Json => "application/json",
+            Format::Sqlite => "application/vnd.sqlite3",
+        }
+    }
+
+    pub fn filename(self, date: &str) -> String {
+        match self {
+            Format::Json => format!("lifelog-{date}.json"),
+            Format::Sqlite => format!("lifelog-{date}.lifelog.sqlite"),
+        }
+    }
+
+    pub async fn render(self, data: &ChangeSet) -> Result<Vec<u8>> {
+        match self {
+            Format::Json => Ok(serde_json::to_vec(&to_json(data))?),
+            Format::Sqlite => to_sqlite(data, crate::hlc::SERVER_DEVICE).await,
+        }
+    }
+}
 
 fn temp_path() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("lifelog-{}.sqlite", uuid::Uuid::new_v4()))
@@ -131,6 +179,17 @@ pub async fn to_sqlite(data: &ChangeSet, device_id: &str) -> Result<Vec<u8>> {
             }
         }
         tx.commit().await?;
+        for stmt in EXPORT_DERIVED
+            .split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            sqlx::query(sqlx::AssertSqlSafe(stmt))
+                .execute(&pool)
+                .await
+                .with_context(|| stmt.to_string())?;
+        }
+        write_extras(&pool, data).await?;
         pool.close().await;
         Ok::<_, anyhow::Error>(std::fs::read(&path)?)
     }
@@ -139,6 +198,46 @@ pub async fn to_sqlite(data: &ChangeSet, device_id: &str) -> Result<Vec<u8>> {
     let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
     let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
     result
+}
+
+/// Attachments (their rows, not their content) and the names of sources, which the readable layer
+/// cannot derive. Only the files of live entries.
+async fn write_extras(pool: &sqlx::AnyPool, data: &ChangeSet) -> Result<()> {
+    // What counts as live is decided once, by the view of the shared SQL file.
+    let live: std::collections::HashSet<String> = sqlx::query("SELECT id FROM v_event")
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .map(|r| r.get::<String, _>("id"))
+        .collect();
+    let text = |r: &Row, k: &str| r.get(k).and_then(Value::as_str).map(str::to_string);
+    let mut tx = pool.begin().await?;
+    for a in &data.attachment {
+        let Some(event_id) = text(a, "event_id").filter(|id| live.contains(id)) else {
+            continue;
+        };
+        sqlx::query("INSERT INTO attachment VALUES ($1, $2, $3, $4, $5, $6, $7, $8)")
+            .bind(text(a, "id"))
+            .bind(event_id)
+            .bind(text(a, "kind"))
+            .bind(text(a, "name"))
+            .bind(text(a, "mime"))
+            .bind(a.get("size").and_then(Value::as_i64))
+            .bind(text(a, "sha256"))
+            .bind(text(a, "created_at"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    for l in &data.source_look {
+        sqlx::query("INSERT INTO source_look VALUES ($1, $2, $3)")
+            .bind(text(l, "id"))
+            .bind(text(l, "name"))
+            .bind(text(l, "icon"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {

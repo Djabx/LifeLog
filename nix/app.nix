@@ -28,6 +28,8 @@ stdenv.mkDerivation (finalAttrs: {
         ]
       ))
       ../connectors
+      # The readable layer of the SQLite export, shared with the server (linked from app/src/lib/db).
+      ../exports
     ];
   };
   sourceRoot = "source/app";

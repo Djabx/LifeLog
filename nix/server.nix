@@ -18,6 +18,8 @@ rustPlatform.buildRustPackage {
     fileset = lib.fileset.unions [
       # The connectors (manifests, strings, Rust modules): build.rs reads ../connectors.
       ../connectors
+      # The readable layer of the SQLite export, shared with the app (linked from server/src).
+      ../exports
       ../server/Cargo.toml
       ../server/build.rs
       ../server/Cargo.lock
