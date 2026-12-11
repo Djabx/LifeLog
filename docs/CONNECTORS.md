@@ -13,9 +13,27 @@ a manifest, and read by both sides (app: TypeScript, server: Rust).
 
 Outgoing webhooks and inbound webhooks are not connectors (yet).
 
+## One directory per connector
+
+Everything of a connector lives in `connectors/<id>/`; the app and the server find it by itself (`import.meta.glob`
+in the app, `server/build.rs` in the server), so adding a connector is adding a directory:
+
+```
+connectors/steam/
+  manifest.json      what it is (both sides read it)
+  fixtures.json      entry ids and `source` samples (app and server tests replay them)
+  i18n/{fr,en}.json  its strings: keys `steam.*` and `serr.steam.*`
+  server/mod.rs      its server code: the module `crate::steam` (`server/tests/` holds its tests)
+  app/               its own screens, when the generic ones are not enough
+```
+
+Only what is shared stays outside: `connectors/manifest.schema.json`, and the generic code (`accounts.rs`,
+`connector.rs`, the `Connector*` components). Two lines remain by hand: the id in `ConnectorId` (`i18n/fr.ts`,
+so `t()` knows the namespace) and, for server tests, a `[[test]]` entry in `server/Cargo.toml`.
+
 ## Steps
 
-1. **Manifest** `connectors/manifests/<id>.json` (copy a close one; the editor checks it against
+1. **Manifest** `connectors/<id>/manifest.json` (copy a close one; the editor checks it against
    `manifest.schema.json`):
    - `kinds`, `live`/`import` (where it runs), `auth`, `mode` (`append` adds, `reconcile` follows the source,
      `import` reads a file once), `schedule` (interval, overlap) for a live one;
@@ -32,21 +50,21 @@ Outgoing webhooks and inbound webhooks are not connectors (yet).
      choice). A link is a fixed `url` or a named `hook` (`app/src/lib/connectors/form-hooks.ts`). With `submit`
      (path, body as `field` or `field|transform`, `override` for values a choice fixes, busy text, fields to clear) the form creates the account with
      one request: `AccountForm.svelte` does it, see `ForgeAccountForm.svelte`. Texts are i18n keys, add them in
-     `app/src/lib/i18n/{fr,en}.ts`.
+     `connectors/<id>/i18n/{fr,en}.json`.
    - `settings`: same shape as `form`, for what can be chosen for each thing the connector reads (a linked
      calendar: past events, title filter). The server checks what it receives against these fields
      (`manifest::clean_settings`) and keeps it as JSON, so a new setting is one more field here, no route or
      migration. Without `submit.body`, every field goes under its own key. It is shown when adding it and to change it later, with `submit.method`
      `PATCH` and `{id}` in `submit.path`.
-2. **Register the id**: add it to `PRIORITY` in `manifest.ts` and in `server/src/manifest.rs` (which also lists
-   the embedded files in `FILES`). Tests fail when they differ.
-3. **Entry ids and fixtures**: add cases to `connectors/fixtures/ids.json` (inputs → expected id, sample
+2. **Register the id**: add it to `PRIORITY` in `manifest.ts` and in `server/src/manifest.rs` (the manifest file
+   itself is found by itself). Tests fail when they differ.
+3. **Entry ids and fixtures**: add cases to `connectors/<id>/fixtures.json` (inputs → expected id, sample
    `source` JSON). The app and server tests replay them.
 4a. **Server, live connector with accounts** (`steam` is the example): when the connector is only a key or a
    login plus a list of things to read, the manifest's `form` and `settings` are all the storage, routes and
-   forms it needs. Implement `accounts::Reader` (`check`: ask the service who the account is; `read`: read it
-   into the trackers its links point to, keep what must be remembered in the link's `state`) and add it to the
-   list in `accounts.rs`. The interval comes from `schedule.interval_min`. Otherwise:
+   forms it needs. Implement `accounts::Reader` in `connectors/<id>/server/mod.rs` (`check`: ask the service who the account is; `read`: read it
+   into the trackers its links point to, keep what must be remembered in the link's `state`); `build.rs` finds the
+   `impl Reader for <Type>` and registers it. The interval comes from `schedule.interval_min`. Otherwise:
 4b. **Server, live connector with its own storage**: implement `connector::Live` (`id`, `interval`, `first_delay`, `accounts`,
    `sync`), spawn it in `main.rs` with `connector::run`. In `sync`:
    - take `state.engine.guard(ID, account)` (one reading at a time; `None` → another is running),
@@ -65,7 +83,7 @@ Outgoing webhooks and inbound webhooks are not connectors (yet).
    needs more (listing calendars after the account is checked, a file preview) is written by hand. Source names and
    icons, tags and the tracker-form button come from the manifest.
 8. **Tests** (coverage target 80 %): the shared fixtures, the connector's own reading (server tests with a
-   fake HTTP server; see `server/tests/forges.rs`), idempotence (reading twice adds nothing), and that
+   fake HTTP server; see `connectors/steam/server/tests/steam.rs`), idempotence (reading twice adds nothing), and that
    trashed/erased entries do not come back.
 9. **Docs**: one paragraph in `docs/SPEC.md` (routes, tables, what is read) and, if it is new for users,
    a line in `README.md`.

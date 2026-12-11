@@ -3,7 +3,30 @@ import { en } from './en';
 import { breakdown } from '../domain/time';
 
 export type Lang = 'fr' | 'en';
-const dicts: Record<Lang, Record<Key, string>> = { fr, en };
+
+/** The strings of the connectors: `connectors/<id>/i18n/<lang>.json`, found by the build. */
+function fromConnectors(files: Record<string, Record<string, string>>): Record<string, string> {
+  return Object.assign({}, ...Object.values(files));
+}
+const frAll: Record<string, string> = {
+  ...fr,
+  ...fromConnectors(
+    import.meta.glob<Record<string, string>>('../../../../connectors/*/i18n/fr.json', {
+      eager: true,
+      import: 'default',
+    }),
+  ),
+};
+const enAll: Record<string, string> = {
+  ...en,
+  ...fromConnectors(
+    import.meta.glob<Record<string, string>>('../../../../connectors/*/i18n/en.json', {
+      eager: true,
+      import: 'default',
+    }),
+  ),
+};
+const dicts: Record<Lang, Record<string, string>> = { fr: frAll, en: enAll };
 
 function initialLang(): Lang {
   try {
@@ -27,6 +50,11 @@ export function setLang(lang: Lang) {
   document.documentElement.lang = lang;
 }
 
+/** Whether `lang` has a string for `key` (the app's own or a connector's). */
+export function hasKey(key: string, lang: Lang): boolean {
+  return key in dicts[lang];
+}
+
 /** The translation of `key`, or `fallback` when the key does not exist. */
 export function tOr(key: string, fallback: string): string {
   const v = t(key as Key);
@@ -34,7 +62,7 @@ export function tOr(key: string, fallback: string): string {
 }
 
 export function t(key: Key, params: Record<string, string | number> = {}): string {
-  const s = dicts[i18n.lang][key] ?? fr[key] ?? key;
+  const s = dicts[i18n.lang][key] ?? frAll[key] ?? key;
   return s.replace(/\{(\w+)\}/g, (_, k) => (k in params ? String(params[k]) : `{${k}}`));
 }
 

@@ -1,0 +1,23 @@
+{
+  "$comment": "Entry ids and source samples replayed by the app and the server tests.",
+  "cases": [
+    {
+      "name": "activity",
+      "args": {
+        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "uid": "123456789"
+      },
+      "expected": "1e0e109f-d8de-8db1-a3bf-d43813c190fe"
+    }
+  ],
+  "sources": [
+    {
+      "source": {
+        "trace": "fit",
+        "uid": "strava:1",
+        "from": "strava",
+        "h": "x"
+      }
+    }
+  ]
+}

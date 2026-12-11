@@ -1,4 +1,4 @@
-//! The connector manifests and the id fixtures shared with the app (`connectors/`, at the root of the repository):
+//! The connector manifests and the id fixtures shared with the app (`connectors/<id>/`, at the root of the repository):
 //! the server must name an entry exactly as the manifest says and as the app does.
 
 use lifelog_server::{calendar, dedupe, forges, health, lichess, name_uuid, strava};
@@ -17,17 +17,38 @@ fn json(path: &str) -> Value {
 
 fn manifests() -> Vec<Value> {
     let mut out = Vec::new();
-    for f in std::fs::read_dir(dir().join("manifests")).unwrap() {
+    for f in std::fs::read_dir(dir()).unwrap() {
         let p = f.unwrap().path();
-        if p.extension().is_some_and(|e| e == "json") {
+        if p.join("manifest.json").is_file() {
             out.push(json(&format!(
-                "manifests/{}",
+                "{}/manifest.json",
                 p.file_name().unwrap().to_str().unwrap()
             )));
         }
     }
     out.sort_by_key(|m| m["id"].as_str().unwrap().to_string());
     out
+}
+
+/// The fixtures of every connector (`<id>/fixtures.json`), as `{cases, sources}` with the connector added.
+fn fixtures() -> Value {
+    let (mut cases, mut sources) = (Vec::new(), Vec::new());
+    for m in manifests() {
+        let id = m["id"].as_str().unwrap();
+        let path = format!("{id}/fixtures.json");
+        if !dir().join(&path).is_file() {
+            continue;
+        }
+        let own = json(&path);
+        for (list, into) in [("cases", &mut cases), ("sources", &mut sources)] {
+            for c in own[list].as_array().unwrap() {
+                let mut c = c.clone();
+                c["connector"] = id.into();
+                into.push(c);
+            }
+        }
+    }
+    serde_json::json!({"cases": cases, "sources": sources})
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -99,7 +120,7 @@ fn schedules_match_the_code() {
 
 #[test]
 fn the_server_names_entries_like_the_fixtures() {
-    let fixtures = json("fixtures/ids.json");
+    let fixtures = fixtures();
     let mut checked = 0;
     for c in fixtures["cases"].as_array().unwrap() {
         let connector = s(c, "connector");
@@ -114,7 +135,7 @@ fn the_server_names_entries_like_the_fixtures() {
 
 #[test]
 fn the_recipe_in_the_manifest_gives_the_fixtures() {
-    let fixtures = json("fixtures/ids.json");
+    let fixtures = fixtures();
     for m in manifests() {
         let ids = &m["ids"];
         for c in fixtures["cases"]
@@ -166,7 +187,7 @@ fn overlaps_match_the_code() {
 
 #[test]
 fn source_shapes_and_dedupe_ranks_match_the_code() {
-    let fixtures = json("fixtures/ids.json");
+    let fixtures = fixtures();
     let all = manifests();
     for sample in fixtures["sources"].as_array().unwrap() {
         let connector = s(sample, "connector");
@@ -191,15 +212,10 @@ fn source_shapes_and_dedupe_ranks_match_the_code() {
     }
 }
 
-/// The server embeds every manifest of the shared directory (`server/src/manifests` is a link to it).
+/// The server embeds every manifest of the shared directory (build.rs finds them).
 #[test]
 fn every_manifest_is_embedded() {
-    let n = std::fs::read_dir(dir().join("manifests")).unwrap().count();
-    assert_eq!(
-        n,
-        lifelog_server::manifest::all().len(),
-        "add the new manifest to FILES in server/src/manifest.rs"
-    );
+    assert_eq!(manifests().len(), lifelog_server::manifest::all().len());
 }
 
 /// The order that settles an ambiguous source is the app's.

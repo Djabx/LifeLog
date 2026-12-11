@@ -1,0 +1,51 @@
+{
+  "$comment": "Entry ids and source samples replayed by the app and the server tests.",
+  "cases": [
+    {
+      "name": "plain",
+      "args": {
+        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "uid": "abc@example.com",
+        "recurrence": null,
+        "epoch": 0
+      },
+      "expected": "109dd4c5-ad0d-8ff0-8a81-f0eeaf488560"
+    },
+    {
+      "name": "recurrence",
+      "args": {
+        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "uid": "abc@example.com",
+        "recurrence": "20261201T100000Z",
+        "epoch": 0
+      },
+      "expected": "c7931c9c-d933-8fb4-a063-811495aa04f3"
+    },
+    {
+      "name": "epoch 2",
+      "args": {
+        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "uid": "abc@example.com",
+        "recurrence": null,
+        "epoch": 2
+      },
+      "expected": "f6548abd-8056-88a2-bb45-498d9ca03803"
+    }
+  ],
+  "sources": [
+    {
+      "source": {
+        "feed": "f1",
+        "cal": "Perso",
+        "uid": "abc@example.com",
+        "note": "Dentiste"
+      }
+    },
+    {
+      "source": {
+        "cal": "import.ics",
+        "uid": "abc@example.com"
+      }
+    }
+  ]
+}

@@ -1,10 +1,9 @@
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
-import { fr } from '../i18n/fr';
-import { en } from '../i18n/en';
+import { hasKey } from '../i18n/index.svelte';
 import { PUZZLE_TOKEN_PAGE } from '../io/lichess';
 import { accountConnectors, connectorsOf, formDefaults, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
-import fixtures from './fixtures/ids.json';
+import { fixtures } from './fixtures';
 import schema from './manifest.schema.json';
 import { LINK_HOOKS, submitBody, TRANSFORMS } from './form-hooks';
 import { ICLOUD } from '../caldav';
@@ -65,6 +64,21 @@ describe('connector manifests', () => {
       'strava',
       'trace',
     ]);
+  });
+
+  it('keeps the strings of a connector in its own namespace, in both languages', () => {
+    const files = import.meta.glob<Record<string, string>>('../../../../connectors/*/i18n/*.json', {
+      eager: true,
+      import: 'default',
+    });
+    const byId: Record<string, Record<string, string[]>> = {};
+    for (const [path, strings] of Object.entries(files)) {
+      const [id, , lang] = path.split('/').slice(-3);
+      (byId[id] ??= {})[lang.replace('.json', '')] = Object.keys(strings).sort();
+      for (const k of Object.keys(strings)) expect(k.startsWith(`${id}.`) || k.startsWith(`serr.${id}.`), k).toBe(true);
+    }
+    expect(Object.keys(byId)).toContain('steam');
+    for (const [id, langs] of Object.entries(byId)) expect(langs.fr, id).toEqual(langs.en);
   });
 
   it('knows which connectors keep accounts from the manifest alone', () => {
@@ -128,8 +142,8 @@ describe('connector manifests', () => {
         ]),
       ].filter(Boolean) as string[];
       for (const k of texts) {
-        expect(k in fr, `${m.id}: ${k} in fr`).toBe(true);
-        expect(k in en, `${m.id}: ${k} in en`).toBe(true);
+        expect(hasKey(k, 'fr'), `${m.id}: ${k} in fr`).toBe(true);
+        expect(hasKey(k, 'en'), `${m.id}: ${k} in en`).toBe(true);
       }
       // What fields point at exists: the choices they depend on, what a button sets, the body sent, the hooks.
       const choice = (k: string) => f.fields.find((y) => y.key === k)?.type === 'choice';

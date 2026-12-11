@@ -1,6 +1,7 @@
 //! Steam read through a fake Web API, with the generic accounts of `accounts.rs`: the form of the
 //! manifest checked, the key kept sealed, achievements and playtime as entries, no duplicates.
 
+#[path = "../../../../server/tests/common/mod.rs"]
 mod common;
 
 use axum::extract::{Query, Request, State};

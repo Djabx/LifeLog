@@ -19,9 +19,11 @@ pub mod lichess;
 pub mod look;
 pub mod manifest;
 pub mod outhooks;
-pub mod steam;
 pub mod strava;
 pub mod traces;
+
+// The connectors that live in `../connectors/<id>/server` (see build.rs).
+include!(concat!(env!("OUT_DIR"), "/connector_modules.rs"));
 
 use axum::extract::Request;
 use axum::http::{header, HeaderValue};
