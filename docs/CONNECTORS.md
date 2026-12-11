@@ -58,9 +58,12 @@ Outgoing webhooks and inbound webhooks are not connectors (yet).
    (upload → `analyzed` → `run` → status), as `health` and `strava` do.
 6. **Errors**: use coded errors (`error::coded("<id>.<what>", text)`, values in `args`) and add a
    `serr.<code>` text in both languages: the app translates them.
-7. **App**: if the connector has a form, the account screen uses `ConnectorForm` (or `AccountForm` when the
-   manifest has `submit`) with the manifest's `form`; only a screen that needs more (listing calendars after
-   the account is checked, a file preview) is written by hand. Source names and icons, tags and the tracker-form button come from the manifest.
+7. **App**: a connector with generic accounts (4a) needs no screen: Settings → External accounts lists its
+   accounts (`ConnectorAccounts`), the picker adds one with `AccountForm`, and the tracker form draws its
+   links with `ConnectorLinks` (from `settings`). Otherwise, if the connector has a form, the account screen uses
+   `ConnectorForm` (or `AccountForm` when the manifest has `submit`) with the manifest's `form`; only a screen that
+   needs more (listing calendars after the account is checked, a file preview) is written by hand. Source names and
+   icons, tags and the tracker-form button come from the manifest.
 8. **Tests** (coverage target 80 %): the shared fixtures, the connector's own reading (server tests with a
    fake HTTP server; see `server/tests/forges.rs`), idempotence (reading twice adds nothing), and that
    trashed/erased entries do not come back.
