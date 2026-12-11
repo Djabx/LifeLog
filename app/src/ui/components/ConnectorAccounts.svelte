@@ -25,6 +25,7 @@
     name: string;
     last_sync_at: string | null;
     last_error: string | null;
+    stats?: Record<string, number> | null;
     links: Link[];
   }
   let {
@@ -63,12 +64,15 @@
     count = Object.values(accounts).reduce((n, a) => n + a.length, 0);
   });
 
-  const sub = (a: Account) =>
-    !a.links.length
-      ? t('accounts.unused')
-      : a.last_sync_at
-        ? t('accounts.lastRead', { when: fmtDateTime(a.last_sync_at) })
-        : t('accounts.neverRead');
+  /** When it was read, how it went (the figures the connector keeps, worded by its manifest) and what failed. */
+  function sub(m: Manifest, a: Account): string {
+    const when = a.last_sync_at
+      ? t('accounts.lastRead', { when: fmtDateTime(a.last_sync_at) })
+      : t('accounts.neverRead');
+    const error = lastError(a.last_error);
+    const figures = m.stats && a.stats ? t(m.stats as Key, a.stats) : '';
+    return [!a.links.length ? t('accounts.unused') : when, error ? `⚠️ ${error}` : figures].filter(Boolean).join(' · ');
+  }
 
   async function syncNow(m: Manifest, a: Account) {
     try {
@@ -143,7 +147,7 @@
       lookKey={m.source.key}
       icon={lookOf(m.source.key)?.icon || m.icon}
       name={`${lookOf(m.source.key)?.label || label(m)} · ${a.name}`}
-      sub={sub(a)}
+      sub={sub(m, a)}
       feeds={a.links.map((l) => ({ id: l.tracker_id, name: trackerName(l.tracker_id), error }))}
       defaultName={`${label(m)} · ${a.name}`}
       defaultIcon={m.icon}

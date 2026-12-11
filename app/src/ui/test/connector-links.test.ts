@@ -133,6 +133,22 @@ describe('ConnectorLinks', () => {
 });
 
 describe('Settings: accounts of a connector described by its manifest', () => {
+  it('tells how the last reading went on the row, and what failed', async () => {
+    (accounts[0] as Record<string, unknown>).links = [link()];
+    (accounts[0] as Record<string, unknown>).last_sync_at = '2026-12-11T10:00:00.000Z';
+    (accounts[0] as Record<string, unknown>).stats = { games: 12, links: 1, added: 5, erased: 0 };
+    const { unmount } = render(ConnectorAccounts, {});
+    expect(await screen.findByText(/12 games read, 1 tracker\(s\) linked, 5 entries added/)).toBeInTheDocument();
+    unmount();
+    (accounts[0] as Record<string, unknown>).last_error = JSON.stringify({
+      code: 'steam.private',
+      args: {},
+      text: 'x',
+    });
+    render(ConnectorAccounts, {});
+    expect((await screen.findAllByText(/Make your Steam profile/)).length).toBeGreaterThan(0);
+  });
+
   it('links a counter from the account, with the settings of the manifest', async () => {
     app.trackers = [{ id: 't9', name: 'Games', icon: '🎮', archived_at: null } as Tracker];
     const user = userEvent.setup();

@@ -174,6 +174,7 @@ pub async fn sync<R: Reader>(state: &AppState, acc: &Account) -> Result<Option<V
     state.engine.record(R::ID, &acc.id, result.is_ok());
     match &result {
         Ok(stats) => {
+            tracing::info!("{} read for {}: {stats}", R::ID, acc.name);
             state
                 .db
                 .connector_account_synced(&acc.id, None, Some(stats))
