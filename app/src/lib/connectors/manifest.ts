@@ -31,8 +31,38 @@ export interface Match {
   differs?: Record<string, string>;
 }
 
+/** A field of a connector's account form (see `ConnectorForm.svelte`). Texts are i18n keys. */
+export interface FormField {
+  key: string;
+  type: 'text' | 'secret' | 'checkbox';
+  label: string;
+  required?: boolean;
+  maxlength?: number;
+  autocapitalize?: 'off';
+  /** Under the field. */
+  help?: string;
+  /** Instead of `help` when a secret is already kept by the server (leave empty to keep it). */
+  help_stored?: string;
+  link?: { label: string; url: string };
+  /** Before the label of a checkbox. */
+  icon?: string;
+  default?: boolean;
+  /** The field is only valid when another (a secret) has a value, or is already stored. */
+  needs?: { field: string; message: string };
+}
+
+export interface Form {
+  intro?: string;
+  outro?: string;
+  fields: FormField[];
+  /** Groups of checkboxes of which at least one must be on. */
+  at_least_one?: string[][];
+}
+
 export interface Manifest {
   id: string;
+  /** The form to add or edit an account, for a connector that has accounts. */
+  form?: Form;
   kinds: Kind[];
   icon: string;
   /** i18n key of the name shown for this source when the user did not name it (null: named per account). */
@@ -121,4 +151,9 @@ export function sourceKindSql(column = 'source'): string {
       return `WHEN ${all.join(' AND ') || '1'} THEN ${lit(m.id)}`;
     });
   return `CASE WHEN json_valid(${column}) THEN CASE ${cases.join(' ')} END END`;
+}
+
+/** What a form starts with: empty text, and the checkboxes at their default. */
+export function formDefaults(form: Form): Record<string, string | boolean> {
+  return Object.fromEntries(form.fields.map((f) => [f.key, f.type === 'checkbox' ? (f.default ?? false) : '']));
 }

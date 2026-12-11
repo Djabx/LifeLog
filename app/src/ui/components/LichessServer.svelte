@@ -4,11 +4,12 @@
   import { db } from '../../lib/db/client';
   import { api, syncNow } from '../../lib/sync/client';
   import { fmtDateTime, i18n, t } from '../../lib/i18n/index.svelte';
-  import { PUZZLE_TOKEN_PAGE } from '../../lib/io/lichess';
   import { trackerFor, type Backend } from '../../lib/lichess';
   import { go } from '../../lib/router.svelte';
   import { lookOf } from '../../lib/sources.svelte';
   import SourceRow from './SourceRow.svelte';
+  import ConnectorForm from './ConnectorForm.svelte';
+  import { formDefaults, MANIFESTS } from '../../lib/connectors/manifest';
 
   /**
    * The Lichess account when there is a server: the server reads it (games and puzzles) every
@@ -33,10 +34,9 @@
     has = !!account;
   });
   let open = $state(false);
-  let name = $state('');
-  let token = $state('');
-  let games = $state(true);
-  let puzzles = $state(false);
+  const form = MANIFESTS.lichess.form!;
+  let values = $state<Record<string, string | boolean>>(formDefaults(form));
+  let valid = $state(false);
   let busy = $state(false);
 
   const backend: Backend = {
@@ -60,10 +60,7 @@
   });
 
   function edit() {
-    name = account?.username ?? '';
-    token = '';
-    games = account ? !!account.games_tracker : true;
-    puzzles = account ? !!account.puzzles_tracker : false;
+    values = { ...formDefaults(form), username: account?.username ?? '', ...(account ? { games: !!account.games_tracker, puzzles: !!account.puzzles_tracker } : {}) };
     open = true;
   }
 
@@ -76,13 +73,13 @@
   async function save() {
     busy = true;
     try {
-      const g = await target('game', games, account?.games_tracker);
-      const p = await target('puzzle', puzzles, account?.puzzles_tracker);
+      const g = await target('game', values.games === true, account?.games_tracker);
+      const p = await target('puzzle', values.puzzles === true, account?.puzzles_tracker);
       // The trackers just made reach the server with the next synchronisation.
       await syncNow();
       const res = await api<{ account: Account }>('/api/v1/lichess', {
         method: 'PUT',
-        json: { username: name.trim(), token: token.trim(), games_tracker: g, puzzles_tracker: p, lang: i18n.lang },
+        json: { username: String(values.username).trim(), token: String(values.token).trim(), games_tracker: g, puzzles_tracker: p, lang: i18n.lang },
       });
       account = res.account;
       open = false;
@@ -123,7 +120,6 @@
   }
 
   const trackerOf = (id: string | null) => app.trackers.find((x) => x.id === id);
-  const needsToken = $derived(puzzles && !token.trim() && !account?.has_token);
 </script>
 
 <!-- A row of the accounts list (it renders inside the list of ExternalAccounts). -->
@@ -149,19 +145,9 @@
   </SourceRow>
 {:else if open}
   <li class="lich">
-    <p class="small muted" style="margin-top:0">{t('lichess.server.help')}</p>
-    <label class="field"><span>{t('lichess.user')}</span><input type="text" bind:value={name} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="30" /></label>
-    <label class="field"><span>{t('lichess.token')}</span><input type="password" bind:value={token} autocomplete="off" spellcheck="false" maxlength="100" /></label>
-    <p class="small muted">
-      {account?.has_token ? t('lichess.server.tokenKept') : t('lichess.token.help')}
-      <a href={PUZZLE_TOKEN_PAGE} target="_blank" rel="noreferrer">{t('lichess.token.make')}</a>
-    </p>
-    <label class="check"><input type="checkbox" bind:checked={games} /> ♟️ {t('lichess.server.games')}</label>
-    <label class="check"><input type="checkbox" bind:checked={puzzles} /> 🧩 {t('lichess.server.puzzles')}</label>
-    {#if needsToken}<p class="small danger">{t('lichess.needToken')}</p>{/if}
-    <p class="small muted">{t('lichess.rate.help')}</p>
+    <ConnectorForm {form} bind:values bind:valid stored={{ token: !!account?.has_token }} />
     <div class="row">
-      <button class="btn primary" disabled={busy || !name.trim() || needsToken || (!games && !puzzles)} onclick={save}>{t('lichess.save')}</button>
+      <button class="btn primary" disabled={busy || !valid} onclick={save}>{t('lichess.save')}</button>
       <button class="btn" disabled={busy} onclick={() => { open = false; ondone(); }}>{t('common.cancel')}</button>
     </div>
   </li>
@@ -170,5 +156,4 @@
 <style>
   .lich { display: grid; gap: 6px; }
   .lich .row { flex-wrap: wrap; align-items: center; }
-  .check { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 </style>
