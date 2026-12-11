@@ -14,6 +14,7 @@
 pub mod remote;
 pub mod routes;
 
+use crate::connector::Live;
 use crate::db::{now, ChangeSet, Db, Row};
 use crate::error::coded;
 use crate::iso;
@@ -404,12 +405,12 @@ pub async fn sync(state: &AppState, acc: &Link) -> Result<Option<Stats>> {
 
 /// [`sync`], or with `reset` a reimport (see [`reset_plan`]).
 pub async fn sync_with(state: &AppState, acc: &Link, reset: bool) -> Result<Option<Stats>> {
-    if !crate::lock(&state.forges_running).insert(acc.id.clone()) {
+    let Some(_guard) = state.engine.guard(ID, &acc.id) else {
         return Ok(None);
-    }
+    };
     let started = Utc::now();
     let result = read(state, acc, started, reset).await;
-    crate::lock(&state.forges_running).remove(&acc.id);
+    state.engine.record(ID, &acc.id, result.is_ok());
     let (error, stats, resume) = match &result {
         Ok(s) => (None, Some(json!(s)), Some(iso(started))),
         Err(e) => {
@@ -426,22 +427,39 @@ pub async fn sync_with(state: &AppState, acc: &Link, reset: bool) -> Result<Opti
 
 /// Whether a reading of this link is running.
 pub fn running(state: &AppState, id: &str) -> bool {
-    crate::lock(&state.forges_running).contains(id)
+    state.engine.running(ID, id)
 }
 
-/// Reads every link, forever.
-pub async fn run(state: AppState) {
-    tokio::time::sleep(Duration::from_secs(90)).await;
-    loop {
-        match state.db.all_forge_links().await {
-            Ok(list) => {
-                for a in list {
-                    let _ = sync(&state, &a).await;
-                }
-            }
-            Err(e) => tracing::warn!("forges: {e:#}"),
-        }
-        tokio::time::sleep(INTERVAL).await;
+/// The id of the connector in its manifest.
+pub(crate) const ID: &str = "forge";
+
+/// Forge accounts, read every [`INTERVAL`] (see `connector::run`).
+pub struct Connector;
+
+impl Live for Connector {
+    fn id(&self) -> &'static str {
+        ID
+    }
+    fn interval(&self) -> Duration {
+        INTERVAL
+    }
+    fn first_delay(&self) -> Duration {
+        Duration::from_secs(90)
+    }
+    async fn accounts(&self, state: &AppState) -> Result<Vec<String>> {
+        Ok(state
+            .db
+            .all_forge_links()
+            .await?
+            .into_iter()
+            .map(|l| l.id)
+            .collect())
+    }
+    async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
+        let Some(link) = state.db.forge_link_by_id(account).await? else {
+            return Ok(());
+        };
+        self::sync(state, &link).await.map(|_| ())
     }
 }
 
@@ -633,6 +651,18 @@ impl Db {
         self.forge_link(user_id, &id)
             .await?
             .ok_or_else(|| anyhow!("forge link not saved"))
+    }
+
+    pub async fn forge_link_by_id(&self, id: &str) -> Result<Option<Link>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{LINK_SELECT} WHERE l.id = $1"
+        )))
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .as_ref()
+        .map(link_from)
+        .transpose()
     }
 
     pub async fn forge_link(&self, user_id: &str, id: &str) -> Result<Option<Link>> {

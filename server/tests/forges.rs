@@ -921,3 +921,45 @@ async fn erased_commits_are_remembered_until_a_reimport() {
     );
     assert_eq!(entries(&c, "t1").await.len(), 2);
 }
+
+#[tokio::test]
+async fn the_engine_reads_forge_links_and_waits_after_failures() {
+    use lifelog_server::connector::round;
+    let server = forges().await;
+    let (state, c) = signed_in(&server).await;
+    let gh = account(
+        &c,
+        json!({ "kind": "github", "url": "ghe.example.org", "token": "gh-limited" }),
+    )
+    .await;
+    let a = link(&c, "t1", &gh, json!({ "emails": ["alex@example.org"] })).await;
+    let id = a["id"].as_str().unwrap();
+    // The first reading failed (rate limit): the next round reads it again, and when that
+    // fails too the link waits a round. The error stays shown.
+    assert!(state.engine.due("forge", id));
+    round(&state, &lifelog_server::forges::Connector).await;
+    let l = state.db.forge_link_by_id(id).await.unwrap().unwrap();
+    assert!(l.last_error.is_some());
+    assert!(state.db.forge_link_by_id("nope").await.unwrap().is_none());
+    assert!(!state.engine.due("forge", id));
+    assert!(state.engine.due("forge", id));
+    // Forgetting it (a manual reading) ends the wait.
+    round(&state, &lifelog_server::forges::Connector).await;
+    assert!(!state.engine.due("forge", id));
+    state.engine.forget("forge", id);
+    assert!(state.engine.due("forge", id));
+    // Deleting the account ends the wait of its links too.
+    round(&state, &lifelog_server::forges::Connector).await;
+    round(&state, &lifelog_server::forges::Connector).await;
+    assert!(!state.engine.due("forge", id));
+    let (st, _, _) = c
+        .req(
+            "DELETE",
+            &format!("/api/v1/forge-accounts/{}", gh["id"].as_str().unwrap()),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(state.engine.due("forge", id));
+}
