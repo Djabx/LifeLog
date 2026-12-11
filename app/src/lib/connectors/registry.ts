@@ -1,0 +1,40 @@
+import type { Component } from 'svelte';
+import type { Key } from '../i18n/fr';
+
+/** The arguments an entry id is computed from (see `ids` in the manifest and the shared fixtures). */
+export type IdArgs = Record<string, string | number | null>;
+
+/** What a connector adds to the app, on top of its manifest: `connectors/<id>/app/index.ts`. */
+export interface ConnectorApp {
+  /** A file the user picks in Settings > Import, read by a screen of this connector. */
+  fileImport?: {
+    /**
+     * How sure the connector is that the file is its own: 0 = not mine, higher wins.
+     * `entries` is the content of a zip (`null` when it could not be read), empty for anything else.
+     */
+    claims(kind: 'zip' | 'xml', entries: { name: string }[] | null): number;
+    /** The screen that runs the import. */
+    Screen: Component<{ file: File; onclose: () => void }>;
+    /** Said when there is no server to run it on. */
+    needsServer: Key;
+  };
+  /** Computes the id of an entry of this connector, as the manifest and the server do. */
+  eventId?(args: IdArgs): Promise<string>;
+}
+
+const modules = import.meta.glob<{ default: ConnectorApp }>('../../../../connectors/*/app/index.ts', { eager: true });
+
+/** The app part of every connector that has one, by connector id: the core never names a connector. */
+export const APPS: Record<string, ConnectorApp> = Object.fromEntries(
+  Object.entries(modules).map(([path, m]) => [path.split('/').slice(-3)[0], m.default]),
+);
+
+/** The connector that wants a file the most (`undefined`: none does). */
+export function importerOf(kind: 'zip' | 'xml', entries: { name: string }[] | null) {
+  let best: { id: string; claim: number } | undefined;
+  for (const [id, a] of Object.entries(APPS)) {
+    const claim = a.fileImport?.claims(kind, entries) ?? 0;
+    if (claim > (best?.claim ?? 0)) best = { id, claim };
+  }
+  return best ? { id: best.id, ...APPS[best.id].fileImport! } : undefined;
+}

@@ -548,7 +548,7 @@ export const en: Record<CoreKey, string> = {
   'settings.import.mixed':
     'Several files were chosen, but they are not all GPX / TCX / FIT tracks: only the first one is imported.',
   'settings.import.unknown':
-    'Unrecognized file: choose a LifeLog backup (.lifelog.zip, .lifelog.sqlite, .json) or an Apple Health export (export.zip).',
+    'Unrecognized file: choose a LifeLog backup (.lifelog.zip, .lifelog.sqlite, .json) an Apple Health export (export.zip), a Strava export or GPX/TCX/FIT files.',
   'settings.import.done': 'Import done: {inserted} added, {updated} updated, {ignored} skipped.',
   'settings.archived': 'Archived trackers',
   'settings.trash': 'Trash',
