@@ -51,6 +51,7 @@ async fn main() -> anyhow::Result<()> {
         state.clone(),
         lifelog_server::lichess::Connector,
     ));
+    lifelog_server::accounts::spawn_all(&state);
     let app = lifelog_server::router(state);
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     tracing::info!("LifeLog écoute sur http://{listen}");

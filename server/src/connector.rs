@@ -10,6 +10,7 @@
 use crate::db::{ChangeSet, Db, Row};
 use crate::AppState;
 use anyhow::Result;
+use serde_json::Value;
 use sqlx::Row as _;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -147,7 +148,91 @@ pub struct NewEntry {
     pub row: Row,
 }
 
+/// An entry a connector brings, at `at_ms`: `measures` go to the tracker's `fields` in their order (a
+/// missing one leaves its field empty), `source` is the entry's `event.source`.
+pub struct Entry<'a> {
+    pub tracker: &'a str,
+    pub id: &'a str,
+    pub at_ms: i64,
+    pub fields: &'a [String],
+    pub measures: &'a [Option<f64>],
+    pub note: &'a str,
+    pub source: &'a Value,
+}
+
+/// The row of an [`Entry`].
+pub fn entry_row(state: &AppState, e: &Entry) -> Row {
+    use chrono::{Offset, TimeZone};
+    let Entry {
+        tracker,
+        id,
+        at_ms,
+        fields,
+        measures,
+        note,
+        source,
+    } = *e;
+    let at = chrono::Utc
+        .timestamp_millis_opt(at_ms)
+        .single()
+        .unwrap_or_else(chrono::Utc::now);
+    let offset = i64::from(
+        state
+            .config
+            .timezone
+            .offset_from_utc_datetime(&at.naive_utc())
+            .fix()
+            .local_minus_utc()
+            / 60,
+    );
+    let mut m = serde_json::Map::new();
+    for (f, v) in fields.iter().zip(measures) {
+        if let Some(v) = v {
+            m.insert(f.clone(), serde_json::json!(v));
+        }
+    }
+    let mut row = Row::new();
+    row.insert("id".into(), serde_json::json!(id));
+    row.insert("tracker_id".into(), serde_json::json!(tracker));
+    row.insert("occurred_at".into(), serde_json::json!(crate::iso(at)));
+    row.insert("tz_offset".into(), serde_json::json!(offset));
+    row.insert(
+        "measures".into(),
+        if m.is_empty() {
+            Value::Null
+        } else {
+            serde_json::json!(Value::Object(m).to_string())
+        },
+    );
+    row.insert("note".into(), serde_json::json!(note));
+    row.insert("ended_at".into(), Value::Null);
+    row.insert("source".into(), serde_json::json!(source.to_string()));
+    row.insert(
+        "created_at".into(),
+        serde_json::json!(crate::iso(chrono::Utc::now())),
+    );
+    row.insert("updated_at".into(), serde_json::json!(state.hlc.now()));
+    row.insert("deleted_at".into(), Value::Null);
+    row.insert(
+        "device_id".into(),
+        serde_json::json!(crate::hlc::SERVER_DEVICE),
+    );
+    row
+}
+
 impl Db {
+    /// The ids of the fields of a tracker, in their order.
+    pub async fn tracker_field_ids(&self, user_id: &str, tracker_id: &str) -> Result<Vec<String>> {
+        Ok(sqlx::query("SELECT id FROM tracker_field WHERE user_id = $1 AND tracker_id = $2 AND deleted_at IS NULL ORDER BY sort_order, id")
+            .bind(user_id)
+            .bind(tracker_id)
+            .fetch_all(&self.pool)
+            .await?
+            .iter()
+            .map(|r| r.get::<String, _>("id"))
+            .collect())
+    }
+
     /// Ids of all the entries of a tracker, trashed ones included.
     pub async fn tracker_event_ids(
         &self,

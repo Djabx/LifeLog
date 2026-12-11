@@ -61,7 +61,10 @@ pub struct Dedupe {
     pub rank: u8,
 }
 
-/// A field of a manifest `settings` form: all the server needs of it is its key, its type and its start value.
+/// What `clean` gives: the plain values and the secrets, apart.
+type Cleaned = (Map<String, Value>, Map<String, Value>);
+
+/// A field of a manifest form: all the server needs of it is its key, type, start value and rules.
 #[derive(Debug, Deserialize)]
 struct Field {
     key: String,
@@ -69,10 +72,24 @@ struct Field {
     kind: String,
     #[serde(default)]
     default: Value,
+    #[serde(default)]
+    required: bool,
+    #[serde(default)]
+    options: Vec<FieldOption>,
+}
+
+#[derive(Debug, Deserialize)]
+struct FieldOption {
+    value: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct Schedule {
+    interval_min: u64,
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct Settings {
+struct Form {
     #[serde(default)]
     fields: Vec<Field>,
 }
@@ -82,61 +99,110 @@ pub struct Manifest {
     pub id: &'static str,
     source: Source,
     dedupe: Option<Dedupe>,
+    /// The account form (what identifies the account, and its secrets).
     #[serde(default)]
-    settings: Settings,
+    form: Form,
+    #[serde(default)]
+    schedule: Option<Schedule>,
+    /// What can be chosen for each thing read (a linked calendar, a Steam link to a tracker).
+    #[serde(default)]
+    settings: Form,
 }
 
-/// The settings a user sent for a connector's things, checked against the `settings` of its manifest:
-/// only the fields it declares are kept, with the right type (text is trimmed and an empty one
-/// is left out), and what is missing takes the manifest's default. Not valid: says which field.
-pub fn clean_settings(connector: &str, input: &Value) -> Result<Map<String, Value>, String> {
-    let m = all()
-        .iter()
-        .find(|m| m.id == connector)
-        .ok_or_else(|| format!("unknown connector {connector}"))?;
+/// What a request sent for a form, checked against the fields of the manifest: only the declared
+/// fields are kept, with the right type (text is trimmed and an empty one is left out), what is
+/// missing takes the default, a `required` one must be there, a choice must be one of its options.
+/// `secret` fields come apart, in the second map. Not valid: says which field.
+fn clean(fields: &[Field], input: &Value) -> Result<Cleaned, String> {
     let given = match input {
         Value::Object(o) => o.clone(),
         Value::Null => Map::new(),
-        _ => return Err("settings must be an object".into()),
+        _ => return Err("the values must be an object".into()),
     };
-    let mut out = Map::new();
-    for f in &m.settings.fields {
+    let (mut open, mut secret) = (Map::new(), Map::new());
+    for f in fields {
+        if f.kind == "note" {
+            continue;
+        }
         let v = given
             .get(&f.key)
             .filter(|v| !v.is_null())
             .unwrap_or(&f.default);
-        match (f.kind.as_str(), v) {
-            ("checkbox", Value::Bool(_)) => {
-                out.insert(f.key.clone(), v.clone());
-            }
-            ("checkbox", Value::Null) => {
-                out.insert(f.key.clone(), Value::Bool(false));
-            }
+        let value = match (f.kind.as_str(), v) {
+            ("checkbox", Value::Bool(_)) => Some(v.clone()),
             ("text" | "secret" | "choice", Value::String(s)) => {
                 let s = s.trim();
-                if !s.is_empty() {
-                    out.insert(f.key.clone(), Value::String(s.chars().take(500).collect()));
+                if f.kind == "choice" && !f.options.iter().any(|o| o.value == s) {
+                    return Err(format!("{} is not one of the choices", f.key));
                 }
+                (!s.is_empty()).then(|| Value::String(s.chars().take(500).collect()))
             }
-            (_, Value::Null) => {}
-            (kind, _) => return Err(format!("setting {} must be a {kind} value", f.key)),
+            ("checkbox", Value::Null) => Some(Value::Bool(false)),
+            (_, Value::Null) => None,
+            (kind, _) => return Err(format!("{} must be a {kind} value", f.key)),
+        };
+        if let Some(value) = value {
+            if f.kind == "secret" {
+                secret.insert(f.key.clone(), value);
+            } else {
+                open.insert(f.key.clone(), value);
+            }
+        }
+        if f.required && !open.contains_key(&f.key) && !secret.contains_key(&f.key) {
+            return Err(format!("{} is required", f.key));
         }
     }
-    Ok(out)
+    Ok((open, secret))
 }
 
-const FILES: [&str; 6] = [
+fn manifest(connector: &str) -> Result<&'static Manifest, String> {
+    all()
+        .iter()
+        .find(|m| m.id == connector)
+        .ok_or_else(|| format!("unknown connector {connector}"))
+}
+
+/// The settings sent for a connector's things (a linked calendar, a Steam link), checked against
+/// the `settings` of its manifest.
+pub fn clean_settings(connector: &str, input: &Value) -> Result<Map<String, Value>, String> {
+    Ok(clean(&manifest(connector)?.settings.fields, input)?.0)
+}
+
+/// What a request sent for a connector's account, checked against the `form` of its manifest:
+/// the plain values, and the secrets (to be sealed) apart.
+pub fn clean_account(connector: &str, input: &Value) -> Result<Cleaned, String> {
+    clean(&manifest(connector)?.form.fields, input)
+}
+
+/// How often the manifest says a live connector is read (an hour when it says nothing).
+pub fn interval(connector: &str) -> std::time::Duration {
+    let minutes = manifest(connector)
+        .ok()
+        .and_then(|m| m.schedule.as_ref())
+        .map_or(60, |s| s.interval_min);
+    std::time::Duration::from_secs(minutes * 60)
+}
+
+/// Whether the manifest knows this connector (and so its routes may serve it).
+pub fn exists(connector: &str) -> bool {
+    manifest(connector).is_ok()
+}
+
+const FILES: [&str; 7] = [
     include_str!("manifests/calendar.json"),
     include_str!("manifests/forge.json"),
     include_str!("manifests/health.json"),
     include_str!("manifests/lichess.json"),
+    include_str!("manifests/steam.json"),
     include_str!("manifests/strava.json"),
     include_str!("manifests/trace.json"),
 ];
 
 /// Which connector wins when a source matches several (a malformed one): the same order as
 /// `PRIORITY` in `manifest.ts` (a test keeps them equal).
-pub const PRIORITY: [&str; 6] = ["forge", "health", "strava", "trace", "lichess", "calendar"];
+pub const PRIORITY: [&str; 7] = [
+    "forge", "health", "strava", "trace", "lichess", "steam", "calendar",
+];
 
 /// Every connector, best first (see [`PRIORITY`]).
 pub fn all() -> &'static [Manifest] {

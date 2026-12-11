@@ -1,0 +1,552 @@
+//! Steam read through a fake Web API, with the generic accounts of `accounts.rs`: the form of the
+//! manifest checked, the key kept sealed, achievements and playtime as entries, no duplicates.
+
+mod common;
+
+use axum::extract::{Query, Request, State};
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::routing::any;
+use axum::{Json, Router};
+use common::https::Server;
+use common::*;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+type Game = (u64, &'static str, u64, i64);
+
+#[derive(Clone)]
+struct Steam {
+    /// (appid, name, minutes, last played)
+    games: Arc<Mutex<Vec<Game>>>,
+    private: Arc<Mutex<bool>>,
+    calls: Arc<Mutex<Vec<String>>>,
+}
+
+async fn handle(
+    State(s): State<Steam>,
+    Query(q): Query<HashMap<String, String>>,
+    req: Request,
+) -> impl IntoResponse {
+    let path = req.uri().path().to_string();
+    s.calls.lock().unwrap().push(format!(
+        "{path} {}",
+        q.get("appid").cloned().unwrap_or_default()
+    ));
+    if q.get("key").map(String::as_str) != Some("KEY") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match path.as_str() {
+        "/ISteamUser/ResolveVanityURL/v1/" if q.get("vanityurl").map(String::as_str) == Some("gaben") => {
+            Json(json!({ "response": { "success": 1, "steamid": "76561197960287930" } })).into_response()
+        }
+        "/ISteamUser/ResolveVanityURL/v1/" => Json(json!({ "response": { "success": 42 } })).into_response(),
+        "/ISteamUser/GetPlayerSummaries/v2/" => {
+            Json(json!({ "response": { "players": [{ "personaname": "Gabe" }] } })).into_response()
+        }
+        "/IPlayerService/GetOwnedGames/v1/" => {
+            if *s.private.lock().unwrap() {
+                return Json(json!({ "response": {} })).into_response();
+            }
+            let games: Vec<Value> = s
+                .games
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|(id, name, min, at)| json!({ "appid": id, "name": name, "playtime_forever": min, "rtime_last_played": at }))
+                .collect();
+            Json(json!({ "response": { "game_count": games.len(), "games": games } })).into_response()
+        }
+        "/ISteamUserStats/GetPlayerAchievements/v1/" => match q.get("appid").map(String::as_str) {
+            Some("777") => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            Some("620") => Json(json!({ "playerstats": { "success": true, "achievements": [
+                { "apiname": "ACH_A", "achieved": 1, "unlocktime": 1_795_000_000, "name": "Wake up call" },
+                { "apiname": "ACH_B", "achieved": 0, "unlocktime": 0, "name": "Not yet" },
+                { "apiname": "ACH_C", "achieved": 1, "unlocktime": 1_795_100_000, "name": "Lab rat" }
+            ] } }))
+            .into_response(),
+            // A game without achievements.
+            _ => StatusCode::BAD_REQUEST.into_response(),
+        },
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn setup() -> (Steam, lifelog_server::AppState, Client) {
+    let steam = Steam {
+        games: Arc::new(Mutex::new(vec![
+            (620, "Portal 2", 600, 1_795_100_000),
+            (70, "Half-Life", 90, 1_794_000_000),
+            (999, "Never played", 0, 0),
+        ])),
+        private: Default::default(),
+        calls: Default::default(),
+    };
+    let app = Router::new()
+        .fallback(any(handle))
+        .with_state(steam.clone());
+    let server = Server::start(app).await;
+    let api = server.url("api.steampowered.com", "");
+    let state = state_with_http(|f| f.steam_api = Some(api), server.http.clone()).await;
+    let c = login(&state).await;
+    let mut minutes = field("fm", "play", "Minutes", "min");
+    minutes["sort_order"] = json!(0);
+    let push = json!({ "changes": {
+        "tracker": [
+            tracker("ach", "Achievements", "1795600000000-0000-dev1"),
+            tracker("play", "Playtime", "1795600000000-0000-dev1"),
+        ],
+        "tracker_field": [minutes],
+    } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    // Keep the server alive with the test.
+    std::mem::forget(server);
+    (steam, state, c)
+}
+
+async fn account(c: &Client) -> Value {
+    let (s, v, _) = c
+        .req(
+            "POST",
+            "/api/v1/connectors/steam/accounts",
+            Some(json!({ "steamid": " gaben ", "key": " KEY " })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    v["account"].clone()
+}
+
+/// The account once its reading is over (`since`: the reading must be a new one).
+async fn settled(c: &Client, since: Option<&str>) -> Value {
+    for _ in 0..300 {
+        let (_, v, _) = c
+            .req("GET", "/api/v1/connectors/steam/accounts", None, None)
+            .await;
+        let a = &v["accounts"][0];
+        if a["syncing"] == false
+            && !a["last_sync_at"].is_null()
+            && a["last_sync_at"].as_str() != since
+        {
+            return a.clone();
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the account was never read");
+}
+
+async fn link(c: &Client, account: &str, tracker: &str, settings: Value) -> Value {
+    let (s, v, _) = c
+        .req(
+            "POST",
+            "/api/v1/connectors/steam/links",
+            Some(json!({ "account_id": account, "tracker_id": tracker, "settings": settings })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    v["link"].clone()
+}
+
+async fn events(c: &Client, tracker: &str) -> Vec<Value> {
+    let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+    let mut out: Vec<Value> = v["changes"]["event"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["deleted_at"].is_null() && e["tracker_id"] == tracker)
+        .cloned()
+        .collect();
+    out.sort_by_key(|e| e["occurred_at"].as_str().unwrap().to_string());
+    out
+}
+
+#[tokio::test]
+async fn the_account_is_checked_with_steam_and_its_key_stays_sealed() {
+    let (_steam, _state, c) = setup().await;
+    let a = account(&c).await;
+    // The profile name was turned into the SteamID, and the key never comes back.
+    assert_eq!(a["name"], "Gabe");
+    assert_eq!(a["settings"]["steamid"], "76561197960287930");
+    assert_eq!(a["stored"], json!(["key"]));
+    assert!(!a.to_string().contains("KEY"));
+
+    // What the form of the manifest requires.
+    for (body, why) in [
+        (json!({ "steamid": "x" }), "no key"),
+        (json!({ "key": "KEY" }), "no steamid"),
+        (json!({ "steamid": 12, "key": "KEY" }), "wrong type"),
+        (
+            json!({ "steamid": "nobody-here", "key": "KEY" }),
+            "unknown id",
+        ),
+        (json!({ "steamid": "gaben", "key": "WRONG" }), "bad key"),
+    ] {
+        let (s, v, _) = c
+            .req(
+                "POST",
+                "/api/v1/connectors/steam/accounts",
+                Some(body),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{why}: {v}");
+    }
+    let (s, _, _) = c
+        .req(
+            "POST",
+            "/api/v1/connectors/nope/accounts",
+            Some(json!({})),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _, _) = c
+        .req("GET", "/api/v1/connectors/calendar/accounts", None, None)
+        .await;
+    assert_eq!(
+        s,
+        StatusCode::NOT_FOUND,
+        "a connector that is not served here"
+    );
+}
+
+#[tokio::test]
+async fn achievements_become_dated_entries_once() {
+    let (steam, _state, c) = setup().await;
+    let a = account(&c).await;
+    let l = link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
+    assert_eq!(
+        l["settings"]["what"], "achievements",
+        "the manifest's default"
+    );
+    let acc = settled(&c, None).await;
+    assert_eq!(acc["last_error"], Value::Null);
+    let evs = events(&c, "ach").await;
+    assert_eq!(evs.len(), 2, "{evs:?}");
+    assert_eq!(evs[0]["note"], "Portal 2 — Wake up call");
+    assert_eq!(evs[1]["note"], "Portal 2 — Lab rat");
+    assert!(evs[0]["occurred_at"].as_str().unwrap().starts_with("2026-"));
+    let source: Value = serde_json::from_str(evs[0]["source"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        source,
+        json!({ "steam": "achievement", "uid": "620:ACH_A", "game": "Portal 2" })
+    );
+    // The game that never was played is not asked about.
+    let asked = steam
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.contains("GetPlayerAchievements"))
+        .count();
+    assert_eq!(asked, 2);
+
+    // Reading again: nothing new, and the games not played since are not asked again.
+    let (s, _, _) = c
+        .req(
+            "POST",
+            &format!(
+                "/api/v1/connectors/steam/accounts/{}/sync",
+                a["id"].as_str().unwrap()
+            ),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    settled(&c, acc["last_sync_at"].as_str()).await;
+    assert_eq!(events(&c, "ach").await.len(), 2);
+    let asked = steam
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.contains("GetPlayerAchievements"))
+        .count();
+    assert_eq!(asked, 2);
+}
+
+#[tokio::test]
+async fn playtime_brings_the_totals_then_what_was_played_since() {
+    let (steam, _state, c) = setup().await;
+    let a = account(&c).await;
+    let aid = a["id"].as_str().unwrap();
+    let before = settled(&c, None).await;
+    link(&c, aid, "play", json!({ "what": "playtime" })).await;
+    let first = settled(&c, before["last_sync_at"].as_str()).await;
+    let evs = events(&c, "play").await;
+    assert_eq!(evs.len(), 2, "one per game that was played: {evs:?}");
+    assert_eq!(evs[0]["note"], "Half-Life");
+    let m: Value = serde_json::from_str(evs[1]["measures"].as_str().unwrap()).unwrap();
+    assert_eq!(m["fm"], 600.0);
+
+    // 45 more minutes of Portal 2: one entry of 45 minutes, at the new "last played".
+    steam.games.lock().unwrap()[0] = (620, "Portal 2", 645, 1_795_200_000);
+    c.req(
+        "POST",
+        &format!("/api/v1/connectors/steam/accounts/{aid}/sync"),
+        None,
+        None,
+    )
+    .await;
+    let second = settled(&c, first["last_sync_at"].as_str()).await;
+    let evs = events(&c, "play").await;
+    assert_eq!(evs.len(), 3, "{evs:?}");
+    let m: Value = serde_json::from_str(evs[2]["measures"].as_str().unwrap()).unwrap();
+    assert_eq!(m["fm"], 45.0);
+
+    // Nothing played: nothing added.
+    c.req(
+        "POST",
+        &format!("/api/v1/connectors/steam/accounts/{aid}/sync"),
+        None,
+        None,
+    )
+    .await;
+    settled(&c, second["last_sync_at"].as_str()).await;
+    assert_eq!(events(&c, "play").await.len(), 3);
+}
+
+#[tokio::test]
+async fn settings_filter_the_games_and_follow_the_manifest() {
+    let (_steam, _state, c) = setup().await;
+    let a = account(&c).await;
+    let aid = a["id"].as_str().unwrap();
+    let l = link(
+        &c,
+        aid,
+        "play",
+        json!({ "what": "playtime", "title_filter": " portal " }),
+    )
+    .await;
+    settled(&c, None).await;
+    assert_eq!(
+        events(&c, "play").await.len(),
+        1,
+        "only the game whose name has the filter"
+    );
+
+    let uri = format!(
+        "/api/v1/connectors/steam/links/{}/settings",
+        l["id"].as_str().unwrap()
+    );
+    let (s, v, _) = c
+        .req("PATCH", &uri, Some(json!({ "what": "nonsense" })), None)
+        .await;
+    assert_eq!(
+        s,
+        StatusCode::BAD_REQUEST,
+        "a choice must be one of the manifest's: {v}"
+    );
+    let (s, v, _) = c
+        .req("PATCH", &uri, Some(json!({ "what": "achievements" })), None)
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["link"]["settings"], json!({ "what": "achievements" }));
+    // The new setting is read at once: the two achievements of Portal 2 join its playtime entry.
+    for _ in 0..200 {
+        if events(&c, "play").await.len() == 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(events(&c, "play").await.len(), 3);
+    let (s, _, _) = c
+        .req(
+            "PATCH",
+            "/api/v1/connectors/steam/links/nope/settings",
+            Some(json!({})),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    // A link needs a tracker the server knows, and an account that is the user's.
+    let (s, _, _) = c
+        .req(
+            "POST",
+            "/api/v1/connectors/steam/links",
+            Some(json!({ "account_id": aid, "tracker_id": "ghost" })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _, _) = c
+        .req(
+            "POST",
+            "/api/v1/connectors/steam/links",
+            Some(json!({ "account_id": "nope", "tracker_id": "ach" })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    // Removing a link, then the account, keeps what was brought.
+    let (s, _, _) = c
+        .req(
+            "DELETE",
+            &format!(
+                "/api/v1/connectors/steam/links/{}",
+                l["id"].as_str().unwrap()
+            ),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _, _) = c
+        .req(
+            "DELETE",
+            &format!("/api/v1/connectors/steam/accounts/{aid}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v, _) = c
+        .req("GET", "/api/v1/connectors/steam/accounts", None, None)
+        .await;
+    assert_eq!(v["accounts"], json!([]));
+    assert_eq!(events(&c, "play").await.len(), 3);
+}
+
+#[tokio::test]
+async fn a_private_profile_is_said_on_the_account() {
+    let (steam, _state, c) = setup().await;
+    let a = account(&c).await;
+    let first = settled(&c, None).await;
+    *steam.private.lock().unwrap() = true;
+    link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
+    let acc = settled(&c, first["last_sync_at"].as_str()).await;
+    let err: Value = serde_json::from_str(acc["last_error"].as_str().unwrap()).unwrap();
+    assert_eq!(err["code"], "steam.private");
+    assert!(events(&c, "ach").await.is_empty());
+}
+
+#[tokio::test]
+async fn steam_routes_need_a_session() {
+    let (_steam, state, _c) = setup().await;
+    let mut anon = Client::anonymous(&state);
+    for (m, uri) in [
+        ("GET", "/api/v1/connectors/steam/accounts"),
+        ("POST", "/api/v1/connectors/steam/accounts"),
+        ("DELETE", "/api/v1/connectors/steam/accounts/x"),
+        ("POST", "/api/v1/connectors/steam/accounts/x/sync"),
+        ("GET", "/api/v1/connectors/steam/links"),
+        ("POST", "/api/v1/connectors/steam/links"),
+        ("PATCH", "/api/v1/connectors/steam/links/x/settings"),
+        ("DELETE", "/api/v1/connectors/steam/links/x"),
+    ] {
+        let body = (m == "POST" || m == "PATCH").then(|| json!({}));
+        assert_eq!(
+            anon.send(m, uri, body).await.status,
+            StatusCode::UNAUTHORIZED,
+            "{m} {uri}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_key_never_shows_in_an_error() {
+    let steam = Steam {
+        games: Default::default(),
+        private: Default::default(),
+        calls: Default::default(),
+    };
+    let _ = steam;
+    // Nobody listens there: the request fails, and the address (with the key) must not be said.
+    let state = state_with(|f| f.steam_api = Some("https://api.steampowered.com:1".into())).await;
+    let c = login(&state).await;
+    let (s, v, _) = c
+        .req(
+            "POST",
+            "/api/v1/connectors/steam/accounts",
+            Some(json!({ "steamid": "76561197960287930", "key": "SECRETKEY" })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert_eq!(v["code"], "steam.unreachable");
+    assert!(!v.to_string().contains("SECRETKEY"), "{v}");
+}
+
+#[tokio::test]
+async fn a_game_that_fails_does_not_stop_the_others() {
+    let (steam, _state, c) = setup().await;
+    steam
+        .games
+        .lock()
+        .unwrap()
+        .push((777, "Broken", 10, 1_795_000_000));
+    let a = account(&c).await;
+    let first = settled(&c, None).await;
+    link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
+    let acc = settled(&c, first["last_sync_at"].as_str()).await;
+    // What was readable is there, and the failure is said on the account.
+    assert_eq!(events(&c, "ach").await.len(), 2);
+    let err: Value = serde_json::from_str(acc["last_error"].as_str().unwrap()).unwrap();
+    assert_eq!(err["code"], "steam.http");
+    assert!(err["text"].as_str().unwrap().contains("777"));
+}
+
+#[tokio::test]
+async fn accounts_belong_to_their_user_and_trashed_entries_stay_out() {
+    let (steam, state, c) = setup().await;
+    let a = account(&c).await;
+    let aid = a["id"].as_str().unwrap();
+    let first = settled(&c, None).await;
+    link(&c, aid, "ach", json!({})).await;
+    let acc = settled(&c, first["last_sync_at"].as_str()).await;
+
+    // Somebody else sees nothing of it, and cannot touch it.
+    let other = login(&state).await;
+    let (_, v, _) = other
+        .req("GET", "/api/v1/connectors/steam/accounts", None, None)
+        .await;
+    assert_eq!(v["accounts"], json!([]));
+    for (m, uri) in [
+        (
+            "POST",
+            format!("/api/v1/connectors/steam/accounts/{aid}/sync"),
+        ),
+        ("DELETE", format!("/api/v1/connectors/steam/accounts/{aid}")),
+    ] {
+        let (s, _, _) = other.req(m, &uri, None, None).await;
+        assert_eq!(s, StatusCode::NOT_FOUND, "{m} {uri}");
+    }
+    let (s, _, _) = other
+        .req(
+            "POST",
+            "/api/v1/connectors/steam/links",
+            Some(json!({ "account_id": aid, "tracker_id": "ach" })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    // An entry put in the trash is not brought back when the game is read again.
+    let mut trashed = events(&c, "ach").await[0].clone();
+    trashed["deleted_at"] = json!("2026-12-12T00:00:00.000Z");
+    trashed["updated_at"] = json!("1799000000000-0000-dev1");
+    c.req(
+        "POST",
+        "/api/v1/changes",
+        Some(json!({ "changes": { "event": [trashed] } })),
+        None,
+    )
+    .await;
+    assert_eq!(events(&c, "ach").await.len(), 1);
+    steam.games.lock().unwrap()[0].3 += 1;
+    c.req(
+        "POST",
+        &format!("/api/v1/connectors/steam/accounts/{aid}/sync"),
+        None,
+        None,
+    )
+    .await;
+    settled(&c, acc["last_sync_at"].as_str()).await;
+    assert_eq!(events(&c, "ach").await.len(), 1);
+}

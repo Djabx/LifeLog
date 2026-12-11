@@ -49,6 +49,7 @@ fn server_id(connector: &str, a: &Value) -> Option<String> {
         "health" => health::job::event_id(s(a, "tracker"), s(a, "uid")),
         "lichess" => lichess::event_id(s(a, "tracker"), s(a, "kind"), s(a, "uid")),
         "strava" => strava::event_id(s(a, "tracker"), s(a, "uid")),
+        "steam" => lifelog_server::steam::event_id(s(a, "tracker"), s(a, "kind"), s(a, "uid")),
         // GPX/TCX/FIT files are read in the app only.
         _ => return None,
     })
@@ -60,7 +61,7 @@ fn every_manifest_is_complete() {
     let ids: Vec<&str> = all.iter().map(|m| s(m, "id")).collect();
     assert_eq!(
         ids,
-        ["calendar", "forge", "health", "lichess", "strava", "trace"]
+        ["calendar", "forge", "health", "lichess", "steam", "strava", "trace"]
     );
     for m in &all {
         let id = s(m, "id");
@@ -88,6 +89,8 @@ fn schedules_match_the_code() {
             "calendar" => Some(calendar::INTERVAL),
             "forge" => Some(forges::INTERVAL),
             "lichess" => Some(lichess::INTERVAL),
+            // Served by the generic accounts: the manifest is the only place.
+            "steam" => Some(lifelog_server::manifest::interval("steam")),
             _ => None,
         };
         assert_eq!(minutes.map(|n| n * 60), code.map(|d| d.as_secs()), "{id}");

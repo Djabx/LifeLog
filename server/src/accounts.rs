@@ -1,0 +1,700 @@
+//! Accounts of the connectors that are described by their manifest alone.
+//!
+//! A manifest (`connectors/manifests/<id>.json`) says what identifies an account and what is
+//! secret (`form`), and what can be chosen for each tracker the account feeds (`settings`). This
+//! module does the rest for every such connector: it checks what a request sends against those
+//! fields, keeps the secrets sealed with the server key, serves the routes
+//! (`/api/v1/connectors/{id}/accounts` and `/links`), reads each account on a schedule and keeps
+//! its status. A connector only brings a [`Reader`]: how to check an account, and how to read it.
+
+use crate::auth::require_user;
+use crate::connector::Live;
+use crate::db::{now, Db};
+use crate::error::{bad, AppError, Coded};
+use crate::manifest::{clean_account, clean_settings, exists};
+use crate::AppState;
+use anyhow::{anyhow, Result};
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::Json;
+use axum_extra::extract::CookieJar;
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+use sqlx::Row as _;
+use std::future::Future;
+use std::marker::PhantomData;
+use std::time::Duration;
+
+/// An account of a connector.
+#[derive(Debug, Clone)]
+pub struct Account {
+    pub id: String,
+    pub user_id: String,
+    pub connector: String,
+    /// What the connector calls it (a player name), for the screens.
+    pub name: String,
+    /// The plain values of its `form`.
+    pub settings: Map<String, Value>,
+    /// The secrets of its `form`, sealed (JSON).
+    pub secret: Option<String>,
+    /// What the connector keeps from one reading to the next.
+    pub state: Value,
+    pub created_at: String,
+    pub last_sync_at: Option<String>,
+    pub last_error: Option<String>,
+    pub stats: Option<Value>,
+}
+
+/// An account feeding a tracker, with the `settings` of the manifest.
+#[derive(Debug, Clone, Serialize)]
+pub struct Link {
+    pub id: String,
+    #[serde(skip)]
+    pub user_id: String,
+    pub account_id: String,
+    pub connector: String,
+    pub tracker_id: String,
+    pub settings: Map<String, Value>,
+    #[serde(skip)]
+    pub state: Value,
+    pub created_at: String,
+}
+
+/// An account that passed [`Reader::check`].
+pub struct Checked {
+    pub name: String,
+    pub settings: Map<String, Value>,
+}
+
+/// What a connector brings to this module.
+pub trait Reader: Send + Sync + 'static {
+    /// The id of the connector in its manifest.
+    const ID: &'static str;
+
+    /// Checks an account when it is added with the service: its name, and the values to keep
+    /// (a vanity name turned into an id…).
+    fn check(
+        state: &AppState,
+        settings: Map<String, Value>,
+        secrets: &Map<String, Value>,
+    ) -> impl Future<Output = Result<Checked>> + Send;
+
+    /// Reads an account into the trackers it feeds. Returns the figures to show.
+    fn read(
+        state: &AppState,
+        account: &Account,
+        secrets: &Map<String, Value>,
+        links: &[Link],
+    ) -> impl Future<Output = Result<Value>> + Send;
+}
+
+/// Every connector that has accounts here: the one place to add a name.
+macro_rules! readers {
+    ($($id:literal => $r:ty),* $(,)?) => {
+        /// The ids of the connectors served by this module.
+        pub const CONNECTORS: &[&str] = &[$($id),*];
+
+        async fn check_with(
+            connector: &str,
+            state: &AppState,
+            settings: Map<String, Value>,
+            secrets: &Map<String, Value>,
+        ) -> Result<Checked> {
+            match connector {
+                $($id => <$r as Reader>::check(state, settings, secrets).await,)*
+                _ => Err(anyhow!("unknown connector")),
+            }
+        }
+
+        /// Reads an account now (`None`: another reading was running), whatever the connector.
+        async fn read_now(state: &AppState, acc: &Account) -> Result<Option<Value>> {
+            match acc.connector.as_str() {
+                $($id => sync::<$r>(state, acc).await,)*
+                _ => Ok(None),
+            }
+        }
+
+        /// Starts the schedule of every connector served here.
+        pub fn spawn_all(state: &AppState) {
+            $(tokio::spawn(crate::connector::run(state.clone(), Generic::<$r>::new()));)*
+        }
+    };
+}
+
+readers! {
+    "steam" => crate::steam::Steam,
+}
+
+/// A [`Reader`] on the schedule of the connector engine.
+pub struct Generic<R>(PhantomData<R>);
+
+impl<R> Generic<R> {
+    pub fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<R> Default for Generic<R> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<R: Reader> Live for Generic<R> {
+    fn id(&self) -> &'static str {
+        R::ID
+    }
+    fn interval(&self) -> Duration {
+        crate::manifest::interval(R::ID)
+    }
+    fn first_delay(&self) -> Duration {
+        Duration::from_secs(120)
+    }
+    async fn accounts(&self, state: &AppState) -> Result<Vec<String>> {
+        state.db.connector_account_ids(R::ID).await
+    }
+    async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
+        let Some(acc) = state.db.connector_account_by_id(account).await? else {
+            return Ok(());
+        };
+        sync::<R>(state, &acc).await.map(|_| ())
+    }
+}
+
+/// One reading of an account, with its status kept (`None`: another reading was running).
+pub async fn sync<R: Reader>(state: &AppState, acc: &Account) -> Result<Option<Value>> {
+    let Some(_guard) = state.engine.guard(R::ID, &acc.id) else {
+        return Ok(None);
+    };
+    let result = async {
+        let secrets = open_secrets(state, acc)?;
+        let links = state.db.connector_links_of(&acc.id).await?;
+        R::read(state, acc, &secrets, &links).await
+    }
+    .await;
+    state.engine.record(R::ID, &acc.id, result.is_ok());
+    match &result {
+        Ok(stats) => {
+            state
+                .db
+                .connector_account_synced(&acc.id, None, Some(stats))
+                .await?
+        }
+        Err(e) => {
+            tracing::warn!("{} not read: {e:#}", R::ID);
+            state
+                .db
+                .connector_account_synced(&acc.id, Some(&crate::error::describe(e)), None)
+                .await?;
+        }
+    }
+    result.map(Some)
+}
+
+/// Reads an account now, in the background, whatever the connector (a request asked for it).
+fn spawn_read(state: &AppState, acc: &Account) {
+    let task = (state.clone(), acc.clone());
+    tokio::spawn(async move {
+        let (state, acc) = task;
+        // A reading that is going on may not know what was just changed: wait for it, then read.
+        for _ in 0..40 {
+            if !state.engine.running(&acc.connector, &acc.id) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        let _ = read_now(&state, &acc).await;
+    });
+}
+
+/// The secrets of an account, opened.
+pub fn open_secrets(state: &AppState, acc: &Account) -> Result<Map<String, Value>> {
+    let Some(sealed) = &acc.secret else {
+        return Ok(Map::new());
+    };
+    let plain = state
+        .secrets
+        .as_ref()
+        .ok_or_else(|| anyhow!("the server has no secret key"))?
+        .open(sealed)?;
+    Ok(serde_json::from_str(&plain)?)
+}
+
+// ---------- routes ----------
+
+fn known(connector: &str) -> Result<(), AppError> {
+    if CONNECTORS.contains(&connector) && exists(connector) {
+        Ok(())
+    } else {
+        Err(AppError::NotFound)
+    }
+}
+
+/// An account as the app sees it: never its secrets, only which ones are kept.
+fn view(state: &AppState, a: &Account, links: &[Link]) -> Value {
+    json!({
+        "id": a.id,
+        "connector": a.connector,
+        "name": a.name,
+        "settings": a.settings,
+        "stored": secret_keys(state, a),
+        "last_sync_at": a.last_sync_at,
+        "last_error": a.last_error,
+        "stats": a.stats,
+        "syncing": state.engine.running(&a.connector, &a.id),
+        "links": links.iter().filter(|l| l.account_id == a.id).collect::<Vec<_>>(),
+    })
+}
+
+fn secret_keys(state: &AppState, a: &Account) -> Vec<String> {
+    open_secrets(state, a)
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default()
+}
+
+/// GET /api/v1/connectors/{id}/accounts — the accounts and their links.
+pub async fn accounts(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(connector): Path<String>,
+) -> Result<Json<Value>, AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    let accounts = state.db.connector_accounts_of(&uid, &connector).await?;
+    let links = state.db.connector_links_of_user(&uid, &connector).await?;
+    Ok(Json(json!({
+        "accounts": accounts.iter().map(|a| view(&state, a, &links)).collect::<Vec<_>>(),
+    })))
+}
+
+/// POST /api/v1/connectors/{id}/accounts — adds an account: the body is the manifest's `form`,
+/// checked against it, then by the connector with the service; the secrets are sealed.
+pub async fn add_account(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(connector): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    let (settings, secrets) = clean_account(&connector, &body).map_err(AppError::BadRequest)?;
+    let box_ = state.secrets.as_ref().ok_or_else(|| {
+        AppError::from(Coded::new(
+            "accounts.no_key",
+            "the server has no encryption key",
+        ))
+    })?;
+    let Checked { name, settings } = check_with(&connector, &state, settings, &secrets)
+        .await
+        .map_err(bad)?;
+    let sealed = if secrets.is_empty() {
+        None
+    } else {
+        Some(
+            box_.seal(&Value::Object(secrets).to_string())
+                .map_err(bad)?,
+        )
+    };
+    let acc = state
+        .db
+        .insert_connector_account(&uid, &connector, &name, &settings, sealed.as_deref())
+        .await?;
+    spawn_read(&state, &acc);
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "account": view(&state, &acc, &[]) })),
+    ))
+}
+
+async fn owned(
+    state: &AppState,
+    uid: &str,
+    connector: &str,
+    id: &str,
+) -> Result<Account, AppError> {
+    state
+        .db
+        .connector_account(uid, id)
+        .await?
+        .filter(|a| a.connector == connector)
+        .ok_or(AppError::NotFound)
+}
+
+/// POST /api/v1/connectors/{id}/accounts/{account}/sync — reads it now, in the background.
+pub async fn sync_account(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path((connector, id)): Path<(String, String)>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    let acc = owned(&state, &uid, &connector, &id).await?;
+    // Asked by hand: an account that kept failing is read again at once.
+    state.engine.forget(&connector, &id);
+    spawn_read(&state, &acc);
+    let links = state.db.connector_links_of(&id).await?;
+    let mut v = view(&state, &acc, &links);
+    v["syncing"] = json!(true);
+    Ok((StatusCode::ACCEPTED, Json(json!({ "account": v }))))
+}
+
+/// DELETE /api/v1/connectors/{id}/accounts/{account} — removes it and its links. What it brought stays.
+pub async fn remove_account(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path((connector, id)): Path<(String, String)>,
+) -> Result<StatusCode, AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    owned(&state, &uid, &connector, &id).await?;
+    state.db.delete_connector_account(&uid, &id).await?;
+    state.engine.forget(&connector, &id);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// GET /api/v1/connectors/{id}/links
+pub async fn links(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(connector): Path<String>,
+) -> Result<Json<Value>, AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    Ok(Json(
+        json!({ "links": state.db.connector_links_of_user(&uid, &connector).await? }),
+    ))
+}
+
+/// POST /api/v1/connectors/{id}/links — `{ account_id, tracker_id, settings }`: an account feeds a tracker.
+pub async fn add_link(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(connector): Path<String>,
+    Json(b): Json<Value>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    let text = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let acc = owned(&state, &uid, &connector, &text("account_id")).await?;
+    let tracker = text("tracker_id");
+    if !state.db.tracker_exists(&uid, &tracker).await? {
+        return Err(Coded::new("tracker.unknown", "unknown tracker (sync first)").into());
+    }
+    let settings = clean_settings(&connector, b.get("settings").unwrap_or(&Value::Null))
+        .map_err(AppError::BadRequest)?;
+    let link = state
+        .db
+        .insert_connector_link(&uid, &acc.id, &connector, &tracker, &settings)
+        .await?;
+    state.engine.forget(&connector, &acc.id);
+    spawn_read(&state, &acc);
+    Ok((StatusCode::CREATED, Json(json!({ "link": link }))))
+}
+
+/// PATCH /api/v1/connectors/{id}/links/{link}/settings — what it brings (the manifest's `settings`).
+pub async fn set_link_settings(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path((connector, id)): Path<(String, String)>,
+    Json(b): Json<Value>,
+) -> Result<Json<Value>, AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    let settings = clean_settings(&connector, &b).map_err(AppError::BadRequest)?;
+    let link = state
+        .db
+        .connector_link(&uid, &id)
+        .await?
+        .filter(|l| l.connector == connector)
+        .ok_or(AppError::NotFound)?;
+    state
+        .db
+        .set_connector_link_settings(&uid, &id, &settings)
+        .await?;
+    let acc = owned(&state, &uid, &connector, &link.account_id).await?;
+    state.engine.forget(&connector, &acc.id);
+    spawn_read(&state, &acc);
+    let link = state
+        .db
+        .connector_link(&uid, &id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(json!({ "link": link })))
+}
+
+/// DELETE /api/v1/connectors/{id}/links/{link} — what it brought stays.
+pub async fn remove_link(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path((connector, id)): Path<(String, String)>,
+) -> Result<StatusCode, AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    state
+        .db
+        .connector_link(&uid, &id)
+        .await?
+        .filter(|l| l.connector == connector)
+        .ok_or(AppError::NotFound)?;
+    state.db.delete_connector_link(&uid, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- storage ----------
+
+const ACCOUNT: &str = "id, user_id, connector, name, settings, secret, state, created_at, last_sync_at, last_error, stats";
+const LINK: &str = "id, user_id, account_id, connector, tracker_id, settings, state, created_at";
+
+fn json_of(s: Option<String>) -> Value {
+    s.and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn account_from(r: &sqlx::any::AnyRow) -> Result<Account> {
+    Ok(Account {
+        id: r.try_get("id")?,
+        user_id: r.try_get("user_id")?,
+        connector: r.try_get("connector")?,
+        name: r.try_get("name")?,
+        settings: json_of(r.try_get("settings")?)
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+        secret: r.try_get("secret")?,
+        state: json_of(r.try_get("state")?),
+        created_at: r.try_get("created_at")?,
+        last_sync_at: r.try_get("last_sync_at")?,
+        last_error: r.try_get("last_error")?,
+        stats: match json_of(r.try_get("stats")?) {
+            Value::Null => None,
+            v => Some(v),
+        },
+    })
+}
+
+fn link_from(r: &sqlx::any::AnyRow) -> Result<Link> {
+    Ok(Link {
+        id: r.try_get("id")?,
+        user_id: r.try_get("user_id")?,
+        account_id: r.try_get("account_id")?,
+        connector: r.try_get("connector")?,
+        tracker_id: r.try_get("tracker_id")?,
+        settings: json_of(r.try_get("settings")?)
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+        state: json_of(r.try_get("state")?),
+        created_at: r.try_get("created_at")?,
+    })
+}
+
+impl Db {
+    pub async fn connector_account_ids(&self, connector: &str) -> Result<Vec<String>> {
+        Ok(
+            sqlx::query("SELECT id FROM connector_account WHERE connector = $1")
+                .bind(connector)
+                .fetch_all(&self.pool)
+                .await?
+                .iter()
+                .map(|r| r.get::<String, _>("id"))
+                .collect(),
+        )
+    }
+
+    pub async fn connector_account_by_id(&self, id: &str) -> Result<Option<Account>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {ACCOUNT} FROM connector_account WHERE id = $1"
+        )))
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .as_ref()
+        .map(account_from)
+        .transpose()
+    }
+
+    pub async fn connector_account(&self, user_id: &str, id: &str) -> Result<Option<Account>> {
+        Ok(self
+            .connector_account_by_id(id)
+            .await?
+            .filter(|a| a.user_id == user_id))
+    }
+
+    pub async fn connector_accounts_of(
+        &self,
+        user_id: &str,
+        connector: &str,
+    ) -> Result<Vec<Account>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!("SELECT {ACCOUNT} FROM connector_account WHERE user_id = $1 AND connector = $2 ORDER BY created_at")))
+        .bind(user_id)
+        .bind(connector)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(account_from)
+        .collect()
+    }
+
+    pub async fn insert_connector_account(
+        &self,
+        user_id: &str,
+        connector: &str,
+        name: &str,
+        settings: &Map<String, Value>,
+        sealed: Option<&str>,
+    ) -> Result<Account> {
+        let id = uuid::Uuid::now_v7().to_string();
+        sqlx::query("INSERT INTO connector_account (id, user_id, connector, name, settings, secret, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)")
+            .bind(&id)
+            .bind(user_id)
+            .bind(connector)
+            .bind(name)
+            .bind(Value::Object(settings.clone()).to_string())
+            .bind(sealed)
+            .bind(now())
+            .execute(&self.pool)
+            .await?;
+        self.connector_account_by_id(&id)
+            .await?
+            .ok_or_else(|| anyhow!("account not saved"))
+    }
+
+    pub async fn delete_connector_account(&self, user_id: &str, id: &str) -> Result<bool> {
+        // Its links go with it (also by the foreign key; explicit for the engines that skip it).
+        sqlx::query("DELETE FROM connector_link WHERE user_id = $1 AND account_id = $2")
+            .bind(user_id)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(
+            sqlx::query("DELETE FROM connector_account WHERE user_id = $1 AND id = $2")
+                .bind(user_id)
+                .bind(id)
+                .execute(&self.pool)
+                .await?
+                .rows_affected()
+                > 0,
+        )
+    }
+
+    /// Keeps how a reading went: the error (coded JSON, see `error::describe`) or the figures.
+    pub async fn connector_account_synced(
+        &self,
+        id: &str,
+        error: Option<&str>,
+        stats: Option<&Value>,
+    ) -> Result<()> {
+        sqlx::query("UPDATE connector_account SET last_sync_at = $1, last_error = $2, stats = COALESCE($3, stats) WHERE id = $4")
+            .bind(now())
+            .bind(error)
+            .bind(stats.map(Value::to_string))
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn connector_links_of(&self, account_id: &str) -> Result<Vec<Link>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {LINK} FROM connector_link WHERE account_id = $1 ORDER BY created_at"
+        )))
+        .bind(account_id)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(link_from)
+        .collect()
+    }
+
+    pub async fn connector_links_of_user(
+        &self,
+        user_id: &str,
+        connector: &str,
+    ) -> Result<Vec<Link>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!("SELECT {LINK} FROM connector_link WHERE user_id = $1 AND connector = $2 ORDER BY created_at")))
+        .bind(user_id)
+        .bind(connector)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(link_from)
+        .collect()
+    }
+
+    pub async fn connector_link(&self, user_id: &str, id: &str) -> Result<Option<Link>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {LINK} FROM connector_link WHERE user_id = $1 AND id = $2"
+        )))
+        .bind(user_id)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .as_ref()
+        .map(link_from)
+        .transpose()
+    }
+
+    pub async fn insert_connector_link(
+        &self,
+        user_id: &str,
+        account_id: &str,
+        connector: &str,
+        tracker_id: &str,
+        settings: &Map<String, Value>,
+    ) -> Result<Link> {
+        let id = uuid::Uuid::now_v7().to_string();
+        sqlx::query("INSERT INTO connector_link (id, user_id, account_id, connector, tracker_id, settings, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)")
+            .bind(&id)
+            .bind(user_id)
+            .bind(account_id)
+            .bind(connector)
+            .bind(tracker_id)
+            .bind(Value::Object(settings.clone()).to_string())
+            .bind(now())
+            .execute(&self.pool)
+            .await?;
+        self.connector_link(user_id, &id)
+            .await?
+            .ok_or_else(|| anyhow!("link not saved"))
+    }
+
+    pub async fn set_connector_link_settings(
+        &self,
+        user_id: &str,
+        id: &str,
+        settings: &Map<String, Value>,
+    ) -> Result<bool> {
+        Ok(
+            sqlx::query("UPDATE connector_link SET settings = $1 WHERE user_id = $2 AND id = $3")
+                .bind(Value::Object(settings.clone()).to_string())
+                .bind(user_id)
+                .bind(id)
+                .execute(&self.pool)
+                .await?
+                .rows_affected()
+                > 0,
+        )
+    }
+
+    /// What the connector keeps for a link between two readings.
+    pub async fn set_connector_link_state(&self, id: &str, state: &Value) -> Result<()> {
+        sqlx::query("UPDATE connector_link SET state = $1 WHERE id = $2")
+            .bind(state.to_string())
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn delete_connector_link(&self, user_id: &str, id: &str) -> Result<bool> {
+        Ok(
+            sqlx::query("DELETE FROM connector_link WHERE user_id = $1 AND id = $2")
+                .bind(user_id)
+                .bind(id)
+                .execute(&self.pool)
+                .await?
+                .rows_affected()
+                > 0,
+        )
+    }
+}

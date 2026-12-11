@@ -1,0 +1,97 @@
+{
+  "$schema": "../manifest.schema.json",
+  "id": "steam",
+  "kinds": ["live"],
+  "icon": "🎮",
+  "origin": "steam.origin",
+  "live": { "server": true, "browser": false },
+  "auth": ["token"],
+  "mode": "append",
+  "schedule": { "interval_min": 60, "overlap": null },
+  "ids": {
+    "namespace": "lifelog-steam",
+    "parts": ["tracker", "kind", "uid"],
+    "epoch": false
+  },
+  "source": {
+    "key": "steam",
+    "match": {
+      "has": ["steam", "uid"],
+      "in": { "steam": ["achievement", "playtime"] }
+    }
+  },
+  "tracker_button": true,
+  "tag": "steam",
+  "dedupe": null,
+  "form": {
+    "intro": "steam.help",
+    "fields": [
+      {
+        "key": "steamid",
+        "type": "text",
+        "label": "steam.id",
+        "required": true,
+        "maxlength": 40,
+        "mono": true,
+        "autocapitalize": "off",
+        "placeholder": "7656119…",
+        "help": "steam.id.help",
+        "link": { "label": "steam.id.find", "url": "https://steamid.io/" }
+      },
+      {
+        "key": "key",
+        "type": "secret",
+        "label": "steam.key",
+        "required": true,
+        "mono": true,
+        "maxlength": 64,
+        "autocomplete": "off",
+        "help": "steam.key.help",
+        "link": {
+          "label": "steam.key.make",
+          "url": "https://steamcommunity.com/dev/apikey"
+        }
+      },
+      {
+        "key": "privacy",
+        "type": "note",
+        "tone": "warn",
+        "help": "steam.privacy"
+      }
+    ],
+    "submit": {
+      "path": "/api/v1/connectors/steam/accounts",
+      "busy": "steam.checking",
+      "clear": ["key"]
+    }
+  },
+  "settings": {
+    "fields": [
+      {
+        "key": "what",
+        "type": "choice",
+        "label": "steam.what",
+        "default": "achievements",
+        "options": [
+          {
+            "value": "achievements",
+            "label": "steam.what.achievements",
+            "icon": "🏆"
+          },
+          { "value": "playtime", "label": "steam.what.playtime", "icon": "⏱️" }
+        ]
+      },
+      {
+        "key": "title_filter",
+        "type": "text",
+        "label": "steam.filter",
+        "placeholder": "steam.filterPlaceholder"
+      }
+    ],
+    "submit": {
+      "path": "/api/v1/connectors/steam/links/{id}/settings",
+      "method": "PATCH",
+      "busy": "steam.reading"
+    }
+  }
+}

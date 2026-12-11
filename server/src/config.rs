@@ -16,6 +16,8 @@ pub struct FileConfig {
     pub timezone: Option<String>,
     /// Key that encrypts calendar links and passwords (created if missing).
     pub secret_key_file: Option<PathBuf>,
+    /// Where the Steam Web API is (default `https://api.steampowered.com`), for tests and mirrors.
+    pub steam_api: Option<String>,
     pub registration: Registration,
     pub auth: AuthConfig,
     pub webhooks: WebhooksConfig,
@@ -146,6 +148,7 @@ pub struct Config {
     pub static_dir: Option<PathBuf>,
     pub timezone: chrono_tz::Tz,
     pub secret_key_file: PathBuf,
+    pub steam_api: String,
     pub registration_enabled: bool,
     pub passkey: PasskeyConfig,
     pub oidc: BTreeMap<String, ResolvedOidc>,
@@ -206,6 +209,9 @@ impl Config {
         let timezone: chrono_tz::Tz = tz_name
             .parse()
             .map_err(|_| anyhow::anyhow!("fuseau horaire inconnu : {tz_name}"))?;
+        let steam_api = file
+            .steam_api
+            .unwrap_or_else(|| "https://api.steampowered.com".into());
         // By default the key sits next to a SQLite database, else in the working directory.
         let secret_key_file = env("LIFELOG_SECRET_KEY_FILE")
             .map(PathBuf::from)
@@ -283,6 +289,7 @@ impl Config {
             static_dir,
             timezone,
             secret_key_file,
+            steam_api,
             registration_enabled,
             passkey: file.auth.passkey,
             oidc,

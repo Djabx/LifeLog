@@ -1,0 +1,408 @@
+//! Steam, read with the official Web API (`api.steampowered.com`): the account is a key and a
+//! SteamID (everything else comes from `connectors/manifests/steam.json`, see `accounts.rs`).
+//!
+//! Each link of the account to a tracker brings one thing, chosen in its settings:
+//! - `achievements`: one entry per unlocked achievement, at the moment it was unlocked, noted
+//!   "Game — Achievement";
+//! - `playtime`: Steam only says the total minutes played per game, so each reading adds an entry
+//!   per game played since the last one (at its "last played" time), with the difference in
+//!   minutes as the first measure of the tracker. The first reading brings the totals so far.
+//!
+//! The profile's "game details" must be public, or Steam says nothing. A title filter keeps only
+//! the games whose name contains it. Reading again never makes duplicates (ids come from the
+//! game and the achievement or the moment), and entries in the trash or erased for good stay out.
+
+use crate::accounts::{Account, Checked, Link, Reader};
+use crate::connector::{self, entry_row, Entry, NewEntry};
+use crate::error::coded;
+use crate::AppState;
+use anyhow::Result;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::time::Duration;
+
+pub const ID: &str = "steam";
+/// How many games' achievements one reading looks at: a big library is read over several rounds.
+const MAX_GAMES_PER_READING: usize = 150;
+
+/// Id of the entry made from an achievement (`uid` = `<appid>:<apiname>`) or a stretch of play
+/// (`<appid>:<last played>`), same recipe as in the manifest.
+pub fn event_id(tracker_id: &str, kind: &str, uid: &str) -> String {
+    crate::name_uuid(&format!("lifelog-steam\n{tracker_id}\n{kind}\n{uid}"))
+}
+
+pub struct Steam;
+
+#[derive(Debug, Clone)]
+struct Game {
+    appid: u64,
+    name: String,
+    /// Total minutes played.
+    minutes: u64,
+    /// Unix seconds (0: never).
+    last_played: i64,
+}
+
+/// One call of the Web API: the status and the JSON (empty for an answer without any).
+async fn call(
+    state: &AppState,
+    path: &str,
+    query: &[(&str, &str)],
+) -> Result<(reqwest::StatusCode, Value)> {
+    let res = state
+        .http
+        .get(format!(
+            "{}/{path}",
+            state.config.steam_api.trim_end_matches('/')
+        ))
+        .query(query)
+        .timeout(Duration::from_secs(60))
+        .send()
+        .await
+        // The address carries the key: it must not reach an error message, a log or the app.
+        .map_err(|e| {
+            coded(
+                "steam.unreachable",
+                format!("Steam is unreachable: {}", e.without_url()),
+            )
+        })?;
+    let status = res.status();
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(coded("steam.rate_limited", "Steam asks to slow down"));
+    }
+    if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+        return Err(coded("steam.bad_key", "Steam refused the API key"));
+    }
+    let body = res.json().await.unwrap_or(Value::Null);
+    Ok((status, body))
+}
+
+async fn get(state: &AppState, path: &str, query: &[(&str, &str)]) -> Result<Value> {
+    let (status, body) = call(state, path, query).await?;
+    if !status.is_success() {
+        return Err(coded("steam.http", format!("Steam answered {status}")));
+    }
+    Ok(body)
+}
+
+fn text<'a>(m: &'a Map<String, Value>, k: &str) -> &'a str {
+    m.get(k).and_then(Value::as_str).unwrap_or("")
+}
+
+/// The 17-digit SteamID64 of an id as typed: a number is kept, a profile name (`vanity`) or the
+/// address of a profile is looked up.
+async fn steam_id(state: &AppState, key: &str, typed: &str) -> Result<String> {
+    let typed = typed.trim().trim_end_matches('/');
+    let last = typed.rsplit('/').next().unwrap_or(typed);
+    if last.len() == 17 && last.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(last.to_string());
+    }
+    let v = get(
+        state,
+        "ISteamUser/ResolveVanityURL/v1/",
+        &[("key", key), ("vanityurl", last)],
+    )
+    .await?;
+    match v["response"]["steamid"].as_str() {
+        Some(id) if v["response"]["success"] == 1 => Ok(id.to_string()),
+        _ => Err(coded("steam.unknown_id", "SteamID not found")),
+    }
+}
+
+async fn owned_games(state: &AppState, key: &str, steamid: &str) -> Result<Vec<Game>> {
+    let v = get(
+        state,
+        "IPlayerService/GetOwnedGames/v1/",
+        &[
+            ("key", key),
+            ("steamid", steamid),
+            ("include_appinfo", "1"),
+            ("include_played_free_games", "1"),
+        ],
+    )
+    .await?;
+    let r = &v["response"];
+    // A private profile (or private game details) answers with nothing at all.
+    let Some(games) = r["games"].as_array() else {
+        return if r["game_count"] == 0 {
+            Ok(vec![])
+        } else {
+            Err(coded(
+                "steam.private",
+                "profile or game details are private: make them public in Steam",
+            ))
+        };
+    };
+    Ok(games
+        .iter()
+        .filter_map(|g| {
+            Some(Game {
+                appid: g["appid"].as_u64()?,
+                name: g["name"].as_str().unwrap_or("").to_string(),
+                minutes: g["playtime_forever"].as_u64().unwrap_or(0),
+                last_played: g["rtime_last_played"].as_i64().unwrap_or(0),
+            })
+        })
+        .collect())
+}
+
+impl Reader for Steam {
+    const ID: &'static str = ID;
+
+    async fn check(
+        state: &AppState,
+        mut settings: Map<String, Value>,
+        secrets: &Map<String, Value>,
+    ) -> Result<Checked> {
+        let key = text(secrets, "key");
+        let id = steam_id(state, key, text(&settings, "steamid")).await?;
+        let v = get(
+            state,
+            "ISteamUser/GetPlayerSummaries/v2/",
+            &[("key", key), ("steamids", &id)],
+        )
+        .await?;
+        let name = v["response"]["players"][0]["personaname"]
+            .as_str()
+            .ok_or_else(|| coded("steam.unknown_id", "SteamID not found"))?
+            .to_string();
+        settings.insert("steamid".into(), json!(id));
+        Ok(Checked { name, settings })
+    }
+
+    async fn read(
+        state: &AppState,
+        account: &Account,
+        secrets: &Map<String, Value>,
+        links: &[Link],
+    ) -> Result<Value> {
+        let key = text(secrets, "key");
+        let steamid = text(&account.settings, "steamid");
+        if links.is_empty() {
+            return Ok(json!({ "games": 0, "added": 0, "erased": 0 }));
+        }
+        let games = owned_games(state, key, steamid).await?;
+        let (mut added, mut erased) = (0, 0);
+        let mut failed = None;
+        for link in links {
+            // A tracker that was deleted leaves a link with nothing to feed.
+            if !state
+                .db
+                .tracker_exists(&account.user_id, &link.tracker_id)
+                .await?
+            {
+                continue;
+            }
+            let filter = text(&link.settings, "title_filter").to_lowercase();
+            let wanted: Vec<&Game> = games
+                .iter()
+                .filter(|g| filter.is_empty() || g.name.to_lowercase().contains(&filter))
+                .collect();
+            let (a, e, err) = match text(&link.settings, "what") {
+                "playtime" => read_playtime(state, account, link, &games, &wanted).await?,
+                _ => read_achievements(state, account, link, key, steamid, &wanted).await?,
+            };
+            added += a;
+            erased += e;
+            // What was read is kept; the first failure is the one said, after the other links ran.
+            failed = failed.or(err);
+        }
+        if let Some(e) = failed {
+            return Err(e);
+        }
+        Ok(json!({ "games": games.len(), "added": added, "erased": erased }))
+    }
+}
+
+/// The entries of a link are written to its tracker.
+async fn write(
+    state: &AppState,
+    account: &Account,
+    link: &Link,
+    entries: Vec<NewEntry>,
+) -> Result<(u32, u32)> {
+    // The first pass brings the past (a big library takes several rounds): only what comes after
+    // it calls the tracker's webhooks.
+    let done = link.state.get("done") == Some(&json!(true));
+    connector::append(state, &account.user_id, &link.tracker_id, entries, done).await
+}
+
+async fn read_playtime(
+    state: &AppState,
+    account: &Account,
+    link: &Link,
+    all: &[Game],
+    wanted: &[&Game],
+) -> Result<(u32, u32, Option<anyhow::Error>)> {
+    let before: HashMap<u64, u64> = link
+        .state
+        .get("minutes")
+        .and_then(Value::as_object)
+        .map(|m| {
+            m.iter()
+                .filter_map(|(k, v)| Some((k.parse().ok()?, v.as_u64()?)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let fields = state
+        .db
+        .tracker_field_ids(&account.user_id, &link.tracker_id)
+        .await?;
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let mut entries = vec![];
+    for g in wanted {
+        let delta = g
+            .minutes
+            .saturating_sub(before.get(&g.appid).copied().unwrap_or(0));
+        if delta == 0 {
+            continue;
+        }
+        let at = if g.last_played > 0 {
+            g.last_played * 1000
+        } else {
+            now_ms
+        };
+        // The total makes the id: minutes that came without a new "last played" are not lost.
+        let uid = format!("{}:{}:{}", g.appid, g.last_played, g.minutes);
+        let id = event_id(&link.tracker_id, "playtime", &uid);
+        let source = json!({ "steam": "playtime", "uid": uid, "game": g.name });
+        entries.push(NewEntry {
+            row: entry_row(
+                state,
+                &Entry {
+                    tracker: &link.tracker_id,
+                    id: &id,
+                    at_ms: at,
+                    fields: &fields,
+                    measures: &[Some(delta as f64)],
+                    note: &g.name,
+                    source: &source,
+                },
+            ),
+            id,
+        });
+    }
+    let (added, erased) = write(state, account, link, entries).await?;
+    let minutes: Map<String, Value> = all
+        .iter()
+        .map(|g| (g.appid.to_string(), json!(g.minutes)))
+        .collect();
+    state
+        .db
+        .set_connector_link_state(&link.id, &json!({ "minutes": minutes, "done": true }))
+        .await?;
+    Ok((added, erased, None))
+}
+
+async fn read_achievements(
+    state: &AppState,
+    account: &Account,
+    link: &Link,
+    key: &str,
+    steamid: &str,
+    wanted: &[&Game],
+) -> Result<(u32, u32, Option<anyhow::Error>)> {
+    // For each game, the "last played" it was read at: a game is read again only after it was played.
+    let mut seen: Map<String, Value> = link
+        .state
+        .get("seen")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let fields = state
+        .db
+        .tracker_field_ids(&account.user_id, &link.tracker_id)
+        .await?;
+    let due: Vec<&&Game> = wanted
+        .iter()
+        .filter(|g| g.minutes > 0)
+        .filter(|g| {
+            seen.get(&g.appid.to_string())
+                .and_then(Value::as_i64)
+                .is_none_or(|at| g.last_played > at)
+        })
+        .collect();
+    let batch: Vec<&&Game> = due.iter().copied().take(MAX_GAMES_PER_READING).collect();
+    // The pass is complete when nothing is left for the next round.
+    let all_done = batch.len() == due.len();
+    let mut entries = vec![];
+    let mut failed: Option<anyhow::Error> = None;
+    for g in batch {
+        let appid = g.appid.to_string();
+        // Steam is asked politely: a library has hundreds of games.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let (status, v) = match call(
+            state,
+            "ISteamUserStats/GetPlayerAchievements/v1/",
+            &[
+                ("key", key),
+                ("steamid", steamid),
+                ("appid", &appid),
+                ("l", "english"),
+            ],
+        )
+        .await
+        {
+            Ok(r) => r,
+            // The key, the network or the rate limit: stop here, keep what was read.
+            Err(e) => {
+                failed = Some(e);
+                break;
+            }
+        };
+        // A game without achievements (or stats) answers 400: nothing to read there.
+        match status {
+            s if s.is_success() => {
+                for a in v["playerstats"]["achievements"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                {
+                    let (Some(api), Some(at)) = (a["apiname"].as_str(), a["unlocktime"].as_i64())
+                    else {
+                        continue;
+                    };
+                    if a["achieved"] != 1 || at <= 0 {
+                        continue;
+                    }
+                    let uid = format!("{appid}:{api}");
+                    let id = event_id(&link.tracker_id, "achievement", &uid);
+                    let title = a["name"].as_str().unwrap_or(api);
+                    let source = json!({ "steam": "achievement", "uid": uid, "game": g.name });
+                    entries.push(NewEntry {
+                        row: entry_row(
+                            state,
+                            &Entry {
+                                tracker: &link.tracker_id,
+                                id: &id,
+                                at_ms: at * 1000,
+                                fields: &fields,
+                                measures: &[],
+                                note: &format!("{} — {title}", g.name),
+                                source: &source,
+                            },
+                        ),
+                        id,
+                    });
+                }
+            }
+            reqwest::StatusCode::BAD_REQUEST => {}
+            s => {
+                // One game that fails must not stop the others: its turn comes again next round.
+                failed.get_or_insert(coded(
+                    "steam.http",
+                    format!("Steam answered {s} for game {appid}"),
+                ));
+                continue;
+            }
+        }
+        seen.insert(appid, json!(g.last_played));
+    }
+    let (added, erased) = write(state, account, link, entries).await?;
+    let done = all_done && failed.is_none() || link.state.get("done") == Some(&json!(true));
+    state
+        .db
+        .set_connector_link_state(&link.id, &json!({ "seen": seen, "done": done }))
+        .await?;
+    Ok((added, erased, failed))
+}
