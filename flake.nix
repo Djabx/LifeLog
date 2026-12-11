@@ -21,7 +21,7 @@
           # Version GitHub Pages : jamais de serveur.
           app-solo = app.override { mode = "solo"; };
           default = server;
-        } // pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
+        } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           docker = pkgs.callPackage ./nix/docker.nix { inherit server; };
         });
 
