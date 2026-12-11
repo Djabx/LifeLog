@@ -110,6 +110,8 @@ export default defineConfig({
     },
   },
   server: {
+    // The connector manifests live in ../connectors (linked from src/lib/connectors).
+    fs: { allow: ['..'] },
     proxy: { '/api': 'http://127.0.0.1:8080', '/auth': 'http://127.0.0.1:8080', '/hooks': 'http://127.0.0.1:8080' },
   },
 });

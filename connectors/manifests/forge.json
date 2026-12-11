@@ -15,5 +15,96 @@
   },
   "source": { "key": "forge:<account>", "match": { "has": ["sha", "forge"] } },
   "tag": null,
-  "dedupe": null
+  "dedupe": null,
+  "form": {
+    "fields": [
+      {
+        "key": "kind",
+        "type": "choice",
+        "label": "accounts.kind",
+        "hide_label": true,
+        "default": "github",
+        "options": [
+          {
+            "value": "github",
+            "label": "forge.kind.github",
+            "icon": "🐙",
+            "set": { "instance": "https://github.com" }
+          },
+          {
+            "value": "gitlab",
+            "label": "forge.kind.gitlab",
+            "icon": "🦊",
+            "set": { "instance": "https://gitlab.com" }
+          },
+          {
+            "value": "forgejo",
+            "label": "forge.kind.forgejo",
+            "icon": "🍵",
+            "set": { "instance": "" }
+          }
+        ]
+      },
+      {
+        "key": "instance",
+        "type": "text",
+        "label": "forge.instance",
+        "mono": true,
+        "placeholder": "https://github.com",
+        "variants": [
+          {
+            "when": { "field": "kind", "in": ["gitlab"] },
+            "placeholder": "https://gitlab.com"
+          },
+          {
+            "when": { "field": "kind", "in": ["forgejo"] },
+            "placeholder": "git.example.org",
+            "required": true
+          }
+        ]
+      },
+      {
+        "key": "token",
+        "type": "secret",
+        "label": "forge.token",
+        "mono": true,
+        "required": true,
+        "link": {
+          "label": "forge.tokenLink",
+          "hook": "forge.token",
+          "standalone": true
+        },
+        "variants": [
+          {
+            "when": { "field": "kind", "in": ["github"] },
+            "help": "forge.tokenHelp.github"
+          },
+          {
+            "when": { "field": "kind", "in": ["gitlab"] },
+            "help": "forge.tokenHelp.gitlab"
+          },
+          {
+            "when": { "field": "kind", "in": ["forgejo"] },
+            "help": "forge.tokenHelp.forgejo"
+          }
+        ]
+      },
+      {
+        "key": "privacy",
+        "type": "note",
+        "tone": "warn",
+        "help": "forge.privacy"
+      }
+    ],
+    "submit": {
+      "path": "/api/v1/forge-accounts",
+      "body": {
+        "kind": "kind",
+        "url": "instance|instance",
+        "token": "token|trim"
+      },
+      "busy": "forge.checking",
+      "clear": ["token"]
+    }
+  }
 }

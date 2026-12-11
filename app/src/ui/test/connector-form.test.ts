@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import Host from './ConnectorFormHost.svelte';
-import type { Form } from '../../lib/connectors/manifest';
+import { formDefaults, type Form } from '../../lib/connectors/manifest';
 
 const form: Form = {
   intro: 'lichess.server.help',
@@ -76,5 +76,79 @@ describe('ConnectorForm', () => {
     const kept = setup({ username: 'alex', token: '', games: true, puzzles: true }, { token: true });
     expect(screen.queryByText('Add a token to read puzzles.')).toBeNull();
     expect(kept.valid()).toBe('valid');
+  });
+});
+
+describe('ConnectorForm: choices, variants and notes', () => {
+  const choiceForm: Form = {
+    fields: [
+      {
+        key: 'kind',
+        type: 'choice',
+        label: 'accounts.kind',
+        hide_label: true,
+        options: [
+          { value: 'github', label: 'forge.kind.github', icon: '🐙', set: { instance: 'https://github.com' } },
+          { value: 'forgejo', label: 'forge.kind.forgejo', set: { instance: '' } },
+        ],
+      },
+      {
+        key: 'instance',
+        type: 'text',
+        label: 'forge.instance',
+        placeholder: 'https://github.com',
+        variants: [{ when: { field: 'kind', in: ['forgejo'] }, placeholder: 'git.example.org', required: true }],
+      },
+      {
+        key: 'token',
+        type: 'secret',
+        label: 'forge.token',
+        link: { label: 'forge.tokenLink', hook: 'forge.token' },
+        variants: [{ when: { field: 'kind', in: ['forgejo'] }, help: 'forge.tokenHelp.forgejo' }],
+      },
+      {
+        key: 'only-forgejo',
+        type: 'note',
+        help: 'forge.privacy',
+        tone: 'warn',
+        show_when: { field: 'kind', in: ['forgejo'] },
+      },
+    ],
+  };
+
+  it('picks one button, sets what it carries, and follows the variants and conditions', async () => {
+    const user = userEvent.setup();
+    render(Host, { props: { form: choiceForm, initial: formDefaults(choiceForm) } });
+    expect(screen.getByRole('button', { name: /GitHub/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Instance address')).toHaveValue('https://github.com');
+    expect(screen.getByLabelText('Instance address')).toHaveAttribute('placeholder', 'https://github.com');
+    expect(screen.getByTestId('valid').textContent).toBe('valid');
+    expect(screen.queryByText(/stays encrypted on your server/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Forgejo / Gitea' }));
+    expect(screen.getByRole('button', { name: 'Forgejo / Gitea' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Instance address')).toHaveValue('');
+    expect(screen.getByLabelText('Instance address')).toHaveAttribute('placeholder', 'git.example.org');
+    expect(screen.getByText(/stays encrypted on your server/)).toBeInTheDocument();
+    expect(screen.getByText(/read:repository/)).toBeInTheDocument();
+    // Forgejo needs its address (required by the variant).
+    expect(screen.getByTestId('valid').textContent).toBe('invalid');
+    await user.type(screen.getByLabelText('Instance address'), 'git.example.org');
+    expect(screen.getByTestId('valid').textContent).toBe('valid');
+  });
+
+  it('draws a link worked out from what is typed', async () => {
+    const user = userEvent.setup();
+    render(Host, { props: { form: choiceForm, initial: formDefaults(choiceForm) } });
+    expect(screen.getByRole('link', { name: /Create a token on github.com/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('github.com/settings/personal-access-tokens'),
+    );
+    await user.click(screen.getByRole('button', { name: 'Forgejo / Gitea' }));
+    expect(screen.queryByRole('link')).toBeNull();
+    await user.type(screen.getByLabelText('Instance address'), 'git.example.org');
+    expect(screen.getByRole('link', { name: /Create a token on git.example.org/ })).toHaveAttribute(
+      'href',
+      'https://git.example.org/user/settings/applications',
+    );
   });
 });

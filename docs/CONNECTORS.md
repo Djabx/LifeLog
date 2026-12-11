@@ -25,8 +25,14 @@ Outgoing webhooks and inbound webhooks are not connectors (yet).
    - `tag`, `icon`, `origin` (i18n key of the default name), `tracker_button`;
    - `dedupe: { group, rank }` to merge with other connectors that see the same thing (same `group`, the
      higher `rank` keeps the entry);
-   - `form`: the account form (text, secret, checkbox fields, help, link, "needs a secret", "at least one"),
-     drawn by `ConnectorForm.svelte`. Texts are i18n keys, add them in `app/src/lib/i18n/{fr,en}.ts`.
+   - `form`: the account form, drawn by `ConnectorForm.svelte`. Fields: `text`, `secret`, `checkbox`, `choice`
+     (buttons; an option can `set` other values, like a default instance) and `note` (text, or a warning banner).
+     Rules: `required`, `needs` (a checkbox that wants a secret), `at_least_one`, `show_when` (only for given
+     values of a choice) and `variants` (a different label, help, link or `required` for given values of a
+     choice). A link is a fixed `url` or a named `hook` (`app/src/lib/connectors/form-hooks.ts`). With `submit`
+     (path, body as `field` or `field|transform`, `override` for values a choice fixes, busy text, fields to clear) the form creates the account with
+     one request: `AccountForm.svelte` does it, see `ForgeAccountForm.svelte`. Texts are i18n keys, add them in
+     `app/src/lib/i18n/{fr,en}.ts`.
 2. **Register the id**: add it to `PRIORITY` in `manifest.ts` and in `server/src/manifest.rs` (which also lists
    the embedded files in `FILES`). Tests fail when they differ.
 3. **Entry ids and fixtures**: add cases to `connectors/fixtures/ids.json` (inputs → expected id, sample
@@ -42,8 +48,9 @@ Outgoing webhooks and inbound webhooks are not connectors (yet).
    (upload → `analyzed` → `run` → status), as `health` and `strava` do.
 6. **Errors**: use coded errors (`error::coded("<id>.<what>", text)`, values in `args`) and add a
    `serr.<code>` text in both languages: the app translates them.
-7. **App**: if the connector has a form, the account screen uses `ConnectorForm` with the manifest's `form`;
-   otherwise write the screen. Source names and icons, tags and the tracker-form button come from the manifest.
+7. **App**: if the connector has a form, the account screen uses `ConnectorForm` (or `AccountForm` when the
+   manifest has `submit`) with the manifest's `form`; only a screen that needs more (listing calendars after
+   the account is checked, a file preview) is written by hand. Source names and icons, tags and the tracker-form button come from the manifest.
 8. **Tests** (coverage target 80 %): the shared fixtures, the connector's own reading (server tests with a
    fake HTTP server; see `server/tests/forges.rs`), idempotence (reading twice adds nothing), and that
    trashed/erased entries do not come back.

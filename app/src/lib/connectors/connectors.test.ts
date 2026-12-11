@@ -6,6 +6,9 @@ import { PUZZLE_TOKEN_PAGE } from '../io/lichess';
 import { connectorsOf, formDefaults, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
 import fixtures from './fixtures/ids.json';
 import schema from './manifest.schema.json';
+import { LINK_HOOKS, TRANSFORMS } from './form-hooks';
+import { ICLOUD } from '../caldav';
+import { defaultInstance, FORGE_ICONS, FORGE_KINDS, type ForgeKind } from '../forges';
 import { nameUuid } from '../db/ids';
 import { calendarEventId } from '../io/ics';
 import { healthEventId } from '../health/plan';
@@ -26,7 +29,13 @@ const computeApp: Record<string, ((a: Args) => Promise<string>) | null> = {
 
 describe('connector manifests', () => {
   it('follows its JSON Schema (and the schema rejects what it should)', () => {
-    const ajv = new Ajv({ allErrors: true, strict: true, strictRequired: false, validateFormats: false });
+    const ajv = new Ajv({
+      allErrors: true,
+      strict: true,
+      strictRequired: false,
+      allowUnionTypes: true,
+      validateFormats: false,
+    });
     const check = ajv.compile(schema);
     for (const m of Object.values(MANIFESTS)) expect(check(m), `${m.id}: ${ajv.errorsText(check.errors)}`).toBe(true);
     const lichess = MANIFESTS.lichess as unknown as Record<string, unknown>;
@@ -85,7 +94,7 @@ describe('connector manifests', () => {
 
   it('has account forms that are consistent and fully translated', () => {
     const forms = Object.values(MANIFESTS).filter((m) => m.form);
-    expect(forms.map((m) => m.id)).toContain('lichess');
+    expect(forms.map((m) => m.id).sort()).toEqual(['calendar', 'forge', 'lichess']);
     for (const m of forms) {
       const f = m.form!;
       const keys = f.fields.map((x) => x.key);
@@ -93,11 +102,40 @@ describe('connector manifests', () => {
       const texts = [
         f.intro,
         f.outro,
-        ...f.fields.flatMap((x) => [x.label, x.help, x.help_stored, x.link?.label, x.needs?.message]),
+        f.submit?.busy,
+        ...f.fields.flatMap((x) => [
+          x.label,
+          x.help,
+          x.help_stored,
+          x.link?.label,
+          x.needs?.message,
+          ...(x.options ?? []).map((o) => o.label),
+          ...(x.variants ?? []).flatMap((v) => [v.label, v.help, v.link?.label]),
+        ]),
       ].filter(Boolean) as string[];
       for (const k of texts) {
         expect(k in fr, `${m.id}: ${k} in fr`).toBe(true);
         expect(k in en, `${m.id}: ${k} in en`).toBe(true);
+      }
+      // What fields point at exists: the choices they depend on, what a button sets, the body sent, the hooks.
+      const choice = (k: string) => f.fields.find((y) => y.key === k)?.type === 'choice';
+      for (const x of f.fields) {
+        if (x.show_when) expect(choice(x.show_when.field), `${m.id}.${x.key} show_when`).toBe(true);
+        for (const v of x.variants ?? []) expect(choice(v.when.field), `${m.id}.${x.key} variant`).toBe(true);
+        for (const o of x.options ?? [])
+          for (const k of Object.keys(o.set ?? {})) expect(keys, `${m.id}: ${o.value} sets ${k}`).toContain(k);
+        if (x.type === 'choice') expect(x.options?.length, `${m.id}.${x.key} options`).toBeGreaterThan(0);
+        if (x.link?.hook) expect(Object.keys(LINK_HOOKS), `${m.id}.${x.key}`).toContain(x.link.hook);
+      }
+      for (const spec of Object.values(f.submit?.body ?? {})) {
+        const [field, transform] = spec.split('|');
+        expect(keys, `${m.id} body ${spec}`).toContain(field);
+        if (transform) expect(Object.keys(TRANSFORMS), `${m.id} body ${spec}`).toContain(transform);
+      }
+      for (const k of f.submit?.clear ?? []) expect(keys).toContain(k);
+      for (const o of f.submit?.override ?? []) {
+        expect(choice(o.when.field), `${m.id} override`).toBe(true);
+        for (const k of Object.keys(o.body)) expect(Object.keys(f.submit!.body), `${m.id} override ${k}`).toContain(k);
       }
       for (const x of f.fields)
         if (x.needs)
@@ -109,8 +147,30 @@ describe('connector manifests', () => {
     }
   });
 
-  it('starts a form empty, with its checkboxes at their default', () => {
+  it('starts a form empty, with its checkboxes at their default and its first button picked', () => {
     expect(formDefaults(MANIFESTS.lichess.form!)).toEqual({ username: '', token: '', games: true, puzzles: false });
+    // Picking a forge sets the instance it starts with; iCloud sets its fixed server.
+    expect(formDefaults(MANIFESTS.forge.form!)).toEqual({ kind: 'github', instance: 'https://github.com', token: '' });
+    expect(formDefaults(MANIFESTS.calendar.form!)).toEqual({
+      service: 'icloud',
+      server: '',
+      username: '',
+      password: '',
+    });
+  });
+
+  it('sends iCloud to the iCloud server', () => {
+    const o = MANIFESTS.calendar.form!.submit!.override!;
+    expect(o).toEqual([{ when: { field: 'service', in: ['icloud'] }, body: { server: ICLOUD } }]);
+  });
+
+  it('keeps the forge kinds and their start instances the same as the code', () => {
+    const kind = MANIFESTS.forge.form!.fields.find((f) => f.key === 'kind')!;
+    expect(kind.options!.map((o) => o.value)).toEqual([...FORGE_KINDS]);
+    for (const o of kind.options!) {
+      expect(o.icon).toBe(FORGE_ICONS[o.value as ForgeKind]);
+      expect(o.set?.instance).toBe(defaultInstance(o.value as ForgeKind));
+    }
   });
 
   it('gives the same token page as the browser reading of Lichess', () => {
