@@ -189,6 +189,8 @@ The connector manifests live in `connectors/` and are linked from `app/` and `se
 nix develop                     # Rust, Node.js, pnpm, SQLite, PostgreSQL
 
 cd app && pnpm install
+pnpm format                     # prettier on the app, configs and workflows (CI runs pnpm format:check)
+nix fmt                         # nixfmt on flake.nix and nix/ (checked by nix flake check)
 pnpm dev                        # PWA on http://localhost:5173 (proxies /api, /auth and /hooks to :8080)
 pnpm test && pnpm check
 pnpm coverage                   # tests + coverage (HTML report in app/coverage/)
