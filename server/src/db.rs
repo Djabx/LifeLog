@@ -316,6 +316,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0019_lichess.sql"),
     include_str!("../migrations/postgres/0020_tags.sql"),
     include_str!("../migrations/postgres/0021_source_look.sql"),
+    include_str!("../migrations/postgres/0022_calendar_settings.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -339,6 +340,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0019_lichess.sql"),
     include_str!("../migrations/sqlite/0020_tags.sql"),
     include_str!("../migrations/sqlite/0021_source_look.sql"),
+    include_str!("../migrations/sqlite/0022_calendar_settings.sql"),
 ];
 
 impl Db {

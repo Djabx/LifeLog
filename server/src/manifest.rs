@@ -61,11 +61,68 @@ pub struct Dedupe {
     pub rank: u8,
 }
 
+/// A field of a manifest `settings` form: all the server needs of it is its key, its type and its start value.
+#[derive(Debug, Deserialize)]
+struct Field {
+    key: String,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    default: Value,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct Settings {
+    #[serde(default)]
+    fields: Vec<Field>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Manifest {
     pub id: &'static str,
     source: Source,
     dedupe: Option<Dedupe>,
+    #[serde(default)]
+    settings: Settings,
+}
+
+/// The settings a user sent for a connector's things, checked against the `settings` of its manifest:
+/// only the fields it declares are kept, with the right type (text is trimmed and an empty one
+/// is left out), and what is missing takes the manifest's default. Not valid: says which field.
+pub fn clean_settings(connector: &str, input: &Value) -> Result<Map<String, Value>, String> {
+    let m = all()
+        .iter()
+        .find(|m| m.id == connector)
+        .ok_or_else(|| format!("unknown connector {connector}"))?;
+    let given = match input {
+        Value::Object(o) => o.clone(),
+        Value::Null => Map::new(),
+        _ => return Err("settings must be an object".into()),
+    };
+    let mut out = Map::new();
+    for f in &m.settings.fields {
+        let v = given
+            .get(&f.key)
+            .filter(|v| !v.is_null())
+            .unwrap_or(&f.default);
+        match (f.kind.as_str(), v) {
+            ("checkbox", Value::Bool(_)) => {
+                out.insert(f.key.clone(), v.clone());
+            }
+            ("checkbox", Value::Null) => {
+                out.insert(f.key.clone(), Value::Bool(false));
+            }
+            ("text" | "secret" | "choice", Value::String(s)) => {
+                let s = s.trim();
+                if !s.is_empty() {
+                    out.insert(f.key.clone(), Value::String(s.chars().take(500).collect()));
+                }
+            }
+            (_, Value::Null) => {}
+            (kind, _) => return Err(format!("setting {} must be a {kind} value", f.key)),
+        }
+    }
+    Ok(out)
 }
 
 const FILES: [&str; 6] = [
@@ -146,6 +203,26 @@ mod tests {
             assert!(!r.matches(&obj(bad.clone())), "{bad}");
         }
         assert!(rule(json!({})).matches(&obj(json!({}))));
+    }
+
+    #[test]
+    fn settings_follow_the_manifest() {
+        let ok = clean_settings(
+            "calendar",
+            &json!({ "include_past": false, "title_filter": "  Opéra ", "other": 1 }),
+        )
+        .unwrap();
+        assert_eq!(
+            Value::Object(ok),
+            json!({ "include_past": false, "title_filter": "Opéra" })
+        );
+        // Missing or empty: the default (past events on) and no filter.
+        let d = clean_settings("calendar", &json!({ "title_filter": "  " })).unwrap();
+        assert_eq!(Value::Object(d), json!({ "include_past": true }));
+        assert!(clean_settings("calendar", &json!({ "include_past": "no" })).is_err());
+        assert!(clean_settings("calendar", &json!({ "title_filter": 3 })).is_err());
+        assert!(clean_settings("calendar", &json!([1])).is_err());
+        assert!(clean_settings("nope", &json!({})).is_err());
     }
 
     #[test]

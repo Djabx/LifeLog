@@ -3,7 +3,7 @@
   import type { Key } from '../../lib/i18n/fr';
   import type { Form } from '../../lib/connectors/manifest';
   import { formDefaults } from '../../lib/connectors/manifest';
-  import { TRANSFORMS } from '../../lib/connectors/form-hooks';
+  import { submitBody } from '../../lib/connectors/form-hooks';
   import { api } from '../../lib/sync/client';
   import ConnectorForm from './ConnectorForm.svelte';
 
@@ -21,27 +21,12 @@
   let busy = $state(false);
   let error = $state('');
 
-  /** The request body: each key takes a field's value, through its transform. */
-  function body(): Record<string, string> {
-    const out = Object.fromEntries(
-      Object.entries(form.submit?.body ?? {}).map(([key, spec]) => {
-        const [field, transform] = spec.split('|');
-        const v = String(values[field] ?? '');
-        return [key, transform ? TRANSFORMS[transform](v) : v];
-      }),
-    );
-    // A choice can fix some values (iCloud has one server).
-    for (const o of form.submit?.override ?? [])
-      if (o.when.in.includes(String(values[o.when.field] ?? ''))) Object.assign(out, o.body);
-    return out;
-  }
-
   async function add() {
     if (!form.submit) return;
     busy = true;
     error = '';
     try {
-      const r = await api<never>(form.submit.path, { method: 'POST', json: body() });
+      const r = await api<never>(form.submit.path, { method: 'POST', json: submitBody(form, values) });
       for (const k of form.submit.clear ?? []) values[k] = '';
       oncreated(r);
     } catch (e) {

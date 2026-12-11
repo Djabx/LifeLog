@@ -930,6 +930,10 @@ export const fr = {
   'cal.neverSynced': 'Pas encore lu',
   'cal.every': 'Ton serveur relit ce calendrier toutes les 30 minutes.',
   'cal.stats': '{upcoming} à venir, {past} passés',
+  'cal.editFilter': 'Réglages',
+  'cal.filterSaved': 'Réglages enregistrés',
+  'cal.settingsKept':
+    'Les événements déjà importés restent : utilise « Purger et réimporter » pour repartir avec ces réglages.',
   'cal.syncNow': '🔄 Synchroniser maintenant',
   'cal.unlink': 'Délier',
   'cal.unlinkConfirm': 'Délier « {name} » ?',

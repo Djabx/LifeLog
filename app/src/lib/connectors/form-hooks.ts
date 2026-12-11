@@ -2,6 +2,7 @@
  * What a manifest form cannot say with data alone, by name: a link worked out from what is typed,
  * and the transforms applied to a value before it is sent.
  */
+import type { Form } from './manifest';
 import { defaultInstance, host, normalizeInstance, tokenPage, type ForgeKind } from '../forges';
 
 export interface HookLink {
@@ -30,3 +31,20 @@ export const TRANSFORMS: Record<string, (v: string) => string> = {
   trim: (v) => v.trim(),
   instance: normalizeInstance,
 };
+
+/** The request body of a form: each key takes a field's value, through its transform, then what a choice fixes. */
+export function submitBody(form: Form, values: Values): Record<string, string | boolean | null> {
+  const submit = form.submit;
+  const out: Record<string, string | boolean | null> = {};
+  const spec =
+    submit?.body ??
+    Object.fromEntries(form.fields.filter((f) => f.type !== 'note').map((f) => [f.key, `${f.key}|trim`]));
+  for (const [key, how] of Object.entries(spec)) {
+    const [field, transform] = how.split('|');
+    const v = values[field];
+    out[key] = typeof v === 'boolean' ? v : transform ? TRANSFORMS[transform](String(v ?? '')) : String(v ?? '');
+  }
+  for (const o of submit?.override ?? [])
+    if (o.when.in.includes(String(values[o.when.field] ?? ''))) Object.assign(out, o.body);
+  return out;
+}

@@ -69,6 +69,7 @@
         {f.icon ?? ''}
         {text(f.label)}
       </label>
+      {#if f.help}<p class="small muted">{text(f.help)}</p>{/if}
     {:else if f.type === 'choice'}
       <div class="field">
         {#if !f.hide_label}<span>{text(f.label)}</span>{/if}

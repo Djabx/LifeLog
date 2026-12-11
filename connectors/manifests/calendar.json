@@ -99,5 +99,27 @@
       "busy": "cal.dav.checking",
       "clear": ["password"]
     }
+  },
+  "settings": {
+    "fields": [
+      {
+        "key": "include_past",
+        "type": "checkbox",
+        "label": "cal.past",
+        "help": "cal.pastHelp",
+        "default": true
+      },
+      {
+        "key": "title_filter",
+        "type": "text",
+        "label": "cal.filter",
+        "placeholder": "cal.filterPlaceholder"
+      }
+    ],
+    "submit": {
+      "path": "/api/v1/calendars/{id}/settings",
+      "method": "PATCH",
+      "busy": "cal.reading"
+    }
   }
 }

@@ -4,6 +4,7 @@ use super::{fetch, ics, select, sync_with, Feed, NewFeed, Source};
 use crate::auth::{require_user, require_user_limited};
 use crate::error::{bad, AppError, Coded};
 use crate::forges::routes::Removal;
+use crate::manifest::clean_settings;
 use crate::AppState;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -132,6 +133,10 @@ pub async fn remove_account(
 #[derive(Deserialize)]
 pub struct PreviewBody {
     source: Source,
+    /// What the calendar would bring (the `settings` of the manifest).
+    #[serde(default)]
+    settings: Value,
+    /// Before `settings` (a cached older app).
     #[serde(default)]
     title_filter: Option<String>,
 }
@@ -154,7 +159,13 @@ pub async fn preview(
 ) -> Result<Json<Value>, AppError> {
     let uid = require_user_limited(&state, &jar, "caldav").await?;
     let (name, events) = b.source.read(&state, &uid).await.map_err(bad)?;
-    let mut events: Vec<_> = select(events, None, b.title_filter.as_deref())
+    let settings = clean_settings(
+        super::ID,
+        &with_legacy(&b.settings, None, b.title_filter.as_ref()),
+    )
+    .map_err(AppError::BadRequest)?;
+    let filter = settings.get("title_filter").and_then(Value::as_str);
+    let mut events: Vec<_> = select(events, None, filter)
         .into_iter()
         .filter(|e| !e.cancelled)
         .collect();
@@ -178,13 +189,29 @@ pub struct CreateBody {
     source: Source,
     #[serde(default)]
     name: Option<String>,
-    #[serde(default = "yes")]
-    include_past: bool,
+    /// What it brings (the `settings` of the manifest): past events, title filter…
+    #[serde(default)]
+    settings: Value,
+    /// Before `settings` (a cached older app): taken when `settings` does not say.
+    #[serde(default)]
+    include_past: Option<bool>,
     #[serde(default)]
     title_filter: Option<String>,
 }
-fn yes() -> bool {
-    true
+
+/// `settings` of a request, with the two fields older apps sent at the top level.
+fn with_legacy(settings: &Value, past: Option<bool>, filter: Option<&String>) -> Value {
+    if !settings.is_object() && !settings.is_null() {
+        return settings.clone(); // refused by the check
+    }
+    let mut o = settings.as_object().cloned().unwrap_or_default();
+    if let Some(p) = past {
+        o.entry("include_past").or_insert(Value::Bool(p));
+    }
+    if let Some(f) = filter {
+        o.entry("title_filter").or_insert(Value::String(f.clone()));
+    }
+    Value::Object(o)
 }
 
 async fn synced(
@@ -246,11 +273,11 @@ pub async fn create(
         .filter(|s| !s.is_empty())
         .map(|s| s.chars().take(80).collect::<String>())
         .unwrap_or_else(|| "Calendrier".into());
-    let filter = b
-        .title_filter
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
+    let settings = clean_settings(
+        super::ID,
+        &with_legacy(&b.settings, b.include_past, b.title_filter.as_ref()),
+    )
+    .map_err(AppError::BadRequest)?;
     let sealed = state.seal_source(&source).map_err(bad)?;
     let feed = state
         .db
@@ -262,8 +289,7 @@ pub async fn create(
                 source: &source,
                 hint: &hint,
                 name: &name,
-                include_past: b.include_past,
-                title_filter: filter,
+                settings: &settings,
             },
         )
         .await?;
@@ -316,6 +342,24 @@ pub async fn update(
     }
     let feed = state.db.feed(&uid, &id).await?.ok_or(AppError::NotFound)?;
     Ok(Json(json!({ "calendar": feed })))
+}
+
+/// PATCH /api/v1/calendars/{id}/settings — what it brings: the fields of `settings` in the calendar
+/// manifest (checked against it), then reads the calendar again so the change shows at once.
+/// Events already brought stay unless the next read no longer selects them, as for any read.
+pub async fn set_settings(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(id): Path<String>,
+    Json(b): Json<Value>,
+) -> Result<Json<Value>, AppError> {
+    let uid = require_user_limited(&state, &jar, "caldav").await?;
+    let settings = clean_settings(super::ID, &b).map_err(AppError::BadRequest)?;
+    if !state.db.set_feed_settings(&uid, &id, &settings).await? {
+        return Err(AppError::NotFound);
+    }
+    let feed = state.db.feed(&uid, &id).await?.ok_or(AppError::NotFound)?;
+    synced(&state, &uid, &feed, false).await
 }
 
 /// DELETE /api/v1/calendars/{id} — unlinks it. The events already brought stay, unless

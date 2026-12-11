@@ -93,7 +93,8 @@
         }
       ]
     },
-    "form": { "$ref": "#/definitions/form" }
+    "form": { "$ref": "#/definitions/form" },
+    "settings": { "$ref": "#/definitions/form" }
   },
   "allOf": [
     {
@@ -238,9 +239,10 @@
         "submit": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["path", "body", "busy"],
+          "required": ["path", "busy"],
           "properties": {
             "path": { "type": "string", "pattern": "^/api/v1/" },
+            "method": { "enum": ["POST", "PATCH"] },
             "body": {
               "type": "object",
               "minProperties": 1,
