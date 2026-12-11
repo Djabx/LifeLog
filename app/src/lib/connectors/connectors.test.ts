@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { connectorsOf, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
+import { fr } from '../i18n/fr';
+import { en } from '../i18n/en';
+import { PUZZLE_TOKEN_PAGE } from '../io/lichess';
+import { connectorsOf, formDefaults, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
 import fixtures from './fixtures/ids.json';
 import { nameUuid } from '../db/ids';
 import { calendarEventId } from '../io/ics';
@@ -53,6 +56,31 @@ describe('connector manifests', () => {
   it('lists every connector in the priority order, and the source buttons in it', () => {
     expect([...PRIORITY].sort()).toEqual(Object.keys(MANIFESTS).sort());
     expect(sourceButtons().map((m) => m.id)).toEqual(['health', 'strava', 'lichess']);
+  });
+
+  it('has account forms that are consistent and fully translated', () => {
+    const forms = Object.values(MANIFESTS).filter((m) => m.form);
+    expect(forms.map((m) => m.id)).toContain('lichess');
+    for (const m of forms) {
+      const f = m.form!;
+      const keys = f.fields.map((x) => x.key);
+      expect(new Set(keys).size, `${m.id} keys`).toBe(keys.length);
+      const texts = [f.intro, f.outro, ...f.fields.flatMap((x) => [x.label, x.help, x.help_stored, x.link?.label, x.needs?.message])].filter(Boolean) as string[];
+      for (const k of texts) {
+        expect(k in fr, `${m.id}: ${k} in fr`).toBe(true);
+        expect(k in en, `${m.id}: ${k} in en`).toBe(true);
+      }
+      for (const x of f.fields) if (x.needs) expect(f.fields.find((y) => y.key === x.needs!.field)?.type, `${m.id}.${x.key} needs a secret`).toBe('secret');
+      for (const g of f.at_least_one ?? []) for (const k of g) expect(f.fields.find((y) => y.key === k)?.type, `${m.id}.${k}`).toBe('checkbox');
+    }
+  });
+
+  it('starts a form empty, with its checkboxes at their default', () => {
+    expect(formDefaults(MANIFESTS.lichess.form!)).toEqual({ username: '', token: '', games: true, puzzles: false });
+  });
+
+  it('gives the same token page as the browser reading of Lichess', () => {
+    expect(MANIFESTS.lichess.form!.fields.find((f) => f.key === 'token')?.link?.url).toBe(PUZZLE_TOKEN_PAGE);
   });
 
   it('has fixtures for every connector, built from its declared recipe', async () => {
