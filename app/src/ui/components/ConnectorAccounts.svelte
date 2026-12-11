@@ -8,6 +8,7 @@
   import { app, toast } from '../../lib/state.svelte';
   import { api, syncNow as syncServer } from '../../lib/sync/client';
   import { db } from '../../lib/db/client';
+  import { makeTracker, streamOf } from '../../lib/connectors/streams';
   import { lookOf } from '../../lib/sources.svelte';
   import { trackerName } from '../../lib/account-names';
   import SourceRow from './SourceRow.svelte';
@@ -99,39 +100,20 @@
   /** The counter made for this link attempt: a retry after a failure feeds it instead of making a second one. */
   let made = $state<string | null>(null);
   const trackerOf = (m: Manifest, a: Account) =>
-    m.new_tracker && (chosen === NEW || chosen === '')
+    m.streams?.length && (chosen === NEW || chosen === '')
       ? NEW
       : free(a).some((x) => x.id === chosen)
         ? chosen
         : (free(a)[0]?.id ?? '');
-  /** Makes the counter the link will feed, from the manifest's spec for the settings chosen, and sends it to the server. */
-  async function makeTracker(m: Manifest, body: Record<string, unknown>): Promise<string> {
-    const nt = m.new_tracker!;
-    const spec = nt.specs[String(body[nt.by] ?? '')] ?? Object.values(nt.specs)[0];
-    const saved = await db.write(
-      'saveTracker',
-      {
-        name: t(spec.name as Key),
-        icon: spec.icon,
-        color: null,
-        polarity: 'neutral',
-        display_mode: 'frequency',
-        goal_kind: null,
-        goal_count: null,
-        goal_period: null,
-        achievements: null,
-        tile: null,
-        show_next: null,
-        span: null,
-        display: null,
-        manual: 0,
-        grp: null,
-      },
-      spec.fields.map((f) => ({ name: t(f.name as Key), unit: f.unit ?? null })),
-    );
+  /** Makes the counter the link will feed, from the manifest's stream for the settings chosen, and sends it to the server. */
+  async function makeCounter(m: Manifest, body: Record<string, unknown>): Promise<string> {
+    const made = await makeTracker(streamOf(m, body)!, {
+      saveTracker: (input, fields) => db.write('saveTracker', input, fields),
+      listFields: (id) => db.write('listFields', id),
+    });
     // The server only links a counter it knows.
     await syncServer();
-    return saved.id;
+    return made.id;
   }
   function startLinking(m: Manifest, a: Account) {
     if (linking === a.id) {
@@ -139,7 +121,7 @@
       return;
     }
     linking = a.id;
-    chosen = m.new_tracker ? NEW : '';
+    chosen = m.streams?.length ? NEW : '';
     made = null;
     values = formDefaults(m.settings as Form);
     linkError = '';
@@ -150,7 +132,7 @@
     try {
       const settings = submitBody(m.settings as Form, values);
       const picked = trackerOf(m, a);
-      if (picked === NEW && !made) made = await makeTracker(m, settings);
+      if (picked === NEW && !made) made = await makeCounter(m, settings);
       const trackerId = picked === NEW ? made! : picked;
       await api(`/api/v1/connectors/${m.id}/links`, {
         method: 'POST',
@@ -207,11 +189,11 @@
         </button>
         {#if linking === a.id}
           <div class="linking" id={`link-${a.id}`}>
-            {#if m.new_tracker || free(a).length}
+            {#if m.streams?.length || free(a).length}
               <label class="small">
                 {t('connector.tracker')}
                 <select value={trackerOf(m, a)} onchange={(e) => (chosen = e.currentTarget.value)}>
-                  {#if m.new_tracker}<option value={NEW}>＋ {t('connector.newTracker')}</option>{/if}
+                  {#if m.streams?.length}<option value={NEW}>＋ {t('connector.newTracker')}</option>{/if}
                   {#each free(a) as tr (tr.id)}
                     <option value={tr.id}>{tr.icon ?? ''} {tr.name}</option>
                   {/each}

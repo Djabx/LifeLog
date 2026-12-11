@@ -46,6 +46,7 @@ imports from Settings (`fileImport`: which files are its own, its screen) and ho
    - `source.match`: the rule that recognises the connector's `event.source` JSON (`has`, `any`, `absent`,
      `in`, `equals`, `differs`; only text values count);
    - `tag`, `icon`, `origin` (i18n key of the default name), `tracker_button`;
+   - `streams`: what the source reads, one stream per kind of entries (`key`, `name`, `icon`, `group`, `fields`, `display`, and the link `settings` that feed it). The tracker is made from it, both when a stream is ticked in the source's settings and when a source is linked from a tracker;
    - `dedupe: { group, rank }` to merge with other connectors that see the same thing (same `group`, the
      higher `rank` keeps the entry);
    - `form`: the account form, drawn by `ConnectorForm.svelte`. Fields: `text`, `secret`, `checkbox`, `choice`

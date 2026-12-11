@@ -29,6 +29,32 @@
     }
   },
   "tracker_button": true,
+  "streams": [
+    {
+      "key": "games",
+      "name": "lichess.games.name",
+      "icon": "♟️",
+      "group": "Lichess",
+      "fields": [
+        { "name": "lichess.slot.game.win", "unit": "%" },
+        { "name": "lichess.slot.game.rating" },
+        { "name": "lichess.slot.game.accuracy", "unit": "%" },
+        { "name": "lichess.slot.game.minutes", "unit": "min" }
+      ],
+      "display": { "field": 0, "agg": "avg", "period": "month" }
+    },
+    {
+      "key": "puzzles",
+      "name": "lichess.puzzles.name",
+      "icon": "🧩",
+      "group": "Lichess",
+      "fields": [
+        { "name": "lichess.slot.puzzle.win", "unit": "%" },
+        { "name": "lichess.slot.puzzle.rating" }
+      ],
+      "display": { "field": 0, "agg": "avg", "period": "month" }
+    }
+  ],
   "tag": "lichess",
   "dedupe": null,
   "form": {

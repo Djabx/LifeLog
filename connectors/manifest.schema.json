@@ -82,34 +82,54 @@
       "description": "i18n key of the line telling how the last reading went; its values ({games}, {added}…) are the figures the reader returned."
     },
     "tracker_button": { "type": "boolean" },
-    "new_tracker": {
-      "type": "object",
-      "description": "How to make the tracker a link feeds, from the account's settings: `by` is the settings key, `specs` has one tracker per value of it.",
-      "additionalProperties": false,
-      "required": ["by", "specs"],
-      "properties": {
-        "by": { "type": "string", "minLength": 1 },
-        "specs": {
-          "type": "object",
-          "additionalProperties": {
+    "streams": {
+      "type": "array",
+      "description": "What the source reads, one stream per kind of entries, each with the tracker made for it. Ticking a stream in the source's settings makes the tracker and links it; \"link a source\" on a tracker picks a stream. `settings` are the link settings that feed the stream (the manifest's `settings` form).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "name", "icon", "fields"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable id of the stream inside the connector."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "i18n key of the tracker's name."
+          },
+          "icon": { "type": "string", "minLength": 1 },
+          "group": {
+            "type": ["string", "null"],
+            "description": "Group the tracker joins when it is made."
+          },
+          "settings": {
             "type": "object",
-            "additionalProperties": false,
-            "required": ["name", "icon", "fields"],
-            "properties": {
-              "name": { "type": "string", "minLength": 1 },
-              "icon": { "type": "string", "minLength": 1 },
-              "fields": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": ["name"],
-                  "properties": {
-                    "name": { "type": "string" },
-                    "unit": { "type": ["string", "null"] }
-                  }
-                }
+            "description": "The link settings that feed this stream."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name"],
+              "properties": {
+                "name": { "type": "string" },
+                "unit": { "type": ["string", "null"] }
               }
+            }
+          },
+          "display": {
+            "type": ["object", "null"],
+            "description": "What the tile shows big: the measure at this position of `fields`, aggregated over a period.",
+            "additionalProperties": false,
+            "required": ["field", "agg", "period"],
+            "properties": {
+              "field": { "type": "integer", "minimum": 0 },
+              "agg": { "enum": ["sum", "avg"] },
+              "period": { "enum": ["day", "week", "month", "year"] }
             }
           }
         }
