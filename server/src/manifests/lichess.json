@@ -1,0 +1,98 @@
+{
+  "id": "lichess",
+  "kinds": [
+    "live"
+  ],
+  "icon": "♟️",
+  "origin": "lichess.origin",
+  "live": {
+    "server": true,
+    "browser": true
+  },
+  "auth": [
+    "none",
+    "token"
+  ],
+  "mode": "append",
+  "schedule": {
+    "interval_min": 30,
+    "overlap": "1d"
+  },
+  "ids": {
+    "namespace": "lifelog-lichess",
+    "parts": [
+      "tracker",
+      "kind",
+      "uid"
+    ],
+    "epoch": false
+  },
+  "source": {
+    "key": "lichess",
+    "match": {
+      "has": [
+        "lichess",
+        "uid"
+      ],
+      "in": {
+        "lichess": [
+          "game",
+          "puzzle"
+        ]
+      }
+    }
+  },
+  "tracker_button": true,
+  "tag": "lichess",
+  "dedupe": null,
+  "form": {
+    "intro": "lichess.server.help",
+    "outro": "lichess.rate.help",
+    "fields": [
+      {
+        "key": "username",
+        "type": "text",
+        "label": "lichess.user",
+        "required": true,
+        "maxlength": 30,
+        "autocapitalize": "off"
+      },
+      {
+        "key": "token",
+        "type": "secret",
+        "label": "lichess.token",
+        "maxlength": 100,
+        "help": "lichess.token.help",
+        "help_stored": "lichess.server.tokenKept",
+        "link": {
+          "label": "lichess.token.make",
+          "url": "https://lichess.org/account/oauth/token/create?scopes[]=puzzle:read&description=LifeLog"
+        }
+      },
+      {
+        "key": "games",
+        "type": "checkbox",
+        "label": "lichess.server.games",
+        "icon": "♟️",
+        "default": true
+      },
+      {
+        "key": "puzzles",
+        "type": "checkbox",
+        "label": "lichess.server.puzzles",
+        "icon": "🧩",
+        "default": false,
+        "needs": {
+          "field": "token",
+          "message": "lichess.needToken"
+        }
+      }
+    ],
+    "at_least_one": [
+      [
+        "games",
+        "puzzles"
+      ]
+    ]
+  }
+}

@@ -15,6 +15,7 @@ pub mod health;
 pub mod hlc;
 pub mod lichess;
 pub mod look;
+pub mod manifest;
 pub mod outhooks;
 pub mod strava;
 pub mod traces;
