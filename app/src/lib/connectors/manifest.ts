@@ -148,6 +148,11 @@ export interface Manifest {
   stats?: string;
   /** Shown as a source button in a tracker's form when the tracker holds entries from it. */
   tracker_button?: boolean;
+  /** The tracker a new link can make: one spec (name and fields, i18n keys) per value of the setting `by`. */
+  new_tracker?: {
+    by: string;
+    specs: Record<string, { name: string; icon: string; fields: { name: string; unit?: string | null }[] }>;
+  };
   /** The tag given to the trackers holding this source's entries (null: none). */
   tag: string | null;
   /** Two sources of one group seeing the same outing are merged; the higher rank keeps the entry. */

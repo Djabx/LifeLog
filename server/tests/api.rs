@@ -177,6 +177,41 @@ async fn purging_a_tracker_erases_its_connector_links() {
 }
 
 #[tokio::test]
+async fn the_orphan_connector_links_migration_keeps_the_live_ones() {
+    let sql = include_str!("../migrations/sqlite/0024_connector_link_orphans.sql");
+    let state = state_with(|_| {}).await;
+    let c = login(&state).await;
+    let data =
+        json!({ "changes": { "tracker": [tracker("t1", "Games", "1795600000000-0000-dev1")] }});
+    c.req("POST", "/api/v1/changes", Some(data), None).await;
+    let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
+    let uid = me["user"]["id"].as_str().unwrap().to_string();
+    let settings = serde_json::Map::new();
+    let acc = state
+        .db
+        .insert_connector_account(&uid, "steam", "Gabe", &settings, None)
+        .await
+        .unwrap();
+    for t in ["t1", "gone"] {
+        state
+            .db
+            .insert_connector_link(&uid, &acc.id, "steam", t, &settings)
+            .await
+            .unwrap();
+    }
+    sqlx::query(sql).execute(&state.db.pool).await.unwrap();
+    let left: Vec<String> = state
+        .db
+        .connector_links_of(&acc.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|l| l.tracker_id)
+        .collect();
+    assert_eq!(left, vec!["t1".to_string()]);
+}
+
+#[tokio::test]
 async fn purge_erases_rows_for_good() {
     for (url, state) in backends().await {
         let c = login(&state).await;

@@ -6,7 +6,8 @@
   import { submitBody } from '../../lib/connectors/form-hooks';
   import ConnectorForm from './ConnectorForm.svelte';
   import { app, toast } from '../../lib/state.svelte';
-  import { api } from '../../lib/sync/client';
+  import { api, syncNow as syncServer } from '../../lib/sync/client';
+  import { db } from '../../lib/db/client';
   import { lookOf } from '../../lib/sources.svelte';
   import { trackerName } from '../../lib/account-names';
   import SourceRow from './SourceRow.svelte';
@@ -94,14 +95,52 @@
   const free = (a: Account) =>
     app.trackers.filter((x) => !x.archived_at && !a.links.some((l) => l.tracker_id === x.id));
   /** The counter picked, or the first one when it is gone meanwhile (synced, archived, just linked). */
-  const trackerOf = (a: Account) => (free(a).some((x) => x.id === chosen) ? chosen : (free(a)[0]?.id ?? ''));
+  const NEW = '+';
+  /** The counter made for this link attempt: a retry after a failure feeds it instead of making a second one. */
+  let made = $state<string | null>(null);
+  const trackerOf = (m: Manifest, a: Account) =>
+    m.new_tracker && (chosen === NEW || chosen === '')
+      ? NEW
+      : free(a).some((x) => x.id === chosen)
+        ? chosen
+        : (free(a)[0]?.id ?? '');
+  /** Makes the counter the link will feed, from the manifest's spec for the settings chosen, and sends it to the server. */
+  async function makeTracker(m: Manifest, body: Record<string, unknown>): Promise<string> {
+    const nt = m.new_tracker!;
+    const spec = nt.specs[String(body[nt.by] ?? '')] ?? Object.values(nt.specs)[0];
+    const saved = await db.write(
+      'saveTracker',
+      {
+        name: t(spec.name as Key),
+        icon: spec.icon,
+        color: null,
+        polarity: 'neutral',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+        achievements: null,
+        tile: null,
+        show_next: null,
+        span: null,
+        display: null,
+        manual: 0,
+        grp: null,
+      },
+      spec.fields.map((f) => ({ name: t(f.name as Key), unit: f.unit ?? null })),
+    );
+    // The server only links a counter it knows.
+    await syncServer();
+    return saved.id;
+  }
   function startLinking(m: Manifest, a: Account) {
     if (linking === a.id) {
       linking = null;
       return;
     }
     linking = a.id;
-    chosen = '';
+    chosen = m.new_tracker ? NEW : '';
+    made = null;
     values = formDefaults(m.settings as Form);
     linkError = '';
   }
@@ -109,9 +148,13 @@
     busy = true;
     linkError = '';
     try {
+      const settings = submitBody(m.settings as Form, values);
+      const picked = trackerOf(m, a);
+      if (picked === NEW && !made) made = await makeTracker(m, settings);
+      const trackerId = picked === NEW ? made! : picked;
       await api(`/api/v1/connectors/${m.id}/links`, {
         method: 'POST',
-        json: { account_id: a.id, tracker_id: trackerOf(a), settings: submitBody(m.settings as Form, values) },
+        json: { account_id: a.id, tracker_id: trackerId, settings },
       });
       toast(t('connector.linked'), { icon: m.icon });
       linking = null;
@@ -164,10 +207,11 @@
         </button>
         {#if linking === a.id}
           <div class="linking" id={`link-${a.id}`}>
-            {#if free(a).length}
+            {#if m.new_tracker || free(a).length}
               <label class="small">
                 {t('connector.tracker')}
-                <select value={trackerOf(a)} onchange={(e) => (chosen = e.currentTarget.value)}>
+                <select value={trackerOf(m, a)} onchange={(e) => (chosen = e.currentTarget.value)}>
+                  {#if m.new_tracker}<option value={NEW}>＋ {t('connector.newTracker')}</option>{/if}
                   {#each free(a) as tr (tr.id)}
                     <option value={tr.id}>{tr.icon ?? ''} {tr.name}</option>
                   {/each}
@@ -175,7 +219,11 @@
               </label>
               <ConnectorForm form={m.settings as Form} bind:values bind:valid />
               <div class="row">
-                <button class="btn small primary" disabled={busy || !valid || !trackerOf(a)} onclick={() => link(m, a)}>
+                <button
+                  class="btn small primary"
+                  disabled={busy || !valid || !trackerOf(m, a)}
+                  onclick={() => link(m, a)}
+                >
                   {t('connector.link')}
                 </button>
                 <button class="btn small" onclick={() => (linking = null)}>{t('common.cancel')}</button>

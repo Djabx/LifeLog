@@ -82,6 +82,39 @@
       "description": "i18n key of the line telling how the last reading went; its values ({games}, {added}…) are the figures the reader returned."
     },
     "tracker_button": { "type": "boolean" },
+    "new_tracker": {
+      "type": "object",
+      "description": "How to make the tracker a link feeds, from the account's settings: `by` is the settings key, `specs` has one tracker per value of it.",
+      "additionalProperties": false,
+      "required": ["by", "specs"],
+      "properties": {
+        "by": { "type": "string", "minLength": 1 },
+        "specs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "icon", "fields"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "icon": { "type": "string", "minLength": 1 },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name"],
+                  "properties": {
+                    "name": { "type": "string" },
+                    "unit": { "type": ["string", "null"] }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "tag": { "type": ["string", "null"] },
     "dedupe": {
       "oneOf": [

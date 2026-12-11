@@ -838,6 +838,7 @@ export const en: Record<CoreKey, string> = {
   'connector.link': 'Link',
   'connector.linked': 'Linked',
   'connector.linkTracker': 'Link a counter',
+  'connector.newTracker': 'New counter, made for me',
   'connector.tracker': 'Counter',
   'connector.noTracker': 'All your counters are already linked to this account.',
   'connector.account': 'Account',
