@@ -312,7 +312,24 @@ pub struct Job {
     pub progress: Progress,
 }
 
-pub type Jobs = Mutex<HashMap<String, Arc<Mutex<Job>>>>;
+impl crate::imports::ImportJob for Job {
+    type Progress = Progress;
+    fn user_id(&self) -> &str {
+        &self.user_id
+    }
+    fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+    fn state(&self) -> &str {
+        &self.progress.state
+    }
+    fn begin(&mut self) {
+        self.progress.state = "running".into();
+    }
+    fn progress(&self) -> Progress {
+        self.progress.clone()
+    }
+}
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     crate::lock(m)

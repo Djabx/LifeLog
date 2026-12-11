@@ -21,7 +21,24 @@ const BATCH: usize = 2000;
 /// Where an entry of a type goes: tracker, slot → field, and whether it keeps periods.
 type Target = (String, HashMap<String, Option<String>>, bool);
 
-pub type Jobs = Mutex<HashMap<String, Arc<Mutex<Job>>>>;
+impl crate::imports::ImportJob for Job {
+    type Progress = Progress;
+    fn user_id(&self) -> &str {
+        &self.user_id
+    }
+    fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+    fn state(&self) -> &str {
+        &self.progress.state
+    }
+    fn begin(&mut self) {
+        self.progress.state = "running".into();
+    }
+    fn progress(&self) -> Progress {
+        self.progress.clone()
+    }
+}
 
 pub struct Job {
     pub user_id: String,

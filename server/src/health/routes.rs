@@ -1,6 +1,6 @@
 //! HTTP routes of the Apple Health import (signed-in user only).
 
-use super::job::{lock, run, scan, Job, Progress, RunRequest};
+use super::job::{run, scan, Job, Progress, RunRequest};
 use crate::auth::{require_user, require_user_limited};
 use crate::error::AppError;
 use crate::AppState;
@@ -11,22 +11,10 @@ use axum::Json;
 use axum_extra::extract::CookieJar;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
-use std::sync::{Arc, Mutex};
 use tokio::io::AsyncWriteExt;
 
 /// The biggest export accepted (they can weigh gigabytes: the body is streamed to disk).
 pub const MAX_UPLOAD: u64 = 4 * 1024 * 1024 * 1024;
-
-fn find(state: &AppState, uid: &str, id: &str) -> Result<Arc<Mutex<Job>>, AppError> {
-    let job = lock(&state.health_jobs)
-        .get(id)
-        .cloned()
-        .ok_or(AppError::NotFound)?;
-    if lock(&job).user_id != uid {
-        return Err(AppError::NotFound);
-    }
-    Ok(job)
-}
 
 /// POST /api/v1/import/health — the zip (or `export.xml`) as the body. Answers with what it holds.
 pub async fn upload(
@@ -36,19 +24,8 @@ pub async fn upload(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let uid = require_user_limited(&state, &jar, "health").await?;
     // One waiting export per person: the previous one goes.
-    let old: Vec<(String, Arc<Mutex<Job>>)> = lock(&state.health_jobs)
-        .iter()
-        .filter(|(_, j)| {
-            let j = lock(j);
-            j.user_id == uid && j.progress.state != "running"
-        })
-        .map(|(k, j)| (k.clone(), j.clone()))
-        .collect();
-    for (k, j) in old {
-        lock(&state.health_jobs).remove(&k);
-        let _ = std::fs::remove_file(&lock(&j).path);
-    }
-    let dir = crate::strava::routes::dir(&state);
+    state.health_jobs.drop_waiting(&uid);
+    let dir = crate::imports::dir(&state);
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|e| AppError::Internal(e.to_string()))?;
@@ -98,13 +75,13 @@ pub async fn upload(
         total: scanned.total as usize,
         ..Default::default()
     };
-    lock(&state.health_jobs).insert(
-        id.clone(),
-        Arc::new(Mutex::new(Job {
+    state.health_jobs.insert(
+        &id,
+        Job {
             user_id: uid,
             path,
             progress,
-        })),
+        },
     );
     Ok((
         StatusCode::CREATED,
@@ -120,16 +97,7 @@ pub async fn start(
     Json(req): Json<RunRequest>,
 ) -> Result<StatusCode, AppError> {
     let uid = require_user(&state, &jar).await?;
-    let job = find(&state, &uid, &id)?;
-    {
-        let mut j = lock(&job);
-        if j.progress.state != "analyzed" {
-            return Err(AppError::Conflict(
-                "this import has already been started".into(),
-            ));
-        }
-        j.progress.state = "running".into();
-    }
+    let job = state.health_jobs.start(&uid, &id)?;
     tokio::spawn(run(state, job, req));
     Ok(StatusCode::ACCEPTED)
 }
@@ -141,7 +109,5 @@ pub async fn status(
     Path(id): Path<String>,
 ) -> Result<Json<Progress>, AppError> {
     let uid = require_user(&state, &jar).await?;
-    let job = find(&state, &uid, &id)?;
-    let p = lock(&job).progress.clone();
-    Ok(Json(p))
+    Ok(Json(state.health_jobs.status(&uid, &id)?))
 }

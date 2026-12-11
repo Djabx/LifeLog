@@ -13,6 +13,7 @@ pub mod export;
 pub mod forges;
 pub mod health;
 pub mod hlc;
+pub mod imports;
 pub mod lichess;
 pub mod look;
 pub mod manifest;
@@ -52,8 +53,8 @@ pub struct Inner {
     /// Live connectors' readings in progress and failing accounts.
     pub engine: connector::Engine,
     /// Strava exports being imported (or waiting to be), by id.
-    pub strava_jobs: strava::Jobs,
-    pub health_jobs: health::Jobs,
+    pub strava_jobs: imports::Jobs<strava::Job>,
+    pub health_jobs: imports::Jobs<health::Job>,
 }
 
 impl std::ops::Deref for AppState {
@@ -95,7 +96,7 @@ impl AppState {
             health_jobs: Default::default(),
             config,
         }));
-        strava::routes::cleanup(&state);
+        imports::cleanup(&state);
         if state.secrets.is_some() {
             if let Err(e) = calendar::accounts::adopt(&state).await {
                 tracing::warn!("CalDAV accounts: {e:#}");

@@ -10,4 +10,4 @@ pub mod job;
 pub mod routes;
 pub mod xml;
 
-pub use job::Jobs;
+pub use job::Job;
