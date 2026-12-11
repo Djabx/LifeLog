@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.28.0](https://github.com/Djabx/LifeLog/compare/v0.27.0...v0.28.0) (2026-12-11)
+
+
+### Features
+
+* **app:** build the Lichess account form from the connector's manifest ([f4474a4](https://github.com/Djabx/LifeLog/commit/f4474a44a5898ac254790cb61c8581f2e4236f3b))
+* **app:** describe each source in a manifest and share id fixtures with the server tests ([b892168](https://github.com/Djabx/LifeLog/commit/b8921685b0b42b40dcc9e1f1cc381989388e8a52))
+* **app:** describe the connector manifests with a JSON Schema ([9811ecd](https://github.com/Djabx/LifeLog/commit/9811ecdcfc127d82df5545f97c7777b8d8b85f99))
+* **app:** translate the errors of calendars, forges and Lichess ([4cfdf3e](https://github.com/Djabx/LifeLog/commit/4cfdf3eab9dbfbab69f0cdf22e1c174ccfd350ed))
+
+
+### Bug Fixes
+
+* **nix:** use stdenv.hostPlatform.isLinux ([24acdcd](https://github.com/Djabx/LifeLog/commit/24acdcd79dba070b2b147af0ca8a70b1c50f82d3))
+
+
+### Performance Improvements
+
+* **app:** find where entries come from through an indexed source_kind column ([c96dca0](https://github.com/Djabx/LifeLog/commit/c96dca02225b2aae0a254c0bf413e9ec7dd93cff))
+
 ## [0.27.0](https://github.com/Djabx/LifeLog/compare/v0.26.0...v0.27.0) (2026-12-10)
 
 
