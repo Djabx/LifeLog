@@ -1,6 +1,5 @@
 <script lang="ts">
   import { lastError } from '@app/lib/server-errors';
-  import { calName as accountName } from '@app/lib/account-names';
   import { db } from '@app/lib/db/client';
   import { fmtDate, fmtDateTime, fmtRelative, t } from '@app/lib/i18n/index.svelte';
   import { MANIFESTS, formDefaults } from '@app/lib/connectors/manifest';
@@ -11,7 +10,7 @@
   import { api, syncNow } from '@app/lib/sync/client';
   import { sync } from '@app/lib/sync/sync.svelte';
   import type { Tracker } from '@app/lib/types';
-  import { caldavName, type CaldavAccount, type RemoteCalendar } from './caldav';
+  import { calName as accountName, caldavName, type CaldavAccount, type RemoteCalendar } from './caldav';
   import CaldavAccountForm from './CaldavAccountForm.svelte';
   import SourceLookForm from '@app/ui/components/SourceLookForm.svelte';
   import { lookOf, chosenLook, setLook } from '@app/lib/sources.svelte';

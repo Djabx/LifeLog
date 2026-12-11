@@ -1,5 +1,3 @@
-import { caldavName } from '@connectors/calendar/app/caldav';
-import type { CaldavAccount } from '@connectors/calendar/app/caldav';
 import { forgeIcon, forgeName } from './forges';
 import { lookOf } from './sources.svelte';
 import type { ForgeAccount, ForgeKind } from './forges';
@@ -30,6 +28,3 @@ export const nameOf = (a: Named) => lookOf(lookKey(a))?.label || forgeName(a, ki
 
 /** The icon of a forge account in a list, with the same precedence. */
 export const iconOf = (a: Named) => lookOf(lookKey(a))?.icon || forgeIcon(a);
-
-/** How a CalDAV account is named in a list. */
-export const calName = (a: CaldavAccount) => caldavName(a, t('calendar.dav.icloud'));

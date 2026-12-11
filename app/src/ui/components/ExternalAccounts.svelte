@@ -1,6 +1,6 @@
 <script lang="ts">
   import { lastError } from '../../lib/server-errors';
-  import { calName, iconOf, isTrashed, kindLabel, nameOf, trackerName } from '../../lib/account-names';
+  import { iconOf, isTrashed, kindLabel, nameOf, trackerName } from '../../lib/account-names';
   import { t } from '../../lib/i18n/index.svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { api } from '../../lib/sync/client';
@@ -15,7 +15,7 @@
     type ForgeLink,
   } from '../../lib/forges';
   import ForgeAccountForm from './ForgeAccountForm.svelte';
-  import { caldavName, type CaldavAccount, type RemoteCalendar } from '@connectors/calendar/app/caldav';
+  import { calName, caldavName, type CaldavAccount, type RemoteCalendar } from '@connectors/calendar/app/caldav';
   import CaldavAccountForm from '@connectors/calendar/app/CaldavAccountForm.svelte';
   import LichessServer from '@connectors/lichess/app/LichessServer.svelte';
   import LichessPanel from '@connectors/lichess/app/LichessPanel.svelte';

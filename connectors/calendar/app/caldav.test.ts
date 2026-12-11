@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { caldavName, ICLOUD } from './caldav';
+import { calName, caldavName, ICLOUD } from './caldav';
 
 describe('caldav', () => {
+  it('names an account in the current language', () => {
+    expect(calName({ id: 'a', server: ICLOUD, username: 'me@icloud.com', hint: '' })).toMatch(/me@icloud.com$/);
+  });
+
   it('names accounts', () => {
     expect(
       caldavName({ server: ICLOUD, username: 'me@icloud.com', hint: 'me@icloud.com · caldav.icloud.com' }, 'iCloud'),
