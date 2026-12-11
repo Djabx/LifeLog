@@ -28,13 +28,51 @@
 </div>
 
 <style>
-  .login { max-width: 480px; padding-top: 48px; display: grid; gap: 16px; }
-  .brand { display: grid; justify-items: center; gap: 6px; text-align: center; }
-  .brand img { border-radius: 14px; }
-  .brand h1 { margin: 0; }
-  .brand p { margin: 0; }
-  .label { font-family: inherit; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 8px 0 12px; }
-  .server { display: grid; justify-items: center; gap: 4px; text-align: center; padding: 14px 16px; border-radius: 18px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
-  .server h2 { margin: 0; font-size: 1.35rem; overflow-wrap: anywhere; }
-  .server p { margin: 2px 0 0; }
+  .login {
+    max-width: 480px;
+    padding-top: 48px;
+    display: grid;
+    gap: 16px;
+  }
+  .brand {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    text-align: center;
+  }
+  .brand img {
+    border-radius: 14px;
+  }
+  .brand h1 {
+    margin: 0;
+  }
+  .brand p {
+    margin: 0;
+  }
+  .label {
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 8px 0 12px;
+  }
+  .server {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    text-align: center;
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+  .server h2 {
+    margin: 0;
+    font-size: 1.35rem;
+    overflow-wrap: anywhere;
+  }
+  .server p {
+    margin: 2px 0 0;
+  }
 </style>

@@ -1,5 +1,13 @@
 import { resolveDisplay, type Display } from './display';
-import { computeStats, goalStatus, fieldSummaries, evDay, type FieldSummary, type GoalStatus, type TrackerStats } from './stats';
+import {
+  computeStats,
+  goalStatus,
+  fieldSummaries,
+  evDay,
+  type FieldSummary,
+  type GoalStatus,
+  type TrackerStats,
+} from './stats';
 import { achievements, type Achievement } from './achievements';
 import { needsCompletion } from './planned';
 import { isSpan, spanStats, type SpanStats } from './span';
@@ -62,7 +70,13 @@ export function displayFields(d: Display, fields: TrackerField[]): TrackerField[
 }
 
 /** Total of a measure over the period of `now`. */
-export function periodSum(events: readonly LifeEvent[], fieldId: string, period: NonNullable<Display['period']>, now: number, tz: number): number {
+export function periodSum(
+  events: readonly LifeEvent[],
+  fieldId: string,
+  period: NonNullable<Display['period']>,
+  now: number,
+  tz: number,
+): number {
   const key = periodKey(dayKey(now, tz), period);
   let total = 0;
   for (const e of events) if (periodKey(evDay(e), period) === key) total += e.measures?.[fieldId] ?? 0;
@@ -70,7 +84,13 @@ export function periodSum(events: readonly LifeEvent[], fieldId: string, period:
 }
 
 /** Average of a measure over the period of `now`, over the entries that carry it (null: none yet). */
-export function periodAvg(events: readonly LifeEvent[], fieldId: string, period: NonNullable<Display['period']>, now: number, tz: number): number | null {
+export function periodAvg(
+  events: readonly LifeEvent[],
+  fieldId: string,
+  period: NonNullable<Display['period']>,
+  now: number,
+  tz: number,
+): number | null {
   const key = periodKey(dayKey(now, tz), period);
   let total = 0;
   let n = 0;
@@ -84,7 +104,14 @@ export function periodAvg(events: readonly LifeEvent[], fieldId: string, period:
   return n ? total / n : null;
 }
 
-export function digestOf(events: readonly LifeEvent[], fields: TrackerField[], display: Display, spanTracker: boolean, now: number, tz: number): Digest {
+export function digestOf(
+  events: readonly LifeEvent[],
+  fields: TrackerField[],
+  display: Display,
+  spanTracker: boolean,
+  now: number,
+  tz: number,
+): Digest {
   let firstAt: number | null = null;
   for (const e of events) {
     const at = Date.parse(e.occurred_at);
@@ -94,8 +121,10 @@ export function digestOf(events: readonly LifeEvent[], fields: TrackerField[], d
   const measure = display.kind === 'measure' && own[0];
   return {
     recent: measure ? measuredEvents(events, own) : [],
-    sum: measure && display.agg === 'sum' && display.period ? periodSum(events, own[0].id, display.period, now, tz) : null,
-    avg: measure && display.agg === 'avg' && display.period ? periodAvg(events, own[0].id, display.period, now, tz) : null,
+    sum:
+      measure && display.agg === 'sum' && display.period ? periodSum(events, own[0].id, display.period, now, tz) : null,
+    avg:
+      measure && display.agg === 'avg' && display.period ? periodAvg(events, own[0].id, display.period, now, tz) : null,
     summary: display.kind === 'avg' && !spanTracker && fields[0] ? fieldSummaries([fields[0]], events)[0] : null,
     firstAt,
   };
@@ -105,7 +134,14 @@ export function digestOf(events: readonly LifeEvent[], fields: TrackerField[], d
  * The view of a tracker at a given time, from its entries (all of them, planned ones included).
  * `keep` leaves some entries out (the origins switched off in the statistics).
  */
-export function buildView(tracker: Tracker, fields: TrackerField[], all: readonly LifeEvent[], now: number, tz: number, keep?: (e: LifeEvent) => boolean): TrackerView {
+export function buildView(
+  tracker: Tracker,
+  fields: TrackerField[],
+  all: readonly LifeEvent[],
+  now: number,
+  tz: number,
+  keep?: (e: LifeEvent) => boolean,
+): TrackerView {
   const events: LifeEvent[] = [];
   const upcoming: LifeEvent[] = [];
   const spans = isSpan(tracker);
@@ -119,7 +155,9 @@ export function buildView(tracker: Tracker, fields: TrackerField[], all: readonl
     } else events.push(e);
   }
   upcoming.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
-  const todo = events.filter((e) => needsCompletion(e, fields, now)).sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+  const todo = events
+    .filter((e) => needsCompletion(e, fields, now))
+    .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
   const stats = computeStats(tracker, events, now, tz);
   const goal = goalStatus(tracker, events, now, tz);
   const display = resolveDisplay(tracker, fields, events, upcoming.length > 0);

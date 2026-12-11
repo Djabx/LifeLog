@@ -52,7 +52,10 @@ export interface MappingEntry {
 }
 
 /** A first choice per type: an existing tracker with the type's name, else a new one. */
-export function defaultChoices(types: string[], trackers: Pick<Tracker, 'id' | 'name' | 'archived_at'>[]): Record<string, Choice> {
+export function defaultChoices(
+  types: string[],
+  trackers: Pick<Tracker, 'id' | 'name' | 'archived_at'>[],
+): Record<string, Choice> {
   const out: Record<string, Choice> = {};
   for (const type of types) {
     const same = trackers.find((t) => !t.archived_at && t.name.trim().toLowerCase() === type.trim().toLowerCase());
@@ -76,7 +79,11 @@ export function buildMapping(
       const names = TRACE_SLOTS.map((s) => slotName(s.id, s.name)) as [string, string, string];
       out[type] = { create: { name: c.name.trim() || type, icon: '🗺️', group, fields: names } };
     } else {
-      out[type] = { tracker_id: c.id, fields: matchTraceFields(fields.filter((f) => f.tracker_id === c.id)), span: spanOf(c.id) };
+      out[type] = {
+        tracker_id: c.id,
+        fields: matchTraceFields(fields.filter((f) => f.tracker_id === c.id)),
+        span: spanOf(c.id),
+      };
     }
   }
   return out;
@@ -96,12 +103,21 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 /** Sends the zip (with the progress of the upload) and gets what it holds; `signal` stops it. */
-export function upload(file: Blob, onprogress: (fraction: number) => void, signal?: AbortSignal): Promise<{ id: string; summary: Summary }> {
+export function upload(
+  file: Blob,
+  onprogress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<{ id: string; summary: Summary }> {
   return uploadFile('/api/v1/import/strava', file, onprogress, signal);
 }
 
 /** Sends a file as the body of a POST (with the progress of the upload) and reads the JSON answer. */
-export function uploadFile<T>(url: string, file: Blob, onprogress: (fraction: number) => void, signal?: AbortSignal): Promise<T> {
+export function uploadFile<T>(
+  url: string,
+  file: Blob,
+  onprogress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);

@@ -7,7 +7,16 @@ import { rawApi } from '../../test/db';
 import type { Api } from '../../lib/db/api';
 import type { TrackerInput } from '../../lib/types';
 
-const base: TrackerInput = { name: 'Run', icon: '🏃', color: '#46a758', polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null };
+const base: TrackerInput = {
+  name: 'Run',
+  icon: '🏃',
+  color: '#46a758',
+  polarity: 'good',
+  display_mode: 'frequency',
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+};
 const file = (name: string, content: string, type = 'application/octet-stream') => new File([content], name, { type });
 
 beforeEach(() => {
@@ -87,7 +96,10 @@ describe('attachments in the entry dialog', () => {
     const m = await openEvent((api) => api.saveTracker({ ...base }, []));
     await user.click(screen.getByRole('button', { name: '📅 Plan' }));
     const dialog = await screen.findByRole('dialog');
-    await user.upload(within(dialog).getByLabelText('Attach a file'), [file('a.gpx', 'x'), file('b.txt', 'yy', 'text/plain')]);
+    await user.upload(within(dialog).getByLabelText('Attach a file'), [
+      file('a.gpx', 'x'),
+      file('b.txt', 'yy', 'text/plain'),
+    ]);
     await within(dialog).findByText('a.gpx');
     expect(within(dialog).getAllByText(/will be attached on save/)).toHaveLength(2);
     await user.click(within(dialog).getByRole('button', { name: 'Remove b.txt' }));

@@ -12,7 +12,9 @@ describe('describeError', () => {
 
   it('translates the reason and the step of a network failure', () => {
     setLang('en');
-    expect(describeError('calendar.network', { step: 'caldav', why: 'timeout' }, 'x')).toBe('CalDAV server unreachable (timed out)');
+    expect(describeError('calendar.network', { step: 'caldav', why: 'timeout' }, 'x')).toBe(
+      'CalDAV server unreachable (timed out)',
+    );
     expect(describeError('forge.unreachable', { why: 'connect' }, 'x')).toBe('Forge unreachable (cannot connect)');
   });
 

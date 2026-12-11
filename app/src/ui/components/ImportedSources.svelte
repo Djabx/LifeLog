@@ -13,7 +13,10 @@
   let rows = $state<{ kind: string; count: number; last: string | null; trackers: string[] }[]>([]);
   $effect(() => {
     void app.rev;
-    void db.call('importSummary').then((r) => (rows = r)).catch(() => {});
+    void db
+      .call('importSummary')
+      .then((r) => (rows = r))
+      .catch(() => {});
   });
   const KINDS = [
     { kind: 'health', icon: '❤️', label: 'health.origin' },
@@ -37,7 +40,9 @@
       lookKey={k.kind}
       icon={lookOf(k.kind)?.icon || k.icon}
       name={lookOf(k.kind)?.label || t(k.label)}
-      sub={r?.last ? t('accounts.imported.last', { when: fmtDateTime(r.last), n: r.count }) : t('accounts.imported.never')}
+      sub={r?.last
+        ? t('accounts.imported.last', { when: fmtDateTime(r.last), n: r.count })
+        : t('accounts.imported.never')}
       feeds={feedsOf(k.kind)}
       defaultName={t(k.label)}
       defaultIcon={k.icon}
@@ -50,10 +55,21 @@
 </ul>
 <h3 class="head">{t('accounts.typed')}</h3>
 <ul class="list card imported">
-  <SourceRow lookKey="hand" icon={lookOf('hand')?.icon || '✍️'} name={lookOf('hand')?.label || t('origin.hand')} defaultName={t('origin.hand')} defaultIcon="✍️" />
+  <SourceRow
+    lookKey="hand"
+    icon={lookOf('hand')?.icon || '✍️'}
+    name={lookOf('hand')?.label || t('origin.hand')}
+    defaultName={t('origin.hand')}
+    defaultIcon="✍️"
+  />
 </ul>
 
 <style>
-  .head { margin: 18px 0 4px; font-size: 1rem; }
-  .imported { padding: 0 16px; }
+  .head {
+    margin: 18px 0 4px;
+    font-size: 1rem;
+  }
+  .imported {
+    padding: 0 16px;
+  }
 </style>

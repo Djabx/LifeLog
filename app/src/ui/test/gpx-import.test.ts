@@ -6,11 +6,20 @@ import { rawApi } from '../../test/db';
 import { goTo } from '../../test/app.svelte';
 import { sample } from '../../test/fit';
 
-const gzip = async (b: Uint8Array) => new Uint8Array(await new Response(new Blob([b as unknown as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+const gzip = async (b: Uint8Array) =>
+  new Uint8Array(
+    await new Response(
+      new Blob([b as unknown as BlobPart]).stream().pipeThrough(new CompressionStream('gzip')),
+    ).arrayBuffer(),
+  );
 
 const pt = (lat: number, ele: number, min: number, day = 1) =>
   `<trkpt lat="${lat}" lon="2"><ele>${ele}</ele><time>2026-12-0${day}T08:${String(min).padStart(2, '0')}:00Z</time></trkpt>`;
-const gpx = (name: string, day: number) => new File([`<gpx><trk><name>${name}</name><trkseg>${pt(48, 100, 0, day)}${pt(48.01, 130, 20, day)}</trkseg></trk></gpx>`], `${name}.gpx`);
+const gpx = (name: string, day: number) =>
+  new File(
+    [`<gpx><trk><name>${name}</name><trkseg>${pt(48, 100, 0, day)}${pt(48.01, 130, 20, day)}</trkseg></trk></gpx>`],
+    `${name}.gpx`,
+  );
 
 async function openImport() {
   const user = userEvent.setup();
@@ -69,7 +78,26 @@ describe('GPX import in Settings', () => {
 
   it('shows which fields of an existing tracker take which value', async () => {
     const user = userEvent.setup();
-    const m = await loadApp('#/settings', (api) => void api.saveTracker({ name: 'Run', icon: null, color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null }, [{ name: 'Distance', unit: 'm' }, { name: 'Notes', unit: null }]));
+    const m = await loadApp(
+      '#/settings',
+      (api) =>
+        void api.saveTracker(
+          {
+            name: 'Run',
+            icon: null,
+            color: null,
+            polarity: 'good',
+            display_mode: 'frequency',
+            goal_kind: null,
+            goal_count: null,
+            goal_period: null,
+          },
+          [
+            { name: 'Distance', unit: 'm' },
+            { name: 'Notes', unit: null },
+          ],
+        ),
+    );
     await user.click(await screen.findByRole('button', { name: /^Data/ }));
     await user.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, gpx('Monday', 1));
     expect(await screen.findByText('Distance → Distance')).toBeInTheDocument();

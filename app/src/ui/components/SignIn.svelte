@@ -36,20 +36,48 @@
     <a class="btn primary" href="/auth/oidc/{p.id}/start">🔐 {t('sync.signInWith', { name: p.name })}</a>
   {/each}
   {#if sync.health?.auth.passkey && supported()}
-    <button class="btn" class:primary={!sync.health?.auth.oidc.length} disabled={busy} onclick={() => run(passkeyLogin)}>🔑 {t('sync.signInPasskey')}</button>
+    <button
+      class="btn"
+      class:primary={!sync.health?.auth.oidc.length}
+      disabled={busy}
+      onclick={() => run(passkeyLogin)}
+    >
+      🔑 {t('sync.signInPasskey')}
+    </button>
   {/if}
   {#if sync.health?.auth.passkey_registration && supported()}
     <hr />
     <div class="row">
-      <input class="grow" type="text" bind:value={displayName} placeholder={t('form.name')} aria-label={t('form.name')} style="width:auto" />
-      <button class="btn" disabled={busy} onclick={() => run(() => passkeyRegister(displayName))}>{t('sync.signUpPasskey')}</button>
+      <input
+        class="grow"
+        type="text"
+        bind:value={displayName}
+        placeholder={t('form.name')}
+        aria-label={t('form.name')}
+        style="width:auto"
+      />
+      <button class="btn" disabled={busy} onclick={() => run(() => passkeyRegister(displayName))}>
+        {t('sync.signUpPasskey')}
+      </button>
     </div>
   {/if}
 </div>
 
 <style>
-  .stack { display: grid; gap: 10px; }
-  a.btn { text-decoration: none; }
-  a.btn:not(.primary) { color: inherit; }
-  hr { border: 0; border-top: 1px solid var(--border); width: 100%; margin: 4px 0; }
+  .stack {
+    display: grid;
+    gap: 10px;
+  }
+  a.btn {
+    text-decoration: none;
+  }
+  a.btn:not(.primary) {
+    color: inherit;
+  }
+  hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    width: 100%;
+    margin: 4px 0;
+  }
 </style>

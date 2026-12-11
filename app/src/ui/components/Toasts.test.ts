@@ -8,7 +8,17 @@ import { toast, toasts } from '../../lib/state.svelte';
 function topbar(bottom: number) {
   const bar = document.createElement('header');
   bar.className = 'topbar';
-  bar.getBoundingClientRect = () => ({ top: 0, bottom, left: 0, right: 400, width: 400, height: bottom, x: 0, y: 0, toJSON: () => ({}) });
+  bar.getBoundingClientRect = () => ({
+    top: 0,
+    bottom,
+    left: 0,
+    right: 400,
+    width: 400,
+    height: bottom,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
   document.body.prepend(bar);
   return bar;
 }
@@ -34,10 +44,30 @@ describe('Toasts', () => {
     render(Toasts);
     toast('Coffee: logged', {}, 0);
     await screen.findByText('Coffee: logged');
-    bar.getBoundingClientRect = () => ({ top: -64, bottom: 0, left: 0, right: 400, width: 400, height: 64, x: 0, y: -64, toJSON: () => ({}) });
+    bar.getBoundingClientRect = () => ({
+      top: -64,
+      bottom: 0,
+      left: 0,
+      right: 400,
+      width: 400,
+      height: 64,
+      x: 0,
+      y: -64,
+      toJSON: () => ({}),
+    });
     window.dispatchEvent(new Event('scroll'));
     await waitFor(() => expect(container().style.top).toBe(''));
-    bar.getBoundingClientRect = () => ({ top: 0, bottom: 90, left: 0, right: 400, width: 400, height: 90, x: 0, y: 0, toJSON: () => ({}) });
+    bar.getBoundingClientRect = () => ({
+      top: 0,
+      bottom: 90,
+      left: 0,
+      right: 400,
+      width: 400,
+      height: 90,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
     window.dispatchEvent(new Event('resize'));
     await waitFor(() => expect(container().style.top).toBe('98px'));
   });

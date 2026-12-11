@@ -6,7 +6,13 @@
    * Tags of the selected trackers: one three-state box per tag (all / some / none of the selection),
    * plus a field for a new one. Applying adds or removes only what the user changed.
    */
-  let { tags, counts, total, onapply, onclose }: {
+  let {
+    tags,
+    counts,
+    total,
+    onapply,
+    onclose,
+  }: {
     tags: string[];
     /** How many of the selected trackers carry each tag. */
     counts: Record<string, number>;
@@ -59,15 +65,31 @@
     <ul class="list">
       {#each all as tag (tag)}
         <li>
-          <button type="button" class="tagrow" role="checkbox" aria-checked={marks[tag] === 'some' ? 'mixed' : marks[tag] === 'all'} onclick={() => cycle(tag)}>
-            <span class="box" class:on={marks[tag] === 'all'} class:mid={marks[tag] === 'some'}>{marks[tag] === 'all' ? '✓' : marks[tag] === 'some' ? '–' : ''}</span>
+          <button
+            type="button"
+            class="tagrow"
+            role="checkbox"
+            aria-checked={marks[tag] === 'some' ? 'mixed' : marks[tag] === 'all'}
+            onclick={() => cycle(tag)}
+          >
+            <span class="box" class:on={marks[tag] === 'all'} class:mid={marks[tag] === 'some'}>
+              {marks[tag] === 'all' ? '✓' : marks[tag] === 'some' ? '–' : ''}
+            </span>
             <span class="name">{tag}</span>
-            <small class="muted">{marks[tag] === 'some' ? t('dash.tag.some', { n: counts[tag] ?? 0, total }) : ''}</small>
+            <small class="muted">
+              {marks[tag] === 'some' ? t('dash.tag.some', { n: counts[tag] ?? 0, total }) : ''}
+            </small>
           </button>
         </li>
       {/each}
     </ul>
-    <form class="new" onsubmit={(e) => { e.preventDefault(); create(); }}>
+    <form
+      class="new"
+      onsubmit={(e) => {
+        e.preventDefault();
+        create();
+      }}
+    >
       <label class="field">
         <span>{t('dash.tag.new')}</span>
         <input type="text" bind:value={fresh} maxlength="40" placeholder={t('form.tagPlaceholder')} />
@@ -82,11 +104,50 @@
 </dialog>
 
 <style>
-  .list { list-style: none; padding: 0; margin: 0 0 12px; }
-  .tagrow { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--border); padding: 10px 0; font: inherit; cursor: pointer; text-align: left; }
-  .name { flex: 1; font-weight: 600; }
-  .box { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--border); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
-  .box.on { background: var(--primary, #5b3df5); border-color: var(--primary, #5b3df5); color: #fff; }
-  .box.mid { border-color: var(--primary, #5b3df5); color: var(--primary, #5b3df5); }
-  .actions { display: flex; gap: 8px; margin-top: 14px; }
+  .list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 12px;
+  }
+  .tagrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 10px 0;
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+  .name {
+    flex: 1;
+    font-weight: 600;
+  }
+  .box {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 2px solid var(--border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+  }
+  .box.on {
+    background: var(--primary, #5b3df5);
+    border-color: var(--primary, #5b3df5);
+    color: #fff;
+  }
+  .box.mid {
+    border-color: var(--primary, #5b3df5);
+    color: var(--primary, #5b3df5);
+  }
+  .actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+  }
 </style>

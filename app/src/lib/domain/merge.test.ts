@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { suggestMapping } from './merge';
 import type { TrackerField } from '../types';
 
-const f = (id: string, name: string, unit: string | null): TrackerField => ({ id, tracker_id: 't', name, unit, sort_order: 0 } as unknown as TrackerField);
+const f = (id: string, name: string, unit: string | null): TrackerField =>
+  ({ id, tracker_id: 't', name, unit, sort_order: 0 }) as unknown as TrackerField;
 
 describe('suggestMapping', () => {
   it('matches by name and unit, ignoring case and accents', () => {
-    const m = suggestMapping([f('a', 'Énergie', 'kcal'), f('b', 'distance', 'km')], [f('x', 'Distance', 'km'), f('y', 'Energie', 'kcal')]);
+    const m = suggestMapping(
+      [f('a', 'Énergie', 'kcal'), f('b', 'distance', 'km')],
+      [f('x', 'Distance', 'km'), f('y', 'Energie', 'kcal')],
+    );
     expect(m).toEqual({ a: 'y', b: 'x' });
   });
   it('falls back to a unique unit, then to a new measure', () => {

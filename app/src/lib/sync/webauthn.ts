@@ -28,7 +28,12 @@ export async function create(options: Json): Promise<Json> {
   pk.user.id = b64urlToBuf(pk.user.id);
   pk.excludeCredentials = (pk.excludeCredentials ?? []).map((c: Json) => ({ ...c, id: b64urlToBuf(c.id) }));
   // Discoverable passkey: needed to sign in without an identifier.
-  pk.authenticatorSelection = { ...(pk.authenticatorSelection ?? {}), residentKey: 'required', requireResidentKey: true, userVerification: 'required' };
+  pk.authenticatorSelection = {
+    ...(pk.authenticatorSelection ?? {}),
+    residentKey: 'required',
+    requireResidentKey: true,
+    userVerification: 'required',
+  };
   const cred = (await navigator.credentials.create({ publicKey: pk })) as PublicKeyCredential | null;
   if (!cred) throw new Error('Annulé');
   const r = cred.response as AuthenticatorAttestationResponse;

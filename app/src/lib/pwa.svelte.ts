@@ -95,7 +95,9 @@ export async function serverBuild(): Promise<Build | null> {
     const res = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return null;
     const b = (await res.json()) as Partial<Build>;
-    return typeof b.version === 'string' && typeof b.commit === 'string' ? { version: b.version, commit: b.commit } : null;
+    return typeof b.version === 'string' && typeof b.commit === 'string'
+      ? { version: b.version, commit: b.commit }
+      : null;
   } catch {
     return null;
   }
@@ -157,7 +159,10 @@ function stuck(version: string) {
   announcedStuck = true;
   toast(
     t('update.stuck', { v: version }),
-    { icon: '⚠️', action: { label: t('update.forceShort'), run: () => void (confirm(t('update.forceConfirm')) && forceReload()) } },
+    {
+      icon: '⚠️',
+      action: { label: t('update.forceShort'), run: () => void (confirm(t('update.forceConfirm')) && forceReload()) },
+    },
     0,
   );
 }

@@ -26,11 +26,17 @@ export interface StorageProblem {
   detail: string;
 }
 
-export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, problem: StorageProblem | null = null, blobs: BlobStore = new MemoryBlobs()) {
+export function createApi(
+  sqlite3: Sqlite3,
+  sql: Sql,
+  persistent: boolean,
+  problem: StorageProblem | null = null,
+  blobs: BlobStore = new MemoryBlobs(),
+) {
   const store = new Store(sql);
   const attachments = new Attachments(sql, blobs, () => ({ updated_at: store.hlc.now(), device_id: store.deviceId }));
   store.purgeExpiredTrash();
-  void attachments.sweep(true).catch((e) => console.warn("[LifeLog] Attachment sweep failed.", e));
+  void attachments.sweep(true).catch((e) => console.warn('[LifeLog] Attachment sweep failed.', e));
   /** Runs a change that can erase entries, then drops the files of the entries that are gone. */
   const erasing = async <T>(change: () => T): Promise<T> => {
     const before = attachments.shas();
@@ -77,10 +83,14 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     saveEvent: (input: EventInput) => store.saveEvent(input),
     deleteEvent: (id: string) => store.deleteEvent(id),
     loadDemo: (demo: DemoTracker[]) => store.loadDemo(demo),
-    importCalendar: (trackerId: string, cal: string, items: CalendarItem[]) => store.importCalendar(trackerId, cal, items),
-    importTraces: (trackerId: string, items: TraceItem[], dryRun?: boolean) => store.importTraces(trackerId, items, dryRun),
-    importLichess: (trackerId: string, items: Parameters<Store['importLichess']>[1]) => store.importLichess(trackerId, items),
-    importHealth: (trackerId: string, items: HealthItem[], dryRun?: boolean) => store.importHealth(trackerId, items, dryRun),
+    importCalendar: (trackerId: string, cal: string, items: CalendarItem[]) =>
+      store.importCalendar(trackerId, cal, items),
+    importTraces: (trackerId: string, items: TraceItem[], dryRun?: boolean) =>
+      store.importTraces(trackerId, items, dryRun),
+    importLichess: (trackerId: string, items: Parameters<Store['importLichess']>[1]) =>
+      store.importLichess(trackerId, items),
+    importHealth: (trackerId: string, items: HealthItem[], dryRun?: boolean) =>
+      store.importHealth(trackerId, items, dryRun),
     listDeletedEvents: () => store.listDeletedEvents(),
     restoreEvent: (id: string) => store.restoreEvent(id),
     purgeEvent: (id: string) => erasing(() => store.purgeEvent(id)),
@@ -91,7 +101,8 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     // Attached files
     listAttachments: (eventId: string) => attachments.list(eventId),
     attachmentCounts: (eventIds: string[]) => attachments.counts(eventIds),
-    addAttachment: (eventId: string, file: { name: string; mime: string; bytes: Uint8Array; thumb?: string | null }) => attachments.add(eventId, file),
+    addAttachment: (eventId: string, file: { name: string; mime: string; bytes: Uint8Array; thumb?: string | null }) =>
+      attachments.add(eventId, file),
     readAttachment: (id: string) => attachments.read(id),
     removeAttachment: (id: string) => attachments.remove(id),
     allAttachments: () => attachments.all(),
@@ -143,7 +154,9 @@ export function createApi(sqlite3: Sqlite3, sql: Sql, persistent: boolean, probl
     merge: (changes: ChangeSet) => erasing(() => store.merge(changes)),
     getSyncState: () => {
       const raw = store.getMeta('sync_state');
-      return raw ? (JSON.parse(raw) as SyncState) : ({ cursor: 0, pushedHlc: '', lastSyncAt: null, userId: null } as SyncState);
+      return raw
+        ? (JSON.parse(raw) as SyncState)
+        : ({ cursor: 0, pushedHlc: '', lastSyncAt: null, userId: null } as SyncState);
     },
     setSyncState: (s: SyncState) => store.setMeta('sync_state', JSON.stringify(s)),
   };

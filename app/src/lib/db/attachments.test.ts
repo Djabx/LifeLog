@@ -5,7 +5,15 @@ import { MemoryBlobs, OpfsBlobs } from './blobs';
 import { createApi } from './api';
 import { memorySql, sqlite3 } from '../../test/sqlite';
 
-const base = { icon: null, color: null, polarity: 'neutral', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null } as const;
+const base = {
+  icon: null,
+  color: null,
+  polarity: 'neutral',
+  display_mode: 'frequency',
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+} as const;
 const bytes = (...n: number[]) => new Uint8Array(n);
 
 async function setup() {
@@ -51,12 +59,20 @@ describe('Attachments', () => {
 
   it('refuses what has no entry, what is too big, and what does not fit', async () => {
     const { atts, event } = await setup();
-    await expect(atts.add('missing', { name: 'x', mime: '', bytes: bytes(1) })).rejects.toMatchObject({ code: 'noEvent', message: 'attachment:noEvent' });
-    await expect(atts.add(event.id, { name: 'x', mime: '', bytes: new Uint8Array(MAX_FILE + 1) })).rejects.toBeInstanceOf(AttachmentError);
+    await expect(atts.add('missing', { name: 'x', mime: '', bytes: bytes(1) })).rejects.toMatchObject({
+      code: 'noEvent',
+      message: 'attachment:noEvent',
+    });
+    await expect(
+      atts.add(event.id, { name: 'x', mime: '', bytes: new Uint8Array(MAX_FILE + 1) }),
+    ).rejects.toBeInstanceOf(AttachmentError);
     expect(atts.cap()).toBe(DEFAULT_CAP);
     atts.setCap(4);
     await atts.add(event.id, { name: 'a', mime: '', bytes: bytes(1, 2, 3) });
-    await expect(atts.add(event.id, { name: 'b', mime: '', bytes: bytes(4, 5) })).rejects.toMatchObject({ code: 'full', limit: 4 });
+    await expect(atts.add(event.id, { name: 'b', mime: '', bytes: bytes(4, 5) })).rejects.toMatchObject({
+      code: 'full',
+      limit: 4,
+    });
     // Content already stored costs nothing more.
     await expect(atts.add(event.id, { name: 'same', mime: '', bytes: bytes(1, 2, 3) })).resolves.toBeTruthy();
     atts.setCap(-5);
@@ -65,11 +81,26 @@ describe('Attachments', () => {
 
   it('keeps a thumbnail only when it is a small image', async () => {
     const { atts, event } = await setup();
-    const ok = await atts.add(event.id, { name: 'a.png', mime: 'image/png', bytes: bytes(1), thumb: 'data:image/jpeg;base64,AAAA' });
+    const ok = await atts.add(event.id, {
+      name: 'a.png',
+      mime: 'image/png',
+      bytes: bytes(1),
+      thumb: 'data:image/jpeg;base64,AAAA',
+    });
     expect(ok.thumb).toBe('data:image/jpeg;base64,AAAA');
-    const bad = await atts.add(event.id, { name: 'b.png', mime: 'image/png', bytes: bytes(2), thumb: 'javascript:alert(1)' });
+    const bad = await atts.add(event.id, {
+      name: 'b.png',
+      mime: 'image/png',
+      bytes: bytes(2),
+      thumb: 'javascript:alert(1)',
+    });
     expect(bad.thumb).toBeNull();
-    const big = await atts.add(event.id, { name: 'c.png', mime: 'image/png', bytes: bytes(3), thumb: 'data:image/png;base64,' + 'A'.repeat(50_000) });
+    const big = await atts.add(event.id, {
+      name: 'c.png',
+      mime: 'image/png',
+      bytes: bytes(3),
+      thumb: 'data:image/png;base64,' + 'A'.repeat(50_000),
+    });
     expect(big.thumb).toBeNull();
   });
 
@@ -139,7 +170,12 @@ describe('erasing for good', () => {
 
     const e2 = api.saveEvent({ tracker_id: t.id });
     await api.addAttachment(e2.id, { name: 'b', mime: '', bytes: bytes(2) });
-    await api.merge({ tracker: [], tracker_field: [], event: [], purge: [{ id: e2.id, tbl: 'event', updated_at: '9999-01-01T00:00:00.000Z-0000-x', device_id: 'x' }] });
+    await api.merge({
+      tracker: [],
+      tracker_field: [],
+      event: [],
+      purge: [{ id: e2.id, tbl: 'event', updated_at: '9999-01-01T00:00:00.000Z-0000-x', device_id: 'x' }],
+    });
     expect(await blobs.list()).toEqual([]);
     api.setAttachmentCap(10);
     expect(api.attachmentUsage().cap).toBe(10);

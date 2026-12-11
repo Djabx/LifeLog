@@ -10,9 +10,21 @@ const form: Form = {
   outro: 'lichess.rate.help',
   fields: [
     { key: 'username', type: 'text', label: 'lichess.user', required: true, maxlength: 30 },
-    { key: 'token', type: 'secret', label: 'lichess.token', help: 'lichess.token.help', help_stored: 'lichess.server.tokenKept', link: { label: 'lichess.token.make', url: 'https://example.org/token' } },
+    {
+      key: 'token',
+      type: 'secret',
+      label: 'lichess.token',
+      help: 'lichess.token.help',
+      help_stored: 'lichess.server.tokenKept',
+      link: { label: 'lichess.token.make', url: 'https://example.org/token' },
+    },
     { key: 'games', type: 'checkbox', label: 'lichess.server.games', icon: '♟️', default: true },
-    { key: 'puzzles', type: 'checkbox', label: 'lichess.server.puzzles', needs: { field: 'token', message: 'lichess.needToken' } },
+    {
+      key: 'puzzles',
+      type: 'checkbox',
+      label: 'lichess.server.puzzles',
+      needs: { field: 'token', message: 'lichess.needToken' },
+    },
   ],
   at_least_one: [['games', 'puzzles']],
 };
@@ -28,7 +40,10 @@ describe('ConnectorForm', () => {
     setup({ username: '', token: '', games: true, puzzles: false });
     expect(screen.getByLabelText('Lichess username')).toHaveAttribute('maxlength', '30');
     expect(screen.getByLabelText(/Personal token/)).toHaveAttribute('type', 'password');
-    expect(screen.getByRole('link', { name: 'Create a token on Lichess' })).toHaveAttribute('href', 'https://example.org/token');
+    expect(screen.getByRole('link', { name: 'Create a token on Lichess' })).toHaveAttribute(
+      'href',
+      'https://example.org/token',
+    );
     expect(screen.getByText(/The server reads your Lichess account/)).toBeInTheDocument();
     expect(screen.getByText(/The tracker shows this month/)).toBeInTheDocument();
   });

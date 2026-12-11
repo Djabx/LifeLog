@@ -41,7 +41,11 @@
 
   function setAgg(agg: 'last' | 'sum' | 'avg', period: Period = value?.period ?? 'week') {
     if (value?.kind !== 'measure') return;
-    onpick(agg === 'last' ? { kind: 'measure', field: value.field, agg: 'last' } : { kind: 'measure', field: value.field, agg, period });
+    onpick(
+      agg === 'last'
+        ? { kind: 'measure', field: value.field, agg: 'last' }
+        : { kind: 'measure', field: value.field, agg, period },
+    );
   }
 </script>
 
@@ -58,7 +62,9 @@
   {#each locked as { display, unlock } (unlock)}
     <button type="button" class="opt locked" disabled={!canUnlock(unlock)} onclick={() => onunlock?.(unlock)}>
       <span class="k">{displayLabel(display, view)}</span>
-      <span class="s">🔒 {t(unlock === 'plan' && !canUnlock(unlock) ? 'display.lock.planTile' : `display.lock.${unlock}`)}</span>
+      <span class="s">
+        🔒 {t(unlock === 'plan' && !canUnlock(unlock) ? 'display.lock.planTile' : `display.lock.${unlock}`)}
+      </span>
     </button>
   {/each}
 </div>
@@ -67,14 +73,25 @@
   <div class="agg">
     <span class="small">{t('display.measure.count')}</span>
     <div class="segmented">
-      <button type="button" aria-pressed={value.agg === 'sum'} onclick={() => setAgg('sum')}>{t('display.measure.sum')}</button>
-      <button type="button" aria-pressed={value.agg === 'avg'} onclick={() => setAgg('avg')}>{t('display.measure.avg')}</button>
-      <button type="button" aria-pressed={value.agg !== 'sum' && value.agg !== 'avg'} onclick={() => setAgg('last')}>{t('display.measure.last')}</button>
+      <button type="button" aria-pressed={value.agg === 'sum'} onclick={() => setAgg('sum')}>
+        {t('display.measure.sum')}
+      </button>
+      <button type="button" aria-pressed={value.agg === 'avg'} onclick={() => setAgg('avg')}>
+        {t('display.measure.avg')}
+      </button>
+      <button type="button" aria-pressed={value.agg !== 'sum' && value.agg !== 'avg'} onclick={() => setAgg('last')}>
+        {t('display.measure.last')}
+      </button>
     </div>
     {#if value.agg === 'sum' || value.agg === 'avg'}
       <label class="row">
         {t('display.measure.per')}
-        <select value={value.period ?? 'week'} onchange={(e) => setAgg(value.agg === 'avg' ? 'avg' : 'sum', (e.currentTarget as HTMLSelectElement).value as Period)} style="width:auto">
+        <select
+          value={value.period ?? 'week'}
+          onchange={(e) =>
+            setAgg(value.agg === 'avg' ? 'avg' : 'sum', (e.currentTarget as HTMLSelectElement).value as Period)}
+          style="width:auto"
+        >
           <option value="day">{t('period.day')}</option>
           <option value="week">{t('period.week')}</option>
           <option value="month">{t('period.month')}</option>
@@ -85,25 +102,104 @@
 {/if}
 
 <style>
-  .pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
-  .opt {
-    position: relative; display: grid; gap: 2px; align-content: start; min-width: 0; padding: 9px 12px; cursor: pointer;
-    border: 2px solid var(--border); border-radius: 16px; background: var(--surface); color: inherit; font: inherit; text-align: left;
+  .pick {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
   }
-  .opt[aria-checked='true'] { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+  .opt {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    align-content: start;
+    min-width: 0;
+    padding: 9px 12px;
+    cursor: pointer;
+    border: 2px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  .opt[aria-checked='true'] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
   .opt[aria-checked='true']::after {
-    content: '✓'; position: absolute; top: 7px; right: 8px; width: 20px; height: 20px; border-radius: 50%;
-    display: grid; place-items: center; background: var(--accent); color: var(--accent-text); font-size: 0.7rem; font-weight: 900;
+    content: '✓';
+    position: absolute;
+    top: 7px;
+    right: 8px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.7rem;
+    font-weight: 900;
   }
   /* Not offered yet: dashed, faded, and says what it needs. */
-  .opt.locked { border-style: dashed; background: transparent; align-content: center; }
-  .opt.locked .k { color: var(--muted); }
-  .opt.locked .k, .opt.locked .s { white-space: normal; }
-  .opt.locked:disabled { cursor: default; opacity: 0.75; }
-  .k { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); padding-right: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .v { font-family: var(--font-display); font-size: 1.15rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-  .v.none { color: var(--muted); font-size: 1rem; }
-  .s { font-size: 0.78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .agg { display: grid; gap: 8px; margin-top: 10px; padding: 12px; border-radius: 14px; border: 1.5px dashed var(--border); background: var(--surface); }
-  .agg .row { display: flex; align-items: center; gap: 8px; }
+  .opt.locked {
+    border-style: dashed;
+    background: transparent;
+    align-content: center;
+  }
+  .opt.locked .k {
+    color: var(--muted);
+  }
+  .opt.locked .k,
+  .opt.locked .s {
+    white-space: normal;
+  }
+  .opt.locked:disabled {
+    cursor: default;
+    opacity: 0.75;
+  }
+  .k {
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+    padding-right: 22px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .v {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+  .v.none {
+    color: var(--muted);
+    font-size: 1rem;
+  }
+  .s {
+    font-size: 0.78rem;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .agg {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1.5px dashed var(--border);
+    background: var(--surface);
+  }
+  .agg .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
 </style>

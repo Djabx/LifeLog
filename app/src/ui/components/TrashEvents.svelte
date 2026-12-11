@@ -10,16 +10,20 @@
    * trash, each row names its tracker; in a tracker's own trash, only the date.
    */
   let { events, withTracker = true }: { events: DeletedEvent[]; withTracker?: boolean } = $props();
-
 </script>
 
 <ul class="list">
   {#each events as ev (ev.id)}
     <li class="row" style="padding:8px 0">
       <div class="grow">
-        <div>{#if withTracker}{ev.tracker_icon ?? ''} {ev.tracker_name} · {/if}{fmtDateTime(ev.occurred_at)}</div>
+        <div>
+          {#if withTracker}{ev.tracker_icon ?? ''} {ev.tracker_name} ·
+          {/if}{fmtDateTime(ev.occurred_at)}
+        </div>
         {#if ev.note}<div class="small note">{ev.note}</div>{/if}
-        <div class="small muted">{t('settings.trash.eventMeta', { date: fmtDate(ev.deleted_at!), purge: fmtDate(purgeDate(ev.deleted_at!)) })}</div>
+        <div class="small muted">
+          {t('settings.trash.eventMeta', { date: fmtDate(ev.deleted_at!), purge: fmtDate(purgeDate(ev.deleted_at!)) })}
+        </div>
       </div>
       <div class="trash-actions">
         <button
@@ -28,7 +32,10 @@
           onclick={async () => {
             await db.write('restoreEvent', ev.id);
             toast(t('settings.trash.eventRestored'), { icon: '♻️' });
-          }}>{t('settings.trash.restore')}</button>
+          }}
+        >
+          {t('settings.trash.restore')}
+        </button>
         <button
           type="button"
           class="btn small danger"
@@ -36,13 +43,23 @@
             if (!confirm(t('settings.trash.eventPurgeConfirm'))) return;
             await db.write('purgeEvent', ev.id);
             toast(t('settings.trash.eventPurged'), { icon: '🔥' });
-          }}>{t('settings.trash.purge')}</button>
+          }}
+        >
+          {t('settings.trash.purge')}
+        </button>
       </div>
     </li>
   {/each}
 </ul>
 
 <style>
-  .trash-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-  .note { overflow-wrap: anywhere; }
+  .trash-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+  .note {
+    overflow-wrap: anywhere;
+  }
 </style>

@@ -6,7 +6,18 @@
   import { api, syncNow } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
   import type { Tracker } from '../../lib/types';
-  import { dayStart, FORGE_ICONS, forgeDefaultName, forgeIcon, forgeName, startOfYear, trackerForges, type ForgeAccount, type ForgeKind, type ForgeLink } from '../../lib/forges';
+  import {
+    dayStart,
+    FORGE_ICONS,
+    forgeDefaultName,
+    forgeIcon,
+    forgeName,
+    startOfYear,
+    trackerForges,
+    type ForgeAccount,
+    type ForgeKind,
+    type ForgeLink,
+  } from '../../lib/forges';
   import ForgeAccountForm from './ForgeAccountForm.svelte';
   import SourceLookForm from './SourceLookForm.svelte';
   import { loadSources, chosenLook, setLook } from '../../lib/sources.svelte';
@@ -16,7 +27,8 @@
    * general settings (or add one here), the author addresses that count and where the
    * history starts. The server then turns each of the user's commits into an entry.
    */
-  let { tracker, onnames, onlinked }: { tracker: Tracker; onnames?: (names: string[]) => void; onlinked?: () => void } = $props();
+  let { tracker, onnames, onlinked }: { tracker: Tracker; onnames?: (names: string[]) => void; onlinked?: () => void } =
+    $props();
 
   const server = $derived(sync.mode === 'server' && !!sync.user);
   let links = $state<ForgeLink[]>([]);
@@ -178,13 +190,17 @@
           <span class="icon" aria-hidden="true">{iconOf(l)}</span>
           <b>{nameOf(l)}</b> <span class="pill">{kindLabel(l.kind)}</span>
         </div>
-        <div class="small muted">{l.since ? t('forge.sinceDate', { date: fmtDate(l.since) }) : t('forge.allHistory')} · {l.emails.join(', ')}</div>
+        <div class="small muted">
+          {l.since ? t('forge.sinceDate', { date: fmtDate(l.since) }) : t('forge.allHistory')} · {l.emails.join(', ')}
+        </div>
         {#if l.last_error}<div class="banner warn small">{lastError(l.last_error)}</div>{/if}
         <div class="small muted" role="status">
           {#if l.syncing}
             {t('forge.reading')}
           {:else}
-            {l.last_sync_at ? t('forge.lastSync', { when: fmtRelative(Date.parse(l.last_sync_at), clock.now) }) : t('forge.neverSynced')}
+            {l.last_sync_at
+              ? t('forge.lastSync', { when: fmtRelative(Date.parse(l.last_sync_at), clock.now) })
+              : t('forge.neverSynced')}
             {#if l.stats}· {t('forge.stats', { repos: l.stats.repos, mine: l.stats.mine, added: l.stats.added })}{/if}
           {/if}
         </div>
@@ -196,17 +212,48 @@
             <span>{t('forge.emails')}</span>
             <textarea rows="3" class="mono" bind:value={editEmails} spellcheck="false"></textarea>
           </label>
-          <div class="row end"><button type="button" class="btn small primary" disabled={busy || !editEmails.trim()} onclick={() => saveEmails(l)}>{t('forge.saveEmails')}</button></div>
+          <div class="row end">
+            <button
+              type="button"
+              class="btn small primary"
+              disabled={busy || !editEmails.trim()}
+              onclick={() => saveEmails(l)}
+            >
+              {t('forge.saveEmails')}
+            </button>
+          </div>
         {/if}
         {#if looking === l.id}
-          <SourceLookForm name={chosenLook(`forge:${l.account_id}`)?.name ?? null} icon={chosenLook(`forge:${l.account_id}`)?.icon ?? null} defaultName={forgeDefaultName(l, kindLabel(l.kind))} defaultIcon={FORGE_ICONS[l.kind]} onsave={(n, i) => saveLook(l, n, i)} oncancel={() => (looking = null)} />
+          <SourceLookForm
+            name={chosenLook(`forge:${l.account_id}`)?.name ?? null}
+            icon={chosenLook(`forge:${l.account_id}`)?.icon ?? null}
+            defaultName={forgeDefaultName(l, kindLabel(l.kind))}
+            defaultIcon={FORGE_ICONS[l.kind]}
+            onsave={(n, i) => saveLook(l, n, i)}
+            oncancel={() => (looking = null)}
+          />
         {/if}
         <div class="row">
-          <button type="button" class="btn small" disabled={busy || l.syncing} onclick={() => syncLink(l)}>{t('forge.syncNow')}</button>
-          <button type="button" class="btn small" aria-expanded={editing === l.id} onclick={() => openEmails(l)}>✉️ {t('forge.editEmails')}</button>
-          <button type="button" class="btn small" aria-expanded={looking === l.id} onclick={() => (looking = looking === l.id ? null : l.id)}>🎨 {t('look.edit')}</button>
-          <button type="button" class="btn small" disabled={busy || l.syncing} onclick={() => reimport(l)}>♻️ {t('reimport.button')}</button>
-          <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(l)}>{t('forge.unlink')}</button>
+          <button type="button" class="btn small" disabled={busy || l.syncing} onclick={() => syncLink(l)}>
+            {t('forge.syncNow')}
+          </button>
+          <button type="button" class="btn small" aria-expanded={editing === l.id} onclick={() => openEmails(l)}>
+            ✉️ {t('forge.editEmails')}
+          </button>
+          <button
+            type="button"
+            class="btn small"
+            aria-expanded={looking === l.id}
+            onclick={() => (looking = looking === l.id ? null : l.id)}
+          >
+            🎨 {t('look.edit')}
+          </button>
+          <button type="button" class="btn small" disabled={busy || l.syncing} onclick={() => reimport(l)}>
+            ♻️ {t('reimport.button')}
+          </button>
+          <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(l)}>
+            {t('forge.unlink')}
+          </button>
         </div>
       </div>
     {/each}
@@ -221,7 +268,10 @@
         <span>{t('forge.pickAccount')}</span>
         <div class="segmented" role="group" aria-label={t('forge.pickAccount')}>
           {#each free as a (a.id)}
-            <button type="button" aria-pressed={accountId === a.id} onclick={() => choose(a)}>{FORGE_ICONS[a.kind]} {nameOf(a)}</button>
+            <button type="button" aria-pressed={accountId === a.id} onclick={() => choose(a)}>
+              {FORGE_ICONS[a.kind]}
+              {nameOf(a)}
+            </button>
           {/each}
           <button type="button" onclick={() => (newAccount = true)}>＋ {t('forge.newAccount')}</button>
         </div>
@@ -232,18 +282,31 @@
           <span>{t('forge.emails')}</span>
           <span class="small muted">{t('forge.emailsHelp')}</span>
           {#each emails as e (e.email)}
-            <label class="check small"><input type="checkbox" bind:checked={e.on} /> <span class="mono">{e.email}</span></label>
+            <label class="check small">
+              <input type="checkbox" bind:checked={e.on} /> <span class="mono">{e.email}</span>
+            </label>
           {/each}
           <div class="row">
-            <input type="email" class="grow" bind:value={extra} placeholder="toi@example.org" aria-label={t('forge.addEmail')} onkeydown={(ev) => ev.key === 'Enter' && (ev.preventDefault(), addEmail())} />
-            <button type="button" class="btn small" disabled={!extra.includes('@')} onclick={addEmail}>＋ {t('forge.addEmail')}</button>
+            <input
+              type="email"
+              class="grow"
+              bind:value={extra}
+              placeholder="toi@example.org"
+              aria-label={t('forge.addEmail')}
+              onkeydown={(ev) => ev.key === 'Enter' && (ev.preventDefault(), addEmail())}
+            />
+            <button type="button" class="btn small" disabled={!extra.includes('@')} onclick={addEmail}>
+              ＋ {t('forge.addEmail')}
+            </button>
           </div>
         </div>
         <div class="field">
           <span>{t('forge.history')}</span>
           <div class="segmented" role="group">
             {#each ['all', 'since', 'now'] as const as h (h)}
-              <button type="button" aria-pressed={history === h} onclick={() => (history = h)}>{t(`forge.history.${h}`)}</button>
+              <button type="button" aria-pressed={history === h} onclick={() => (history = h)}>
+                {t(`forge.history.${h}`)}
+              </button>
             {/each}
           </div>
           {#if history === 'since'}
@@ -254,7 +317,14 @@
         {#if busy}<p class="small muted" role="status">⏳ {t('forge.linking')}</p>{/if}
         {#if error}<p class="banner warn small" role="alert">{error}</p>{/if}
         <div class="row end">
-          <button type="button" class="btn primary" disabled={busy || !chosen.length || (history === 'since' && !dayStart(sinceDay))} onclick={link}>{t('forge.link')}</button>
+          <button
+            type="button"
+            class="btn primary"
+            disabled={busy || !chosen.length || (history === 'since' && !dayStart(sinceDay))}
+            onclick={link}
+          >
+            {t('forge.link')}
+          </button>
         </div>
       {/if}
     {/if}
@@ -262,18 +332,66 @@
 </div>
 
 <style>
-  .forges { display: grid; gap: 12px; }
-  .intro { margin: 0; }
-  .account { display: grid; gap: 6px; background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px 14px; }
-  .icon { margin-right: 4px; }
-  .pill { display: inline-block; padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, #30a46c 15%, var(--surface)); color: #18794e; font-size: 0.75rem; font-weight: 700; }
-  .mono { font-family: ui-monospace, monospace; font-size: 0.9rem; }
-  .field { margin-bottom: 0; display: grid; gap: 6px; }
-  .erased { color: var(--muted, inherit); }
-  .check { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
-  .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
-  .banner { margin: 0; }
-  .end { justify-content: flex-end; }
-  .row { flex-wrap: wrap; }
-  p { margin: 0; }
+  .forges {
+    display: grid;
+    gap: 12px;
+  }
+  .intro {
+    margin: 0;
+  }
+  .account {
+    display: grid;
+    gap: 6px;
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+  }
+  .icon {
+    margin-right: 4px;
+  }
+  .pill {
+    display: inline-block;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, #30a46c 15%, var(--surface));
+    color: #18794e;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .mono {
+    font-family: ui-monospace, monospace;
+    font-size: 0.9rem;
+  }
+  .field {
+    margin-bottom: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .erased {
+    color: var(--muted, inherit);
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+  .check input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--accent);
+    flex: none;
+  }
+  .banner {
+    margin: 0;
+  }
+  .end {
+    justify-content: flex-end;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  p {
+    margin: 0;
+  }
 </style>

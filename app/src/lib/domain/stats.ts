@@ -135,7 +135,13 @@ export function periodSeries(
  * How many periods after the current one hold planned events, up to `max`: the chart shows
  * them by default, so a year with concerts booked in March shows that March.
  */
-export function leadPeriods(upcoming: LifeEvent[], period: ChartPeriod, now: number, tzOffset: number, max: number): number {
+export function leadPeriods(
+  upcoming: LifeEvent[],
+  period: ChartPeriod,
+  now: number,
+  tzOffset: number,
+  max: number,
+): number {
   let last = '';
   for (const e of upcoming) {
     const k = periodKey(evDay(e), period);
@@ -197,7 +203,17 @@ export function goalStatus(tracker: Tracker, events: LifeEvent[], now: number, t
     run = ok(counts.get(key) ?? 0) ? run + 1 : 0;
     bestStreak = Math.max(bestStreak, run);
   }
-  return { kind, target, period, current, met: ok(current), streak: run, bestStreak, lapsed: keys.length > 0 && run === 0 && !(kind === 'min' && ok(current)), unit: minutes ? 'minutes' : 'count' };
+  return {
+    kind,
+    target,
+    period,
+    current,
+    met: ok(current),
+    streak: run,
+    bestStreak,
+    lapsed: keys.length > 0 && run === 0 && !(kind === 'min' && ok(current)),
+    unit: minutes ? 'minutes' : 'count',
+  };
 }
 
 // ---------- measures ----------
@@ -215,7 +231,9 @@ export interface FieldSummary {
 export function fieldSummaries(fields: TrackerField[], events: readonly LifeEvent[]): FieldSummary[] {
   const sorted = [...events].sort((a, b) => evMs(a) - evMs(b));
   return fields.map((field) => {
-    const values = sorted.map((e) => e.measures?.[field.id]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const values = sorted
+      .map((e) => e.measures?.[field.id])
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
     const total = values.reduce((s, v) => s + v, 0);
     return {
       field,
@@ -229,9 +247,13 @@ export function fieldSummaries(fields: TrackerField[], events: readonly LifeEven
   });
 }
 
-
 /** Events whose period (in the sense of `period`) falls between two inclusive keys. */
-export function eventsInRange(events: LifeEvent[], period: ChartPeriod, firstKey: string, lastKey: string): LifeEvent[] {
+export function eventsInRange(
+  events: LifeEvent[],
+  period: ChartPeriod,
+  firstKey: string,
+  lastKey: string,
+): LifeEvent[] {
   return events.filter((e) => {
     const k = periodKey(evDay(e), period);
     return k >= firstKey && k <= lastKey;
@@ -248,7 +270,12 @@ export interface MeasurePoint {
 }
 
 /** Average of a measure per period, aligned on the keys of a series of periods. */
-export function measureSeries(events: LifeEvent[], fieldId: string, period: ChartPeriod, keys: string[]): MeasurePoint[] {
+export function measureSeries(
+  events: LifeEvent[],
+  fieldId: string,
+  period: ChartPeriod,
+  keys: string[],
+): MeasurePoint[] {
   const byKey = new Map<string, number[]>();
   for (const e of events) {
     const v = e.measures?.[fieldId];

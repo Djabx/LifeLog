@@ -93,12 +93,23 @@
   const save = () =>
     run(async () => {
       // The language of the readable messages (Discord, Slack, ntfy) is the app's.
-      const json = { name: name.trim() || t('out.defaultName'), url: url.trim(), format, events, include_note: includeNote, tracker_id: tracker.id, lang: i18n.lang };
+      const json = {
+        name: name.trim() || t('out.defaultName'),
+        url: url.trim(),
+        format,
+        events,
+        include_note: includeNote,
+        tracker_id: tracker.id,
+        lang: i18n.lang,
+      };
       if (editing === 'new') await syncNow(); // the tracker must exist on the server
-      const r = await api<{ secret: string | null }>(editing === 'new' ? '/api/v1/outhooks' : `/api/v1/outhooks/${editing}`, {
-        method: editing === 'new' ? 'POST' : 'PATCH',
-        json,
-      });
+      const r = await api<{ secret: string | null }>(
+        editing === 'new' ? '/api/v1/outhooks' : `/api/v1/outhooks/${editing}`,
+        {
+          method: editing === 'new' ? 'POST' : 'PATCH',
+          json,
+        },
+      );
       // Signed JSON: its secret is shown once, when it is made.
       secret = r.secret ?? null;
       editing = null;
@@ -116,7 +127,7 @@
     run(async () => {
       const d = await api<Delivery>(`/api/v1/outhooks/${h.id}/test`, { method: 'POST' });
       if (delivered(d.status)) toast(t('out.test.ok', { status: d.status! }), { icon: '✅' });
-      else toast(t('out.test.failed', { why: d.status ? String(d.status) : d.error ?? '' }), { icon: '⚠️' }, 6000);
+      else toast(t('out.test.failed', { why: d.status ? String(d.status) : (d.error ?? '') }), { icon: '⚠️' }, 6000);
       if (logs[h.id]) await showLog(h, true);
       await load();
     });
@@ -158,7 +169,10 @@
       case 'ok':
         return t('out.status.ok', { when: fmtDateTime(h.last_attempt_at!), status: h.last_status ?? '' });
       case 'retrying':
-        return t('out.status.retrying', { since: fmtDateTime(h.failing_since!), next: h.next_retry_at ? fmtDateTime(h.next_retry_at) : '…' });
+        return t('out.status.retrying', {
+          since: fmtDateTime(h.failing_since!),
+          next: h.next_retry_at ? fmtDateTime(h.next_retry_at) : '…',
+        });
       case 'off':
         return t('out.status.off', { since: fmtDateTime(h.failing_since!) });
       case 'paused':
@@ -179,15 +193,21 @@
         <span class="badge">{t(formatKey(h.format))}</span>
       </div>
       <span class="small muted url">{shortUrl(h.url)}</span>
-      <span class="small">{h.events.map((e) => t(eventKey(e))).join(' · ')}{h.include_note ? ` · ${t('out.withNote')}` : ''}</span>
+      <span class="small">
+        {h.events.map((e) => t(eventKey(e))).join(' · ')}{h.include_note ? ` · ${t('out.withNote')}` : ''}
+      </span>
       <span class="small status">{healthIcon[health]} {statusLine(h)}</span>
       <div class="row actions">
         {#if health === 'off' || health === 'paused'}
-          <button type="button" class="btn small primary" disabled={busy} onclick={() => setEnabled(h, true)}>▶️ {t('out.enable')}</button>
+          <button type="button" class="btn small primary" disabled={busy} onclick={() => setEnabled(h, true)}>
+            ▶️ {t('out.enable')}
+          </button>
         {:else}
           <button type="button" class="btn small" disabled={busy} onclick={() => test(h)}>{t('out.test')}</button>
         {/if}
-        <button type="button" class="btn small" aria-expanded={!!logs[h.id]} onclick={() => showLog(h)}>{t('out.log')}</button>
+        <button type="button" class="btn small" aria-expanded={!!logs[h.id]} onclick={() => showLog(h)}>
+          {t('out.log')}
+        </button>
         <button type="button" class="btn small" disabled={busy} onclick={() => openForm(h)}>{t('out.edit')}</button>
       </div>
       {#if logs[h.id]}
@@ -196,7 +216,11 @@
             {#each logs[h.id] as d (d.id)}
               <li class="row small">
                 <span>{delivered(d.status) ? '✅' : '❌'}</span>
-                <span class="grow">{fmtDateTime(d.at)} · {t(eventKey(d.event))}{d.attempt > 1 ? ` · ${t('out.log.attempt', { n: d.attempt })}` : ''}</span>
+                <span class="grow">
+                  {fmtDateTime(d.at)} · {t(eventKey(d.event))}{d.attempt > 1
+                    ? ` · ${t('out.log.attempt', { n: d.attempt })}`
+                    : ''}
+                </span>
                 <span class="muted">{d.status ?? d.error}{d.duration_ms !== null ? ` · ${d.duration_ms} ms` : ''}</span>
               </li>
             {/each}
@@ -239,7 +263,10 @@
       <fieldset class="field">
         <legend>{t('out.events')}</legend>
         {#each eventsFor(span) as e (e)}
-          <label class="check"><input type="checkbox" checked={events.includes(e)} onchange={() => toggleEvent(e)} /> {t(eventKey(e))}</label>
+          <label class="check">
+            <input type="checkbox" checked={events.includes(e)} onchange={() => toggleEvent(e)} />
+            {t(eventKey(e))}
+          </label>
         {/each}
       </fieldset>
       <label class="check"><input type="checkbox" bind:checked={includeNote} /> {t('out.note')}</label>
@@ -249,15 +276,21 @@
         <input type="text" bind:value={name} maxlength="80" placeholder={t('hook.namePlaceholder')} />
       </label>
       <div class="row">
-        <button type="button" class="btn small primary" disabled={busy || !canSave} onclick={save}>{t(editing === 'new' ? 'out.add' : 'common.save')}</button>
+        <button type="button" class="btn small primary" disabled={busy || !canSave} onclick={save}>
+          {t(editing === 'new' ? 'out.add' : 'common.save')}
+        </button>
         <button type="button" class="btn small" onclick={() => (editing = null)}>{t('common.cancel')}</button>
       </div>
       {#if current}
         <div class="row more">
           {#if current.enabled}
-            <button type="button" class="btn small" disabled={busy} onclick={() => setEnabled(current!, false)}>⏸️ {t('out.pause')}</button>
+            <button type="button" class="btn small" disabled={busy} onclick={() => setEnabled(current!, false)}>
+              ⏸️ {t('out.pause')}
+            </button>
           {/if}
-          <button type="button" class="btn small danger" disabled={busy} onclick={() => remove(current!)}>🗑️ {t('out.remove')}</button>
+          <button type="button" class="btn small danger" disabled={busy} onclick={() => remove(current!)}>
+            🗑️ {t('out.remove')}
+          </button>
         </div>
       {/if}
     </div>
@@ -267,21 +300,92 @@
 {/if}
 
 <style>
-  .hook { display: grid; gap: 4px; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: var(--surface); }
-  .hook.bad { box-shadow: inset 3px 0 0 #e5484d; }
-  .head { align-items: center; }
-  .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: var(--bg, rgba(127, 127, 127, 0.15)); border: 1px solid var(--border, rgba(127, 127, 127, 0.3)); }
-  .url { word-break: break-all; }
-  .actions { flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-  .log { list-style: none; margin: 4px 0 0; padding: 0; }
-  .log li { padding: 4px 0; border-top: 1px solid var(--border, rgba(127, 127, 127, 0.2)); gap: 8px; }
-  .banner { display: grid; gap: 8px; margin-bottom: 8px; }
-  .secret { display: block; word-break: break-all; padding: 8px; border-radius: 8px; background: var(--surface); user-select: all; }
-  .form { display: grid; gap: 10px; padding: 12px; border-radius: 12px; background: var(--surface); }
-  .field { display: grid; gap: 6px; }
-  fieldset { border: 0; margin: 0; padding: 0; }
-  legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: 0.95rem; }
-  .more { gap: 6px; padding-top: 10px; border-top: 1px solid var(--border, rgba(127, 127, 127, 0.2)); }
-  .check { display: flex; gap: 8px; align-items: center; }
-  input[type='url'], input[type='text'] { min-width: 0; }
+  .hook {
+    display: grid;
+    gap: 4px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .hook.bad {
+    box-shadow: inset 3px 0 0 #e5484d;
+  }
+  .head {
+    align-items: center;
+  }
+  .badge {
+    font-size: 0.75rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg, rgba(127, 127, 127, 0.15));
+    border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+  }
+  .url {
+    word-break: break-all;
+  }
+  .actions {
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .log {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+  }
+  .log li {
+    padding: 4px 0;
+    border-top: 1px solid var(--border, rgba(127, 127, 127, 0.2));
+    gap: 8px;
+  }
+  .banner {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .secret {
+    display: block;
+    word-break: break-all;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--surface);
+    user-select: all;
+  }
+  .form {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .field {
+    display: grid;
+    gap: 6px;
+  }
+  fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+  legend {
+    padding: 0;
+    margin-bottom: 6px;
+    font-weight: 600;
+    font-size: 0.95rem;
+  }
+  .more {
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border, rgba(127, 127, 127, 0.2));
+  }
+  .check {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  input[type='url'],
+  input[type='text'] {
+    min-width: 0;
+  }
 </style>

@@ -40,7 +40,8 @@ describe('track', () => {
   });
 
   it('falls back to a route when there is no recorded track', () => {
-    const gpx = '<gpx><rte><name>Plan</name><rtept lat="1" lon="2"/><rtept lat="1.1" lon="2"><ele>5</ele></rtept></rte></gpx>';
+    const gpx =
+      '<gpx><rte><name>Plan</name><rtept lat="1" lon="2"/><rtept lat="1.1" lon="2"><ele>5</ele></rtept></rte></gpx>';
     const t = parseTrack(enc(gpx));
     expect(t.name).toBe('Plan');
     expect(t.points.map((p) => p.ele)).toEqual([null, 5]);
@@ -73,7 +74,10 @@ describe('track', () => {
   });
 
   it('handles a file without elevation or time', () => {
-    const s = trackStats([{ lat: 0, lon: 0, ele: null, time: null }, { lat: 0, lon: 0.001, ele: null, time: null }]);
+    const s = trackStats([
+      { lat: 0, lon: 0, ele: null, time: null },
+      { lat: 0, lon: 0.001, ele: null, time: null },
+    ]);
     expect(s.minEle).toBeNull();
     expect(s.duration).toBeNull();
     expect(s.ascent).toBe(0);
@@ -90,7 +94,16 @@ describe('track', () => {
 
   it('projects inside the box without stretching the shape', () => {
     expect(project([], 100, 100)).toEqual([]);
-    const pts = project([{ lat: 0, lon: 0 }, { lat: 1, lon: 0 }, { lat: 1, lon: 1 }], 200, 100, 10);
+    const pts = project(
+      [
+        { lat: 0, lon: 0 },
+        { lat: 1, lon: 0 },
+        { lat: 1, lon: 1 },
+      ],
+      200,
+      100,
+      10,
+    );
     for (const [x, y] of pts) {
       expect(x).toBeGreaterThanOrEqual(10 - 1e-6);
       expect(x).toBeLessThanOrEqual(190 + 1e-6);

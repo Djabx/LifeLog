@@ -4,7 +4,15 @@ import userEvent from '@testing-library/user-event';
 import { tagsOf } from '../../lib/domain/tags';
 import { loadApp } from '../../test/app.svelte';
 
-const base = { icon: null, color: null, polarity: 'good' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+const base = {
+  icon: null,
+  color: null,
+  polarity: 'good' as const,
+  display_mode: 'frequency' as const,
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+};
 
 describe('tags in Settings', () => {
   it('lists, renames and deletes tags', async () => {

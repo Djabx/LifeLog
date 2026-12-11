@@ -7,7 +7,16 @@ import { FakeServer } from '../../test/server';
 import type { TrackerInput } from '../../lib/types';
 import { events, rawApi } from '../../test/db';
 
-const base: TrackerInput = { name: '', icon: '🚬', color: null, polarity: 'bad', display_mode: 'abstinence', goal_kind: null, goal_count: null, goal_period: null };
+const base: TrackerInput = {
+  name: '',
+  icon: '🚬',
+  color: null,
+  polarity: 'bad',
+  display_mode: 'abstinence',
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+};
 const HOUR = 3_600_000;
 
 beforeEach(() => {
@@ -27,7 +36,10 @@ describe('home screen', () => {
   it('filters the tiles by group chip, and remembers the choice', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     // jsdom has no Web Animations (the tiles glide into place when the filter changes).
-    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
+    Object.assign(Element.prototype, {
+      getAnimations: () => [],
+      animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }),
+    });
     const user = userEvent.setup();
     await loadApp('#/', (api) => {
       void api.saveTracker({ ...base, name: 'Cigarette' }, []);
@@ -57,7 +69,10 @@ describe('home screen', () => {
       void api.saveTracker({ ...base, name: 'Boxe', polarity: 'neutral', grp: 'Sport' }, []);
     });
     await user.click(await screen.findByRole('button', { name: /^All/ }));
-    const names = () => within(screen.getByRole('region', { name: 'List' })).getAllByText(/^(Aikido|Boxe|Zumba)$/).map((e) => e.textContent);
+    const names = () =>
+      within(screen.getByRole('region', { name: 'List' }))
+        .getAllByText(/^(Aikido|Boxe|Zumba)$/)
+        .map((e) => e.textContent);
     expect(names()).toEqual(['Aikido', 'Boxe', 'Zumba']);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'manual');
     expect(names()).toEqual(['Zumba', 'Aikido', 'Boxe']);
@@ -67,7 +82,10 @@ describe('home screen', () => {
   it('opens on Favorites when something is pinned, lists them as tiles, and keeps All as the full list', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     localStorage.removeItem('lifelog.homeModes');
-    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
+    Object.assign(Element.prototype, {
+      getAnimations: () => [],
+      animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }),
+    });
     const user = userEvent.setup();
     await loadApp('#/', (api) => {
       void api.saveTracker({ ...base, name: 'Cigarette', pinned: 1 }, []);
@@ -75,7 +93,9 @@ describe('home screen', () => {
     });
     const fav = await screen.findByRole('button', { name: /Favorites/ });
     expect(fav).toHaveAttribute('aria-pressed', 'true');
-    const chips = screen.getAllByRole('button', { name: /Favorites|^Drinks|^All/ }).map((b) => b.textContent!.replace(/[^A-Za-z]/g, ''));
+    const chips = screen
+      .getAllByRole('button', { name: /Favorites|^Drinks|^All/ })
+      .map((b) => b.textContent!.replace(/[^A-Za-z]/g, ''));
     expect(chips).toEqual(['Favorites', 'Drinks', 'All']);
     expect(screen.getByText('Cigarette')).toBeInTheDocument();
     expect(screen.queryByText('Coffee')).not.toBeInTheDocument();
@@ -106,7 +126,9 @@ describe('home screen', () => {
 
   it('has no No tag chip without any group', async () => {
     localStorage.removeItem('lifelog.homeGroup');
-    await loadApp('#/', (api) => { void api.saveTracker({ ...base, name: 'Cigarette' }, []); });
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
+    });
     await screen.findByText('Cigarette');
     expect(screen.queryByRole('button', { name: /No tag/ })).not.toBeInTheDocument();
   });
@@ -125,7 +147,7 @@ describe('home screen', () => {
     expect(within(list).getByText('Steps')).toBeInTheDocument();
     expect(within(list).getAllByRole('button', { name: /^Log|^\+1/ })).toHaveLength(2);
     await user.click(within(list).getByRole('button', { name: /\+1 Coffee/ }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
     await user.click(within(list).getByRole('button', { name: 'Steps' }));
     await waitFor(() => expect(m.router.route.name).toBe('tracker'));
   });
@@ -154,7 +176,8 @@ describe('home screen', () => {
       void api.saveTracker({ ...base, name: 'Boxe' }, []);
     });
     await user.click(await screen.findByRole('button', { name: 'Organize trackers' }));
-    const names = () => screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label')!.replace('Select ', ''));
+    const names = () =>
+      screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label')!.replace('Select ', ''));
     expect(names()).toEqual(['Zumba', 'Aikido', 'Boxe']);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'name');
     expect(names()).toEqual(['Aikido', 'Boxe', 'Zumba']);
@@ -208,7 +231,10 @@ describe('home screen', () => {
 
   it('tags the ticked trackers with several tags at once, with three states and undo', async () => {
     localStorage.removeItem('lifelog.homeGroup');
-    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
+    Object.assign(Element.prototype, {
+      getAnimations: () => [],
+      animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }),
+    });
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => {
       void api.saveTracker({ ...base, name: 'Cigarette', pinned: 1, tagList: ['Habits', 'Health'] }, []);
@@ -293,10 +319,19 @@ describe('home screen', () => {
     localStorage.removeItem('lifelog.homeGroup');
     const user = userEvent.setup();
     const m = await loadApp('#/', async (api) => {
-      const walk = await api.saveTracker({ ...base, name: 'Walk', polarity: 'neutral', manual: 0 }, [{ name: 'Distance', unit: 'km' }]);
-      const hike = await api.saveTracker({ ...base, name: 'Hike', polarity: 'neutral', manual: 0 }, [{ name: 'Distance', unit: 'm' }, { name: 'Energy', unit: 'kcal' }]);
+      const walk = await api.saveTracker({ ...base, name: 'Walk', polarity: 'neutral', manual: 0 }, [
+        { name: 'Distance', unit: 'km' },
+      ]);
+      const hike = await api.saveTracker({ ...base, name: 'Hike', polarity: 'neutral', manual: 0 }, [
+        { name: 'Distance', unit: 'm' },
+        { name: 'Energy', unit: 'kcal' },
+      ]);
       const hf = await api.listFields(hike.id);
-      await api.saveEvent({ tracker_id: hike.id, occurred_at: '2026-01-02T10:00:00Z', measures: { [hf[0].id]: 12, [hf[1].id]: 900 } });
+      await api.saveEvent({
+        tracker_id: hike.id,
+        occurred_at: '2026-01-02T10:00:00Z',
+        measures: { [hf[0].id]: 12, [hf[1].id]: 900 },
+      });
       await api.saveEvent({ tracker_id: walk.id, occurred_at: '2026-01-01T10:00:00Z' });
     });
     await user.click(await screen.findByRole('button', { name: 'Organize trackers' }));
@@ -316,7 +351,10 @@ describe('home screen', () => {
   it('lists an external-only group by default, and switches to tiles', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     localStorage.removeItem('lifelog.homeModes');
-    Object.assign(Element.prototype, { getAnimations: () => [], animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }) });
+    Object.assign(Element.prototype, {
+      getAnimations: () => [],
+      animate: () => ({ finished: Promise.resolve(), cancel() {}, onfinish: null }),
+    });
     const user = userEvent.setup();
     await loadApp('#/', (api) => {
       void api.saveTracker({ ...base, name: 'Cigarette' }, []);
@@ -332,7 +370,9 @@ describe('home screen', () => {
   });
 
   it('docks the New tracker button in the page flow, not fixed to the viewport', async () => {
-    await loadApp('#/', (api) => { void api.saveTracker({ ...base, name: 'Cigarette' }, []); });
+    await loadApp('#/', (api) => {
+      void api.saveTracker({ ...base, name: 'Cigarette' }, []);
+    });
     const button = await screen.findByRole('button', { name: /New tracker/ });
     // Sticky dock inside the page: a fixed button was left mid-screen on iOS after a reload.
     expect(button.closest('.page')).not.toBeNull();
@@ -406,8 +446,12 @@ describe('home screen', () => {
       void api.saveTracker({ ...base, name: 'Weight', polarity: 'neutral', hide_log: 1 }, []);
     });
     await screen.findByRole('region', { name: 'List' });
-    expect(within(screen.getByRole('region', { name: 'List' })).queryByRole('button', { name: /\+1 Weight/ })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'List' })).getByRole('button', { name: /\+1 Cigarette/ })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'List' })).queryByRole('button', { name: /\+1 Weight/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'List' })).getByRole('button', { name: /\+1 Cigarette/ }),
+    ).toBeInTheDocument();
     localStorage.removeItem('lifelog.homeGroup');
     localStorage.removeItem('lifelog.homeModes');
   });
@@ -416,35 +460,44 @@ describe('home screen', () => {
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Cigarette' }, []));
     await user.click(await screen.findByRole('button', { name: '+1 Cigarette' }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
     expect(await screen.findByText('Cigarette: logged')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
-    await waitFor(async () => expect((await events())).toHaveLength(0));
+    await waitFor(async () => expect(await events()).toHaveLength(0));
   });
 
   it('asks for the measures of a tracker that has some', async () => {
     const user = userEvent.setup();
-    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Run', icon: '🏃', polarity: 'good', display_mode: 'frequency' }, [{ name: 'Distance', unit: 'km' }]));
+    const m = await loadApp(
+      '#/',
+      (api) =>
+        void api.saveTracker({ ...base, name: 'Run', icon: '🏃', polarity: 'good', display_mode: 'frequency' }, [
+          { name: 'Distance', unit: 'km' },
+        ]),
+    );
     await user.click(await screen.findByRole('button', { name: '+1 Run' }));
     const dialog = await screen.findByRole('dialog');
     const input = within(dialog).getByRole('textbox', { name: /Distance/ });
     await user.type(input, '5,5');
     await user.type(within(dialog).getByRole('textbox', { name: 'Note' }), 'easy');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
     expect(Object.values((await events())[0].measures!)).toEqual([5.5]);
     expect((await events())[0].note).toBe('easy');
   });
 
   it('refuses a measure that is not a number', async () => {
     const user = userEvent.setup();
-    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Run' }, [{ name: 'Distance', unit: 'km' }]));
+    const m = await loadApp(
+      '#/',
+      (api) => void api.saveTracker({ ...base, name: 'Run' }, [{ name: 'Distance', unit: 'km' }]),
+    );
     await user.click(await screen.findByRole('button', { name: '+1 Run' }));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByRole('textbox', { name: /Distance/ }), 'far');
     await fireEvent.submit(dialog.querySelector('form')!);
     expect(await screen.findByText('Enter a number, for example 12 or 12.5')).toBeInTheDocument();
-    expect((await events())).toHaveLength(0);
+    expect(await events()).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
@@ -458,7 +511,7 @@ describe('home screen', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Yesterday' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
     const ago = Date.now() - Date.parse((await events())[0].occurred_at);
     expect(ago).toBeGreaterThan(23 * HOUR);
   });
@@ -469,21 +522,25 @@ describe('home screen', () => {
     await screen.findByRole('button', { name: '+1 Cigarette' });
     await user.click(menu('Cigarette'));
     await user.click(screen.getByRole('menuitem', { name: /Now/ }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
   });
 
   it('plans an event, then shows the countdown', async () => {
     const user = userEvent.setup();
     // Late evening: the default plan must still be tomorrow, not the day after.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 4, 23, 3).getTime() });
-    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Concert', icon: '🎸', polarity: 'good', display_mode: 'frequency' }, []));
+    const m = await loadApp(
+      '#/',
+      (api) =>
+        void api.saveTracker({ ...base, name: 'Concert', icon: '🎸', polarity: 'good', display_mode: 'frequency' }, []),
+    );
     await screen.findByRole('button', { name: '+1 Concert' });
     await user.click(menu('Concert'));
     await user.click(screen.getByRole('menuitem', { name: /Plan/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading')).toHaveTextContent('Plan');
     await user.click(within(dialog).getByRole('button', { name: 'Plan' }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
     expect(Date.parse((await events())[0].occurred_at)).toBeGreaterThan(Date.now());
     expect(await screen.findByText(/Concert: planned/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Concert' })).toHaveTextContent('tomorrow');
@@ -538,9 +595,16 @@ describe('home screen', () => {
 
   it('starts and stops a period', async () => {
     const user = userEvent.setup();
-    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base, name: 'Sleep', icon: '😴', polarity: 'good', display_mode: 'frequency', span: 1 }, []));
+    const m = await loadApp(
+      '#/',
+      (api) =>
+        void api.saveTracker(
+          { ...base, name: 'Sleep', icon: '😴', polarity: 'good', display_mode: 'frequency', span: 1 },
+          [],
+        ),
+    );
     await user.click(await screen.findByRole('button', { name: 'Start · Sleep' }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
     expect((await events())[0].ended_at).toBeNull();
     expect(await screen.findByText(/Running since/)).toBeInTheDocument();
 
@@ -554,7 +618,9 @@ describe('home screen', () => {
   it('asks for the measures when a period with measures stops', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => {
-      const t = api.saveTracker({ ...base, name: 'Work', polarity: 'neutral', display_mode: 'frequency', span: 1 }, [{ name: 'Tasks', unit: null }]);
+      const t = api.saveTracker({ ...base, name: 'Work', polarity: 'neutral', display_mode: 'frequency', span: 1 }, [
+        { name: 'Tasks', unit: null },
+      ]);
       api.saveEvent({ tracker_id: t.id, occurred_at: new Date(Date.now() - 2 * HOUR).toISOString(), ended_at: null });
     });
     await user.click(await screen.findByRole('button', { name: 'Stop · Work' }));
@@ -568,7 +634,9 @@ describe('home screen', () => {
   it('asks to complete a planned event once its time came', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/', (api) => {
-      const t = api.saveTracker({ ...base, name: 'Run', polarity: 'good', display_mode: 'frequency' }, [{ name: 'Distance', unit: 'km' }]);
+      const t = api.saveTracker({ ...base, name: 'Run', polarity: 'good', display_mode: 'frequency' }, [
+        { name: 'Distance', unit: 'km' },
+      ]);
       // Planned an hour ahead, three hours ago.
       api.saveEvent({ tracker_id: t.id, occurred_at: new Date(Date.now() + HOUR).toISOString(), measures: {} });
       vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3 * HOUR });
@@ -577,7 +645,7 @@ describe('home screen', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading')).toHaveTextContent('Complete');
     await user.click(within(dialog).getByRole('button', { name: /Didn't happen/ }));
-    await waitFor(async () => expect((await events())).toHaveLength(0));
+    await waitFor(async () => expect(await events()).toHaveLength(0));
     expect(await screen.findByText("Removed: it didn't happen")).toBeInTheDocument();
   });
 
@@ -631,7 +699,17 @@ describe('home screen', () => {
       Object.defineProperty(el, 'offsetTop', { configurable: true, value: 0 });
       Object.defineProperty(el, 'offsetWidth', { configurable: true, value: 100 });
       Object.defineProperty(el, 'offsetHeight', { configurable: true, value: 100 });
-      el.getBoundingClientRect = () => ({ left: i * 100, top: 0, width: 100, height: 100, right: i * 100 + 100, bottom: 100, x: i * 100, y: 0, toJSON() {} });
+      el.getBoundingClientRect = () => ({
+        left: i * 100,
+        top: 0,
+        width: 100,
+        height: 100,
+        right: i * 100 + 100,
+        bottom: 100,
+        x: i * 100,
+        y: 0,
+        toJSON() {},
+      });
     });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const tileA = within(cells[0]).getByRole('button', { name: 'A' });
@@ -671,7 +749,9 @@ describe('home screen', () => {
   });
 
   it('warns when the data cannot be kept on the device', async () => {
-    await loadApp('#/', { storage: { persistent: false, problem: { issue: 'locked', detail: 'NoModificationAllowedError' } } });
+    await loadApp('#/', {
+      storage: { persistent: false, problem: { issue: 'locked', detail: 'NoModificationAllowedError' } },
+    });
     expect(await screen.findByText(/already open elsewhere/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
@@ -685,7 +765,20 @@ describe('home screen', () => {
 
   it('shows a habit to keep up, left aside for 3 days, as to resume, not as a success', async () => {
     const m = await loadApp('#/', (api) => {
-      const t = api.saveTracker({ ...base, name: 'Meditate', icon: '🧘', polarity: 'good', display_mode: 'abstinence', display: 'since', goal_kind: 'min', goal_count: 1, goal_period: 'day' }, []);
+      const t = api.saveTracker(
+        {
+          ...base,
+          name: 'Meditate',
+          icon: '🧘',
+          polarity: 'good',
+          display_mode: 'abstinence',
+          display: 'since',
+          goal_kind: 'min',
+          goal_count: 1,
+          goal_period: 'day',
+        },
+        [],
+      );
       api.saveEvent({ tracker_id: t.id, occurred_at: new Date(Date.now() - 3 * 24 * HOUR).toISOString() });
     });
     const tile = (await screen.findByRole('button', { name: 'Meditate' })).closest('article')!;
@@ -698,7 +791,10 @@ describe('home screen', () => {
 
   it('says when a good habit without goal was last done, with no alert', async () => {
     await loadApp('#/', (api) => {
-      const t = api.saveTracker({ ...base, name: 'Read', icon: '📚', polarity: 'good', display_mode: 'abstinence', display: 'since' }, []);
+      const t = api.saveTracker(
+        { ...base, name: 'Read', icon: '📚', polarity: 'good', display_mode: 'abstinence', display: 'since' },
+        [],
+      );
       api.saveEvent({ tracker_id: t.id, occurred_at: new Date(Date.now() - 3 * 24 * HOUR).toISOString() });
     });
     const tile = (await screen.findByRole('button', { name: 'Read' })).closest('article')!;
@@ -713,6 +809,6 @@ describe('home screen', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: '+1 Run' }));
     expect(await screen.findByText(/Achievement unlocked!.*Run/)).toBeInTheDocument();
-    expect((await events())).toHaveLength(1);
+    expect(await events()).toHaveLength(1);
   });
 });

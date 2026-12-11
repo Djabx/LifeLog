@@ -79,7 +79,7 @@
     event
       ? Date.parse(event.occurred_at)
       : mode === 'plan'
-        ? (spans ? usual(true) : null) ?? defaultPlanned()
+        ? ((spans ? usual(true) : null) ?? defaultPlanned())
         : spans
           ? (usual(false) ?? Date.now() - typical)
           : Date.now(),
@@ -97,7 +97,9 @@
   );
   /** Span trackers: the period is still running (no end yet). */
   // svelte-ignore state_referenced_locally
-  let ongoing = $state(spans && !!event && !event.ended_at && mode !== 'stop' && Date.parse(event.occurred_at) <= Date.now());
+  let ongoing = $state(
+    spans && !!event && !event.ended_at && mode !== 'stop' && Date.parse(event.occurred_at) <= Date.now(),
+  );
   $effect(() => {
     // Moving the start past the end pushes the end along.
     if (spans && end <= when) end = when + typical;
@@ -106,7 +108,9 @@
   let note = $state(event?.note ?? '');
   // svelte-ignore state_referenced_locally
   let values = $state<Record<string, string>>(
-    Object.fromEntries(fields.map((f) => [f.id, event?.measures?.[f.id] !== undefined ? String(event.measures[f.id]) : ''])),
+    Object.fromEntries(
+      fields.map((f) => [f.id, event?.measures?.[f.id] !== undefined ? String(event.measures[f.id]) : '']),
+    ),
   );
   let busy = $state(false);
   /** Files chosen for a new entry, attached once it is saved. */
@@ -166,9 +170,14 @@
       });
       if (pendingFiles.length) await attachAll(saved.id, pendingFiles);
       if (!event)
-        toast(planned ? t('up.planned', { name: tracker.name, when: untilLabel(when, Date.now()) }) : t('dash.logged', { name: tracker.name }), {
-          icon: planned ? '📅' : (tracker.icon ?? undefined),
-        });
+        toast(
+          planned
+            ? t('up.planned', { name: tracker.name, when: untilLabel(when, Date.now()) })
+            : t('dash.logged', { name: tracker.name }),
+          {
+            icon: planned ? '📅' : (tracker.icon ?? undefined),
+          },
+        );
       close();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err));
@@ -181,7 +190,11 @@
     if (!event) return;
     const id = event.id;
     await db.write('deleteEvent', id);
-    toast(t(completing ? 'todo.skipped' : 'event.deleted'), { icon: '🗑️', action: { label: t('common.undo'), run: () => void db.write('restoreEvent', id) } }, 8000);
+    toast(
+      t(completing ? 'todo.skipped' : 'event.deleted'),
+      { icon: '🗑️', action: { label: t('common.undo'), run: () => void db.write('restoreEvent', id) } },
+      8000,
+    );
     close();
   }
 
@@ -190,13 +203,20 @@
   }
 </script>
 
-<dialog bind:this={dialog} onclose={onclose} aria-labelledby="event-title">
+<dialog bind:this={dialog} {onclose} aria-labelledby="event-title">
   <form class="dialog-body" onsubmit={save}>
     <h2 id="event-title" style="margin-top:0">
-      {#if completing}✍️ {t('todo.title')}{:else}{tracker.icon ?? ''} {event ? t('event.title') : planned ? t('up.planTitle') : t('event.newTitle')}{/if} · {tracker.name}
+      {#if completing}✍️ {t('todo.title')}{:else}{tracker.icon ?? ''}
+        {event ? t('event.title') : planned ? t('up.planTitle') : t('event.newTitle')}{/if} · {tracker.name}
     </h2>
     {#if commit}
-      <p class="banner small from">{origin.icon} {#if origin.label}<b>{origin.label}</b>{' · '}{/if}{t('forge.from', { sha: shortSha(commit.sha), repo: commit.repo })}{#if commit.url}{' '}<a href={commit.url} target="_blank" rel="noreferrer">{t('forge.open')}</a>{/if}</p>
+      <p class="banner small from">
+        {origin.icon}
+        {#if origin.label}<b>{origin.label}</b>{' · '}{/if}{t('forge.from', {
+          sha: shortSha(commit.sha),
+          repo: commit.repo,
+        })}{#if commit.url}{' '}<a href={commit.url} target="_blank" rel="noreferrer">{t('forge.open')}</a>{/if}
+      </p>
     {/if}
     {#if health && event}
       <p class="banner small from">{origin.icon} {t('health.imported', { name: origin.label })}</p>
@@ -205,7 +225,10 @@
       <p class="banner small from">{origin.icon} {t('cal.from', { name: origin.label || source.cal })}</p>
       <div class="field">
         <span>{t('event.when')}</span>
-        <div class="ro">{fmtDateTime(event.occurred_at)}{#if event.ended_at} – {fmtDateTime(event.ended_at)}{/if}</div>
+        <div class="ro">
+          {fmtDateTime(event.occurred_at)}{#if event.ended_at}
+            – {fmtDateTime(event.ended_at)}{/if}
+        </div>
       </div>
     {:else if completing && event}
       <p class="muted intro">{t('todo.intro', { when: fmtDateTime(event.occurred_at) })}</p>
@@ -216,23 +239,23 @@
       </div>
     {/if}
     {#if !source}
-    <div class="field">
-      <span>{spans ? t('span.start') : t('event.when')}</span>
-      <DateTimeInput bind:value={when} label={spans ? t('span.start') : t('event.when')} future={planned} />
-      {#if planned}<p class="small muted planned">📅 {t('up.hint', { when: untilLabel(when, Date.now()) })}</p>{/if}
-    </div>
-    {#if spans}
       <div class="field">
-        <span>{t('span.stop')}</span>
-        {#if !planned}
-          <label class="check"><input type="checkbox" bind:checked={ongoing} /> {t('span.running')}</label>
-        {/if}
-        {#if !ongoing || planned}
-          <DateTimeInput bind:value={end} label={t('span.stop')} future={planned} />
-          <p class="length">{clockDuration(end - when)}</p>
-        {/if}
+        <span>{spans ? t('span.start') : t('event.when')}</span>
+        <DateTimeInput bind:value={when} label={spans ? t('span.start') : t('event.when')} future={planned} />
+        {#if planned}<p class="small muted planned">📅 {t('up.hint', { when: untilLabel(when, Date.now()) })}</p>{/if}
       </div>
-    {/if}
+      {#if spans}
+        <div class="field">
+          <span>{t('span.stop')}</span>
+          {#if !planned}
+            <label class="check"><input type="checkbox" bind:checked={ongoing} /> {t('span.running')}</label>
+          {/if}
+          {#if !ongoing || planned}
+            <DateTimeInput bind:value={end} label={t('span.stop')} future={planned} />
+            <p class="length">{clockDuration(end - when)}</p>
+          {/if}
+        </div>
+      {/if}
     {/if}
     {#each fields as f (f.id)}
       <label class="field">
@@ -268,7 +291,9 @@
         {/if}
         <button type="button" class="btn" onclick={close}>{t('common.cancel')}</button>
       {/if}
-      <button type="submit" class="btn primary" disabled={busy}>{planned && !event ? t('up.plan') : t('common.save')}</button>
+      <button type="submit" class="btn primary" disabled={busy}>
+        {planned && !event ? t('up.plan') : t('common.save')}
+      </button>
     </div>
     {#if completing}
       <button type="button" class="skip" onclick={remove}>🚫 {t('todo.skip')}</button>
@@ -277,16 +302,63 @@
 </dialog>
 
 <style>
-  .planned { margin: 0; }
-  .from { margin: 0 0 12px; }
-  .ro { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 14px; }
-  .skip { display: block; margin: 12px 0 0 auto; border: 0; background: none; padding: 6px 4px; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
-  .intro { margin: -4px 0 12px; }
-  .mode { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 12px; }
-  .measure { display: flex; justify-content: space-between; gap: 8px; }
-  .optional { font-weight: 400; }
-  .check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
-  .check input { width: auto; }
-  .length { margin: 2px 0 0; text-align: center; font-family: var(--font-display); font-size: 1.5rem; font-weight: 800; }
-  input.later { border-style: dashed; background: var(--bg); }
+  .planned {
+    margin: 0;
+  }
+  .from {
+    margin: 0 0 12px;
+  }
+  .ro {
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+  }
+  .skip {
+    display: block;
+    margin: 12px 0 0 auto;
+    border: 0;
+    background: none;
+    padding: 6px 4px;
+    color: var(--muted);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  .intro {
+    margin: -4px 0 12px;
+  }
+  .mode {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-bottom: 12px;
+  }
+  .measure {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .optional {
+    font-weight: 400;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 400;
+  }
+  .check input {
+    width: auto;
+  }
+  .length {
+    margin: 2px 0 0;
+    text-align: center;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 800;
+  }
+  input.later {
+    border-style: dashed;
+    background: var(--bg);
+  }
 </style>

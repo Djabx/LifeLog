@@ -20,7 +20,16 @@ async function load() {
   return { ...client, sync, db, app };
 }
 
-const tracker = { name: 'Run', icon: '🏃', color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null } as const;
+const tracker = {
+  name: 'Run',
+  icon: '🏃',
+  color: null,
+  polarity: 'good',
+  display_mode: 'frequency',
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+} as const;
 
 /** Rows created on another device. */
 async function remoteRows(n = 1) {
@@ -64,7 +73,9 @@ describe('api', () => {
 
   it('writes a coded error in the language of the screen, and keeps the server text for an unknown code', async () => {
     const { api } = await load();
-    server.handlers.push(() => json({ error: 'Lichess a répondu 500', code: 'lichess.status', args: { status: 500 } }, 400));
+    server.handlers.push(() =>
+      json({ error: 'Lichess a répondu 500', code: 'lichess.status', args: { status: 500 } }, 400),
+    );
     await expect(api('/x')).rejects.toMatchObject({ status: 400, message: expect.stringContaining('500') });
     server.handlers.length = 0;
     server.handlers.push(() => json({ error: 'texte du serveur', code: 'new.thing', args: {} }, 400));
@@ -81,7 +92,16 @@ describe('api', () => {
 describe('account', () => {
   it('loads the signed-in user', async () => {
     const { loadMe, sync } = await load();
-    server.identities = [{ id: 'i1', kind: 'passkey', provider: 'passkey', label: 'Phone', created_at: '2026-01-01T00:00:00Z', last_used_at: null }];
+    server.identities = [
+      {
+        id: 'i1',
+        kind: 'passkey',
+        provider: 'passkey',
+        label: 'Phone',
+        created_at: '2026-01-01T00:00:00Z',
+        last_used_at: null,
+      },
+    ];
     await loadMe();
     expect(sync.user).toEqual({ id: 'u1', display_name: 'Alex' });
     expect(sync.identities).toHaveLength(1);
@@ -133,7 +153,10 @@ describe('account', () => {
       }
     });
     await passkeyRegister('Alex', 'Laptop');
-    expect(bodies).toEqual([{ display_name: 'Alex' }, { key: 'k2', credential: { id: 'cred-create' }, label: 'Laptop' }]);
+    expect(bodies).toEqual([
+      { display_name: 'Alex' },
+      { key: 'k2', credential: { id: 'cred-create' }, label: 'Laptop' },
+    ]);
     expect(sync.user?.id).toBe('u1');
 
     bodies.length = 0;
@@ -144,7 +167,9 @@ describe('account', () => {
   it('signs out', async () => {
     const { logout, sync } = await load();
     sync.user = { id: 'u1', display_name: null };
-    sync.identities = [{ id: 'i', kind: 'oidc', provider: 'authelia', label: null, created_at: '', last_used_at: null }];
+    sync.identities = [
+      { id: 'i', kind: 'oidc', provider: 'authelia', label: null, created_at: '', last_used_at: null },
+    ];
     await logout();
     expect(server.calls).toContain('POST /auth/logout');
     expect(sync.user).toBeNull();
@@ -199,7 +224,9 @@ describe('syncNow', () => {
     const t = api.saveTracker({ ...tracker }, []);
     for (let i = 0; i < 2100; i++) api.saveEvent({ tracker_id: t.id });
     await m.syncNow();
-    expect(server.pushes.map((c) => c.tracker.length + c.event.length + c.tracker_field.length + (c.purge?.length ?? 0))).toEqual([2000, 101]);
+    expect(
+      server.pushes.map((c) => c.tracker.length + c.event.length + c.tracker_field.length + (c.purge?.length ?? 0)),
+    ).toEqual([2000, 101]);
   });
 
   it('pulls remote changes page by page and tells the screens', async () => {
@@ -249,9 +276,15 @@ describe('syncNow', () => {
     const m = await signedIn();
     await m.db.write('setSourceLook', 'strava', 'Sorties', '🚵');
     await m.syncNow();
-    expect(server.pushes[0].source_look).toEqual([expect.objectContaining({ id: 'strava', name: 'Sorties', icon: '🚵' })]);
+    expect(server.pushes[0].source_look).toEqual([
+      expect.objectContaining({ id: 'strava', name: 'Sorties', icon: '🚵' }),
+    ]);
 
-    server.seed({ source_look: [{ id: 'health', name: null, icon: '💗', updated_at: '9999999999999-0000-other', device_id: 'other' }] });
+    server.seed({
+      source_look: [
+        { id: 'health', name: null, icon: '💗', updated_at: '9999999999999-0000-other', device_id: 'other' },
+      ],
+    });
     await m.syncNow();
     expect(await m.db.call('sourceLooks')).toEqual(expect.arrayContaining([{ id: 'health', name: null, icon: '💗' }]));
   });
@@ -308,7 +341,9 @@ describe('startSync', () => {
     expect(m.sync.mode).toBe('solo');
     expect(m.sync.checked).toBe(true);
 
-    server.handlers.push(({ url }) => (url.pathname === '/api/v1/health' ? json({ name: 'something-else' }) : undefined));
+    server.handlers.push(({ url }) =>
+      url.pathname === '/api/v1/health' ? json({ name: 'something-else' }) : undefined,
+    );
     await m.startSync();
     expect(m.sync.mode).toBe('solo');
   });
@@ -374,7 +409,9 @@ describe('startSync', () => {
 
   it('carries on offline when the account cannot be loaded', async () => {
     const m = await load();
-    server.handlers.push(({ url }) => (url.pathname === '/api/v1/me' ? Promise.reject(new TypeError('Failed to fetch')) : undefined));
+    server.handlers.push(({ url }) =>
+      url.pathname === '/api/v1/me' ? Promise.reject(new TypeError('Failed to fetch')) : undefined,
+    );
     await m.startSync();
     expect(m.sync.mode).toBe('server');
     expect(m.sync.user).toBeNull();
@@ -388,7 +425,11 @@ describe('attached files', () => {
     m.sync.user = { id: 'u1', display_name: 'Alex' };
     return m;
   }
-  const file = (n: number, size = 3) => ({ name: `f${n}.gpx`, mime: 'application/gpx+xml', bytes: new Uint8Array(size).fill(n) });
+  const file = (n: number, size = 3) => ({
+    name: `f${n}.gpx`,
+    mime: 'application/gpx+xml',
+    bytes: new Uint8Array(size).fill(n),
+  });
 
   async function arrange(m: Awaited<ReturnType<typeof load>>, files: ReturnType<typeof file>[]) {
     const t = await m.db.write('saveTracker', { ...tracker }, []);

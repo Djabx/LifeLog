@@ -31,7 +31,9 @@ describe('Apple Health through the server', () => {
   });
 
   it('starts the run and reads the progress', async () => {
-    const f = vi.fn(async (_u: string, init?: RequestInit) => (init?.method === 'POST' ? new Response(null, { status: 202 }) : new Response('{"state":"done"}')));
+    const f = vi.fn(async (_u: string, init?: RequestInit) =>
+      init?.method === 'POST' ? new Response(null, { status: 202 }) : new Response('{"state":"done"}'),
+    );
     vi.stubGlobal('fetch', f);
     await run('j', { mapping: {}, filter: { sources: [] } });
     expect(f.mock.calls[0][0]).toBe('/api/v1/import/health/j/run');
@@ -39,9 +41,15 @@ describe('Apple Health through the server', () => {
   });
 
   it('reports the server error, JSON or not', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"already running"}', { status: 409 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"error":"already running"}', { status: 409 })),
+    );
     await expect(run('j', { mapping: {}, filter: { sources: [] } })).rejects.toThrow('already running');
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('oops', { status: 500, statusText: 'Server Error' })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('oops', { status: 500, statusText: 'Server Error' })),
+    );
     await expect(status('j')).rejects.toThrow('Server Error');
   });
 });

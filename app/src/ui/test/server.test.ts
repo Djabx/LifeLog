@@ -13,9 +13,32 @@ vi.mock('../../lib/sync/webauthn', () => ({
   create: vi.fn(async () => ({ id: 'cred' })),
 }));
 
-const base: TrackerInput = { name: 'Shows', icon: '🎸', color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null };
-const passkey = { id: 'p1', kind: 'passkey' as const, provider: 'passkey', label: 'Phone', created_at: '2026-11-01T10:00:00Z', last_used_at: null };
-const oidc = { id: 'o1', kind: 'oidc' as const, provider: 'authelia', label: 'alex@example.org', created_at: '2026-11-02T10:00:00Z', last_used_at: null };
+const base: TrackerInput = {
+  name: 'Shows',
+  icon: '🎸',
+  color: null,
+  polarity: 'good',
+  display_mode: 'frequency',
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+};
+const passkey = {
+  id: 'p1',
+  kind: 'passkey' as const,
+  provider: 'passkey',
+  label: 'Phone',
+  created_at: '2026-11-01T10:00:00Z',
+  last_used_at: null,
+};
+const oidc = {
+  id: 'o1',
+  kind: 'oidc' as const,
+  provider: 'authelia',
+  label: 'alex@example.org',
+  created_at: '2026-11-02T10:00:00Z',
+  last_used_at: null,
+};
 
 let server: FakeServer;
 
@@ -32,7 +55,10 @@ describe('sign-in', () => {
     server.user = null;
     await loadApp();
     expect(await screen.findByText('LifeLog server')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Sign in with Authelia/ })).toHaveAttribute('href', '/auth/oidc/authelia/start');
+    expect(screen.getByRole('link', { name: /Sign in with Authelia/ })).toHaveAttribute(
+      'href',
+      '/auth/oidc/authelia/start',
+    );
     expect(screen.getByRole('button', { name: /Sign in with a passkey/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create an account with a passkey' })).toBeInTheDocument();
   });
@@ -166,8 +192,22 @@ describe('account', () => {
       if (url.pathname === '/api/v1/tokens' && method === 'GET') return json({ tokens });
       if (url.pathname === '/api/v1/tokens' && method === 'POST') {
         const b = body as { name: string; scope: string; tracker_id: string | null };
-        tokens = [...tokens, { id: `t${tokens.length}`, name: b.name, scope: b.scope, tracker_id: b.tracker_id, created_at: '2026-11-01T00:00:00Z', last_used_at: tokens.length ? '2026-11-02T00:00:00Z' : null }];
-        return json(b.scope === 'webhook' ? { secret: 's3cret', webhook_url: 'https://h/hooks/abc' } : { secret: 's3cret', webhook_url: null });
+        tokens = [
+          ...tokens,
+          {
+            id: `t${tokens.length}`,
+            name: b.name,
+            scope: b.scope,
+            tracker_id: b.tracker_id,
+            created_at: '2026-11-01T00:00:00Z',
+            last_used_at: tokens.length ? '2026-11-02T00:00:00Z' : null,
+          },
+        ];
+        return json(
+          b.scope === 'webhook'
+            ? { secret: 's3cret', webhook_url: 'https://h/hooks/abc' }
+            : { secret: 's3cret', webhook_url: null },
+        );
       }
       if (method === 'DELETE' && url.pathname.startsWith('/api/v1/tokens/')) {
         tokens = [];
@@ -176,7 +216,16 @@ describe('account', () => {
     });
     await openAccount((api) => {
       const tr = api.saveTracker({ ...base }, []);
-      tokens = [{ id: 'h0', name: 'Shortcut', scope: 'webhook', tracker_id: tr.id, created_at: '2026-11-01T00:00:00Z', last_used_at: null }];
+      tokens = [
+        {
+          id: 'h0',
+          name: 'Shortcut',
+          scope: 'webhook',
+          tracker_id: tr.id,
+          created_at: '2026-11-01T00:00:00Z',
+          last_used_at: null,
+        },
+      ];
     });
     expect(await screen.findByText(/Webhook for one tracker · Shows/)).toBeInTheDocument();
     expect(screen.getByText('Never used')).toBeInTheDocument();
@@ -241,8 +290,21 @@ describe('linked calendars', () => {
   let linked: unknown[];
   let calAdded: unknown[];
   let calAccounts: { id: string; server: string; username: string; hint: string; created_at: string }[];
-  const twoCalendars = [{ url: 'https://dav/1', name: 'Home', color: '#f00' }, { url: 'https://dav/2', name: 'Work', color: null }];
-  const preview = { name: 'Gigs', total: 3, upcoming: 1, past: 2, first_at: '2025-01-01T20:00:00Z', next: [{ title: 'Big show', location: 'Arena', start: '2027-01-01T20:00:00Z', end: null, all_day: false }, { title: 'Festival', location: null, start: '2027-02-01', end: null, all_day: true }] };
+  const twoCalendars = [
+    { url: 'https://dav/1', name: 'Home', color: '#f00' },
+    { url: 'https://dav/2', name: 'Work', color: null },
+  ];
+  const preview = {
+    name: 'Gigs',
+    total: 3,
+    upcoming: 1,
+    past: 2,
+    first_at: '2025-01-01T20:00:00Z',
+    next: [
+      { title: 'Big show', location: 'Arena', start: '2027-01-01T20:00:00Z', end: null, all_day: false },
+      { title: 'Festival', location: null, start: '2027-02-01', end: null, all_day: true },
+    ],
+  };
 
   beforeEach(() => {
     feeds = [];
@@ -259,15 +321,36 @@ describe('linked calendars', () => {
       if (p === '/api/v1/caldav-accounts') {
         const b = body as { server: string; username: string };
         calAdded.push(b);
-        const account = { id: `c${calAccounts.length}`, server: b.server, username: b.username, hint: `${b.username} · dav`, created_at: '' };
+        const account = {
+          id: `c${calAccounts.length}`,
+          server: b.server,
+          username: b.username,
+          hint: `${b.username} · dav`,
+          created_at: '',
+        };
         calAccounts.push(account);
-        return json({ account, calendars: b.username === 'one' ? [{ url: 'https://dav/1', name: 'Only', color: null }] : twoCalendars }, 201);
+        return json(
+          {
+            account,
+            calendars: b.username === 'one' ? [{ url: 'https://dav/1', name: 'Only', color: null }] : twoCalendars,
+          },
+          201,
+        );
       }
       if (/\/api\/v1\/caldav-accounts\/c\d+\/calendars/.test(p)) return json({ calendars: twoCalendars });
       if (p === '/api/v1/calendars' && method === 'POST') {
         const b = body as { tracker_id: string; name: string; source: { kind: 'link' | 'caldav' } };
         linked.push(b);
-        feeds.push({ id: `f${feeds.length}`, tracker_id: b.tracker_id, kind: b.source.kind, name: b.name, hint: 'hint', last_sync_at: null, last_error: null, stats: null });
+        feeds.push({
+          id: `f${feeds.length}`,
+          tracker_id: b.tracker_id,
+          kind: b.source.kind,
+          name: b.name,
+          hint: 'hint',
+          last_sync_at: null,
+          last_error: null,
+          stats: null,
+        });
         return json({ ok: true });
       }
       if (method === 'PATCH' && /\/api\/v1\/calendars\/f\d+$/.test(p)) {
@@ -313,7 +396,15 @@ describe('linked calendars', () => {
     expect(screen.getByText(/all day/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Link the calendar' }));
     expect(await screen.findByText('Calendar “Gigs” linked')).toBeInTheDocument();
-    expect(linked).toEqual([expect.objectContaining({ tracker_id: m.id, name: 'Gigs', source: { kind: 'link', url: 'webcal://p01.icloud.com/x' }, include_past: true, title_filter: null })]);
+    expect(linked).toEqual([
+      expect.objectContaining({
+        tracker_id: m.id,
+        name: 'Gigs',
+        source: { kind: 'link', url: 'webcal://p01.icloud.com/x' },
+        include_past: true,
+        title_filter: null,
+      }),
+    ]);
     expect(screen.getByText('Not read yet')).toBeInTheDocument();
     expect(fold('External data')).toHaveTextContent('Gigs');
 
@@ -336,13 +427,19 @@ describe('linked calendars', () => {
     await user.type(screen.getByLabelText('App-specific password'), 'abcd-efgh');
     await user.click(screen.getByRole('button', { name: 'Add the account' }));
     expect(await screen.findByText('Account iCloud · me@icloud.com added: 2 calendars')).toBeInTheDocument();
-    expect(calAdded).toEqual([{ server: 'https://caldav.icloud.com/', username: 'me@icloud.com', password: 'abcd-efgh' }]);
+    expect(calAdded).toEqual([
+      { server: 'https://caldav.icloud.com/', username: 'me@icloud.com', password: 'abcd-efgh' },
+    ]);
     await user.click(await screen.findByRole('button', { name: 'Work' }));
     expect(await screen.findByText(/Calendar “Gigs” found/)).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: /Also import past events/ }));
     await user.click(screen.getByRole('button', { name: 'Link the calendar' }));
     await waitFor(() => expect(linked).toHaveLength(1));
-    expect(linked[0]).toMatchObject({ name: 'Work', include_past: false, source: { kind: 'account', account: 'c0', calendar: 'https://dav/2', name: 'Work' } });
+    expect(linked[0]).toMatchObject({
+      name: 'Work',
+      include_past: false,
+      source: { kind: 'account', account: 'c0', calendar: 'https://dav/2', name: 'Work' },
+    });
   });
 
   it('picks the only calendar of an account by itself', async () => {
@@ -357,11 +454,22 @@ describe('linked calendars', () => {
 
   it('reuses an account of the settings', async () => {
     const user = userEvent.setup();
-    calAccounts = [{ id: 'c0', server: 'https://caldav.icloud.com/', username: 'me@icloud.com', hint: 'me@icloud.com · caldav.icloud.com', created_at: '' }];
+    calAccounts = [
+      {
+        id: 'c0',
+        server: 'https://caldav.icloud.com/',
+        username: 'me@icloud.com',
+        hint: 'me@icloud.com · caldav.icloud.com',
+        created_at: '',
+      },
+    ];
     await openCalendar();
     // The only account: its calendars come right away.
     await user.click(screen.getByRole('button', { name: '🔒 Account (CalDAV)' }));
-    expect(await screen.findByRole('button', { name: 'iCloud · me@icloud.com' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('button', { name: 'iCloud · me@icloud.com' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await user.click(await screen.findByRole('button', { name: 'Home' }));
     expect(await screen.findByText(/Calendar “Gigs” found/)).toBeInTheDocument();
     // Another one can be added, or not.
@@ -377,7 +485,11 @@ describe('linked calendars', () => {
 
   it('shows why an account is refused', async () => {
     const user = userEvent.setup();
-    server.handlers.unshift(({ url, method }) => (url.pathname === '/api/v1/caldav-accounts' && method === 'POST' ? json({ error: 'accès refusé' }, 400) : undefined));
+    server.handlers.unshift(({ url, method }) =>
+      url.pathname === '/api/v1/caldav-accounts' && method === 'POST'
+        ? json({ error: 'accès refusé' }, 400)
+        : undefined,
+    );
     await openCalendar();
     await user.click(screen.getByRole('button', { name: '🔒 Account (CalDAV)' }));
     await user.type(screen.getByRole('textbox', { name: 'Apple Account' }), 'me');
@@ -399,7 +511,11 @@ describe('linked calendars', () => {
 
   it('keeps the form open when linking fails', async () => {
     const user = userEvent.setup();
-    server.handlers.unshift(({ url, method }) => (url.pathname === '/api/v1/calendars' && method === 'POST' ? json({ error: 'calendar unreachable' }, 502) : undefined));
+    server.handlers.unshift(({ url, method }) =>
+      url.pathname === '/api/v1/calendars' && method === 'POST'
+        ? json({ error: 'calendar unreachable' }, 502)
+        : undefined,
+    );
     const m = await openCalendar();
     await user.type(screen.getByRole('textbox', { name: 'Calendar address' }), 'https://example.org/cal.ics');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -410,7 +526,15 @@ describe('linked calendars', () => {
   it('lists CalDAV accounts in the settings, with the calendars they feed', async () => {
     const user = userEvent.setup();
     let id = '';
-    calAccounts = [{ id: 'c0', server: 'https://caldav.icloud.com/', username: 'me@icloud.com', hint: 'me@icloud.com · caldav.icloud.com', created_at: '' }];
+    calAccounts = [
+      {
+        id: 'c0',
+        server: 'https://caldav.icloud.com/',
+        username: 'me@icloud.com',
+        hint: 'me@icloud.com · caldav.icloud.com',
+        created_at: '',
+      },
+    ];
     server.handlers.unshift(({ url, method }) => {
       if (url.pathname === '/api/v1/caldav-accounts/c0' && method === 'DELETE') {
         calAccounts = [];
@@ -420,7 +544,19 @@ describe('linked calendars', () => {
     });
     const m = await loadApp('#/settings', (api) => {
       id = api.saveTracker({ ...base }, []).id;
-      feeds = [{ id: 'f0', tracker_id: id, kind: 'caldav', account_id: 'c0', name: 'Home', hint: 'h', last_sync_at: null, last_error: null, stats: null } as Feed];
+      feeds = [
+        {
+          id: 'f0',
+          tracker_id: id,
+          kind: 'caldav',
+          account_id: 'c0',
+          name: 'Home',
+          hint: 'h',
+          last_sync_at: null,
+          last_error: null,
+          stats: null,
+        } as Feed,
+      ];
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
@@ -431,7 +567,9 @@ describe('linked calendars', () => {
     vi.stubGlobal('confirm', confirmSpy);
     await user.click(within(row).getByRole('button', { name: 'Source settings' }));
     await user.click(within(row).getByRole('button', { name: 'Remove' }));
-    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('The password is forgotten and these trackers stop following its calendars: Shows'));
+    expect(confirmSpy).toHaveBeenCalledWith(
+      expect.stringContaining('The password is forgotten and these trackers stop following its calendars: Shows'),
+    );
     await waitFor(() => expect(screen.queryByText('iCloud · me@icloud.com')).not.toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: '＋ Add an account' }));
@@ -449,7 +587,18 @@ describe('linked calendars', () => {
 
   it('names a calendar, gives it an icon, and reimports it', async () => {
     const user = userEvent.setup();
-    feeds = [{ id: 'f0', tracker_id: '', kind: 'link', name: 'Gigs', hint: 'p01.icloud.com/…', last_sync_at: '2026-11-28T10:00:00Z', last_error: null, stats: { upcoming: 1, past: 4, erased: 2 } }];
+    feeds = [
+      {
+        id: 'f0',
+        tracker_id: '',
+        kind: 'link',
+        name: 'Gigs',
+        hint: 'p01.icloud.com/…',
+        last_sync_at: '2026-11-28T10:00:00Z',
+        last_error: null,
+        stats: { upcoming: 1, past: 4, erased: 2 },
+      },
+    ];
     let id = '';
     const m = await loadApp('#/', (api) => void (id = api.saveTracker({ ...base }, []).id));
     feeds[0].tracker_id = id;
@@ -484,7 +633,18 @@ describe('linked calendars', () => {
   });
 
   it('shows a feed error', async () => {
-    feeds = [{ id: 'f0', tracker_id: '', kind: 'caldav', name: 'Home', hint: 'me@icloud.com', last_sync_at: '2026-11-28T10:00:00Z', last_error: 'Wrong password', stats: { upcoming: 0, past: 4 } }];
+    feeds = [
+      {
+        id: 'f0',
+        tracker_id: '',
+        kind: 'caldav',
+        name: 'Home',
+        hint: 'me@icloud.com',
+        last_sync_at: '2026-11-28T10:00:00Z',
+        last_error: 'Wrong password',
+        stats: { upcoming: 0, past: 4 },
+      },
+    ];
     let id = '';
     const m = await loadApp('#/', (api) => void (id = api.saveTracker({ ...base }, []).id));
     feeds[0].tracker_id = id;
@@ -499,7 +659,13 @@ describe('linked calendars', () => {
 });
 
 describe('tracker webhooks', () => {
-  interface Hook { id: string; name: string; scope: string; tracker_id: string | null; last_used_at: string | null }
+  interface Hook {
+    id: string;
+    name: string;
+    scope: string;
+    tracker_id: string | null;
+    last_used_at: string | null;
+  }
   let hooks: Hook[];
   let made: { name: string; scope: string; tracker_id: string }[];
 
@@ -562,7 +728,11 @@ describe('tracker webhooks', () => {
     await user.click(screen.getByRole('button', { name: /Create a webhook/ }));
     await waitFor(() => expect(made.at(-1)?.name).toBe('Home Assistant'));
 
-    await user.click(within(screen.getByText('NFC tag', { selector: 'strong' }).closest('li')!).getByRole('button', { name: 'Revoke' }));
+    await user.click(
+      within(screen.getByText('NFC tag', { selector: 'strong' }).closest('li')!).getByRole('button', {
+        name: 'Revoke',
+      }),
+    );
     await waitFor(() => expect(screen.queryByText('NFC tag', { selector: 'strong' })).not.toBeInTheDocument());
   });
 
@@ -578,10 +748,14 @@ describe('tracker webhooks', () => {
   it('keeps the webhook when the revoke is not confirmed, and reports a refused creation', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('confirm', () => false);
-    await openHooks({ ...base }, (id) => [{ id: 'h0', name: 'NFC tag', scope: 'webhook', tracker_id: id, last_used_at: null }]);
+    await openHooks({ ...base }, (id) => [
+      { id: 'h0', name: 'NFC tag', scope: 'webhook', tracker_id: id, last_used_at: null },
+    ]);
     await user.click(await screen.findByRole('button', { name: 'Revoke' }));
     expect(screen.getByText('NFC tag', { selector: 'strong' })).toBeInTheDocument();
-    server.handlers.unshift(({ url, method }) => (url.pathname === '/api/v1/tokens' && method === 'POST' ? json({ error: 'Too many webhooks' }, 400) : undefined));
+    server.handlers.unshift(({ url, method }) =>
+      url.pathname === '/api/v1/tokens' && method === 'POST' ? json({ error: 'Too many webhooks' }, 400) : undefined,
+    );
     await user.click(screen.getByRole('button', { name: /Create a webhook/ }));
     expect(await screen.findByText(/Too many webhooks/)).toBeInTheDocument();
   });
@@ -603,8 +777,16 @@ describe('outgoing webhooks', () => {
   let sent: { method: string; path: string; body: Record<string, unknown> }[];
   const at = '2026-11-30T19:00:00Z';
   const out = (over: Partial<Out> & { id: string; tracker_id: string; name: string }): Out => ({
-    url: 'https://n8n.example.org/webhook/x', format: 'json', events: ['entry.created'], include_note: false, enabled: true,
-    last_attempt_at: null, last_status: null, failing_since: null, next_retry_at: null, ...over,
+    url: 'https://n8n.example.org/webhook/x',
+    format: 'json',
+    events: ['entry.created'],
+    include_note: false,
+    enabled: true,
+    last_attempt_at: null,
+    last_status: null,
+    failing_since: null,
+    next_retry_at: null,
+    ...over,
   });
 
   beforeEach(() => {
@@ -622,16 +804,41 @@ describe('outgoing webhooks', () => {
       }
       const id = p.split('/')[4];
       if (p.endsWith('/deliveries')) {
-        return json({ deliveries: id === 'o1' ? [
-          { id: 'd1', event: 'entry.created', at, status: 502, duration_ms: 300, error: null, attempt: 2 },
-          { id: 'd2', event: 'test', at, status: null, duration_ms: null, error: 'connexion impossible', attempt: 1 },
-        ] : [] });
+        return json({
+          deliveries:
+            id === 'o1'
+              ? [
+                  { id: 'd1', event: 'entry.created', at, status: 502, duration_ms: 300, error: null, attempt: 2 },
+                  {
+                    id: 'd2',
+                    event: 'test',
+                    at,
+                    status: null,
+                    duration_ms: null,
+                    error: 'connexion impossible',
+                    attempt: 1,
+                  },
+                ]
+              : [],
+        });
       }
       if (p.endsWith('/test')) {
-        return json({ id: 'd9', event: 'test', at, status: id === 'o0' ? 200 : 500, duration_ms: 12, error: null, attempt: 1 });
+        return json({
+          id: 'd9',
+          event: 'test',
+          at,
+          status: id === 'o0' ? 200 : 500,
+          duration_ms: 12,
+          error: null,
+          attempt: 1,
+        });
       }
       if (method === 'PATCH') {
-        outs = outs.map((o) => (o.id === id ? { ...o, ...(body as object), ...((body as { enabled?: boolean }).enabled ? { failing_since: null } : {}) } : o));
+        outs = outs.map((o) =>
+          o.id === id
+            ? { ...o, ...(body as object), ...((body as { enabled?: boolean }).enabled ? { failing_since: null } : {}) }
+            : o,
+        );
         return json({ hook: outs.find((o) => o.id === id), secret: null });
       }
       if (method === 'DELETE') {
@@ -659,8 +866,25 @@ describe('outgoing webhooks', () => {
   it('lists the senders of a tracker with where each stands', async () => {
     const user = userEvent.setup();
     await openOut({ ...base }, (id) => [
-      out({ id: 'o0', tracker_id: id, name: 'Discord', format: 'discord', url: 'https://discord.com/api/webhooks/1/secret', last_attempt_at: at, last_status: 204 }),
-      out({ id: 'o1', tracker_id: id, name: 'n8n', include_note: true, events: ['entry.created', 'entry.updated'], last_attempt_at: at, failing_since: at, next_retry_at: at }),
+      out({
+        id: 'o0',
+        tracker_id: id,
+        name: 'Discord',
+        format: 'discord',
+        url: 'https://discord.com/api/webhooks/1/secret',
+        last_attempt_at: at,
+        last_status: 204,
+      }),
+      out({
+        id: 'o1',
+        tracker_id: id,
+        name: 'n8n',
+        include_note: true,
+        events: ['entry.created', 'entry.updated'],
+        last_attempt_at: at,
+        failing_since: at,
+        next_retry_at: at,
+      }),
       out({ id: 'o2', tracker_id: id, name: 'ntfy', format: 'ntfy', enabled: false, failing_since: at }),
       out({ id: 'o3', tracker_id: id, name: 'Paused', enabled: false }),
       out({ id: 'o4', tracker_id: id, name: 'Fresh' }),
@@ -695,7 +919,9 @@ describe('outgoing webhooks', () => {
 
     // Back on.
     await user.click(within(card('ntfy')).getByRole('button', { name: /Turn back on/ }));
-    await waitFor(() => expect(sent.at(-1)).toEqual({ method: 'PATCH', path: '/api/v1/outhooks/o2', body: { enabled: true } }));
+    await waitFor(() =>
+      expect(sent.at(-1)).toEqual({ method: 'PATCH', path: '/api/v1/outhooks/o2', body: { enabled: true } }),
+    );
     expect(await within(card('ntfy')).findByRole('button', { name: 'Test' })).toBeInTheDocument();
   });
 
@@ -717,8 +943,13 @@ describe('outgoing webhooks', () => {
     await user.click(add);
     await waitFor(() => expect(sent.at(-1)?.method).toBe('POST'));
     expect(sent.at(-1)!.body).toEqual({
-      name: 'Sender', url: 'https://n8n.example.org/webhook/x', format: 'json', events: ['entry.created', 'entry.deleted'],
-      include_note: true, tracker_id: id, lang: 'en',
+      name: 'Sender',
+      url: 'https://n8n.example.org/webhook/x',
+      format: 'json',
+      events: ['entry.created', 'entry.deleted'],
+      include_note: true,
+      tracker_id: id,
+      lang: 'en',
     });
     expect(await screen.findByText('whsec_abc')).toBeInTheDocument();
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -745,7 +976,11 @@ describe('outgoing webhooks', () => {
     await user.type(form().getByRole('textbox', { name: 'Name' }), 'Famille');
     await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByText('Famille', { selector: 'strong' })).toBeInTheDocument();
-    expect(sent.at(-1)!.body).toMatchObject({ format: 'discord', events: ['span.started', 'span.stopped'], name: 'Famille' });
+    expect(sent.at(-1)!.body).toMatchObject({
+      format: 'discord',
+      events: ['span.started', 'span.stopped'],
+      name: 'Famille',
+    });
     // No secret for a chat format.
     expect(screen.queryByText(/Signing secret/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Send to an address/ }));
@@ -755,7 +990,9 @@ describe('outgoing webhooks', () => {
 
   it('edits, pauses and deletes a sender', async () => {
     const user = userEvent.setup();
-    await openOut({ ...base }, (id) => [out({ id: 'o0', tracker_id: id, name: 'n8n', last_attempt_at: at, last_status: 200 })]);
+    await openOut({ ...base }, (id) => [
+      out({ id: 'o0', tracker_id: id, name: 'n8n', last_attempt_at: at, last_status: 200 }),
+    ]);
     await screen.findByText('n8n', { selector: 'strong' });
     await user.click(within(card('n8n')).getByRole('button', { name: 'Edit' }));
     expect(screen.getByText('Edit sender')).toBeInTheDocument();
@@ -786,7 +1023,8 @@ describe('outgoing webhooks', () => {
     const user = userEvent.setup();
     await openOut({ ...base }, (id) => [out({ id: 'o0', tracker_id: id, name: 'n8n' })]);
     server.handlers.unshift(({ url, method }) => {
-      if (url.pathname === '/api/v1/outhooks' && method === 'POST') return json({ error: 'adresse locale refusée' }, 400);
+      if (url.pathname === '/api/v1/outhooks' && method === 'POST')
+        return json({ error: 'adresse locale refusée' }, 400);
       if (url.pathname.endsWith('/deliveries')) return json({ error: 'boom' }, 500);
     });
     await screen.findByText('n8n', { selector: 'strong' });
@@ -804,7 +1042,10 @@ describe('outgoing webhooks', () => {
     let id = '';
     const m = await loadApp('#/settings', (api) => {
       id = api.saveTracker({ ...base }, []).id;
-      outs = [out({ id: 'o0', tracker_id: id, name: 'Discord', format: 'discord', last_attempt_at: at, last_status: 204 }), out({ id: 'o1', tracker_id: id, name: 'n8n', enabled: false, failing_since: at })];
+      outs = [
+        out({ id: 'o0', tracker_id: id, name: 'Discord', format: 'discord', last_attempt_at: at, last_status: 204 }),
+        out({ id: 'o1', tracker_id: id, name: 'n8n', enabled: false, failing_since: at }),
+      ];
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
@@ -826,17 +1067,55 @@ describe('outgoing webhooks', () => {
 
 describe('forge accounts', () => {
   type Link = Record<string, unknown> & { id: string; tracker_id: string; account_id: string; syncing: boolean };
-  type Acc = { id: string; kind: string; base_url: string; login: string; emails: string[]; name: string | null; icon: string | null; created_at: string };
+  type Acc = {
+    id: string;
+    kind: string;
+    base_url: string;
+    login: string;
+    emails: string[];
+    name: string | null;
+    icon: string | null;
+    created_at: string;
+  };
   let accs: Acc[];
   let links: Link[];
   let sent: { method: string; path: string; body: Record<string, unknown> }[];
-  const fj: Acc = { id: 'a0', kind: 'forgejo', base_url: 'https://git.example.org', login: 'alex', emails: ['alex@example.org', 'alex@work.example'], name: null, icon: null, created_at: '2026-12-01T06:00:00Z' };
-  const gh: Acc = { id: 'a1', kind: 'github', base_url: 'https://github.com', login: 'alex', emails: ['alex@example.org'], name: null, icon: null, created_at: '2026-12-01T06:00:00Z' };
+  const fj: Acc = {
+    id: 'a0',
+    kind: 'forgejo',
+    base_url: 'https://git.example.org',
+    login: 'alex',
+    emails: ['alex@example.org', 'alex@work.example'],
+    name: null,
+    icon: null,
+    created_at: '2026-12-01T06:00:00Z',
+  };
+  const gh: Acc = {
+    id: 'a1',
+    kind: 'github',
+    base_url: 'https://github.com',
+    login: 'alex',
+    emails: ['alex@example.org'],
+    name: null,
+    icon: null,
+    created_at: '2026-12-01T06:00:00Z',
+  };
   const link = (over: Partial<Link> & { id: string; tracker_id: string; account_id: string }): Link => {
     const a = [fj, gh].find((x) => x.id === over.account_id)!;
     return {
-      kind: a.kind, base_url: a.base_url, login: a.login, name: null, icon: null, emails: ['alex@example.org'], since: '2026-01-01T00:00:00Z',
-      created_at: '2026-12-01T06:00:00Z', last_sync_at: null, last_error: null, stats: null, syncing: false, ...over,
+      kind: a.kind,
+      base_url: a.base_url,
+      login: a.login,
+      name: null,
+      icon: null,
+      emails: ['alex@example.org'],
+      since: '2026-01-01T00:00:00Z',
+      created_at: '2026-12-01T06:00:00Z',
+      last_sync_at: null,
+      last_error: null,
+      stats: null,
+      syncing: false,
+      ...over,
     };
   };
 
@@ -872,12 +1151,22 @@ describe('forge accounts', () => {
       if (p === '/api/v1/forges' && method === 'GET') {
         const out = links;
         // A reading ends by the next look.
-        links = links.map((a) => (a.syncing ? { ...a, syncing: false, last_sync_at: new Date().toISOString(), stats: { repos: 3, mine: 12, added: 12 } } : a));
+        links = links.map((a) =>
+          a.syncing
+            ? { ...a, syncing: false, last_sync_at: new Date().toISOString(), stats: { repos: 3, mine: 12, added: 12 } }
+            : a,
+        );
         return json({ forges: out });
       }
       if (p === '/api/v1/forges' && method === 'POST') {
         const b = body as Link;
-        const l = link({ id: `f${links.length}`, tracker_id: b.tracker_id, account_id: b.account_id, emails: b.emails as string[], syncing: true });
+        const l = link({
+          id: `f${links.length}`,
+          tracker_id: b.tracker_id,
+          account_id: b.account_id,
+          emails: b.emails as string[],
+          syncing: true,
+        });
         links = [...links, l];
         return json({ forge: l }, 201);
       }
@@ -914,7 +1203,10 @@ describe('forge accounts', () => {
   it('adds a first account from the tracker, picks addresses and a start, and links it', async () => {
     const user = userEvent.setup();
     const m = await openForges();
-    expect(await forge().findByRole('link', { name: /Create a token on github.com/ })).toHaveAttribute('href', expect.stringContaining('personal-access-tokens'));
+    expect(await forge().findByRole('link', { name: /Create a token on github.com/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('personal-access-tokens'),
+    );
     expect(forge().getByText(/can feed other trackers too/)).toBeInTheDocument();
     await user.click(forge().getByRole('button', { name: /GitLab/ }));
     expect(forge().getByRole('textbox', { name: 'Instance address' })).toHaveValue('https://gitlab.com');
@@ -929,20 +1221,31 @@ describe('forge accounts', () => {
     await user.clear(forge().getByLabelText('Access token (read-only)'));
     await user.type(forge().getByLabelText('Access token (read-only)'), 'fj-token');
     await user.click(forge().getByRole('button', { name: 'Add the account' }));
-    expect(await screen.findByText('Account git.example.org · alex added: 4 repositories in sight')).toBeInTheDocument();
-    expect(sent.at(-1)).toEqual({ method: 'POST', path: '/api/v1/forge-accounts', body: { kind: 'forgejo', url: 'https://git.example.org', token: 'fj-token' } });
+    expect(
+      await screen.findByText('Account git.example.org · alex added: 4 repositories in sight'),
+    ).toBeInTheDocument();
+    expect(sent.at(-1)).toEqual({
+      method: 'POST',
+      path: '/api/v1/forge-accounts',
+      body: { kind: 'forgejo', url: 'https://git.example.org', token: 'fj-token' },
+    });
     // The only account is picked.
     expect(forge().getByRole('button', { name: /git.example.org · alex/, pressed: true })).toBeInTheDocument();
     await user.click(forge().getByRole('checkbox', { name: 'alex@work.example' }));
     await user.type(forge().getByRole('textbox', { name: 'Add an address' }), 'Alex@Old.example{Enter}');
     await user.click(forge().getByRole('button', { name: 'All' }));
     await user.click(forge().getByRole('button', { name: 'Link the account' }));
-    expect(await screen.findByText('Account git.example.org · alex linked: first reading under way')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Account git.example.org · alex linked: first reading under way'),
+    ).toBeInTheDocument();
     expect(sent.at(-1)).toEqual({
-      method: 'POST', path: '/api/v1/forges',
+      method: 'POST',
+      path: '/api/v1/forges',
       body: { tracker_id: m.id, account_id: 'a0', emails: ['alex@example.org', 'alex@old.example'], since: null },
     });
-    expect(await screen.findByText(/3 repositories read, 12 commits of yours, 12 added/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(
+      await screen.findByText(/3 repositories read, 12 commits of yours, 12 added/, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(fold('External data')).toHaveTextContent('commits: git.example.org · alex');
   });
 
@@ -957,13 +1260,29 @@ describe('forge accounts', () => {
     await user.click(forge().getByRole('button', { name: 'Cancel' }));
     await user.click(forge().getByRole('button', { name: 'Since…' }));
     await user.click(forge().getByRole('button', { name: 'Link the account' }));
-    await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ account_id: 'a1', since: new Date(new Date().getFullYear(), 0, 1).toISOString() }));
+    await waitFor(() =>
+      expect(sent.at(-1)?.body).toMatchObject({
+        account_id: 'a1',
+        since: new Date(new Date().getFullYear(), 0, 1).toISOString(),
+      }),
+    );
   });
 
   it('reads again, changes the addresses and unlinks an account', async () => {
     const user = userEvent.setup();
     accs = [gh];
-    await openForges((id) => (links = [link({ id: 'f0', tracker_id: id, account_id: 'a1', last_sync_at: '2026-12-01T05:00:00Z', stats: { repos: 2, mine: 5, added: 1 } })]));
+    await openForges(
+      (id) =>
+        (links = [
+          link({
+            id: 'f0',
+            tracker_id: id,
+            account_id: 'a1',
+            last_sync_at: '2026-12-01T05:00:00Z',
+            stats: { repos: 2, mine: 5, added: 1 },
+          }),
+        ]),
+    );
     expect(await screen.findByText('GitHub · alex')).toBeInTheDocument();
     expect(screen.getByText(/Commits since/)).toBeInTheDocument();
     expect(screen.getByText(/2 repositories read, 5 commits of yours, 1 added/)).toBeInTheDocument();
@@ -976,7 +1295,13 @@ describe('forge accounts', () => {
     await user.clear(area);
     await user.type(area, 'a@b.org, c@d.org');
     await user.click(forge().getByRole('button', { name: 'Save the addresses' }));
-    await waitFor(() => expect(sent.at(-1)).toEqual({ method: 'PATCH', path: '/api/v1/forges/f0', body: { emails: ['a@b.org', 'c@d.org'] } }));
+    await waitFor(() =>
+      expect(sent.at(-1)).toEqual({
+        method: 'PATCH',
+        path: '/api/v1/forges/f0',
+        body: { emails: ['a@b.org', 'c@d.org'] },
+      }),
+    );
 
     await user.click(forge().getByRole('button', { name: 'Unlink' }));
     expect(await screen.findByText('Account unlinked')).toBeInTheDocument();
@@ -987,7 +1312,18 @@ describe('forge accounts', () => {
   it('names a forge account, gives it an icon, and reimports it', async () => {
     const user = userEvent.setup();
     accs = [gh];
-    await openForges((id) => (links = [link({ id: 'f0', tracker_id: id, account_id: 'a1', last_sync_at: '2026-12-01T05:00:00Z', stats: { repos: 2, mine: 5, added: 1, erased: 3 } })]));
+    await openForges(
+      (id) =>
+        (links = [
+          link({
+            id: 'f0',
+            tracker_id: id,
+            account_id: 'a1',
+            last_sync_at: '2026-12-01T05:00:00Z',
+            stats: { repos: 2, mine: 5, added: 1, erased: 3 },
+          }),
+        ]),
+    );
     expect(await screen.findByText('GitHub · alex')).toBeInTheDocument();
     // The commits the user erased for good are not forgotten silently.
     expect(forge().getByText(/3 commits erased for good, which the server remembers/)).toBeInTheDocument();
@@ -1006,7 +1342,9 @@ describe('forge accounts', () => {
     const ask = vi.fn(() => false);
     vi.stubGlobal('confirm', ask);
     await user.click(forge().getByRole('button', { name: /Purge and reimport/ }));
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining('The server also forgets the commits you erased for good'));
+    expect(ask).toHaveBeenCalledWith(
+      expect.stringContaining('The server also forgets the commits you erased for good'),
+    );
     expect(sent.some((r) => r.path.endsWith('/reimport'))).toBe(false);
     vi.stubGlobal('confirm', () => true);
     await user.click(forge().getByRole('button', { name: /Purge and reimport/ }));
@@ -1020,10 +1358,36 @@ describe('forge accounts', () => {
     let id = '';
     accs = [{ ...fj, name: 'Maison', icon: '🏡' }];
     const note = 'alex/app : feat: one';
-    const source = JSON.stringify({ forge: 'a0', kind: 'forgejo', host: 'git.example.org', login: 'alex', repo: 'alex/app', sha: 'abcdef1234567', url: null, note });
+    const source = JSON.stringify({
+      forge: 'a0',
+      kind: 'forgejo',
+      host: 'git.example.org',
+      login: 'alex',
+      repo: 'alex/app',
+      sha: 'abcdef1234567',
+      url: null,
+      note,
+    });
     const m = await loadApp('#/', (api) => {
       id = api.saveTracker({ ...base, name: 'Commits' }, []).id;
-      server.seed({ event: [{ id: '0190a0c0-0000-8000-8000-000000000002', tracker_id: id, occurred_at: '2026-11-30T09:00:00.000Z', tz_offset: 60, measures: null, note, ended_at: null, source, created_at: '2026-12-01T06:00:00.000Z', updated_at: '1895600000000-0000-server', deleted_at: null, device_id: 'server' }] });
+      server.seed({
+        event: [
+          {
+            id: '0190a0c0-0000-8000-8000-000000000002',
+            tracker_id: id,
+            occurred_at: '2026-11-30T09:00:00.000Z',
+            tz_offset: 60,
+            measures: null,
+            note,
+            ended_at: null,
+            source,
+            created_at: '2026-12-01T06:00:00.000Z',
+            updated_at: '1895600000000-0000-server',
+            deleted_at: null,
+            device_id: 'server',
+          },
+        ],
+      });
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     goTo(`#/t/${id}`);
@@ -1038,7 +1402,19 @@ describe('forge accounts', () => {
   it('shows a reading error, and offers another account', async () => {
     const user = userEvent.setup();
     accs = [fj];
-    await openForges((id) => (links = [link({ id: 'f0', tracker_id: id, account_id: 'a0', since: null, last_sync_at: '2026-12-01T05:00:00Z', last_error: 'jeton refusé : vérifie-le' })]));
+    await openForges(
+      (id) =>
+        (links = [
+          link({
+            id: 'f0',
+            tracker_id: id,
+            account_id: 'a0',
+            since: null,
+            last_sync_at: '2026-12-01T05:00:00Z',
+            last_error: 'jeton refusé : vérifie-le',
+          }),
+        ]),
+    );
     expect(await screen.findByText('jeton refusé : vérifie-le')).toBeInTheDocument();
     expect(screen.getByText(/All the history/)).toBeInTheDocument();
     await user.click(forge().getByRole('button', { name: '＋ Link another account' }));
@@ -1049,10 +1425,33 @@ describe('forge accounts', () => {
     const user = userEvent.setup();
     let id = '';
     const note = 'alex/app : feat: one';
-    const source = JSON.stringify({ forge: 'f0', repo: 'alex/app', sha: 'abcdef1234567', url: 'https://git.example.org/alex/app/commit/abcdef1', note });
+    const source = JSON.stringify({
+      forge: 'f0',
+      repo: 'alex/app',
+      sha: 'abcdef1234567',
+      url: 'https://git.example.org/alex/app/commit/abcdef1',
+      note,
+    });
     const m = await loadApp('#/', (api) => {
       id = api.saveTracker({ ...base, name: 'Commits' }, []).id;
-      server.seed({ event: [{ id: '0190a0c0-0000-8000-8000-000000000001', tracker_id: id, occurred_at: '2026-11-30T09:00:00.000Z', tz_offset: 60, measures: null, note, ended_at: null, source, created_at: '2026-12-01T06:00:00.000Z', updated_at: '1895600000000-0000-server', deleted_at: null, device_id: 'server' }] });
+      server.seed({
+        event: [
+          {
+            id: '0190a0c0-0000-8000-8000-000000000001',
+            tracker_id: id,
+            occurred_at: '2026-11-30T09:00:00.000Z',
+            tz_offset: 60,
+            measures: null,
+            note,
+            ended_at: null,
+            source,
+            created_at: '2026-12-01T06:00:00.000Z',
+            updated_at: '1895600000000-0000-server',
+            deleted_at: null,
+            device_id: 'server',
+          },
+        ],
+      });
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     goTo(`#/t/${id}`);
@@ -1060,7 +1459,10 @@ describe('forge accounts', () => {
     await user.click(badge.closest('button')!);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/Commit abcdef1 in alex\/app/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'See the commit' })).toHaveAttribute('href', 'https://git.example.org/alex/app/commit/abcdef1');
+    expect(within(dialog).getByRole('link', { name: 'See the commit' })).toHaveAttribute(
+      'href',
+      'https://git.example.org/alex/app/commit/abcdef1',
+    );
   });
 
   it('lists the external accounts in the settings, with the trackers they feed', async () => {

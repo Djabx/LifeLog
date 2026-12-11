@@ -64,9 +64,21 @@ export function futureWeeks(planned: Iterable<string>, todayKey: string, max = 8
   return weeks;
 }
 
-function day(n: number, weights: Map<string, number>, planned: Set<string>, today: number, scale: (v: number) => Level): CalendarDay {
+function day(
+  n: number,
+  weights: Map<string, number>,
+  planned: Set<string>,
+  today: number,
+  scale: (v: number) => Level,
+): CalendarDay {
   const key = keyFromDayNumber(n);
-  return { key, level: n > today ? 0 : scale(weights.get(key) ?? 0), future: n > today, planned: planned.has(key), today: n === today };
+  return {
+    key,
+    level: n > today ? 0 : scale(weights.get(key) ?? 0),
+    future: n > today,
+    planned: planned.has(key),
+    today: n === today,
+  };
 }
 
 /**
@@ -95,7 +107,8 @@ export function calendarGrid(
     if (start) months.push({ col: c, key: start.key.slice(0, 7) });
     columns.push(col);
   }
-  if (columns.length && (months[0]?.col ?? Infinity) >= 3) months.unshift({ col: 0, key: columns[0][6].key.slice(0, 7) });
+  if (columns.length && (months[0]?.col ?? Infinity) >= 3)
+    months.unshift({ col: 0, key: columns[0][6].key.slice(0, 7) });
   return { columns, months };
 }
 
@@ -111,7 +124,8 @@ export function monthGrid(
   const first = dayNumber(month + '-01');
   const last = dayNumber(addMonth(month, 1) + '-01') - 1;
   const out: (CalendarDay | null)[] = [];
-  for (let n = mondayOf(first); n <= mondayOf(last) + 6; n++) out.push(n < first || n > last ? null : day(n, weights, planned, today, scale));
+  for (let n = mondayOf(first); n <= mondayOf(last) + 6; n++)
+    out.push(n < first || n > last ? null : day(n, weights, planned, today, scale));
   return out;
 }
 

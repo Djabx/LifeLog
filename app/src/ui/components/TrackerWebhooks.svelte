@@ -4,7 +4,15 @@
   import { api, syncNow } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
   import type { Tracker } from '../../lib/types';
-  import { canAddShortcut, hookExamples, hookUrl, SHORTCUT_TEMPLATE, trackerHooks, type HookAction, type HookToken } from '../../lib/webhooks';
+  import {
+    canAddShortcut,
+    hookExamples,
+    hookUrl,
+    SHORTCUT_TEMPLATE,
+    trackerHooks,
+    type HookAction,
+    type HookToken,
+  } from '../../lib/webhooks';
 
   /**
    * Webhooks of one tracker (server mode): URLs that add an event, or start and end a
@@ -96,9 +104,15 @@
         <li class="row">
           <span class="grow">
             <strong>{h.name}</strong><br />
-            <span class="small muted">{h.last_used_at ? t('sync.token.lastUsed', { when: fmtDateTime(h.last_used_at) }) : t('sync.token.neverUsed')}</span>
+            <span class="small muted">
+              {h.last_used_at
+                ? t('sync.token.lastUsed', { when: fmtDateTime(h.last_used_at) })
+                : t('sync.token.neverUsed')}
+            </span>
           </span>
-          <button type="button" class="btn small danger" disabled={busy} onclick={() => revoke(h)}>{t('sync.token.revoke')}</button>
+          <button type="button" class="btn small danger" disabled={busy} onclick={() => revoke(h)}>
+            {t('sync.token.revoke')}
+          </button>
         </li>
       {/each}
     </ul>
@@ -117,11 +131,15 @@
           {#if span}
             <div class="segmented" role="group" aria-label={t('hook.shortcut.title')}>
               {#each ['start', 'stop', 'toggle'] as const as a (a)}
-                <button type="button" aria-pressed={shortcutAction === a} onclick={() => (shortcutAction = a)}>{t(`hook.shortcut.${a}`)}</button>
+                <button type="button" aria-pressed={shortcutAction === a} onclick={() => (shortcutAction = a)}>
+                  {t(`hook.shortcut.${a}`)}
+                </button>
               {/each}
             </div>
           {/if}
-          <div><button type="button" class="btn small primary" onclick={addShortcut}>➕ {t('hook.shortcut.add')}</button></div>
+          <div>
+            <button type="button" class="btn small primary" onclick={addShortcut}>➕ {t('hook.shortcut.add')}</button>
+          </div>
           <span class="small muted">{t('hook.shortcut.help')}</span>
         </div>
       {/if}
@@ -131,18 +149,56 @@
     </div>
   {/if}
   <div class="row add">
-    <input type="text" class="grow" bind:value={name} maxlength="80" placeholder={t('hook.namePlaceholder')} aria-label={t('sync.token.name')} />
+    <input
+      type="text"
+      class="grow"
+      bind:value={name}
+      maxlength="80"
+      placeholder={t('hook.namePlaceholder')}
+      aria-label={t('sync.token.name')}
+    />
     <button type="button" class="btn small" disabled={busy} onclick={create}>＋ {t('hook.create')}</button>
   </div>
 {/if}
 
 <style>
-  .list { list-style: none; margin: 0 0 8px; padding: 0; }
-  .list li { padding: 8px 0; border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.2)); }
-  .banner { display: grid; gap: 8px; margin-bottom: 8px; }
-  .secret { display: block; word-break: break-all; padding: 8px; border-radius: 8px; background: var(--surface); user-select: all; }
-  .ex { margin: 0; }
-  .shortcut { display: grid; gap: 8px; padding: 10px; border-radius: 12px; background: var(--surface); }
-  .ex code { word-break: break-all; user-select: all; }
-  .add input { min-width: 0; }
+  .list {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
+  }
+  .list li {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.2));
+  }
+  .banner {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .secret {
+    display: block;
+    word-break: break-all;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--surface);
+    user-select: all;
+  }
+  .ex {
+    margin: 0;
+  }
+  .shortcut {
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .ex code {
+    word-break: break-all;
+    user-select: all;
+  }
+  .add input {
+    min-width: 0;
+  }
 </style>

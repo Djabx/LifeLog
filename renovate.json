@@ -1,25 +1,14 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    ":semanticCommits",
-    ":dependencyDashboard"
-  ],
+  "extends": ["config:recommended", ":semanticCommits", ":dependencyDashboard"],
   "timezone": "Europe/Paris",
-  "schedule": [
-    "before 6am on monday"
-  ],
+  "schedule": ["before 6am on monday"],
   "description": "Plus long que le minimumReleaseAge de pnpm (1 jour) : sinon le lockfile ne peut pas être régénéré (dépendances transitives publiées en même temps).",
   "minimumReleaseAge": "3 days",
   "internalChecksFilter": "strict",
-  "labels": [
-    "dependencies"
-  ],
+  "labels": ["dependencies"],
   "rangeStrategy": "bump",
-  "ignorePaths": [
-    "**/node_modules/**",
-    "docs/**"
-  ],
+  "ignorePaths": ["**/node_modules/**", "docs/**"],
   "gitIgnoredAuthors": [
     "41898282+github-actions[bot]@users.noreply.github.com"
   ],
@@ -28,9 +17,7 @@
   },
   "lockFileMaintenance": {
     "enabled": true,
-    "schedule": [
-      "before 6am on monday"
-    ],
+    "schedule": ["before 6am on monday"],
     "automerge": true
   },
   "automergeType": "pr",
@@ -38,133 +25,80 @@
   "packageRules": [
     {
       "description": "Mineures et correctifs : fusion automatique si la CI est verte (rebase sur main avant). Les majeures restent en relecture.",
-      "matchUpdateTypes": [
-        "minor",
-        "patch",
-        "digest"
-      ],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
       "automerge": true
     },
     {
       "description": "Mises à jour mineures et correctifs npm groupés",
-      "matchManagers": [
-        "npm"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
       "groupName": "dépendances npm (mineures)"
     },
     {
       "description": "Cargo : on garde les plages (\"1\", \"0.8\") dans Cargo.toml et on ne met à jour que Cargo.lock",
-      "matchManagers": [
-        "cargo"
-      ],
+      "matchManagers": ["cargo"],
       "rangeStrategy": "update-lockfile"
     },
     {
       "description": "Cargo : mineures et correctifs compatibles groupés (>= 1.0)",
-      "matchManagers": [
-        "cargo"
-      ],
+      "matchManagers": ["cargo"],
       "matchCurrentVersion": ">=1.0.0",
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
+      "matchUpdateTypes": ["minor", "patch"],
       "groupName": "dépendances Cargo (mineures)"
     },
     {
       "description": "Cargo : correctifs des crates 0.x groupés aussi",
-      "matchManagers": [
-        "cargo"
-      ],
+      "matchManagers": ["cargo"],
       "matchCurrentVersion": "<1.0.0",
-      "matchUpdateTypes": [
-        "patch"
-      ],
+      "matchUpdateTypes": ["patch"],
       "groupName": "dépendances Cargo (mineures)"
     },
     {
       "description": "Cargo : en 0.x une mineure (0.12 → 0.13) est cassante : PR séparée, relue à la main",
-      "matchManagers": [
-        "cargo"
-      ],
+      "matchManagers": ["cargo"],
       "matchCurrentVersion": "<1.0.0",
-      "matchUpdateTypes": [
-        "minor"
-      ],
+      "matchUpdateTypes": ["minor"],
       "automerge": false,
-      "labels": [
-        "dependencies",
-        "breaking"
-      ]
+      "labels": ["dependencies", "breaking"]
     },
     {
       "description": "Actions GitHub groupées",
-      "matchManagers": [
-        "github-actions"
-      ],
+      "matchManagers": ["github-actions"],
       "groupName": "actions GitHub"
     },
     {
       "description": "Node.js et pnpm de la CI suivent ceux de Nix (nodejs_24, pnpm 11) : on garde l'écriture courte (\"24\", \"11\")",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchDepNames": [
-        "node",
-        "pnpm"
-      ],
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["node", "pnpm"],
       "rangeStrategy": "replace"
     },
     {
       "description": "… et on ne change pas de majeure sans changer Nix en même temps",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchDepNames": [
-        "node",
-        "pnpm"
-      ],
-      "matchUpdateTypes": [
-        "major"
-      ],
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["node", "pnpm"],
+      "matchUpdateTypes": ["major"],
       "enabled": false
     },
     {
       "description": "PostgreSQL épinglé sur la 16",
-      "matchDatasources": [
-        "docker"
-      ],
-      "matchPackageNames": [
-        "postgres"
-      ],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["postgres"],
       "allowedVersions": "16"
     },
     {
       "description": "svelte-check 4 ne prend pas encore en charge TypeScript 7",
-      "matchPackageNames": [
-        "typescript"
-      ],
+      "matchPackageNames": ["typescript"],
       "allowedVersions": "<7"
     },
     {
       "description": "reqwest reste en 0.12 tant qu'openidconnect (via oauth2 5) en dépend : le client HTTP qu'on lui passe doit être celui de sa version",
-      "matchManagers": [
-        "cargo"
-      ],
-      "matchPackageNames": [
-        "reqwest"
-      ],
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["reqwest"],
       "allowedVersions": "<0.13"
     },
     {
       "description": "Les mises à jour de dépendances sont des commits chore(deps), jamais fix(deps) : elles ne déclenchent pas de release à elles seules (release-please) et partent avec la prochaine release.",
-      "matchPackageNames": [
-        "*"
-      ],
+      "matchPackageNames": ["*"],
       "semanticCommitType": "chore"
     }
   ]

@@ -8,7 +8,12 @@ import { t } from './i18n/index.svelte';
 /** « GitHub », « Forgejo »… in the current language. */
 export const kindLabel = (k: ForgeKind) => t(`forge.kind.${k}`);
 
-type Named = Pick<ForgeAccount, 'kind' | 'base_url' | 'login'> & { name?: string | null; icon?: string | null; id?: string; account_id?: string };
+type Named = Pick<ForgeAccount, 'kind' | 'base_url' | 'login'> & {
+  name?: string | null;
+  icon?: string | null;
+  id?: string;
+  account_id?: string;
+};
 /** The look of a forge account is kept under the key of the account (a link to it carries `account_id`). */
 const lookKey = (a: Named) => `forge:${a.account_id ?? a.id}`;
 

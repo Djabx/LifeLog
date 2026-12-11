@@ -9,8 +9,15 @@
   "auth": ["url_secret", "basic", "file"],
   "mode": "reconcile",
   "schedule": { "interval_min": 30, "overlap": null },
-  "ids": { "namespace": "lifelog-calendar", "parts": ["tracker", "uid", "recurrence"], "epoch": true },
-  "source": { "key": "cal:<feed>", "match": { "has": ["uid"], "any": ["cal", "feed"], "absent": ["health"] } },
+  "ids": {
+    "namespace": "lifelog-calendar",
+    "parts": ["tracker", "uid", "recurrence"],
+    "epoch": true
+  },
+  "source": {
+    "key": "cal:<feed>",
+    "match": { "has": ["uid"], "any": ["cal", "feed"], "absent": ["health"] }
+  },
   "tag": null,
   "dedupe": null
 }

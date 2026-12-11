@@ -20,7 +20,9 @@ export function readTraceSource(raw: string | null | undefined): TraceSource | n
   if (!raw) return null;
   try {
     const s = JSON.parse(raw);
-    return s && typeof s === 'object' && typeof s.trace === 'string' && typeof s.uid === 'string' ? (s as TraceSource) : null;
+    return s && typeof s === 'object' && typeof s.trace === 'string' && typeof s.uid === 'string'
+      ? (s as TraceSource)
+      : null;
   } catch {
     return null;
   }
@@ -56,7 +58,9 @@ export interface FieldTarget {
  * Which field of a tracker takes each value: by name, and only when its unit is one the value can
  * be converted to (a field in an unknown unit is left alone rather than filled with a wrong number).
  */
-export function matchTraceFields(fields: Pick<TrackerField, 'id' | 'name' | 'unit'>[]): Record<TraceSlot, FieldTarget | null> {
+export function matchTraceFields(
+  fields: Pick<TrackerField, 'id' | 'name' | 'unit'>[],
+): Record<TraceSlot, FieldTarget | null> {
   const free = [...fields];
   const out = { distance: null, duration: null, ascent: null } as Record<TraceSlot, FieldTarget | null>;
   for (const s of TRACE_SLOTS) {
@@ -144,7 +148,12 @@ export async function traceEventId(trackerId: string, uid: string): Promise<stri
 
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
 
-export async function traceItems(trackerId: string, files: TraceFileInfo[], fields: Record<TraceSlot, FieldTarget | null>, span: boolean): Promise<TraceItem[]> {
+export async function traceItems(
+  trackerId: string,
+  files: TraceFileInfo[],
+  fields: Record<TraceSlot, FieldTarget | null>,
+  span: boolean,
+): Promise<TraceItem[]> {
   return Promise.all(
     files.map(async (f) => {
       const values: Record<TraceSlot, number | null> = {

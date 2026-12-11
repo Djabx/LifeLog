@@ -34,7 +34,11 @@ function fakeNavigator(props: Record<string, unknown>) {
 }
 
 let reg: FakeRegistration;
-let container: EventTarget & { controller: object | null; register: ReturnType<typeof vi.fn>; getRegistrations: () => Promise<FakeRegistration[]> };
+let container: EventTarget & {
+  controller: object | null;
+  register: ReturnType<typeof vi.fn>;
+  getRegistrations: () => Promise<FakeRegistration[]>;
+};
 let reload: ReturnType<typeof vi.fn>;
 let replace: ReturnType<typeof vi.fn>;
 /** What the server's version.json holds; null: unreachable. "same" is replaced by the running build. */
@@ -174,7 +178,9 @@ describe('check', () => {
   it('says up to date when the server holds this very build', async () => {
     const m = await started();
     expect(await m.check()).toBe('current');
-    expect(fetchMock).toHaveBeenLastCalledWith(expect.stringMatching(/^\/version\.json\?t=\d+$/), { cache: 'no-store' });
+    expect(fetchMock).toHaveBeenLastCalledWith(expect.stringMatching(/^\/version\.json\?t=\d+$/), {
+      cache: 'no-store',
+    });
   });
 
   it('says it is offline instead of up to date', async () => {
@@ -244,7 +250,9 @@ describe('check', () => {
     expect(await m.check()).toBe('stuck');
     expect(m.pwa.stuck).toBe('99.0.0');
     expect(m.pwa.needRefresh).toBe(false);
-    expect(m.toasts.list.map((t) => t.text)).toEqual(['LifeLog 99.0.0 is on the server but could not be installed. Force the reload to get it.']);
+    expect(m.toasts.list.map((t) => t.text)).toEqual([
+      'LifeLog 99.0.0 is on the server but could not be installed. Force the reload to get it.',
+    ]);
     // Announced once.
     expect(await m.check()).toBe('stuck');
     expect(m.toasts.list).toHaveLength(1);

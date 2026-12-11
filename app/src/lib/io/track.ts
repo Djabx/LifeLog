@@ -74,7 +74,12 @@ function parseGpx(doc: Document): Track {
     const lat = num(el.getAttribute('lat'));
     const lon = num(el.getAttribute('lon'));
     if (lat == null || lon == null) continue;
-    points.push({ lat, lon, ele: num(text(kids(el, 'ele')[0] ?? null)), time: time(text(kids(el, 'time')[0] ?? null)) });
+    points.push({
+      lat,
+      lon,
+      ele: num(text(kids(el, 'ele')[0] ?? null)),
+      time: time(text(kids(el, 'time')[0] ?? null)),
+    });
   }
   // A route (no recorded track) is still worth drawing.
   if (!points.length) {
@@ -83,7 +88,12 @@ function parseGpx(doc: Document): Track {
       const lat = num(el.getAttribute('lat'));
       const lon = num(el.getAttribute('lon'));
       if (lat == null || lon == null) continue;
-      points.push({ lat, lon, ele: num(text(kids(el, 'ele')[0] ?? null)), time: time(text(kids(el, 'time')[0] ?? null)) });
+      points.push({
+        lat,
+        lon,
+        ele: num(text(kids(el, 'ele')[0] ?? null)),
+        time: time(text(kids(el, 'time')[0] ?? null)),
+      });
     }
   }
   const trk = all.find((e) => e.localName === 'trk' || e.localName === 'rte');
@@ -100,7 +110,12 @@ function parseTcx(doc: Document): Track {
     const lat = num(text(child(pos, 'LatitudeDegrees')));
     const lon = num(text(child(pos, 'LongitudeDegrees')));
     if (lat == null || lon == null) continue;
-    points.push({ lat, lon, ele: num(text(kids(el, 'AltitudeMeters')[0] ?? null)), time: time(text(kids(el, 'Time')[0] ?? null)) });
+    points.push({
+      lat,
+      lon,
+      ele: num(text(kids(el, 'AltitudeMeters')[0] ?? null)),
+      time: time(text(kids(el, 'Time')[0] ?? null)),
+    });
   }
   return { name: null, points };
 }
@@ -168,7 +183,15 @@ export function trackStats(points: TrackPoint[]): TrackStats {
       last = p.time;
     }
   });
-  return { distance, ascent, descent, minEle, maxEle, duration: first != null && last != null ? last - first : null, cumul };
+  return {
+    distance,
+    ascent,
+    descent,
+    minEle,
+    maxEle,
+    duration: first != null && last != null ? last - first : null,
+    cumul,
+  };
 }
 
 /** At most `max` points, evenly spread, always keeping the first and the last. */
@@ -184,9 +207,17 @@ export function thin<T>(items: T[], max: number): T[] {
  * Projects the points to an `w` x `h` box (SVG user units, y downwards) keeping the aspect ratio,
  * with a margin. Longitude is scaled by cos(latitude) so the shape is not stretched.
  */
-export function project(points: Pick<TrackPoint, 'lat' | 'lon'>[], w: number, h: number, margin = 12): [number, number][] {
+export function project(
+  points: Pick<TrackPoint, 'lat' | 'lon'>[],
+  w: number,
+  h: number,
+  margin = 12,
+): [number, number][] {
   if (!points.length) return [];
-  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  let minLat = Infinity,
+    maxLat = -Infinity,
+    minLon = Infinity,
+    maxLon = -Infinity;
   for (const p of points) {
     minLat = Math.min(minLat, p.lat);
     maxLat = Math.max(maxLat, p.lat);

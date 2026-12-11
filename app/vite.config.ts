@@ -15,7 +15,9 @@ function commit(): string {
   if (process.env.LIFELOG_COMMIT) return process.env.LIFELOG_COMMIT;
   if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7);
   try {
-    return execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    return execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim();
   } catch {
     return 'dev';
   }
@@ -24,7 +26,9 @@ function commit(): string {
 /** Writes `version.json` (version and commit of this build) next to index.html. Never precached:
     the app reads it from the server to know whether it runs the latest build (src/lib/pwa.svelte.ts). */
 function versionFile(): Plugin {
-  const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
+  const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+    version: string;
+  };
   return {
     name: 'lifelog-version-file',
     apply: 'build',
@@ -51,7 +55,14 @@ export default defineConfig({
       // reload never interrupts an entry. Registration is done by that module.
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.svg', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'],
+      includeAssets: [
+        'favicon.svg',
+        'icon.svg',
+        'icon-192.png',
+        'icon-512.png',
+        'icon-maskable-512.png',
+        'apple-touch-icon.png',
+      ],
       manifest: {
         name: 'LifeLog',
         short_name: 'LifeLog',
@@ -98,5 +109,7 @@ export default defineConfig({
       thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },
     },
   },
-  server: { proxy: { '/api': 'http://127.0.0.1:8080', '/auth': 'http://127.0.0.1:8080', '/hooks': 'http://127.0.0.1:8080' } },
+  server: {
+    proxy: { '/api': 'http://127.0.0.1:8080', '/auth': 'http://127.0.0.1:8080', '/hooks': 'http://127.0.0.1:8080' },
+  },
 });

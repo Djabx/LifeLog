@@ -47,7 +47,13 @@ setInterval(() => (clock.now = Date.now()), 15_000);
  * Computes a tracker's view at a given instant. `ownFields`: the measures to use instead
  * of the saved ones (the tracker form previews unsaved changes).
  */
-export function viewOf(tracker: Tracker, now: number, ownFields?: TrackerField[], keep?: (e: LifeEvent) => boolean, events: readonly LifeEvent[] = []): TrackerView {
+export function viewOf(
+  tracker: Tracker,
+  now: number,
+  ownFields?: TrackerField[],
+  keep?: (e: LifeEvent) => boolean,
+  events: readonly LifeEvent[] = [],
+): TrackerView {
   const fields = ownFields ?? app.fields.filter((f) => f.tracker_id === tracker.id);
   return buildView(tracker, fields, events, now, localOffset(), keep);
 }

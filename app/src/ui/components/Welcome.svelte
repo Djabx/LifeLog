@@ -39,21 +39,65 @@
 </div>
 
 <style>
-  .welcome { display: grid; gap: 22px; padding-bottom: 24px; }
-  .hero { text-align: center; display: grid; gap: 8px; padding-top: 12px; }
-  .hero h1 { font-size: 2rem; line-height: 1.1; margin: 0; }
-  .hero em { font-style: normal; color: var(--accent); }
-  .hero p { margin: 0; }
-  .feat { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .welcome {
+    display: grid;
+    gap: 22px;
+    padding-bottom: 24px;
+  }
+  .hero {
+    text-align: center;
+    display: grid;
+    gap: 8px;
+    padding-top: 12px;
+  }
+  .hero h1 {
+    font-size: 2rem;
+    line-height: 1.1;
+    margin: 0;
+  }
+  .hero em {
+    font-style: normal;
+    color: var(--accent);
+  }
+  .hero p {
+    margin: 0;
+  }
+  .feat {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
   .feat li {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
-    padding: 12px 8px; text-align: center; font-size: 0.85rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 12px 8px;
+    text-align: center;
+    font-size: 0.85rem;
   }
-  .feat b { display: block; font-size: 1.4rem; margin-bottom: 4px; }
+  .feat b {
+    display: block;
+    font-size: 1.4rem;
+    margin-bottom: 4px;
+  }
   .label {
-    font-family: inherit; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-    color: var(--muted); margin: 0 0 12px;
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 12px;
   }
-  .foot { margin: 10px 0 0; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .foot {
+    margin: 10px 0 0;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 </style>

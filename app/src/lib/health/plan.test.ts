@@ -2,12 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { defaultRule, healthEventId, healthItems, matchFields, newTracker, readHealthSource, readRules } from './plan';
 import type { TrackerField } from '../types';
 
-const field = (id: string, name: string, unit: string | null = null): TrackerField => ({ id, tracker_id: 't', name, unit, sort_order: 0, created_at: '', updated_at: '', deleted_at: null, device_id: '' });
+const field = (id: string, name: string, unit: string | null = null): TrackerField => ({
+  id,
+  tracker_id: 't',
+  name,
+  unit,
+  sort_order: 0,
+  created_at: '',
+  updated_at: '',
+  deleted_at: null,
+  device_id: '',
+});
 
 describe('matchFields', () => {
   it('finds a field by its name or unit', () => {
-    expect(matchFields('workout:x', [field('a', 'Durée', 'min'), field('b', 'Distance', 'km')])).toEqual({ distance: 'b', duration: 'a', energy: null });
-    expect(matchFields('bp', [field('a', 'Diastolic'), field('b', 'Systolic')])).toEqual({ systolic: 'b', diastolic: 'a' });
+    expect(matchFields('workout:x', [field('a', 'Durée', 'min'), field('b', 'Distance', 'km')])).toEqual({
+      distance: 'b',
+      duration: 'a',
+      energy: null,
+    });
+    expect(matchFields('bp', [field('a', 'Diastolic'), field('b', 'Systolic')])).toEqual({
+      systolic: 'b',
+      diastolic: 'a',
+    });
   });
   it('falls back on the order of the fields', () => {
     expect(matchFields('bp', [field('a', 'Haut'), field('b', 'Bas')])).toEqual({ systolic: 'a', diastolic: 'b' });
@@ -23,12 +40,23 @@ describe('newTracker', () => {
   it('makes a neutral tracker, entered by import, with the measures of the type', () => {
     const n = newTracker('bp', 'Blood pressure', (id, f) => `${f}!${id}`);
     expect(n.tracker).toMatchObject({ name: 'Blood pressure', icon: '🩺', polarity: 'neutral', span: null, manual: 0 });
-    expect(n.fields).toEqual([{ name: 'Systolic!systolic', unit: 'mmHg' }, { name: 'Diastolic!diastolic', unit: 'mmHg' }]);
+    expect(n.fields).toEqual([
+      { name: 'Systolic!systolic', unit: 'mmHg' },
+      { name: 'Diastolic!diastolic', unit: 'mmHg' },
+    ]);
     expect(newTracker('sleep', 'Sleep').tracker.span).toBe(1);
-    expect(newTracker('workout:HKWorkoutActivityTypeRunning', 'Run').fields.map((f) => f.name)).toEqual(['Distance', 'Duration', 'Energy']);
+    expect(newTracker('workout:HKWorkoutActivityTypeRunning', 'Run').fields.map((f) => f.name)).toEqual([
+      'Distance',
+      'Duration',
+      'Energy',
+    ]);
   });
   it('has a default rule', () => {
-    expect(defaultRule('HKQuantityTypeIdentifierStepCount')).toEqual({ tracker: null, aggregation: 'day-sum', fields: {} });
+    expect(defaultRule('HKQuantityTypeIdentifierStepCount')).toEqual({
+      tracker: null,
+      aggregation: 'day-sum',
+      fields: {},
+    });
   });
 });
 
@@ -54,7 +82,14 @@ describe('ids and rules', () => {
 });
 
 describe('healthItems', () => {
-  const entry = { uid: 'u1', start: '2026-12-02T07:00:00.000Z', end: '2026-12-02T08:00:00.000Z', tz: 60, values: { systolic: 122, diastolic: 78 }, note: null };
+  const entry = {
+    uid: 'u1',
+    start: '2026-12-02T07:00:00.000Z',
+    end: '2026-12-02T08:00:00.000Z',
+    tz: 60,
+    values: { systolic: 122, diastolic: 78 },
+    note: null,
+  };
 
   it('writes the values in the chosen fields, and drops the end of an instant', async () => {
     const [it] = await healthItems('t', 'bp', [entry], { systolic: 'fa', diastolic: null }, false);
@@ -73,12 +108,18 @@ describe('healthItems', () => {
 });
 
 describe('importInBatches', () => {
-  const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `i${i}` }) as unknown as import('./plan').HealthItem);
+  const mk = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `i${i}` }) as unknown as import('./plan').HealthItem);
   it('sends batches, adds the summaries up and reports progress', async () => {
     const { importInBatches } = await import('./plan');
     const sizes: number[] = [];
     const ratios: number[] = [];
-    const sum = await importInBatches(mk(5), async (b) => (sizes.push(b.length), { added: b.length, updated: 0, unchanged: 0, skipped: 0 }), (r) => ratios.push(r), 2);
+    const sum = await importInBatches(
+      mk(5),
+      async (b) => (sizes.push(b.length), { added: b.length, updated: 0, unchanged: 0, skipped: 0 }),
+      (r) => ratios.push(r),
+      2,
+    );
     expect(sizes).toEqual([2, 2, 1]);
     expect(sum.added).toBe(5);
     expect(ratios.at(-1)).toBe(1);

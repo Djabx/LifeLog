@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { defaultMode, defaultViewMode, EVERYTHING, FAVORITES, UNTAGGED, showsUntagged, inView, resolveView, tagNames, inTag, searchTrackers, splitHome, defaultSort, sortTrackers } from './groups';
+import {
+  defaultMode,
+  defaultViewMode,
+  EVERYTHING,
+  FAVORITES,
+  UNTAGGED,
+  showsUntagged,
+  inView,
+  resolveView,
+  tagNames,
+  inTag,
+  searchTrackers,
+  splitHome,
+  defaultSort,
+  sortTrackers,
+} from './groups';
 
 const trs = [{ grp: null }, { grp: 'Santé' }, { grp: 'Sport' }, { grp: 'Santé' }];
 
@@ -24,7 +39,11 @@ describe('groups', () => {
     expect(splitHome(xs, 'tiles')).toEqual({ tiles: xs, rows: [] });
   });
   it('searches names and groups, ignoring case and accents, all words required', () => {
-    const xs = [{ name: 'Fréquence cardiaque', grp: 'Santé' }, { name: 'Pas', grp: 'Santé' }, { name: 'Café', grp: null }];
+    const xs = [
+      { name: 'Fréquence cardiaque', grp: 'Santé' },
+      { name: 'Pas', grp: 'Santé' },
+      { name: 'Café', grp: null },
+    ];
     expect(searchTrackers(xs, 'FREQ')).toEqual([xs[0]]);
     expect(searchTrackers(xs, 'sante')).toEqual([xs[0], xs[1]]);
     expect(searchTrackers(xs, 'cafe')).toEqual([xs[2]]);
@@ -45,13 +64,37 @@ describe('groups', () => {
   });
 
   it('shows No group only when it is non-empty and real groups exist', () => {
-    expect(showsUntagged([{ grp: null, pinned: 0 }, { grp: null, pinned: 0 }])).toBe(false);
-    expect(showsUntagged([{ grp: 'G', pinned: 0 }, { grp: 'H', pinned: 0 }])).toBe(false);
-    expect(showsUntagged([{ grp: 'G', pinned: 0 }, { grp: null, pinned: 1 }])).toBe(false);
-    expect(showsUntagged([{ grp: 'G', pinned: 0 }, { grp: null, pinned: 0 }])).toBe(true);
+    expect(
+      showsUntagged([
+        { grp: null, pinned: 0 },
+        { grp: null, pinned: 0 },
+      ]),
+    ).toBe(false);
+    expect(
+      showsUntagged([
+        { grp: 'G', pinned: 0 },
+        { grp: 'H', pinned: 0 },
+      ]),
+    ).toBe(false);
+    expect(
+      showsUntagged([
+        { grp: 'G', pinned: 0 },
+        { grp: null, pinned: 1 },
+      ]),
+    ).toBe(false);
+    expect(
+      showsUntagged([
+        { grp: 'G', pinned: 0 },
+        { grp: null, pinned: 0 },
+      ]),
+    ).toBe(true);
     expect(resolveView(UNTAGGED, ['G'], false, true)).toEqual({ kind: 'untagged' });
     expect(resolveView(UNTAGGED, ['G'], false, false)).toEqual({ kind: 'all' });
-    const ts = [{ grp: 'G', pinned: 0 }, { grp: null, pinned: 0 }, { grp: null, pinned: 1 }];
+    const ts = [
+      { grp: 'G', pinned: 0 },
+      { grp: null, pinned: 0 },
+      { grp: null, pinned: 1 },
+    ];
     expect(inView(ts, { kind: 'untagged' })).toEqual([ts[1]]);
   });
 
@@ -77,20 +120,39 @@ describe('groups', () => {
   it('sorts by name (accents, case, numbers) or latest activity, never-used last', () => {
     const v = (name: string, lastAt: number | null) => ({ tracker: { name }, stats: { lastAt } });
     const items = [v('zèbre', 5), v('Apple 10', null), v('apple 2', 9), v('Éclair', null)];
-    expect(sortTrackers(items, 'manual').map((x) => x.tracker.name)).toEqual(['zèbre', 'Apple 10', 'apple 2', 'Éclair']);
+    expect(sortTrackers(items, 'manual').map((x) => x.tracker.name)).toEqual([
+      'zèbre',
+      'Apple 10',
+      'apple 2',
+      'Éclair',
+    ]);
     expect(sortTrackers(items, 'name').map((x) => x.tracker.name)).toEqual(['apple 2', 'Apple 10', 'Éclair', 'zèbre']);
-    expect(sortTrackers(items, 'recent').map((x) => x.tracker.name)).toEqual(['apple 2', 'zèbre', 'Apple 10', 'Éclair']);
+    expect(sortTrackers(items, 'recent').map((x) => x.tracker.name)).toEqual([
+      'apple 2',
+      'zèbre',
+      'Apple 10',
+      'Éclair',
+    ]);
   });
 });
 
 describe('tags', () => {
-  const tr = [{ grp: 'A', tags: '["A","B"]' }, { grp: 'B', tags: '["B"]' }, { grp: null, tags: null }];
-  it('lists every tag once and filters by any of a tracker\'s tags', () => {
+  const tr = [
+    { grp: 'A', tags: '["A","B"]' },
+    { grp: 'B', tags: '["B"]' },
+    { grp: null, tags: null },
+  ];
+  it("lists every tag once and filters by any of a tracker's tags", () => {
     expect(tagNames(tr)).toEqual(['A', 'B']);
     expect(inTag(tr, 'B')).toEqual([tr[0], tr[1]]);
     expect(inTag(tr, 'A')).toEqual([tr[0]]);
   });
   it('searches in every tag', () => {
-    expect(searchTrackers(tr.map((x, i) => ({ ...x, name: `n${i}` })), 'b').map((x) => x.name)).toEqual(['n0', 'n1']);
+    expect(
+      searchTrackers(
+        tr.map((x, i) => ({ ...x, name: `n${i}` })),
+        'b',
+      ).map((x) => x.name),
+    ).toEqual(['n0', 'n1']);
   });
 });

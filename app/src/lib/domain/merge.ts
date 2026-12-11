@@ -29,14 +29,16 @@ export function suggestMapping(source: TrackerField[], target: TrackerField[]): 
     return true;
   };
   const rest: TrackerField[] = [];
-  for (const f of source) if (!take(f, (t) => norm(t.name) === norm(f.name) && norm(t.unit) === norm(f.unit))) rest.push(f);
+  for (const f of source)
+    if (!take(f, (t) => norm(t.name) === norm(f.name) && norm(t.unit) === norm(f.unit))) rest.push(f);
   const rest2: TrackerField[] = [];
   for (const f of rest) if (!take(f, (t) => norm(t.name) === norm(f.name))) rest2.push(f);
   for (const f of rest2) {
     // Same unit, or one that converts (metres → kilometres).
     const fits = (a: TrackerField, b: TrackerField) => !!a.unit && !!b.unit && unitFactor(a.unit, b.unit) !== null;
     const sameUnit = free.filter((t) => fits(f, t));
-    if (sameUnit.length === 1 && source.filter((x) => fits(x, sameUnit[0])).length === 1) take(f, (t) => t === sameUnit[0]);
+    if (sameUnit.length === 1 && source.filter((x) => fits(x, sameUnit[0])).length === 1)
+      take(f, (t) => t === sameUnit[0]);
     else out[f.id] = 'new';
   }
   return out;

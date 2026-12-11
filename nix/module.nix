@@ -9,7 +9,12 @@ self:
 
 let
   cfg = config.services.lifelog;
-  inherit (lib) mkOption mkEnableOption mkIf types;
+  inherit (lib)
+    mkOption
+    mkEnableOption
+    mkIf
+    types
+    ;
   credDir = "/run/credentials/lifelog.service";
 
   settingsFile = (pkgs.formats.toml { }).generate "lifelog.toml" (
@@ -24,21 +29,28 @@ let
         enabled = cfg.auth.passkey.enable;
         allow_registration = cfg.auth.passkey.allowRegistration;
       };
-      auth.oidc = lib.mapAttrs (name: p: {
-        display_name = p.displayName;
-        inherit (p) issuer scopes;
-        client_id = p.clientId;
-        allow_registration = p.allowRegistration;
-      } // lib.optionalAttrs (p.clientSecretFile != null) {
-        client_secret_file = "${credDir}/oidc-${name}";
-      }) cfg.auth.oidc;
+      auth.oidc = lib.mapAttrs (
+        name: p:
+        {
+          display_name = p.displayName;
+          inherit (p) issuer scopes;
+          client_id = p.clientId;
+          allow_registration = p.allowRegistration;
+        }
+        // lib.optionalAttrs (p.clientSecretFile != null) {
+          client_secret_file = "${credDir}/oidc-${name}";
+        }
+      ) cfg.auth.oidc;
     } cfg.extraSettings
   );
 
   databaseUrl =
-    if cfg.database.url != null then cfg.database.url
-    else if cfg.database.createLocally then "postgres:///lifelog?host=/run/postgresql&user=lifelog"
-    else "sqlite:///var/lib/lifelog/lifelog.db?mode=rwc";
+    if cfg.database.url != null then
+      cfg.database.url
+    else if cfg.database.createLocally then
+      "postgres:///lifelog?host=/run/postgresql&user=lifelog"
+    else
+      "sqlite:///var/lib/lifelog/lifelog.db?mode=rwc";
 in
 {
   options.services.lifelog = {
@@ -173,7 +185,11 @@ in
               };
               scopes = mkOption {
                 type = types.listOf types.str;
-                default = [ "openid" "email" "profile" ];
+                default = [
+                  "openid"
+                  "email"
+                  "profile"
+                ];
                 description = "Requested scopes.";
               };
             };
@@ -244,13 +260,20 @@ in
         ProtectControlGroups = true;
         ProtectClock = true;
         ProtectHostname = true;
-        RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_UNIX" ];
+        RestrictAddressFamilies = [
+          "AF_INET"
+          "AF_INET6"
+          "AF_UNIX"
+        ];
         RestrictNamespaces = true;
         LockPersonality = true;
         MemoryDenyWriteExecute = true;
         NoNewPrivileges = true;
         SystemCallArchitectures = "native";
-        SystemCallFilter = [ "@system-service" "~@privileged" ];
+        SystemCallFilter = [
+          "@system-service"
+          "~@privileged"
+        ];
         CapabilityBoundingSet = "";
         UMask = "0077";
       };

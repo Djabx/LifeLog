@@ -16,7 +16,12 @@ export interface Slot {
   unit: string | null;
 }
 
-const PREFIXES = ['HKQuantityTypeIdentifier', 'HKCategoryTypeIdentifier', 'HKDataTypeIdentifier', 'HKWorkoutActivityType'];
+const PREFIXES = [
+  'HKQuantityTypeIdentifier',
+  'HKCategoryTypeIdentifier',
+  'HKDataTypeIdentifier',
+  'HKWorkoutActivityType',
+];
 
 export const SLEEP = 'HKCategoryTypeIdentifierSleepAnalysis';
 export const BP_SYSTOLIC = 'HKQuantityTypeIdentifierBloodPressureSystolic';
@@ -98,8 +103,32 @@ const ICONS: Record<string, string> = {
 
 export const iconOf = (key: string): string => ICONS[KNOWN[key] ?? ''] ?? (kindOfKey(key) === 'workout' ? '🏅' : '❤️‍🩹');
 
-const SUM = new Set(['StepCount', 'ActiveEnergyBurned', 'BasalEnergyBurned', 'DistanceWalkingRunning', 'DistanceCycling', 'DistanceSwimming', 'FlightsClimbed', 'AppleExerciseTime', 'AppleStandTime', 'TimeInDaylight', 'SwimmingStrokeCount']);
-const AVG = new Set(['HeartRate', 'RestingHeartRate', 'WalkingHeartRateAverage', 'HeartRateVariabilitySDNN', 'OxygenSaturation', 'RespiratoryRate', 'WalkingSpeed', 'WalkingStepLength', 'EnvironmentalAudioExposure', 'HeadphoneAudioExposure', 'VO2Max']);
+const SUM = new Set([
+  'StepCount',
+  'ActiveEnergyBurned',
+  'BasalEnergyBurned',
+  'DistanceWalkingRunning',
+  'DistanceCycling',
+  'DistanceSwimming',
+  'FlightsClimbed',
+  'AppleExerciseTime',
+  'AppleStandTime',
+  'TimeInDaylight',
+  'SwimmingStrokeCount',
+]);
+const AVG = new Set([
+  'HeartRate',
+  'RestingHeartRate',
+  'WalkingHeartRateAverage',
+  'HeartRateVariabilitySDNN',
+  'OxygenSaturation',
+  'RespiratoryRate',
+  'WalkingSpeed',
+  'WalkingStepLength',
+  'EnvironmentalAudioExposure',
+  'HeadphoneAudioExposure',
+  'VO2Max',
+]);
 
 export function defaultAggregation(key: string): Aggregation {
   const short = key.replace('HKQuantityTypeIdentifier', '');

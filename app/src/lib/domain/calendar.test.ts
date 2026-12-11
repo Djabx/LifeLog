@@ -20,7 +20,12 @@ describe('dayWeights', () => {
   it('counts events per local day', () => {
     const w = dayWeights([ev('2026-11-18T07:00:00Z'), ev('2026-11-18T17:00:00Z'), ev('2026-11-18T23:30:00Z')]);
     // 23:30 UTC is 00:30 the next day in Paris.
-    expect(w).toEqual(new Map([['2026-11-18', 2], ['2026-11-19', 1]]));
+    expect(w).toEqual(
+      new Map([
+        ['2026-11-18', 2],
+        ['2026-11-19', 1],
+      ]),
+    );
   });
 
   it('weighs periods on the day they end', () => {
@@ -46,15 +51,34 @@ describe('calendarGrid', () => {
   const today = '2026-11-29';
 
   it('ends with the current week, Monday first, and labels the months', () => {
-    const g = calendarGrid(new Map([['2026-11-18', 2], ['2026-11-25', 1]]), new Set(), today, 9);
+    const g = calendarGrid(
+      new Map([
+        ['2026-11-18', 2],
+        ['2026-11-25', 1],
+      ]),
+      new Set(),
+      today,
+      9,
+    );
     expect(g.columns).toHaveLength(9);
-    expect(g.columns[8].map((d) => d.key)).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29']);
+    expect(g.columns[8].map((d) => d.key)).toEqual([
+      '2026-11-23',
+      '2026-11-24',
+      '2026-11-25',
+      '2026-11-26',
+      '2026-11-27',
+      '2026-11-28',
+      '2026-11-29',
+    ]);
     expect(g.columns[0][0].key).toBe('2026-09-28');
     expect(g.columns[8][6].today).toBe(true);
     expect(g.columns[8][2].level).toBe(1);
     expect(g.columns[7][2].level).toBe(4);
     // The 1st of October is in column 0, of November in column 4.
-    expect(g.months).toEqual([{ col: 0, key: '2026-10' }, { col: 4, key: '2026-11' }]);
+    expect(g.months).toEqual([
+      { col: 0, key: '2026-10' },
+      { col: 4, key: '2026-11' },
+    ]);
   });
 
   it('pages back in time', () => {
@@ -68,7 +92,10 @@ describe('calendarGrid', () => {
   });
 
   it('labels the first column when the next month is far enough', () => {
-    expect(calendarGrid(new Map(), new Set(), '2026-12-20', 6).months).toEqual([{ col: 0, key: '2026-11' }, { col: 3, key: '2026-12' }]);
+    expect(calendarGrid(new Map(), new Set(), '2026-12-20', 6).months).toEqual([
+      { col: 0, key: '2026-11' },
+      { col: 3, key: '2026-12' },
+    ]);
     expect(calendarGrid(new Map(), new Set(), '2026-11-15', 4).months).toEqual([{ col: 1, key: '2026-11' }]);
   });
 

@@ -102,7 +102,23 @@ export interface MergeSummary {
 
 export type TrackerInput = Pick<
   Tracker,
-  'name' | 'icon' | 'color' | 'polarity' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period' | 'achievements' | 'tile' | 'show_next' | 'span' | 'display' | 'manual' | 'grp' | 'pinned' | 'hide_log'
+  | 'name'
+  | 'icon'
+  | 'color'
+  | 'polarity'
+  | 'display_mode'
+  | 'goal_kind'
+  | 'goal_count'
+  | 'goal_period'
+  | 'achievements'
+  | 'tile'
+  | 'show_next'
+  | 'span'
+  | 'display'
+  | 'manual'
+  | 'grp'
+  | 'pinned'
+  | 'hide_log'
 > & { id?: string; /** Replaces the tags; when absent `grp` (one tag) is used. */ tagList?: string[] | null };
 
 export type FieldInput = { id?: string; name: string; unit: string | null };

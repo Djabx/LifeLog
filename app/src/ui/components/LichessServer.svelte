@@ -16,7 +16,11 @@
    * 30 minutes and keeps the token encrypted, so nothing is lost with a phone. The trackers are
    * made here, the server fills them.
    */
-  let { start = false, ondone = () => {}, has = $bindable(false) }: { start?: boolean; ondone?: () => void; has?: boolean } = $props();
+  let {
+    start = false,
+    ondone = () => {},
+    has = $bindable(false),
+  }: { start?: boolean; ondone?: () => void; has?: boolean } = $props();
 
   interface Account {
     username: string;
@@ -60,12 +64,20 @@
   });
 
   function edit() {
-    values = { ...formDefaults(form), username: account?.username ?? '', ...(account ? { games: !!account.games_tracker, puzzles: !!account.puzzles_tracker } : {}) };
+    values = {
+      ...formDefaults(form),
+      username: account?.username ?? '',
+      ...(account ? { games: !!account.games_tracker, puzzles: !!account.puzzles_tracker } : {}),
+    };
     open = true;
   }
 
   /** The tracker already there, or a new one. The server needs the tracker to be synced first. */
-  async function target(kind: 'game' | 'puzzle', wanted: boolean, current: string | null | undefined): Promise<string | null> {
+  async function target(
+    kind: 'game' | 'puzzle',
+    wanted: boolean,
+    current: string | null | undefined,
+  ): Promise<string | null> {
     if (!wanted) return null;
     return (await trackerFor(kind, current ?? null, backend)).id;
   }
@@ -79,7 +91,13 @@
       await syncNow();
       const res = await api<{ account: Account }>('/api/v1/lichess', {
         method: 'PUT',
-        json: { username: String(values.username).trim(), token: String(values.token).trim(), games_tracker: g, puzzles_tracker: p, lang: i18n.lang },
+        json: {
+          username: String(values.username).trim(),
+          token: String(values.token).trim(),
+          games_tracker: g,
+          puzzles_tracker: p,
+          lang: i18n.lang,
+        },
       });
       account = res.account;
       open = false;
@@ -128,9 +146,23 @@
     lookKey="lichess"
     icon={lookOf('lichess')?.icon || '♟️'}
     name={lookOf('lichess')?.label || t('lichess.server.connected', { name: account.username })}
-    sub={(account.syncing ? t('lichess.reading', { n: '…' }) : account.last_sync_at ? t('lichess.server.lastRead', { when: fmtDateTime(account.last_sync_at) }) : t('lichess.server.never')) +
-      (account.stats ? ' · ' + t('lichess.server.counts', { games: account.stats.games, puzzles: account.stats.puzzles, added: account.stats.added }) : '')}
-    feeds={[account.games_tracker, account.puzzles_tracker].map(trackerOf).filter((x) => !!x).map((x) => ({ id: x.id, name: x.name, error: null }))}
+    sub={(account.syncing
+      ? t('lichess.reading', { n: '…' })
+      : account.last_sync_at
+        ? t('lichess.server.lastRead', { when: fmtDateTime(account.last_sync_at) })
+        : t('lichess.server.never')) +
+      (account.stats
+        ? ' · ' +
+          t('lichess.server.counts', {
+            games: account.stats.games,
+            puzzles: account.stats.puzzles,
+            added: account.stats.added,
+          })
+        : '')}
+    feeds={[account.games_tracker, account.puzzles_tracker]
+      .map(trackerOf)
+      .filter((x) => !!x)
+      .map((x) => ({ id: x.id, name: x.name, error: null }))}
     defaultName={t('lichess.server.connected', { name: account.username })}
     defaultIcon="♟️"
   >
@@ -148,12 +180,27 @@
     <ConnectorForm {form} bind:values bind:valid stored={{ token: !!account?.has_token }} />
     <div class="row">
       <button class="btn primary" disabled={busy || !valid} onclick={save}>{t('lichess.save')}</button>
-      <button class="btn" disabled={busy} onclick={() => { open = false; ondone(); }}>{t('common.cancel')}</button>
+      <button
+        class="btn"
+        disabled={busy}
+        onclick={() => {
+          open = false;
+          ondone();
+        }}
+      >
+        {t('common.cancel')}
+      </button>
     </div>
   </li>
 {/if}
 
 <style>
-  .lich { display: grid; gap: 6px; }
-  .lich .row { flex-wrap: wrap; align-items: center; }
+  .lich {
+    display: grid;
+    gap: 6px;
+  }
+  .lich .row {
+    flex-wrap: wrap;
+    align-items: center;
+  }
 </style>

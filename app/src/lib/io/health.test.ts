@@ -1,11 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HealthFileError, HealthReader, decodeEntities, parseAppleDate, readHealthFile, type HealthRecord, type HealthWorkout } from './health';
+import {
+  HealthFileError,
+  HealthReader,
+  decodeEntities,
+  parseAppleDate,
+  readHealthFile,
+  type HealthRecord,
+  type HealthWorkout,
+} from './health';
 import { makeZip, recordXml, sampleXml, sampleZip } from '../../test/health';
 
 function read(xml: string, chunk = 0) {
   const records: HealthRecord[] = [];
   const workouts: HealthWorkout[] = [];
-  const r = new HealthReader((x) => records.push(x), (w) => workouts.push(w));
+  const r = new HealthReader(
+    (x) => records.push(x),
+    (w) => workouts.push(w),
+  );
   if (chunk) for (let i = 0; i < xml.length; i += chunk) r.write(xml.slice(i, i + chunk));
   else r.write(xml);
   return { records, workouts, reader: r };
@@ -13,13 +24,19 @@ function read(xml: string, chunk = 0) {
 
 describe('Apple dates', () => {
   it('reads the instant, the offset and the local day', () => {
-    expect(parseAppleDate('2026-12-03 21:40:00 +0100')).toEqual({ iso: '2026-12-03T20:40:00.000Z', tz: 60, day: '2026-12-03' });
+    expect(parseAppleDate('2026-12-03 21:40:00 +0100')).toEqual({
+      iso: '2026-12-03T20:40:00.000Z',
+      tz: 60,
+      day: '2026-12-03',
+    });
     expect(parseAppleDate('2026-07-01 00:30:00 -0330')).toMatchObject({ tz: -210, day: '2026-07-01' });
     expect(parseAppleDate('yesterday')).toBeNull();
     expect(parseAppleDate('2026-13-45 99:99:99 +0100')).toBeNull();
   });
   it('decodes entities', () => {
-    expect(decodeEntities('A &amp; B &lt;&quot;&apos;&gt; &#233; &#xe9; &unknown; &#zz;')).toBe('A & B <"\'> é é &unknown; &#zz;');
+    expect(decodeEntities('A &amp; B &lt;&quot;&apos;&gt; &#233; &#xe9; &unknown; &#zz;')).toBe(
+      'A & B <"\'> é é &unknown; &#zz;',
+    );
   });
 });
 
@@ -27,9 +44,23 @@ describe('HealthReader', () => {
   it('reports records and workouts, skipping the header and the DTD', () => {
     const { records, workouts, reader } = read(sampleXml());
     expect(records).toHaveLength(13);
-    expect(records[0]).toMatchObject({ type: 'HKQuantityTypeIdentifierBodyMass', source: 'Withings', unit: 'kg', value: '72.4', tz: 60, day: '2026-12-01' });
+    expect(records[0]).toMatchObject({
+      type: 'HKQuantityTypeIdentifierBodyMass',
+      source: 'Withings',
+      unit: 'kg',
+      value: '72.4',
+      tz: 60,
+      day: '2026-12-01',
+    });
     expect(workouts).toHaveLength(1);
-    expect(workouts[0]).toMatchObject({ activity: 'HKWorkoutActivityTypeRunning', durationMin: 47.2, distanceKm: 8.4, energyKcal: 520, source: 'Apple Watch', day: '2026-12-03' });
+    expect(workouts[0]).toMatchObject({
+      activity: 'HKWorkoutActivityTypeRunning',
+      durationMin: 47.2,
+      distanceKm: 8.4,
+      energyKcal: 520,
+      source: 'Apple Watch',
+      day: '2026-12-03',
+    });
     expect(reader.elements).toBe(14);
   });
 
@@ -43,7 +74,9 @@ describe('HealthReader', () => {
   });
 
   it('reads attributes with entities, quotes and a > inside', () => {
-    const { records } = read(`<Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Ana &amp; Bob's &gt; scale" unit='kg' startDate="2026-12-01 07:00:00 +0100" endDate="2026-12-01 07:00:00 +0100" value="70"/>`);
+    const { records } = read(
+      `<Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Ana &amp; Bob's &gt; scale" unit='kg' startDate="2026-12-01 07:00:00 +0100" endDate="2026-12-01 07:00:00 +0100" value="70"/>`,
+    );
     expect(records[0].source).toBe("Ana & Bob's > scale");
     expect(records[0].unit).toBe('kg');
   });
@@ -65,7 +98,9 @@ describe('HealthReader', () => {
   });
 
   it('reads a record that has children, and comments, CDATA and a DTD without brackets', () => {
-    const { records } = read(`<!DOCTYPE Health><!-- note --><![CDATA[ <Record/> ]]><Record type="HKQuantityTypeIdentifierBodyMass" unit="kg" startDate="2026-12-01 07:00:00 +0100" endDate="2026-12-01 07:00:00 +0100" value="70"><MetadataEntry key="k" value="v"/></Record>`);
+    const { records } = read(
+      `<!DOCTYPE Health><!-- note --><![CDATA[ <Record/> ]]><Record type="HKQuantityTypeIdentifierBodyMass" unit="kg" startDate="2026-12-01 07:00:00 +0100" endDate="2026-12-01 07:00:00 +0100" value="70"><MetadataEntry key="k" value="v"/></Record>`,
+    );
     expect(records).toHaveLength(1);
   });
 });
@@ -74,28 +109,66 @@ describe('readHealthFile', () => {
   it('streams the export of a zip, with progress', async () => {
     const seen: number[] = [];
     let n = 0;
-    const elements = await readHealthFile(await sampleZip(), () => n++, () => n++, (p) => seen.push(p));
+    const elements = await readHealthFile(
+      await sampleZip(),
+      () => n++,
+      () => n++,
+      (p) => seen.push(p),
+    );
     expect(elements).toBe(14);
     expect(n).toBe(14);
     expect(seen.at(-1)).toBe(1);
   });
 
   it('also takes the export.xml alone', async () => {
-    const xml = Object.assign(new Blob([sampleXml(recordXml({ type: 'HKQuantityTypeIdentifierBodyMass', value: '1', start: '2026-12-05 07:00:00 +0100' }))]), { name: 'export.xml' });
-    expect(await readHealthFile(xml, () => {}, () => {})).toBe(15);
+    const xml = Object.assign(
+      new Blob([
+        sampleXml(
+          recordXml({ type: 'HKQuantityTypeIdentifierBodyMass', value: '1', start: '2026-12-05 07:00:00 +0100' }),
+        ),
+      ]),
+      { name: 'export.xml' },
+    );
+    expect(
+      await readHealthFile(
+        xml,
+        () => {},
+        () => {},
+      ),
+    ).toBe(15);
   });
 
   it('says what is wrong with a file', async () => {
-    await expect(readHealthFile(new Blob(['hello']), () => {}, () => {})).rejects.toMatchObject({ code: 'notZip' });
-    await expect(readHealthFile(await makeZip({ 'other.txt': 'x' }), () => {}, () => {})).rejects.toBeInstanceOf(HealthFileError);
-    await expect(readHealthFile(await makeZip({ 'apple_health_export/export_cda.xml': '<x/>' }), () => {}, () => {})).rejects.toMatchObject({ code: 'noExport' });
+    await expect(
+      readHealthFile(
+        new Blob(['hello']),
+        () => {},
+        () => {},
+      ),
+    ).rejects.toMatchObject({ code: 'notZip' });
+    await expect(
+      readHealthFile(
+        await makeZip({ 'other.txt': 'x' }),
+        () => {},
+        () => {},
+      ),
+    ).rejects.toBeInstanceOf(HealthFileError);
+    await expect(
+      readHealthFile(
+        await makeZip({ 'apple_health_export/export_cda.xml': '<x/>' }),
+        () => {},
+        () => {},
+      ),
+    ).rejects.toMatchObject({ code: 'noExport' });
   });
 
   it('stops when asked to', async () => {
     const abort = new AbortController();
     const onRecord = vi.fn();
     abort.abort();
-    await expect(readHealthFile(await sampleZip(), onRecord, () => {}, undefined, abort.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(readHealthFile(await sampleZip(), onRecord, () => {}, undefined, abort.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
     expect(onRecord).not.toHaveBeenCalled();
   });
 });

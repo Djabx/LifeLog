@@ -33,14 +33,29 @@
     {#each names as tag (tag)}
       <li class="row" style="padding:8px 0">
         {#if editing === tag}
-          <form class="grow row" onsubmit={(e) => { e.preventDefault(); void rename(tag); }}>
+          <form
+            class="grow row"
+            onsubmit={(e) => {
+              e.preventDefault();
+              void rename(tag);
+            }}
+          >
             <input type="text" bind:value={draft} maxlength="40" aria-label={t('tags.rename')} />
             <button type="submit" class="btn small primary">{t('common.save')}</button>
             <button type="button" class="btn small" onclick={() => (editing = null)}>{t('common.cancel')}</button>
           </form>
         {:else}
           <div class="grow"><b>{tag}</b> <span class="small muted">{t('tags.count', { n: count(tag) })}</span></div>
-          <button type="button" class="btn small" onclick={() => { editing = tag; draft = tag; }}>{t('tags.rename')}</button>
+          <button
+            type="button"
+            class="btn small"
+            onclick={() => {
+              editing = tag;
+              draft = tag;
+            }}
+          >
+            {t('tags.rename')}
+          </button>
           <button type="button" class="btn small" onclick={() => void remove(tag)}>{t('tags.delete')}</button>
         {/if}
       </li>

@@ -46,17 +46,35 @@
       <strong>{name}</strong>
       {#if sub}<br /><span class="small muted">{sub}</span>{/if}
     </span>
-    <button class="btn small" aria-expanded={panel === 'look'} aria-label={t('look.edit')} onclick={() => toggle('look')}>🎨</button>
-    {#if settings}<button class="btn small" aria-expanded={panel === 'settings'} aria-label={t('source.settings')} onclick={() => toggle('settings')}>⚙️</button>{/if}
+    <button
+      class="btn small"
+      aria-expanded={panel === 'look'}
+      aria-label={t('look.edit')}
+      onclick={() => toggle('look')}
+    >
+      🎨
+    </button>
+    {#if settings}<button
+        class="btn small"
+        aria-expanded={panel === 'settings'}
+        aria-label={t('source.settings')}
+        onclick={() => toggle('settings')}
+      >
+        ⚙️
+      </button>{/if}
   </div>
   {#if feeds.length}
     <div class="row feeds">
       <span class="small muted">{t('source.feeds')}</span>
       {#each feeds as f (f.id)}
-        <button class="chip" onclick={() => go(`t/${f.id}`)}>{f.name}{#if f.error}{' '}⚠️{/if}</button>
+        <button class="chip" onclick={() => go(`t/${f.id}`)}>
+          {f.name}{#if f.error}{' '}⚠️{/if}
+        </button>
       {/each}
     </div>
-    {#each feeds.filter((f) => f.error) as f (f.id)}<p class="small danger" style="margin:0">⚠️ {f.name} · {f.error}</p>{/each}
+    {#each feeds.filter((f) => f.error) as f (f.id)}<p class="small danger" style="margin:0">
+        ⚠️ {f.name} · {f.error}
+      </p>{/each}
   {/if}
   {#if panel === 'look'}
     <SourceLookForm
@@ -76,9 +94,32 @@
 </li>
 
 <style>
-  .source { display: grid; gap: 8px; padding: 10px 0; }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .feeds { gap: 6px; }
-  .chip { border: 1px solid var(--border, currentColor); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 0.85rem; background: var(--surface); color: inherit; cursor: pointer; }
-  .settings { display: grid; gap: 8px; }
+  .source {
+    display: grid;
+    gap: 8px;
+    padding: 10px 0;
+  }
+  .row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .feeds {
+    gap: 6px;
+  }
+  .chip {
+    border: 1px solid var(--border, currentColor);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font: inherit;
+    font-size: 0.85rem;
+    background: var(--surface);
+    color: inherit;
+    cursor: pointer;
+  }
+  .settings {
+    display: grid;
+    gap: 8px;
+  }
 </style>

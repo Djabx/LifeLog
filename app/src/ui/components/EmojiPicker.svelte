@@ -47,9 +47,20 @@
 </div>
 
 <style>
-  .picker { display: grid; gap: 8px; }
-  .row { display: flex; gap: 8px; align-items: center; }
-  .current { width: 72px !important; text-align: center; font-size: 1.4rem; }
+  .picker {
+    display: grid;
+    gap: 8px;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .current {
+    width: 72px !important;
+    text-align: center;
+    font-size: 1.4rem;
+  }
   emoji-picker {
     width: 100%;
     --num-columns: 8;

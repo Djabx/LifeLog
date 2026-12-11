@@ -16,6 +16,13 @@ export function tileSize(tracker: Pick<Tracker, 'tile' | 'goal_count' | 'span'>,
   if (tracker.tile && TILE_SIZES.includes(tracker.tile)) return tracker.tile;
   if (display.kind === 'since' || display.kind === 'span') return 'wide';
   if (display.kind === 'measure' && display.agg !== 'sum') return 'wide';
-  if (display.kind === 'goal' && tracker.span !== 1 && tracker.goal_count && tracker.goal_count > 0 && tracker.goal_count <= TALLY_MAX) return 'tall';
+  if (
+    display.kind === 'goal' &&
+    tracker.span !== 1 &&
+    tracker.goal_count &&
+    tracker.goal_count > 0 &&
+    tracker.goal_count <= TALLY_MAX
+  )
+    return 'tall';
   return 'normal';
 }

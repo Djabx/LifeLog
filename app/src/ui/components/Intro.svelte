@@ -3,7 +3,6 @@
   import { t } from '../../lib/i18n/index.svelte';
 
   let { more = true }: { more?: boolean } = $props();
-
 </script>
 
 <div class="intro">
@@ -17,7 +16,18 @@
 </div>
 
 <style>
-  .intro { display: grid; gap: 10px; text-align: left; }
-  .intro p { margin: 0; }
-  ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+  .intro {
+    display: grid;
+    gap: 10px;
+    text-align: left;
+  }
+  .intro p {
+    margin: 0;
+  }
+  ul {
+    margin: 0;
+    padding-left: 1.2em;
+    display: grid;
+    gap: 6px;
+  }
 </style>

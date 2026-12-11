@@ -1,35 +1,25 @@
 {
   "$schema": "../manifest.schema.json",
   "id": "strava",
-  "kinds": [
-    "import"
-  ],
+  "kinds": ["import"],
   "icon": "🚴",
   "origin": "strava.origin",
   "import": {
     "server": true,
     "browser": false
   },
-  "auth": [
-    "file"
-  ],
+  "auth": ["file"],
   "mode": "import",
   "ids": {
     "namespace": "lifelog-trace",
-    "parts": [
-      "tracker",
-      "uid"
-    ],
+    "parts": ["tracker", "uid"],
     "uid_prefix": "strava:",
     "epoch": false
   },
   "source": {
     "key": "strava",
     "match": {
-      "has": [
-        "trace",
-        "uid"
-      ],
+      "has": ["trace", "uid"],
       "equals": {
         "from": "strava"
       }

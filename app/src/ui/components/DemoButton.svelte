@@ -28,6 +28,13 @@
 {/if}
 
 <style>
-  .demo { display: grid; justify-items: center; gap: 8px; text-align: center; }
-  .demo p { margin: 0; }
+  .demo {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    text-align: center;
+  }
+  .demo p {
+    margin: 0;
+  }
 </style>

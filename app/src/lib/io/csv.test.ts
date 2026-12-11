@@ -4,8 +4,19 @@ import type { LifeEvent, Tracker, TrackerField } from '../types';
 
 const meta = { created_at: '', updated_at: '', deleted_at: null, device_id: '' };
 const tracker = (id: string, name: string) => ({ ...meta, id, name }) as Tracker;
-const field = (id: string, tracker_id: string, name: string, unit: string | null) => ({ ...meta, id, tracker_id, name, unit, sort_order: 0 }) as TrackerField;
-const event = (e: Partial<LifeEvent>) => ({ ...meta, id: 'e', tracker_id: 'a', occurred_at: '2026-11-25T08:58:00.000Z', tz_offset: 60, measures: null, note: null, ...e }) as LifeEvent;
+const field = (id: string, tracker_id: string, name: string, unit: string | null) =>
+  ({ ...meta, id, tracker_id, name, unit, sort_order: 0 }) as TrackerField;
+const event = (e: Partial<LifeEvent>) =>
+  ({
+    ...meta,
+    id: 'e',
+    tracker_id: 'a',
+    occurred_at: '2026-11-25T08:58:00.000Z',
+    tz_offset: 60,
+    measures: null,
+    note: null,
+    ...e,
+  }) as LifeEvent;
 
 describe('localIso', () => {
   it('writes the local time with its offset', () => {

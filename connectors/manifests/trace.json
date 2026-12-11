@@ -1,34 +1,24 @@
 {
   "$schema": "../manifest.schema.json",
   "id": "trace",
-  "kinds": [
-    "import"
-  ],
+  "kinds": ["import"],
   "icon": "🗺️",
   "origin": "trace.origin",
   "import": {
     "server": false,
     "browser": true
   },
-  "auth": [
-    "file"
-  ],
+  "auth": ["file"],
   "mode": "import",
   "ids": {
     "namespace": "lifelog-trace",
-    "parts": [
-      "tracker",
-      "uid"
-    ],
+    "parts": ["tracker", "uid"],
     "epoch": false
   },
   "source": {
     "key": "trace",
     "match": {
-      "has": [
-        "trace",
-        "uid"
-      ],
+      "has": ["trace", "uid"],
       "differs": {
         "from": "strava"
       }

@@ -8,7 +8,11 @@
   "auth": ["token"],
   "mode": "append",
   "schedule": { "interval_min": 30, "overlap": "2d" },
-  "ids": { "namespace": "lifelog-commit", "parts": ["tracker", "sha"], "epoch": true },
+  "ids": {
+    "namespace": "lifelog-commit",
+    "parts": ["tracker", "sha"],
+    "epoch": true
+  },
   "source": { "key": "forge:<account>", "match": { "has": ["sha", "forge"] } },
   "tag": null,
   "dedupe": null

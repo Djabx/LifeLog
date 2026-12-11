@@ -60,7 +60,10 @@
         : sync.user.display_name || sync.identities.find((i) => i.label)?.label || t('sync.signedIn'),
   );
 
-  const LANGS = [['fr', 'Français'], ['en', 'English']] as const;
+  const LANGS = [
+    ['fr', 'Français'],
+    ['en', 'English'],
+  ] as const;
   /** Only one tile open at a time: opening one closes the previous. */
   // « Réglages » links from a tracker open the accounts straight away.
   const fold = createFolds(hashParams().get('fold') === 'accounts' ? 'sync' : null).fold;
@@ -74,7 +77,11 @@
       if (kind === 'zip') {
         download(await exportBackup(), `lifelog-${stamp()}.lifelog.zip`, 'application/zip');
       } else if (kind === 'sqlite') {
-        download((await db.call('exportSqlite')) as BlobPart, `lifelog-${stamp()}.lifelog.sqlite`, 'application/vnd.sqlite3');
+        download(
+          (await db.call('exportSqlite')) as BlobPart,
+          `lifelog-${stamp()}.lifelog.sqlite`,
+          'application/vnd.sqlite3',
+        );
       } else if (kind === 'json') {
         download(JSON.stringify(await db.call('exportJson'), null, 2), `lifelog-${stamp()}.json`, 'application/json');
       } else {
@@ -159,7 +166,11 @@
     busy = true;
     try {
       const sum = await db.write('importFile', new Uint8Array(await file.arrayBuffer()));
-      toast(t('settings.import.done', { inserted: sum.inserted, updated: sum.updated, ignored: sum.ignored }), {}, 8000);
+      toast(
+        t('settings.import.done', { inserted: sum.inserted, updated: sum.updated, ignored: sum.ignored }),
+        {},
+        8000,
+      );
       if (sum.stillDeleted) toast(t('settings.import.stillDeleted', { n: sum.stillDeleted }), { icon: '🗑️' }, 12000);
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), {}, 8000);
@@ -172,9 +183,14 @@
     busy = true;
     try {
       const sum = await importBackup(file);
-      toast(t('settings.import.done', { inserted: sum.inserted, updated: sum.updated, ignored: sum.ignored }), {}, 8000);
+      toast(
+        t('settings.import.done', { inserted: sum.inserted, updated: sum.updated, ignored: sum.ignored }),
+        {},
+        8000,
+      );
       if (sum.stillDeleted) toast(t('settings.import.stillDeleted', { n: sum.stillDeleted }), { icon: '🗑️' }, 12000);
-      if (sum.files || sum.filesSkipped) toast(t('settings.import.files', { n: sum.files, skipped: sum.filesSkipped }), { icon: '📎' }, 8000);
+      if (sum.files || sum.filesSkipped)
+        toast(t('settings.import.files', { n: sum.files, skipped: sum.filesSkipped }), { icon: '📎' }, 8000);
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), {}, 8000);
     } finally {
@@ -201,7 +217,14 @@
   </header>
 
   <div class="folds">
-    <Fold id="language" icon="🌍" color="#0090ff" title={t('settings.language')} summary={LANGS.find(([c]) => c === i18n.lang)?.[1]} {...fold('language')}>
+    <Fold
+      id="language"
+      icon="🌍"
+      color="#0090ff"
+      title={t('settings.language')}
+      summary={LANGS.find(([c]) => c === i18n.lang)?.[1]}
+      {...fold('language')}
+    >
       <div class="segmented">
         {#each LANGS as [code, label] (code)}
           <button aria-pressed={i18n.lang === code} onclick={() => setLang(code as Lang)}>{label}</button>
@@ -209,21 +232,41 @@
       </div>
     </Fold>
 
-    <Fold id="sync" icon="🔄" color="#6e56cf" title={t('sync.title')} summary={syncSummary} warn={sync.mode === 'server' && !sync.user} {...fold('sync')}>
+    <Fold
+      id="sync"
+      icon="🔄"
+      color="#6e56cf"
+      title={t('sync.title')}
+      summary={syncSummary}
+      warn={sync.mode === 'server' && !sync.user}
+      {...fold('sync')}
+    >
       <SyncPanel />
     </Fold>
 
-    <Fold id="data" icon="💾" color="#46a758" title={t('settings.data')} summary={dataSummary} warn={dataWarn} {...fold('data')}>
+    <Fold
+      id="data"
+      icon="💾"
+      color="#46a758"
+      title={t('settings.data')}
+      summary={dataSummary}
+      warn={dataWarn}
+      {...fold('data')}
+    >
       <div class="card">
         <p class="banner" class:warn={dataWarn} style="margin-top:0">
           {storageMessage}
-          {#if app.storageProblem?.issue === 'locked'}<button class="btn small retry" onclick={() => location.reload()}>{t('storage.retry')}</button>{/if}
+          {#if app.storageProblem?.issue === 'locked'}<button class="btn small retry" onclick={() => location.reload()}>
+              {t('storage.retry')}
+            </button>{/if}
           {#if app.storageProblem}<br /><span class="small muted">{app.storageProblem.detail}</span>{/if}
         </p>
         <div class="attach">
           <h3>{t('settings.attach.title')}</h3>
           <p class="small muted" style="margin:0 0 8px">{t('settings.attach.help')}</p>
-          <p style="margin:0 0 8px">{t('settings.attach.usage', { used: fmtBytes(room.used), cap: fmtBytes(room.cap) })}</p>
+          <p style="margin:0 0 8px">
+            {t('settings.attach.usage', { used: fmtBytes(room.used), cap: fmtBytes(room.cap) })}
+          </p>
           <label class="field">
             <span>{t('settings.attach.cap')}</span>
             <select value={String(room.cap)} onchange={setRoom}>
@@ -244,7 +287,9 @@
             <b>{t('settings.import')}</b>
             <span class="small muted">{t('settings.import.help')}</span>
             <span class="formats">
-              <i>💾 {t('settings.import.fmt.backup')}</i><i>❤️ {t('settings.import.fmt.health')}</i><i>🗺️ {t('settings.import.fmt.trace')}</i><i>🚴 {t('settings.import.fmt.strava')}</i>
+              <i>💾 {t('settings.import.fmt.backup')}</i><i>❤️ {t('settings.import.fmt.health')}</i><i>
+                🗺️ {t('settings.import.fmt.trace')}
+              </i><i>🚴 {t('settings.import.fmt.strava')}</i>
             </span>
             <!-- No accept attribute: iOS does not know the .sqlite extension and greys the file out in its picker.
                  What the file is gets read from its content. -->
@@ -256,7 +301,9 @@
           <h3>{t('settings.export')}</h3>
           <div class="row">
             <button class="btn" disabled={busy} onclick={() => exportAs('zip')}>{t('settings.export.zip')}</button>
-            <button class="btn" disabled={busy} onclick={() => exportAs('sqlite')}>{t('settings.export.sqlite')}</button>
+            <button class="btn" disabled={busy} onclick={() => exportAs('sqlite')}>
+              {t('settings.export.sqlite')}
+            </button>
             <button class="btn" disabled={busy} onclick={() => exportAs('json')}>{t('settings.export.json')}</button>
             <button class="btn" disabled={busy} onclick={() => exportAs('csv')}>{t('settings.export.csv')}</button>
           </div>
@@ -264,18 +311,34 @@
       </div>
     </Fold>
 
-    <Fold id="tags" icon="🏷️" color="#8e4ec6" title={t('settings.tags')} summary={t('settings.sum.tags', { n: tagNames([...app.trackers, ...app.archived]).length })} {...fold('tags')}>
+    <Fold
+      id="tags"
+      icon="🏷️"
+      color="#8e4ec6"
+      title={t('settings.tags')}
+      summary={t('settings.sum.tags', { n: tagNames([...app.trackers, ...app.archived]).length })}
+      {...fold('tags')}
+    >
       <TagsManager />
     </Fold>
 
     {#if app.archived.length}
-      <Fold id="archived" icon="📦" color="#f76b15" title={t('settings.archived')} summary={t('settings.sum.archived', { n: app.archived.length })} {...fold('archived')}>
+      <Fold
+        id="archived"
+        icon="📦"
+        color="#f76b15"
+        title={t('settings.archived')}
+        summary={t('settings.sum.archived', { n: app.archived.length })}
+        {...fold('archived')}
+      >
         <p class="small muted">{t('settings.archived.help')}</p>
         <ul class="list card" style="padding:0 16px">
           {#each app.archived as tr (tr.id)}
             <li class="row" style="padding:8px 0">
               <button class="grow linkish" onclick={() => go(`t/${tr.id}`)}>{tr.icon ?? ''} {tr.name}</button>
-              <button class="btn small" onclick={() => db.write('setArchived', tr.id, false)}>{t('form.unarchive')}</button>
+              <button class="btn small" onclick={() => db.write('setArchived', tr.id, false)}>
+                {t('form.unarchive')}
+              </button>
             </li>
           {/each}
         </ul>
@@ -283,7 +346,14 @@
     {/if}
 
     {#if app.deleted.length || app.deletedEvents.length}
-      <Fold id="trash" icon="🗑️" color="#e5484d" title={t('settings.trash')} summary={t('settings.sum.trash', { n: app.deleted.length + app.deletedEvents.length })} {...fold('trash')}>
+      <Fold
+        id="trash"
+        icon="🗑️"
+        color="#e5484d"
+        title={t('settings.trash')}
+        summary={t('settings.sum.trash', { n: app.deleted.length + app.deletedEvents.length })}
+        {...fold('trash')}
+      >
         <p class="small muted">{t('settings.trash.help')}</p>
         <div class="card trash">
           {#if app.deleted.length}
@@ -293,7 +363,13 @@
                 <li class="row" style="padding:8px 0">
                   <div class="grow">
                     <div>{tr.icon ?? ''} {tr.name}</div>
-                    <div class="small muted">{t('settings.trash.meta', { date: fmtDate(tr.deleted_at!), n: tr.event_count, purge: fmtDate(purgeDate(tr.deleted_at!)) })}</div>
+                    <div class="small muted">
+                      {t('settings.trash.meta', {
+                        date: fmtDate(tr.deleted_at!),
+                        n: tr.event_count,
+                        purge: fmtDate(purgeDate(tr.deleted_at!)),
+                      })}
+                    </div>
                   </div>
                   <div class="trash-actions">
                     <button
@@ -301,14 +377,20 @@
                       onclick={async () => {
                         await db.write('restoreTracker', tr.id);
                         toast(t('settings.trash.restored', { name: tr.name }), { icon: '♻️' });
-                      }}>{t('settings.trash.restore')}</button>
+                      }}
+                    >
+                      {t('settings.trash.restore')}
+                    </button>
                     <button
                       class="btn small danger"
                       onclick={async () => {
                         if (!confirm(t('settings.trash.purgeConfirm', { name: tr.name, n: tr.event_count }))) return;
                         await db.write('purgeTracker', tr.id);
                         toast(t('settings.trash.purged', { name: tr.name }), { icon: '🔥' });
-                      }}>{t('settings.trash.purge')}</button>
+                      }}
+                    >
+                      {t('settings.trash.purge')}
+                    </button>
                   </div>
                 </li>
               {/each}
@@ -322,38 +404,121 @@
             <button
               class="btn small danger"
               onclick={async () => {
-                if (!confirm(t('settings.trash.emptyConfirm', { n: app.deleted.length + app.deletedEvents.length }))) return;
+                if (!confirm(t('settings.trash.emptyConfirm', { n: app.deleted.length + app.deletedEvents.length })))
+                  return;
                 await db.write('emptyTrash');
                 toast(t('settings.trash.emptied'), { icon: '🔥' });
-              }}>🔥 {t('settings.trash.empty')}</button>
+              }}
+            >
+              🔥 {t('settings.trash.empty')}
+            </button>
           </div>
         </div>
       </Fold>
     {/if}
 
-    <Fold id="about" icon="💜" color="#8d8d8d" title={t('settings.about')} summary={t('settings.versionCommit', { v: APP_VERSION, c: APP_COMMIT })} {...fold('about')}>
+    <Fold
+      id="about"
+      icon="💜"
+      color="#8d8d8d"
+      title={t('settings.about')}
+      summary={t('settings.versionCommit', { v: APP_VERSION, c: APP_COMMIT })}
+      {...fold('about')}
+    >
       <AboutContent />
     </Fold>
   </div>
 </div>
 
 <style>
-  .folds { display: grid; gap: 12px; margin-top: 12px; }
-  .drop { position: relative; display: grid; gap: 4px; justify-items: center; text-align: center; padding: 20px 12px; margin: 4px 0 12px; border: 2px dashed var(--accent); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; font-size: 1rem; }
-  .drop b { font-family: var(--font-display); font-size: 1.05rem; }
-  .drop input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
-  .drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .demo-row { margin: 0 0 12px; }
-  .formats { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
-  .formats i { font-style: normal; font-size: 0.75rem; font-weight: 700; background: var(--surface-2); border-radius: 999px; padding: 3px 10px; }
-  .trash { padding: 4px 16px 4px; }
-  .trash .trash-sub {
-    font-family: inherit; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
-    color: var(--muted); margin: 12px 0 0;
+  .folds {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
   }
-  .trash ul + .trash-sub { border-top: 1px solid var(--border); padding-top: 12px; }
-  h3 { font-size: 1rem; margin: 16px 0 8px; }
-  .trash-empty { display: flex; justify-content: flex-end; border-top: 1px solid var(--border); padding: 12px 0 8px; }
-  .trash-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-  .linkish { text-align: left; border: 0; background: none; cursor: pointer; padding: 8px 0; }
+  .drop {
+    position: relative;
+    display: grid;
+    gap: 4px;
+    justify-items: center;
+    text-align: center;
+    padding: 20px 12px;
+    margin: 4px 0 12px;
+    border: 2px dashed var(--accent);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    cursor: pointer;
+    font-size: 1rem;
+  }
+  .drop b {
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+  }
+  .drop input {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    opacity: 0;
+  }
+  .drop:focus-within {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .demo-row {
+    margin: 0 0 12px;
+  }
+  .formats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    margin-top: 8px;
+  }
+  .formats i {
+    font-style: normal;
+    font-size: 0.75rem;
+    font-weight: 700;
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 3px 10px;
+  }
+  .trash {
+    padding: 4px 16px 4px;
+  }
+  .trash .trash-sub {
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin: 12px 0 0;
+  }
+  .trash ul + .trash-sub {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+  }
+  h3 {
+    font-size: 1rem;
+    margin: 16px 0 8px;
+  }
+  .trash-empty {
+    display: flex;
+    justify-content: flex-end;
+    border-top: 1px solid var(--border);
+    padding: 12px 0 8px;
+  }
+  .trash-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+  .linkish {
+    text-align: left;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    padding: 8px 0;
+  }
 </style>

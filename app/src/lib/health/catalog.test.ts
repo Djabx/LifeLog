@@ -1,12 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { categoryLabel, defaultAggregation, humanize, iconOf, keyOfRecord, kindOfKey, normalize, slotsOf, workoutKey } from './catalog';
+import {
+  categoryLabel,
+  defaultAggregation,
+  humanize,
+  iconOf,
+  keyOfRecord,
+  kindOfKey,
+  normalize,
+  slotsOf,
+  workoutKey,
+} from './catalog';
 
 describe('catalog', () => {
   it('puts both blood pressure samples under one key, and sorts the other types', () => {
     expect(keyOfRecord('HKQuantityTypeIdentifierBloodPressureSystolic')).toEqual({ key: 'bp', kind: 'bp' });
     expect(keyOfRecord('HKQuantityTypeIdentifierBloodPressureDiastolic')?.key).toBe('bp');
     expect(keyOfRecord('HKCategoryTypeIdentifierSleepAnalysis')).toEqual({ key: 'sleep', kind: 'sleep' });
-    expect(keyOfRecord('HKQuantityTypeIdentifierStepCount')).toEqual({ key: 'HKQuantityTypeIdentifierStepCount', kind: 'quantity' });
+    expect(keyOfRecord('HKQuantityTypeIdentifierStepCount')).toEqual({
+      key: 'HKQuantityTypeIdentifierStepCount',
+      kind: 'quantity',
+    });
     expect(keyOfRecord('HKCategoryTypeIdentifierMindfulSession')?.kind).toBe('category');
     expect(keyOfRecord('HKDataTypeSomething')).toBeNull();
     expect(kindOfKey(workoutKey('HKWorkoutActivityTypeRunning'))).toBe('workout');
@@ -16,7 +29,9 @@ describe('catalog', () => {
   it('writes readable names', () => {
     expect(humanize('HKQuantityTypeIdentifierBodyMass')).toBe('Body mass');
     expect(humanize('HKQuantityTypeIdentifierHeartRateVariabilitySDNN')).toBe('Heart rate variability sdnn');
-    expect(humanize(workoutKey('HKWorkoutActivityTypeHighIntensityIntervalTraining'))).toBe('High intensity interval training');
+    expect(humanize(workoutKey('HKWorkoutActivityTypeHighIntensityIntervalTraining'))).toBe(
+      'High intensity interval training',
+    );
     expect(humanize('')).toBe('');
     expect(categoryLabel('HKCategoryValueNotApplicable')).toBe('Not applicable');
     expect(categoryLabel(null)).toBeNull();

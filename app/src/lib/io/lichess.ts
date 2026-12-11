@@ -20,7 +20,9 @@ export function readLichessSource(raw: string | null | undefined): LichessSource
   if (!raw) return null;
   try {
     const s = JSON.parse(raw);
-    return s && typeof s === 'object' && (s.lichess === 'game' || s.lichess === 'puzzle') && typeof s.uid === 'string' ? (s as LichessSource) : null;
+    return s && typeof s === 'object' && (s.lichess === 'game' || s.lichess === 'puzzle') && typeof s.uid === 'string'
+      ? (s as LichessSource)
+      : null;
   } catch {
     return null;
   }
@@ -95,7 +97,7 @@ export interface LichessGame {
 /** "blitz 3+2", "chess960": the speed and the clock, or the variant when it is not standard. */
 function modeOf(g: LichessGame): string {
   const clock = g.clock ? ` ${round(g.clock.initial / 60, 2)}+${g.clock.increment}` : '';
-  const kind = g.variant && g.variant !== 'standard' ? g.variant : g.speed ?? g.perf ?? '';
+  const kind = g.variant && g.variant !== 'standard' ? g.variant : (g.speed ?? g.perf ?? '');
   return `${kind}${clock}`.trim();
 }
 
@@ -106,7 +108,13 @@ export async function gameItem(trackerId: string, g: LichessGame, username: stri
   if (!side || !g.createdAt) return null;
   const other = g.players![side === 'white' ? 'black' : 'white'];
   const mine = g.players![side]!;
-  const outcome = g.winner ? (g.winner === side ? 'win' : 'loss') : g.status === 'started' || g.status === 'created' ? 'unknown' : 'draw';
+  const outcome = g.winner
+    ? g.winner === side
+      ? 'win'
+      : 'loss'
+    : g.status === 'started' || g.status === 'created'
+      ? 'unknown'
+      : 'draw';
   // A game still running has no result yet: it is read later.
   if (outcome === 'unknown') return null;
   const slots: LichessItem['slots'] = { win: outcome === 'win' ? 100 : outcome === 'draw' ? 50 : 0 };
@@ -180,10 +188,17 @@ export class LichessError extends Error {
 type Fetch = typeof fetch;
 
 /** Reads the lines as they arrive and hands them over in batches, so nothing needs to be held whole. */
-async function stream<T>(url: string, token: string | null, f: Fetch, onBatch: (batch: T[]) => Promise<void> | void): Promise<number> {
+async function stream<T>(
+  url: string,
+  token: string | null,
+  f: Fetch,
+  onBatch: (batch: T[]) => Promise<void> | void,
+): Promise<number> {
   let res: Response;
   try {
-    res = await f(url, { headers: { Accept: 'application/x-ndjson', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+    res = await f(url, {
+      headers: { Accept: 'application/x-ndjson', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
   } catch {
     throw new LichessError('network');
   }
@@ -225,14 +240,27 @@ async function stream<T>(url: string, token: string | null, f: Fetch, onBatch: (
 }
 
 /** The games of a user, newest first, handed to `onBatch` as they arrive. `since` (ms) reads only what is newer. A token also brings private games. Resolves with how many were read. */
-export function fetchGames(username: string, onBatch: (games: LichessGame[]) => Promise<void> | void, opts: { since?: number; token?: string | null; fetch?: Fetch } = {}): Promise<number> {
+export function fetchGames(
+  username: string,
+  onBatch: (games: LichessGame[]) => Promise<void> | void,
+  opts: { since?: number; token?: string | null; fetch?: Fetch } = {},
+): Promise<number> {
   const q = new URLSearchParams({ opening: 'true', accuracy: 'true', moves: 'false', clocks: 'false', evals: 'false' });
   if (opts.since) q.set('since', String(opts.since));
-  return stream<LichessGame>(`${LICHESS}/api/games/user/${encodeURIComponent(username)}?${q}`, opts.token ?? null, opts.fetch ?? fetch, onBatch);
+  return stream<LichessGame>(
+    `${LICHESS}/api/games/user/${encodeURIComponent(username)}?${q}`,
+    opts.token ?? null,
+    opts.fetch ?? fetch,
+    onBatch,
+  );
 }
 
 /** The puzzles the token's owner played, newest first, in batches. Needs a token with the `puzzle:read` scope. */
-export function fetchPuzzles(token: string, onBatch: (puzzles: PuzzleActivity[]) => Promise<void> | void, opts: { since?: number; fetch?: Fetch } = {}): Promise<number> {
+export function fetchPuzzles(
+  token: string,
+  onBatch: (puzzles: PuzzleActivity[]) => Promise<void> | void,
+  opts: { since?: number; fetch?: Fetch } = {},
+): Promise<number> {
   const q = new URLSearchParams();
   if (opts.since) q.set('since', String(opts.since));
   return stream<PuzzleActivity>(`${LICHESS}/api/puzzle/activity?${q}`, token, opts.fetch ?? fetch, onBatch);

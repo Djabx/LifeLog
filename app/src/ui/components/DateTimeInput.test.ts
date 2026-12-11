@@ -20,7 +20,11 @@ function setup(props: { value?: number; future?: boolean } = {}) {
 }
 
 /** The value as the summary shows it. */
-const summary = () => screen.getByRole('button', { name: /^When :/ }).getAttribute('aria-label')!.replace('When : ', '');
+const summary = () =>
+  screen
+    .getByRole('button', { name: /^When :/ })
+    .getAttribute('aria-label')!
+    .replace('When : ', '');
 
 describe('DateTimeInput', () => {
   it('picks a day, an hour and minutes', async () => {

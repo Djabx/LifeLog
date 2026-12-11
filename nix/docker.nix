@@ -1,5 +1,9 @@
 # Image OCI : `nix build .#docker && docker load < result`.
-{ dockerTools, cacert, server }:
+{
+  dockerTools,
+  cacert,
+  server,
+}:
 
 dockerTools.buildLayeredImage {
   name = "lifelog";

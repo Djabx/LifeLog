@@ -7,7 +7,16 @@ import type { Api } from '../../lib/db/api';
 import type { TrackerInput } from '../../lib/types';
 import { events } from '../../test/db';
 
-const base: TrackerInput = { name: 'Water', icon: '💧', color: null, polarity: 'good', display_mode: 'frequency', goal_kind: null, goal_count: null, goal_period: null };
+const base: TrackerInput = {
+  name: 'Water',
+  icon: '💧',
+  color: null,
+  polarity: 'good',
+  display_mode: 'frequency',
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+};
 
 beforeEach(() => {
   const server = new FakeServer();
@@ -17,7 +26,8 @@ beforeEach(() => {
 });
 
 /** A fold's header (the display picker also has buttons named after the folds: its greyed-out choices). */
-const fold = (title: string) => screen.getAllByRole('button', { name: new RegExp(`^${title}`) }).find((b) => b.hasAttribute('aria-expanded'))!;
+const fold = (title: string) =>
+  screen.getAllByRole('button', { name: new RegExp(`^${title}`) }).find((b) => b.hasAttribute('aria-expanded'))!;
 
 async function edit(arrange: (api: Api) => { id: string }) {
   let id = '';
@@ -107,7 +117,19 @@ describe('tracker form', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.router.route.name).toBe('tracker'));
     const [tr] = m.app.trackers;
-    expect(tr).toMatchObject({ name: 'Push-ups', icon: '💪', color: '#e5484d', polarity: 'good', goal_kind: 'min', goal_count: 5, goal_period: 'day', achievements: 0, tile: null, grp: 'Sport', pinned: 1 });
+    expect(tr).toMatchObject({
+      name: 'Push-ups',
+      icon: '💪',
+      color: '#e5484d',
+      polarity: 'good',
+      goal_kind: 'min',
+      goal_count: 5,
+      goal_period: 'day',
+      achievements: 0,
+      tile: null,
+      grp: 'Sport',
+      pinned: 1,
+    });
     expect(m.app.fields.map((f) => [f.name, f.unit])).toEqual([['Reps', '{rep}']]);
   });
 
@@ -186,7 +208,11 @@ describe('tracker form', () => {
 
   it('edits an existing tracker and goes back', async () => {
     const user = userEvent.setup();
-    const m = await edit((api) => api.saveTracker({ ...base, goal_kind: 'max', goal_count: 2, goal_period: 'day' }, [{ name: 'Volume', unit: 'mL' }]));
+    const m = await edit((api) =>
+      api.saveTracker({ ...base, goal_kind: 'max', goal_count: 2, goal_period: 'day' }, [
+        { name: 'Volume', unit: 'mL' },
+      ]),
+    );
     expect(fold('Measures')).toHaveTextContent('Volume');
     await user.click(fold('Name and look'));
     const name = screen.getByRole('textbox', { name: 'Name' });
@@ -229,7 +255,22 @@ describe('tracker form', () => {
     await user.click(fold('External data'));
     await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
     const soon = new Date(Date.now() + 5 * 86_400_000).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
-    const ics = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Gigs', 'BEGIN:VEVENT', 'UID:1', `DTSTART:${soon}`, 'SUMMARY:Big show', 'LOCATION:Arena', 'END:VEVENT', 'BEGIN:VEVENT', 'UID:2', 'DTSTART:20200101T200000Z', 'SUMMARY:Old show', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'X-WR-CALNAME:Gigs',
+      'BEGIN:VEVENT',
+      'UID:1',
+      `DTSTART:${soon}`,
+      'SUMMARY:Big show',
+      'LOCATION:Arena',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:2',
+      'DTSTART:20200101T200000Z',
+      'SUMMARY:Old show',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
     const input = document.querySelector<HTMLInputElement>('.cal input[type=file]')!;
     await user.upload(input, new File([ics], 'gigs.ics', { type: 'text/calendar' }));
     expect(await screen.findByText(/Calendar “Gigs” found/)).toBeInTheDocument();
@@ -239,7 +280,7 @@ describe('tracker form', () => {
     await user.type(screen.getByRole('textbox', { name: 'Only if the title contains…' }), 'big');
     expect(screen.getByText('1 events: 1 upcoming, 0 past.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Import' }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
     expect(await screen.findByText('1 added, 0 updated, 0 cancelled')).toBeInTheDocument();
   });
 
@@ -258,11 +299,19 @@ describe('tracker form', () => {
     const m = await edit((api) => api.saveTracker({ ...base }, []));
     await user.click(fold('External data'));
     await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
-    const ics = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:9', 'DTSTART:20250101T200000Z', 'SUMMARY:Gig', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'BEGIN:VEVENT',
+      'UID:9',
+      'DTSTART:20250101T200000Z',
+      'SUMMARY:Gig',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
     await user.upload(document.querySelector<HTMLInputElement>('.cal input[type=file]')!, new File([ics], 'cal.ics'));
     await screen.findByText(/found/);
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(async () => expect((await events())).toHaveLength(1));
+    await waitFor(async () => expect(await events()).toHaveLength(1));
     expect(fold('External data')).toHaveTextContent('cal');
   });
 
@@ -270,7 +319,19 @@ describe('tracker form', () => {
     const user = userEvent.setup();
     await edit((api) => {
       const t = api.saveTracker({ ...base, name: 'Tension' }, []);
-      api.importHealth(t.id, [{ id: 'e1', key: 'bp', uid: 'u1', start: '2026-12-02T07:00:00.000Z', end: null, tz_offset: 60, measures: null, note: null, hash: 'h' }]);
+      api.importHealth(t.id, [
+        {
+          id: 'e1',
+          key: 'bp',
+          uid: 'u1',
+          start: '2026-12-02T07:00:00.000Z',
+          end: null,
+          tz_offset: 60,
+          measures: null,
+          note: null,
+          hash: 'h',
+        },
+      ]);
       return t;
     });
     expect(fold('External data')).toHaveTextContent('Apple Health');
@@ -286,7 +347,19 @@ describe('tracker form', () => {
     const user = userEvent.setup();
     await edit((api) => {
       const t = api.saveTracker({ ...base, name: 'Tension' }, []);
-      api.importHealth(t.id, [{ id: 'e1', key: 'bp', uid: 'u1', start: '2026-12-02T07:00:00.000Z', end: null, tz_offset: 60, measures: null, note: null, hash: 'h' }]);
+      api.importHealth(t.id, [
+        {
+          id: 'e1',
+          key: 'bp',
+          uid: 'u1',
+          start: '2026-12-02T07:00:00.000Z',
+          end: null,
+          tz_offset: 60,
+          measures: null,
+          note: null,
+          hash: 'h',
+        },
+      ]);
       return t;
     });
     await user.click(fold('External data'));
@@ -303,7 +376,9 @@ describe('tracker form', () => {
     const user = userEvent.setup();
     await edit((api) => {
       const t = api.saveTracker({ ...base, name: 'Shows' }, []);
-      api.importCalendar(t.id, 'Spectacles', [{ id: 'a', uid: 'a', start: '2026-01-01T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false }]);
+      api.importCalendar(t.id, 'Spectacles', [
+        { id: 'a', uid: 'a', start: '2026-01-01T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
+      ]);
       return t;
     });
     await user.click(fold('External data'));
@@ -329,7 +404,8 @@ describe('tracker form', () => {
     await edit((api) => api.saveTracker({ ...base }, []));
     await user.click(fold('External data'));
     expect(screen.getByRole('button', { name: '✍️ Manual' })).toHaveAttribute('aria-pressed', 'true');
-    for (const n of ['📆 Calendar', '🧑‍💻 Commits', '❤️ Apple Health']) expect(screen.getByRole('button', { name: n })).not.toHaveClass('on');
+    for (const n of ['📆 Calendar', '🧑‍💻 Commits', '❤️ Apple Health'])
+      expect(screen.getByRole('button', { name: n })).not.toHaveClass('on');
   });
 
   it('says that linking a calendar needs a server', async () => {
@@ -387,7 +463,15 @@ describe("tracker's own trash", () => {
     await user.click(screen.getByRole('button', { name: '🧑‍💻 Commits' }));
     expect(screen.getByText(/Commits go through the server/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
-    const ics = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:9', 'DTSTART:20250101T200000Z', 'SUMMARY:Gig', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'BEGIN:VEVENT',
+      'UID:9',
+      'DTSTART:20250101T200000Z',
+      'SUMMARY:Gig',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
     await user.upload(document.querySelector<HTMLInputElement>('.cal input[type=file]')!, new File([ics], 'cal.ics'));
     await user.click(await screen.findByRole('button', { name: 'Import' }));
     expect(await screen.findByText(/Typing by hand turned off/)).toBeInTheDocument();
@@ -417,4 +501,3 @@ describe("tracker's own trash", () => {
     expect(m.app.trackers[0].manual).toBe(0);
   });
 });
-

@@ -5,7 +5,15 @@
   import { unitFactor } from '../../lib/domain/units';
   import { suggestMapping, type FieldTarget, type MergePreviewSource } from '../../lib/domain/merge';
 
-  let { ids, onmerge, onclose }: { ids: string[]; onmerge: (target: string, sources: { id: string; fields: Record<string, FieldTarget> }[]) => void; onclose: () => void } = $props();
+  let {
+    ids,
+    onmerge,
+    onclose,
+  }: {
+    ids: string[];
+    onmerge: (target: string, sources: { id: string; fields: Record<string, FieldTarget> }[]) => void;
+    onclose: () => void;
+  } = $props();
   let dialog = $state<HTMLDialogElement>();
   $effect(() => {
     dialog?.showModal();
@@ -15,7 +23,9 @@
   const fieldsOf = (id: string) => app.fields.filter((f) => f.tracker_id === id);
   // The first ticked tracker survives, unless the person picks another.
   let target = $state('');
-  $effect.pre(() => { if (!ids.includes(target)) target = ids[0]; });
+  $effect.pre(() => {
+    if (!ids.includes(target)) target = ids[0];
+  });
   let maps = $state<Record<string, Record<string, FieldTarget>>>({});
   let preview = $state<MergePreviewSource[]>([]);
   const sources = $derived(ids.filter((id) => id !== target));
@@ -31,7 +41,10 @@
   const infoOf = (id: string) => preview.find((p) => p.id === id);
   const nameOf = (id: string) => app.trackers.find((x) => x.id === id)?.name ?? '';
   function go() {
-    onmerge(target, sources.map((id) => ({ id, fields: $state.snapshot(maps[id] ?? {}) })));
+    onmerge(
+      target,
+      sources.map((id) => ({ id, fields: $state.snapshot(maps[id] ?? {}) })),
+    );
     dialog?.close();
   }
   function noteFor(f: { unit: string | null }, to: FieldTarget | undefined): { text: string; warn: boolean } | null {
@@ -54,7 +67,11 @@
     <fieldset class="targets">
       <legend>{t('merge.target')}</legend>
       {#each trackers as tr (tr.id)}
-        <label class="opt"><input type="radio" name="merge-target" value={tr.id} bind:group={target} /> <span aria-hidden="true">{tr.icon ?? '•'}</span> {tr.name}</label>
+        <label class="opt">
+          <input type="radio" name="merge-target" value={tr.id} bind:group={target} />
+          <span aria-hidden="true">{tr.icon ?? '•'}</span>
+          {tr.name}
+        </label>
       {/each}
     </fieldset>
     {#each sources as id (id)}
@@ -62,13 +79,22 @@
       <section class="src card">
         <h3>{nameOf(id)} → {nameOf(target)}</h3>
         {#if info}
-          <p class="small">{t('merge.count', { n: info.entries - info.duplicates })}{#if info.duplicates} · {t('merge.dups', { n: info.duplicates })}{/if}</p>
+          <p class="small">
+            {t('merge.count', { n: info.entries - info.duplicates })}{#if info.duplicates}
+              · {t('merge.dups', { n: info.duplicates })}{/if}
+          </p>
         {/if}
         {#each fieldsOf(id) as f (f.id)}
           <label class="map">
             <span>{f.name}{f.unit ? ` (${f.unit})` : ''}</span>
-            <select value={maps[id]?.[f.id] ?? ''} onchange={(e) => (maps[id] = { ...maps[id], [f.id]: pickValue(e) })} aria-label={t('merge.field', { name: f.name })}>
-              {#each fieldsOf(target) as tf (tf.id)}<option value={tf.id}>{tf.name}{tf.unit ? ` (${tf.unit})` : ''}</option>{/each}
+            <select
+              value={maps[id]?.[f.id] ?? ''}
+              onchange={(e) => (maps[id] = { ...maps[id], [f.id]: pickValue(e) })}
+              aria-label={t('merge.field', { name: f.name })}
+            >
+              {#each fieldsOf(target) as tf (tf.id)}<option value={tf.id}>
+                  {tf.name}{tf.unit ? ` (${tf.unit})` : ''}
+                </option>{/each}
               <option value="new">＋ {t('merge.newField')}</option>
               <option value="">✕ {t('merge.ignore')}</option>
             </select>
@@ -87,12 +113,44 @@
 </dialog>
 
 <style>
-  .targets { border: 0; padding: 0; margin: 0 0 12px; }
-  .opt { display: block; padding: 6px 0; font-weight: 700; }
-  .src { padding: 10px 12px; margin: 10px 0; }
-  .src h3 { margin: 0 0 4px; font-size: 1rem; }
-  .map { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; }
-  .note { margin: 0 0 4px; color: var(--muted); text-align: right; }
-  .note.warn { color: #b3261e; font-weight: 700; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .targets {
+    border: 0;
+    padding: 0;
+    margin: 0 0 12px;
+  }
+  .opt {
+    display: block;
+    padding: 6px 0;
+    font-weight: 700;
+  }
+  .src {
+    padding: 10px 12px;
+    margin: 10px 0;
+  }
+  .src h3 {
+    margin: 0 0 4px;
+    font-size: 1rem;
+  }
+  .map {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+  }
+  .note {
+    margin: 0 0 4px;
+    color: var(--muted);
+    text-align: right;
+  }
+  .note.warn {
+    color: #b3261e;
+    font-weight: 700;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
 </style>

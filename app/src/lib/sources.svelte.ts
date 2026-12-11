@@ -14,7 +14,6 @@ export interface SourceLook {
   label: string;
 }
 
-
 const KEY = 'lifelog.sources';
 
 function cached(): Record<string, SourceLook> {
@@ -59,13 +58,17 @@ export async function loadSources(): Promise<void> {
     api<{ calendars: { id: string; name: string; icon: string | null }[] }>('/api/v1/calendars'),
   ]);
   // A list that could not be read (offline, or not on this server) keeps what we had.
-  const keep = (prefix: string) => Object.fromEntries(Object.entries(sources.looks).filter(([k]) => k.startsWith(prefix)));
+  const keep = (prefix: string) =>
+    Object.fromEntries(Object.entries(sources.looks).filter(([k]) => k.startsWith(prefix)));
   const looks: Record<string, SourceLook> = {
     ...(a.status === 'fulfilled' ? {} : keep('forge:')),
     ...(c.status === 'fulfilled' ? {} : keep('cal:')),
   };
-  if (a.status === 'fulfilled') for (const x of a.value.accounts) looks[`forge:${x.id}`] = { icon: forgeIcon(x), label: forgeName(x, t(`forge.kind.${x.kind as ForgeKind}`)) };
-  if (c.status === 'fulfilled') for (const f of c.value.calendars) looks[`cal:${f.id}`] = { icon: f.icon?.trim() || '📆', label: f.name };
+  if (a.status === 'fulfilled')
+    for (const x of a.value.accounts)
+      looks[`forge:${x.id}`] = { icon: forgeIcon(x), label: forgeName(x, t(`forge.kind.${x.kind as ForgeKind}`)) };
+  if (c.status === 'fulfilled')
+    for (const f of c.value.calendars) looks[`cal:${f.id}`] = { icon: f.icon?.trim() || '📆', label: f.name };
   if (a.status === 'rejected' && c.status === 'rejected') return;
   sources.looks = looks;
   writeJson(KEY, looks);

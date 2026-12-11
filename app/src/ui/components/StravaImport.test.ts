@@ -1,18 +1,45 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 
-const progress = { state: 'done', done: 3, total: 3, added: 2, updated: 0, unchanged: 1, skipped: 0, no_file: 0, unreadable: 0, unreadable_names: [], trackers_created: 1, files_kept: 2, files_dropped: 0, error: null };
+const progress = {
+  state: 'done',
+  done: 3,
+  total: 3,
+  added: 2,
+  updated: 0,
+  unchanged: 1,
+  skipped: 0,
+  no_file: 0,
+  unreadable: 0,
+  unreadable_names: [],
+  trackers_created: 1,
+  files_kept: 2,
+  files_dropped: 0,
+  error: null,
+};
 const strava = vi.hoisted(() => ({
   upload: vi.fn(),
   run: vi.fn(),
   status: vi.fn(),
 }));
-vi.mock('../../lib/io/strava', async (orig) => ({ ...(await orig<typeof import('../../lib/io/strava')>()), ...strava }));
+vi.mock('../../lib/io/strava', async (orig) => ({
+  ...(await orig<typeof import('../../lib/io/strava')>()),
+  ...strava,
+}));
 vi.mock('../../lib/sync/client', () => ({ syncNow: vi.fn() }));
 import StravaImport from './StravaImport.svelte';
 
 const file = new File(['x'], 'export.zip');
-const summary = { activities: 3, with_file: 2, types: [{ type: 'Run', count: 2, with_file: 2 }, { type: 'Yoga', count: 1, with_file: 0 }], first: '2026-12-01T08:00:00Z', last: '2026-12-03T08:00:00Z' };
+const summary = {
+  activities: 3,
+  with_file: 2,
+  types: [
+    { type: 'Run', count: 2, with_file: 2 },
+    { type: 'Yoga', count: 1, with_file: 0 },
+  ],
+  first: '2026-12-01T08:00:00Z',
+  last: '2026-12-03T08:00:00Z',
+};
 
 afterEach(() => vi.clearAllMocks());
 

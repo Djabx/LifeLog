@@ -42,7 +42,12 @@ export async function makeThumb(file: File): Promise<string | null> {
 }
 
 export async function readFile(file: File): Promise<PendingFile> {
-  return { name: file.name, mime: file.type, bytes: new Uint8Array(await file.arrayBuffer()), thumb: await makeThumb(file) };
+  return {
+    name: file.name,
+    mime: file.type,
+    bytes: new Uint8Array(await file.arrayBuffer()),
+    thumb: await makeThumb(file),
+  };
 }
 
 /** The sentence for a refused attachment (the worker's `attachment:<code>` error), or the error's own text. */

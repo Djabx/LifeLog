@@ -21,7 +21,16 @@ beforeEach(() => {
     if (method === 'GET') return json({ account });
     if (method === 'PUT') {
       const b = body as Record<string, unknown>;
-      account = { username: b.username, has_token: !!b.token, games_tracker: b.games_tracker, puzzles_tracker: b.puzzles_tracker, last_sync_at: null, last_error: null, stats: null, syncing: true };
+      account = {
+        username: b.username,
+        has_token: !!b.token,
+        games_tracker: b.games_tracker,
+        puzzles_tracker: b.puzzles_tracker,
+        last_sync_at: null,
+        last_error: null,
+        stats: null,
+        syncing: true,
+      };
       return json({ account });
     }
     if (url.pathname.endsWith('/sync')) {
@@ -63,7 +72,16 @@ describe('Lichess with a server', () => {
   });
 
   it('needs a token for puzzles, reads on demand, and forgets the account', async () => {
-    account = { username: 'Alex', has_token: false, games_tracker: null, puzzles_tracker: null, last_sync_at: '2026-12-08T10:00:00Z', last_error: JSON.stringify({ code: 'lichess.unknown_user', args: {}, text: 'Lichess ne connaît pas ce nom' }), stats: { games: 3, puzzles: 0, added: 2 }, syncing: false };
+    account = {
+      username: 'Alex',
+      has_token: false,
+      games_tracker: null,
+      puzzles_tracker: null,
+      last_sync_at: '2026-12-08T10:00:00Z',
+      last_error: JSON.stringify({ code: 'lichess.unknown_user', args: {}, text: 'Lichess ne connaît pas ce nom' }),
+      stats: { games: 3, puzzles: 0, added: 2 },
+      syncing: false,
+    };
     const { user } = await open();
     expect(await screen.findByText(/Alex · read every 30 min/)).toBeInTheDocument();
     expect(screen.getByText(/3 game\(s\), 0 puzzle\(s\) read, 2 added/)).toBeInTheDocument();

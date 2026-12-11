@@ -130,7 +130,14 @@ export class Collector {
       if (w.distanceKm !== null) values.distance = round(w.distanceKm);
       if (w.durationMin !== null) values.duration = round(w.durationMin);
       if (w.energyKcal !== null) values.energy = Math.round(w.energyKcal);
-      return { uid: `workout|${w.activity}|${w.start}|${w.end}|${w.source}`, start: w.start, end: w.end, tz: w.tz, values, note: null };
+      return {
+        uid: `workout|${w.activity}|${w.start}|${w.end}|${w.source}`,
+        start: w.start,
+        end: w.end,
+        tz: w.tz,
+        values,
+        note: null,
+      };
     });
     return { entries, ignored: 0 };
   }
@@ -151,7 +158,15 @@ export class Collector {
     let ignored = 0;
     for (const e of by.values()) {
       if (e.sys === undefined || e.dia === undefined) ignored++;
-      else entries.push({ uid: `bp|${e.start}|${e.source}`, start: e.start, end: null, tz: e.tz, values: { systolic: e.sys, diastolic: e.dia }, note: null });
+      else
+        entries.push({
+          uid: `bp|${e.start}|${e.source}`,
+          start: e.start,
+          end: null,
+          tz: e.tz,
+          values: { systolic: e.sys, diastolic: e.dia },
+          note: null,
+        });
     }
     return { entries, ignored };
   }
@@ -174,7 +189,14 @@ export class Collector {
       return {
         entries: list.map((r) => {
           const n = normalize(num(r.value)!, r.unit);
-          return { uid: `q|${r.type}|${r.start}|${r.end}|${r.source}`, start: r.start, end: null, tz: r.tz, values: { value: round(n.value) }, note: null };
+          return {
+            uid: `q|${r.type}|${r.start}|${r.end}|${r.source}`,
+            start: r.start,
+            end: null,
+            tz: r.tz,
+            values: { value: round(n.value) },
+            note: null,
+          };
         }),
         ignored: 0,
       };
@@ -204,7 +226,14 @@ export class Collector {
         value = all.reduce((s, x) => s + x.sum, 0) / all.reduce((s, x) => s + x.n, 0);
       }
       const tz = all[0].at.tz;
-      entries.push({ uid: `day|${key}|${day}`, start: noon(day, tz), end: null, tz, values: { value: round(value) }, note: null });
+      entries.push({
+        uid: `day|${key}|${day}`,
+        start: noon(day, tz),
+        end: null,
+        tz,
+        values: { value: round(value) },
+        note: null,
+      });
     }
     return { entries, ignored };
   }
@@ -223,14 +252,22 @@ function noon(day: string, tz: number): string {
  * Watch if there is one, else from the source that recorded the most.
  */
 export function sleepNights(records: HealthRecord[]): Collected {
-  interface Night { start: number; end: number; tz: number; source: string; asleepMs: number }
+  interface Night {
+    start: number;
+    end: number;
+    tz: number;
+    source: string;
+    asleepMs: number;
+  }
   const bySource = new Map<string, HealthRecord[]>();
   for (const r of records) bySource.set(r.source, [...(bySource.get(r.source) ?? []), r]);
   const nights: Night[] = [];
   for (const [source, list] of bySource) {
     const asleep = list.filter((r) => isSleepAsleep(r.value));
     const used = asleep.length ? asleep : list.filter((r) => isSleepInBed(r.value));
-    const segs = used.map((r) => ({ s: Date.parse(r.start), e: Date.parse(r.end), tz: r.tz })).sort((a, b) => a.s - b.s);
+    const segs = used
+      .map((r) => ({ s: Date.parse(r.start), e: Date.parse(r.end), tz: r.tz }))
+      .sort((a, b) => a.s - b.s);
     let cur: Night | null = null;
     for (const g of segs) {
       if (cur && g.s - cur.end <= GAP_MS) {

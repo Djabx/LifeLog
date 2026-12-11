@@ -2,7 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./sync/client', () => ({ api: vi.fn() }));
 
-const account = (over: object) => ({ id: 'a1', kind: 'github', base_url: 'https://github.com', login: 'alex', name: null, icon: null, emails: [], created_at: '', ...over });
+const account = (over: object) => ({
+  id: 'a1',
+  kind: 'github',
+  base_url: 'https://github.com',
+  login: 'alex',
+  name: null,
+  icon: null,
+  emails: [],
+  created_at: '',
+  ...over,
+});
 
 describe('sources', () => {
   beforeEach(() => {
@@ -20,7 +30,10 @@ describe('sources', () => {
     let rows: { id: string; name: string | null; icon: string | null }[] = [];
     vi.spyOn(db, 'write').mockImplementation((async (_m: string, ...a: unknown[]) => {
       calls.push(a);
-      rows = [...rows.filter((r) => r.id !== a[0]), { id: String(a[0]), name: a[1] as string | null, icon: a[2] as string | null }];
+      rows = [
+        ...rows.filter((r) => r.id !== a[0]),
+        { id: String(a[0]), name: a[1] as string | null, icon: a[2] as string | null },
+      ];
     }) as never);
     vi.spyOn(db, 'call').mockImplementation((async () => rows) as never);
     const { setLook, lookOf, chosenLook, loadSources } = await import('./sources.svelte');
@@ -42,8 +55,18 @@ describe('sources', () => {
     const { api } = await import('./sync/client');
     vi.mocked(api).mockImplementation((async (path: string) =>
       path === '/api/v1/forge-accounts'
-        ? { accounts: [account({}), account({ id: 'a2', name: 'Maison', icon: '🏡', kind: 'forgejo', base_url: 'https://git.example.org' })] }
-        : { calendars: [{ id: 'f1', name: 'Concerts', icon: '🎸' }, { id: 'f2', name: 'Perso', icon: null }] }) as never);
+        ? {
+            accounts: [
+              account({}),
+              account({ id: 'a2', name: 'Maison', icon: '🏡', kind: 'forgejo', base_url: 'https://git.example.org' }),
+            ],
+          }
+        : {
+            calendars: [
+              { id: 'f1', name: 'Concerts', icon: '🎸' },
+              { id: 'f2', name: 'Perso', icon: null },
+            ],
+          }) as never);
     const { loadSources, lookOf } = await import('./sources.svelte');
     expect(lookOf('forge:a1')).toBeUndefined();
     await loadSources();

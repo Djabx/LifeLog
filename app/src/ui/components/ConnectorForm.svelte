@@ -14,10 +14,16 @@
     values = $bindable({}),
     stored = {},
     valid = $bindable(false),
-  }: { form: Form; values: Record<string, string | boolean>; stored?: Record<string, boolean>; valid?: boolean } = $props();
+  }: {
+    form: Form;
+    values: Record<string, string | boolean>;
+    stored?: Record<string, boolean>;
+    valid?: boolean;
+  } = $props();
 
   const text = (k: string | undefined) => (k ? t(k as Key) : '');
-  const has = (key: string) => (typeof values[key] === 'string' && (values[key] as string).trim() !== '') || !!stored[key];
+  const has = (key: string) =>
+    (typeof values[key] === 'string' && (values[key] as string).trim() !== '') || !!stored[key];
 
   /** The checkboxes that are on but wait for a secret that is missing. */
   const missing = $derived(form.fields.filter((f) => f.needs && values[f.key] === true && !has(f.needs.field)));
@@ -35,7 +41,11 @@
   {#if form.intro}<p class="small muted" style="margin-top:0">{text(form.intro)}</p>{/if}
   {#each form.fields as f (f.key)}
     {#if f.type === 'checkbox'}
-      <label class="check"><input type="checkbox" bind:checked={values[f.key] as boolean} /> {f.icon ?? ''} {text(f.label)}</label>
+      <label class="check">
+        <input type="checkbox" bind:checked={values[f.key] as boolean} />
+        {f.icon ?? ''}
+        {text(f.label)}
+      </label>
     {:else}
       <label class="field">
         <span>{text(f.label)}</span>
@@ -61,6 +71,14 @@
 </div>
 
 <style>
-  .connector-form { display: grid; gap: 6px; }
-  .check { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .connector-form {
+    display: grid;
+    gap: 6px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0;
+  }
 </style>

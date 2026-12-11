@@ -26,7 +26,11 @@
       "extra-files": [
         { "type": "json", "path": "app/package.json", "jsonpath": "$.version" },
         { "type": "generic", "path": "app/src/lib/db/store.ts" },
-        { "type": "toml", "path": "server/Cargo.toml", "jsonpath": "$.package.version" },
+        {
+          "type": "toml",
+          "path": "server/Cargo.toml",
+          "jsonpath": "$.package.version"
+        },
         {
           "type": "toml",
           "path": "server/Cargo.lock",

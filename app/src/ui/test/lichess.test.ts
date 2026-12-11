@@ -5,7 +5,16 @@ import { loadApp } from '../../test/app.svelte';
 import { rawApi } from '../../test/db';
 
 const game = (id: string, winner: 'white' | 'black') =>
-  JSON.stringify({ id, speed: 'blitz', variant: 'standard', createdAt: Date.parse('2026-12-01T10:00:00Z'), lastMoveAt: Date.parse('2026-12-01T10:05:00Z'), status: 'mate', winner, players: { white: { user: { name: 'Alex', id: 'alex' } }, black: { user: { name: 'B', id: 'b' } } } });
+  JSON.stringify({
+    id,
+    speed: 'blitz',
+    variant: 'standard',
+    createdAt: Date.parse('2026-12-01T10:00:00Z'),
+    lastMoveAt: Date.parse('2026-12-01T10:05:00Z'),
+    status: 'mate',
+    winner,
+    players: { white: { user: { name: 'Alex', id: 'alex' } }, black: { user: { name: 'B', id: 'b' } } },
+  });
 
 async function open() {
   const user = userEvent.setup();
@@ -37,7 +46,10 @@ describe('Lichess in Settings', () => {
   });
 
   it('needs a token for puzzles, and says what Lichess refused', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 401 })),
+    );
     const { user } = await open();
     await user.type(screen.getByLabelText('Lichess username'), 'Alex');
     expect(screen.getAllByRole('button', { name: 'Read what is new' })[1]).toBeDisabled();
@@ -55,7 +67,10 @@ describe('accounts panel without a server', () => {
   beforeEach(() => localStorage.clear());
 
   it('says what a device can read alone, keeps the Lichess account in view, and hides the add button once it is set', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('')));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('')),
+    );
     const { user } = await open();
     expect(screen.getByText(/Calendars and forges need a LifeLog server/)).toBeInTheDocument();
     expect(screen.getByText(/the account and its token stay on this device/)).toBeInTheDocument();
@@ -71,7 +86,11 @@ describe('accounts panel without a server', () => {
     const user = userEvent.setup();
     await loadApp('#/settings');
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
-    const expanded = () => screen.getAllByRole('button').filter((b) => b.getAttribute('aria-expanded') === 'true').map((b) => b.textContent ?? '');
+    const expanded = () =>
+      screen
+        .getAllByRole('button')
+        .filter((b) => b.getAttribute('aria-expanded') === 'true')
+        .map((b) => b.textContent ?? '');
     expect(expanded().some((t) => /External accounts/.test(t))).toBe(true);
     await user.click(screen.getByRole('button', { name: /^Session/ }));
     expect(expanded().some((t) => /External accounts/.test(t))).toBe(false);

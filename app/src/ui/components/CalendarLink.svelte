@@ -18,7 +18,8 @@
    * the general settings, or added here) read by the server (server mode), or an .ics file
    * imported on this device (always).
    */
-  let { tracker, onfeeds, onlinked }: { tracker: Tracker; onfeeds?: (names: string[]) => void; onlinked?: () => void } = $props();
+  let { tracker, onfeeds, onlinked }: { tracker: Tracker; onfeeds?: (names: string[]) => void; onlinked?: () => void } =
+    $props();
 
   interface Feed {
     id: string;
@@ -76,12 +77,13 @@
     }
   });
 
-
   async function loadFeeds() {
     try {
       const [r, a] = await Promise.all([
         api<{ calendars: Feed[] }>('/api/v1/calendars'),
-        api<{ accounts: CaldavAccount[] }>('/api/v1/caldav-accounts').catch(() => ({ accounts: [] as CaldavAccount[] })),
+        api<{ accounts: CaldavAccount[] }>('/api/v1/caldav-accounts').catch(() => ({
+          accounts: [] as CaldavAccount[],
+        })),
       ]);
       accounts = a.accounts;
       if (accountId && !accounts.some((x) => x.id === accountId)) {
@@ -183,10 +185,19 @@
       doing = t('cal.linking');
       // The server only knows trackers it has received.
       await syncNow();
-      const name = source === 'caldav' ? chosen?.name : preview?.name || new URL(url.trim().replace(/^webcals?:/i, 'https:')).hostname;
+      const name =
+        source === 'caldav'
+          ? chosen?.name
+          : preview?.name || new URL(url.trim().replace(/^webcals?:/i, 'https:')).hostname;
       await api('/api/v1/calendars', {
         method: 'POST',
-        json: { tracker_id: tracker.id, source: sourceBody(), name, include_past: includePast, title_filter: filter.trim() || null },
+        json: {
+          tracker_id: tracker.id,
+          source: sourceBody(),
+          name,
+          include_past: includePast,
+          title_filter: filter.trim() || null,
+        },
       });
       await syncNow();
       doing = '';
@@ -262,7 +273,9 @@
       upcoming: up.length,
       past: evs.length - up.length,
       first_at: evs[0]?.start ?? null,
-      next: up.slice(0, 3).map((e) => ({ title: e.summary, location: e.location, start: e.start, end: e.end, all_day: e.all_day })),
+      next: up
+        .slice(0, 3)
+        .map((e) => ({ title: e.summary, location: e.location, start: e.start, end: e.end, all_day: e.all_day })),
     };
   }
 
@@ -303,24 +316,45 @@
   {#each feeds as f (f.id)}
     <div class="feed">
       <div class="head">
-        <span aria-hidden="true">{lookOf(`cal:${f.id}`)?.icon || f.icon || '📆'}</span> <b>{shown(f)}</b> <span class="pill">{t(`cal.kind.${f.kind}`)}</span>
+        <span aria-hidden="true">{lookOf(`cal:${f.id}`)?.icon || f.icon || '📆'}</span> <b>{shown(f)}</b>
+        <span class="pill">{t(`cal.kind.${f.kind}`)}</span>
         <div class="small muted hint">{f.hint}</div>
       </div>
       {#if f.last_error}<div class="banner warn small">{lastError(f.last_error)}</div>{/if}
       <div class="small muted">
-        {f.last_sync_at ? t('cal.lastSync', { when: fmtRelative(Date.parse(f.last_sync_at), clock.now) }) : t('cal.neverSynced')}
+        {f.last_sync_at
+          ? t('cal.lastSync', { when: fmtRelative(Date.parse(f.last_sync_at), clock.now) })
+          : t('cal.neverSynced')}
         {#if f.stats}· {t('cal.stats', { upcoming: f.stats.upcoming, past: f.stats.past })}{/if}
       </div>
       {#if f.stats?.erased}<div class="small muted">🕳️ {t('erased.cal', { n: f.stats.erased })}</div>{/if}
       <div class="small muted">{t('cal.every')}</div>
       {#if looking === f.id}
-        <SourceLookForm name={chosenLook(`cal:${f.id}`)?.name ?? null} icon={chosenLook(`cal:${f.id}`)?.icon ?? null} defaultName={f.name} defaultIcon="📆" onsave={(n, i) => saveLook(f, n, i)} oncancel={() => (looking = null)} />
+        <SourceLookForm
+          name={chosenLook(`cal:${f.id}`)?.name ?? null}
+          icon={chosenLook(`cal:${f.id}`)?.icon ?? null}
+          defaultName={f.name}
+          defaultIcon="📆"
+          onsave={(n, i) => saveLook(f, n, i)}
+          oncancel={() => (looking = null)}
+        />
       {/if}
       <div class="row">
         <button type="button" class="btn small" disabled={busy} onclick={() => syncFeed(f)}>{t('cal.syncNow')}</button>
-        <button type="button" class="btn small" aria-expanded={looking === f.id} onclick={() => (looking = looking === f.id ? null : f.id)}>🎨 {t('look.edit')}</button>
-        <button type="button" class="btn small" disabled={busy} onclick={() => reimport(f)}>♻️ {t('reimport.button')}</button>
-        <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(f)}>{t('cal.unlink')}</button>
+        <button
+          type="button"
+          class="btn small"
+          aria-expanded={looking === f.id}
+          onclick={() => (looking = looking === f.id ? null : f.id)}
+        >
+          🎨 {t('look.edit')}
+        </button>
+        <button type="button" class="btn small" disabled={busy} onclick={() => reimport(f)}>
+          ♻️ {t('reimport.button')}
+        </button>
+        <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(f)}>
+          {t('cal.unlink')}
+        </button>
       </div>
     </div>
   {/each}
@@ -339,9 +373,19 @@
     {:else if source === 'link'}
       <label class="field">
         <span>{t('cal.link.url')}</span>
-        <input type="text" class="mono" bind:value={url} oninput={reset} placeholder="webcal://…" autocomplete="off" spellcheck="false" />
+        <input
+          type="text"
+          class="mono"
+          bind:value={url}
+          oninput={reset}
+          placeholder="webcal://…"
+          autocomplete="off"
+          spellcheck="false"
+        />
       </label>
-      <button type="button" class="linkish small" aria-expanded={showHelp} onclick={() => (showHelp = !showHelp)}>{t('cal.link.help')}</button>
+      <button type="button" class="linkish small" aria-expanded={showHelp} onclick={() => (showHelp = !showHelp)}>
+        {t('cal.link.help')}
+      </button>
       {#if showHelp}
         <ol class="steps small">
           <li>{t('cal.link.step1')}</li>
@@ -354,13 +398,18 @@
     {:else if source === 'caldav'}
       {#if newAccount || !accounts.length}
         <p class="small muted">{t(accounts.length ? 'cal.dav.newAccountHelp' : 'cal.dav.firstAccountHelp')}</p>
-        <CaldavAccountForm oncreated={accountAdded} oncancel={accounts.length ? () => (newAccount = false) : undefined} />
+        <CaldavAccountForm
+          oncreated={accountAdded}
+          oncancel={accounts.length ? () => (newAccount = false) : undefined}
+        />
       {:else}
         <div class="field">
           <span>{t('cal.dav.account')}</span>
           <div class="segmented" role="group" aria-label={t('cal.dav.account')}>
             {#each accounts as a (a.id)}
-              <button type="button" aria-pressed={accountId === a.id} onclick={() => chooseAccount(a)}>{accountName(a)}</button>
+              <button type="button" aria-pressed={accountId === a.id} onclick={() => chooseAccount(a)}>
+                {accountName(a)}
+              </button>
             {/each}
             <button type="button" onclick={() => (newAccount = true)}>＋ {t('forge.newAccount')}</button>
           </div>
@@ -384,7 +433,9 @@
       {/if}
     {:else}
       <p class="small muted">{t('cal.file.help')}</p>
-      <label class="btn file">{t('cal.file.pick')}<input type="file" accept=".ics,text/calendar" onchange={readFile} /></label>
+      <label class="btn file">
+        {t('cal.file.pick')}<input type="file" accept=".ics,text/calendar" onchange={readFile} />
+      </label>
       {#if file}<span class="small muted"> {file.name}</span>{/if}
     {/if}
 
@@ -395,64 +446,159 @@
       </label>
       <label class="field">
         <span>{t('cal.filter')}</span>
-        <input type="text" bind:value={filter} placeholder={t('cal.filterPlaceholder')} oninput={() => (source === 'file' ? filePreview() : reset())} />
+        <input
+          type="text"
+          bind:value={filter}
+          placeholder={t('cal.filterPlaceholder')}
+          oninput={() => (source === 'file' ? filePreview() : reset())}
+        />
       </label>
 
       <div bind:this={result} class="result">
-      {#if doing}<p class="small muted doing" role="status">⏳ {doing}</p>{/if}
-      {#if error}<p class="banner warn small" role="alert">{error}</p>{/if}
+        {#if doing}<p class="small muted doing" role="status">⏳ {doing}</p>{/if}
+        {#if error}<p class="banner warn small" role="alert">{error}</p>{/if}
 
-      {#if preview}
-        <div class="banner small preview">
-          {t('cal.found', { name: preview.name ?? chosen?.name ?? '' })}<br />
-          <b>{t('cal.counts', { total: preview.total, upcoming: preview.upcoming, past: preview.past })}</b>
-          {#if preview.first_at}{t('cal.since', { date: fmtDate(preview.first_at) })}{/if}
+        {#if preview}
+          <div class="banner small preview">
+            {t('cal.found', { name: preview.name ?? chosen?.name ?? '' })}<br />
+            <b>{t('cal.counts', { total: preview.total, upcoming: preview.upcoming, past: preview.past })}</b>
+            {#if preview.first_at}{t('cal.since', { date: fmtDate(preview.first_at) })}{/if}
+          </div>
+          {#if preview.next.length}
+            <div class="small muted label">{t('cal.upcoming')}</div>
+            {#each preview.next as b, i (i)}
+              <div class="ev">
+                <b>{b.title}</b>{#if b.location}{' · '}{b.location}{/if}<br /><span class="small muted">{when(b)}</span>
+              </div>
+            {/each}
+          {/if}
+          <p class="small muted">{t('cal.notePreview')}</p>
+        {/if}
+
+        <div class="row end">
+          {#if source === 'file'}
+            <button type="button" class="btn primary" disabled={busy || !file} onclick={importFile}>
+              {t('cal.file.do')}
+            </button>
+          {:else if preview}
+            <button type="button" class="btn primary" disabled={busy} onclick={link}>{t('cal.link.do')}</button>
+          {:else if source === 'link'}
+            <button type="button" class="btn primary" disabled={busy || !url.trim()} onclick={check}>
+              {t('cal.check')}
+            </button>
+          {:else if chosen}
+            <button type="button" class="btn primary" disabled={busy} onclick={check}>{t('cal.check')}</button>
+          {/if}
         </div>
-        {#if preview.next.length}
-          <div class="small muted label">{t('cal.upcoming')}</div>
-          {#each preview.next as b, i (i)}
-            <div class="ev"><b>{b.title}</b>{#if b.location}{' · '}{b.location}{/if}<br /><span class="small muted">{when(b)}</span></div>
-          {/each}
-        {/if}
-        <p class="small muted">{t('cal.notePreview')}</p>
-      {/if}
-
-      <div class="row end">
-        {#if source === 'file'}
-          <button type="button" class="btn primary" disabled={busy || !file} onclick={importFile}>{t('cal.file.do')}</button>
-        {:else if preview}
-          <button type="button" class="btn primary" disabled={busy} onclick={link}>{t('cal.link.do')}</button>
-        {:else if source === 'link'}
-          <button type="button" class="btn primary" disabled={busy || !url.trim()} onclick={check}>{t('cal.check')}</button>
-        {:else if chosen}
-          <button type="button" class="btn primary" disabled={busy} onclick={check}>{t('cal.check')}</button>
-        {/if}
-      </div>
       </div>
     {/if}
   {/if}
 </div>
 
 <style>
-  .cal { display: grid; gap: 12px; }
-  .row { flex-wrap: wrap; }
-  .intro { margin: 0; }
-  .feed { display: grid; gap: 6px; background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px 14px; }
-  .hint { font-family: ui-monospace, monospace; font-size: 0.8rem; overflow-wrap: anywhere; }
-  .pill { display: inline-block; padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, #0090ff 15%, var(--surface)); color: #0a6dc2; font-size: 0.75rem; font-weight: 700; }
-  .mono { font-family: ui-monospace, monospace; font-size: 0.9rem; }
-  .field { margin-bottom: 0; }
-  .linkish { justify-self: start; border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
-  .steps { margin: 0; padding-left: 22px; display: grid; gap: 4px; }
-  .banner { margin: 0; }
-  .toggle { display: flex; align-items: center; gap: 12px; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 10px; }
-  .toggle input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
-  .end { justify-content: flex-end; }
-  .file { position: relative; overflow: hidden; justify-self: start; }
-  .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-  .ev { padding: 6px 0; border-bottom: 1px solid var(--border); }
-  .label { font-weight: 700; }
-  .result { display: grid; gap: 12px; }
-  .doing { margin: 0; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .cal {
+    display: grid;
+    gap: 12px;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  .intro {
+    margin: 0;
+  }
+  .feed {
+    display: grid;
+    gap: 6px;
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+  }
+  .hint {
+    font-family: ui-monospace, monospace;
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+  .pill {
+    display: inline-block;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, #0090ff 15%, var(--surface));
+    color: #0a6dc2;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .mono {
+    font-family: ui-monospace, monospace;
+    font-size: 0.9rem;
+  }
+  .field {
+    margin-bottom: 0;
+  }
+  .linkish {
+    justify-self: start;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--accent);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .steps {
+    margin: 0;
+    padding-left: 22px;
+    display: grid;
+    gap: 4px;
+  }
+  .banner {
+    margin: 0;
+  }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+  .toggle input {
+    width: 22px;
+    height: 22px;
+    accent-color: var(--accent);
+    flex: none;
+  }
+  .end {
+    justify-content: flex-end;
+  }
+  .file {
+    position: relative;
+    overflow: hidden;
+    justify-self: start;
+  }
+  .file input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .ev {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .label {
+    font-weight: 700;
+  }
+  .result {
+    display: grid;
+    gap: 12px;
+  }
+  .doing {
+    margin: 0;
+  }
+  .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 6px;
+  }
 </style>

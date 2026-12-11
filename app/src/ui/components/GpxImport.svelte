@@ -5,7 +5,15 @@
   import { fmtDateTime, fmtNumber, humanDuration, t, tOr } from '../../lib/i18n/index.svelte';
   import { newTracker } from '../../lib/health/plan';
   import { gunzip } from '../../lib/io/fit';
-  import { matchTraceFields, readTraceFile, TRACE_SLOTS, traceItems, type FieldTarget, type TraceFileInfo, type TraceSlot } from '../../lib/io/trace-import';
+  import {
+    matchTraceFields,
+    readTraceFile,
+    TRACE_SLOTS,
+    traceItems,
+    type FieldTarget,
+    type TraceFileInfo,
+    type TraceSlot,
+  } from '../../lib/io/trace-import';
   import type { Key } from '../../lib/i18n/fr';
 
   /**
@@ -25,9 +33,7 @@
 
   /** For an existing tracker: which of its fields take which value. */
   const mapping = $derived(matchTraceFields(target ? app.fields.filter((f) => f.tracker_id === target) : []));
-  const mapped = $derived(
-    TRACE_SLOTS.map((s) => ({ s, field: app.fields.find((f) => f.id === mapping[s.id]?.id) })),
-  );
+  const mapped = $derived(TRACE_SLOTS.map((s) => ({ s, field: app.fields.find((f) => f.id === mapping[s.id]?.id) })));
   const sorted = $derived([...infos].sort((a, b) => a.start - b.start));
   const NAME = /course|run|sortie|rando|v[ée]lo|marche|trace|trail|bike|hike/i;
 
@@ -65,7 +71,11 @@
       if (!trackerId) {
         const spec = newTracker('workout:HKWorkoutActivityTypeRunning', newName.trim() || t('trace.newName'));
         spec.tracker.icon = '🗺️';
-        const saved = await db.write('saveTracker', spec.tracker, TRACE_SLOTS.map((s) => ({ name: slotName(s.id, s.name), unit: s.unit })));
+        const saved = await db.write(
+          'saveTracker',
+          spec.tracker,
+          TRACE_SLOTS.map((s) => ({ name: slotName(s.id, s.name), unit: s.unit })),
+        );
         trackerId = saved.id;
         const created = await db.call('listFields', saved.id);
         const one = (i: number) => (created[i] ? { id: created[i].id, factor: 1 } : null);
@@ -84,11 +94,17 @@
         const file = info && bytesOf.get(info.uid);
         if (!file || !info) continue;
         // A compressed trace is attached inflated (inflated again here, rather than kept in memory for the whole list).
-        const toAttach = info.gz ? new File([(await gunzip(new Uint8Array(await file.arrayBuffer()))) as unknown as BlobPart], info.name) : file;
+        const toAttach = info.gz
+          ? new File([(await gunzip(new Uint8Array(await file.arrayBuffer()))) as unknown as BlobPart], info.name)
+          : file;
         await attachAll(r.id, [await readFile(toAttach)]);
       }
       const n = (s: string) => result.filter((r) => r.status === s).length;
-      toast(t('trace.done', { added: n('added'), updated: n('updated'), unchanged: n('unchanged'), skipped: n('skipped') }), { icon: '🗺️' }, 8000);
+      toast(
+        t('trace.done', { added: n('added'), updated: n('updated'), unchanged: n('unchanged'), skipped: n('skipped') }),
+        { icon: '🗺️' },
+        8000,
+      );
       onclose();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), {}, 8000);
@@ -121,14 +137,17 @@
           {/each}
         </ul>
       {:else}
-        <label class="field"><span>{t('trace.newNameLabel')}</span><input type="text" bind:value={newName} maxlength="80" /></label>
+        <label class="field">
+          <span>{t('trace.newNameLabel')}</span><input type="text" bind:value={newName} maxlength="80" />
+        </label>
       {/if}
       <ul class="list">
         {#each sorted as f (f.uid)}
           <li>
             <b>{f.title ?? f.name}</b>
             <span class="small muted">
-              {fmtDateTime(f.start)}{f.guessed ? ` (${t('trace.guessed')})` : ''} · {fmtNumber(f.distanceKm, 1)} {t('track.km')}{#if f.minutes != null}{' · '}{humanDuration(0, f.minutes * 60000)}{/if}
+              {fmtDateTime(f.start)}{f.guessed ? ` (${t('trace.guessed')})` : ''} · {fmtNumber(f.distanceKm, 1)}
+              {t('track.km')}{#if f.minutes != null}{' · '}{humanDuration(0, f.minutes * 60000)}{/if}
             </span>
           </li>
         {/each}
@@ -146,8 +165,26 @@
 </section>
 
 <style>
-  .map { margin: 0; padding-left: 16px; }
-  .gpx { display: flex; flex-direction: column; gap: 8px; }
-  .list { max-height: 40vh; overflow: auto; padding: 0; list-style: none; margin: 0; }
-  .list li { display: flex; flex-direction: column; padding: 6px 0; border-bottom: 1px solid var(--border, #eee); }
+  .map {
+    margin: 0;
+    padding-left: 16px;
+  }
+  .gpx {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .list {
+    max-height: 40vh;
+    overflow: auto;
+    padding: 0;
+    list-style: none;
+    margin: 0;
+  }
+  .list li {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border, #eee);
+  }
 </style>

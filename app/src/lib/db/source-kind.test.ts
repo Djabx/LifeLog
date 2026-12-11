@@ -4,32 +4,74 @@ import { connectorsOf } from '../connectors/manifest';
 import fixtures from '../connectors/fixtures/ids.json';
 import { memorySql } from '../../test/sqlite';
 
-const tracker = { name: 'T', icon: null, color: null, polarity: 'neutral' as const, display_mode: 'frequency' as const, goal_kind: null, goal_count: null, goal_period: null };
+const tracker = {
+  name: 'T',
+  icon: null,
+  color: null,
+  polarity: 'neutral' as const,
+  display_mode: 'frequency' as const,
+  goal_kind: null,
+  goal_count: null,
+  goal_period: null,
+};
 
 async function withSources(sources: (string | null)[]) {
   const sql = await memorySql();
   const s = new Store(sql);
   const t = s.saveTracker(tracker, []);
   for (const [i, source] of sources.entries()) {
-    sql.run('INSERT INTO event (id, tracker_id, occurred_at, tz_offset, source, created_at, updated_at, device_id) VALUES (?, ?, ?, 0, ?, ?, ?, ?)', [`e${String(i).padStart(2, '0')}`, t.id, '2026-12-01T10:00:00.000Z', source, '2026-12-01T10:00:00.000Z', '2026-12-01T10:00:00.000Z', 'd']);
+    sql.run(
+      'INSERT INTO event (id, tracker_id, occurred_at, tz_offset, source, created_at, updated_at, device_id) VALUES (?, ?, ?, 0, ?, ?, ?, ?)',
+      [
+        `e${String(i).padStart(2, '0')}`,
+        t.id,
+        '2026-12-01T10:00:00.000Z',
+        source,
+        '2026-12-01T10:00:00.000Z',
+        '2026-12-01T10:00:00.000Z',
+        'd',
+      ],
+    );
   }
   return { sql, s, t };
 }
 
 describe('event.source_kind', () => {
-  it('says the same as the connectors\' rules, for every real source shape', async () => {
-    const odd = [{ trace: 5, uid: 'u' }, { trace: 'gpx' }, { lichess: 'x', uid: 'u' }, { sha: 1, forge: 2 }, { health: 5, uid: 'u', cal: 'x' }, { uid: 'u', feed: 'f', trace: 'gpx' }, { lichess: 'game', trace: 'gpx', uid: 'u' }];
-    const raws = [...fixtures.sources.map((x) => JSON.stringify(x.source)), ...odd.map((x) => JSON.stringify(x)), null, 'not json', '"text"', '{"note":"x"}'];
+  it("says the same as the connectors' rules, for every real source shape", async () => {
+    const odd = [
+      { trace: 5, uid: 'u' },
+      { trace: 'gpx' },
+      { lichess: 'x', uid: 'u' },
+      { sha: 1, forge: 2 },
+      { health: 5, uid: 'u', cal: 'x' },
+      { uid: 'u', feed: 'f', trace: 'gpx' },
+      { lichess: 'game', trace: 'gpx', uid: 'u' },
+    ];
+    const raws = [
+      ...fixtures.sources.map((x) => JSON.stringify(x.source)),
+      ...odd.map((x) => JSON.stringify(x)),
+      null,
+      'not json',
+      '"text"',
+      '{"note":"x"}',
+    ];
     const { sql } = await withSources(raws);
-    const kinds = sql.all<{ source: string | null; source_kind: string | null }>('SELECT source, source_kind FROM event ORDER BY id');
+    const kinds = sql.all<{ source: string | null; source_kind: string | null }>(
+      'SELECT source, source_kind FROM event ORDER BY id',
+    );
     expect(kinds.map((r) => r.source_kind)).toEqual(raws.map((r) => connectorsOf(r)[0]?.id ?? null));
   });
 
   it('is indexed and keeps the other sources of a merged outing in source_also', async () => {
-    const { sql } = await withSources([JSON.stringify({ trace: 'fit', uid: 'strava:1', from: 'strava', also: ['health'] })]);
+    const { sql } = await withSources([
+      JSON.stringify({ trace: 'fit', uid: 'strava:1', from: 'strava', also: ['health'] }),
+    ]);
     const [r] = sql.all<{ source_kind: string; source_also: string }>('SELECT source_kind, source_also FROM event');
     expect(r).toEqual({ source_kind: 'strava', source_also: '["health"]' });
-    const plan = sql.all<{ detail: string }>("EXPLAIN QUERY PLAN SELECT id FROM event WHERE source_kind = 'strava'").map((p) => p.detail).join(' ');
+    const plan = sql
+      .all<{ detail: string }>("EXPLAIN QUERY PLAN SELECT id FROM event WHERE source_kind = 'strava'")
+      .map((p) => p.detail)
+      .join(' ');
     expect(plan).toContain('event_by_source_kind');
   });
 

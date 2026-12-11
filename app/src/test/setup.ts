@@ -9,7 +9,16 @@ beforeEach(() => void vi.stubGlobal('Worker', FakeWorker));
 // jsdom has neither of these.
 if (!window.matchMedia) {
   window.matchMedia = (query: string) =>
-    ({ matches: false, media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }) as MediaQueryList;
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    }) as MediaQueryList;
 }
 window.scrollTo = () => {};
 
@@ -30,7 +39,13 @@ if (!HTMLDialogElement.prototype.showModal) {
 // Svelte transitions use the Web Animations API, which jsdom lacks: finish them at once.
 if (!Element.prototype.animate) {
   Element.prototype.animate = function () {
-    const a = { onfinish: null as null | (() => void), cancel() {}, finish() {}, currentTime: 0, playState: 'finished' };
+    const a = {
+      onfinish: null as null | (() => void),
+      cancel() {},
+      finish() {},
+      currentTime: 0,
+      playState: 'finished',
+    };
     queueMicrotask(() => a.onfinish?.());
     return a as unknown as Animation;
   };

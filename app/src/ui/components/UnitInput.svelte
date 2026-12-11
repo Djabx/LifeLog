@@ -40,5 +40,9 @@
 </div>
 
 <style>
-  .unit { display: grid; gap: 4px; width: 130px; }
+  .unit {
+    display: grid;
+    gap: 4px;
+    width: 130px;
+  }
 </style>
