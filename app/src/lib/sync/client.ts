@@ -196,6 +196,8 @@ export interface MergedLinks {
   moved: number;
   duplicates: number;
   skipped: number;
+  /** What moved, to put it back when the merge is undone. */
+  moves: { table: string; col: string; id: string; from: string }[];
 }
 
 /**
@@ -206,6 +208,12 @@ export async function mergeLinks(target: string, sources: string[]): Promise<Mer
   if (sync.mode !== 'server' || !sync.user) return null;
   await syncNow();
   return api<MergedLinks>('/api/v1/trackers/merge-links', { method: 'POST', json: { target, sources } });
+}
+
+/** Puts the links a merge moved back where they were (the merge was undone). */
+export async function unmergeLinks(target: string, moves: MergedLinks['moves']): Promise<void> {
+  if (!moves.length || sync.mode !== 'server' || !sync.user) return;
+  await api('/api/v1/trackers/unmerge-links', { method: 'POST', json: { target, moves } });
 }
 
 /** Starts a sync (only one at a time; reruns if requested meanwhile). */

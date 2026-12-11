@@ -372,12 +372,21 @@ describe('home screen', () => {
     const server = new FakeServer();
     server.install();
     const asked: unknown[] = [];
+    const unmerged: unknown[] = [];
     server.handlers.push(({ url, method, body }) => {
       if (url.pathname !== '/api/v1/trackers/merge-links' || method !== 'POST') return undefined;
       asked.push(body);
-      return new Response(JSON.stringify({ moved: 2, duplicates: 0, skipped: 1 }), {
-        headers: { 'content-type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({
+          moved: 2,
+          duplicates: 0,
+          skipped: 1,
+          moves: [{ table: 'forge_link', col: 'tracker_id', id: 'f1', from: 'x' }],
+        }),
+        {
+          headers: { 'content-type': 'application/json' },
+        },
+      );
     });
     const user = userEvent.setup();
     const m = await loadApp('#/', async (api) => {
@@ -397,6 +406,18 @@ describe('home screen', () => {
     expect(body.sources).toHaveLength(1);
     expect(body.sources).not.toContain(body.target);
     expect(await screen.findByText(/could not follow/)).toBeInTheDocument();
+    // Undoing the merge puts the sources back too.
+    server.handlers.push(({ url, method, body }) => {
+      if (url.pathname !== '/api/v1/trackers/unmerge-links' || method !== 'POST') return undefined;
+      unmerged.push(body);
+      return new Response(JSON.stringify({ back: 1 }), { headers: { 'content-type': 'application/json' } });
+    });
+    await user.click((await screen.findAllByRole('button', { name: 'Undo' })).at(0)!);
+    await waitFor(() => expect(unmerged).toHaveLength(1));
+    expect(unmerged[0]).toMatchObject({
+      target: body.target,
+      moves: [{ table: 'forge_link', col: 'tracker_id', id: 'f1', from: 'x' }],
+    });
     sync.mode = 'solo';
     sync.user = null;
   });

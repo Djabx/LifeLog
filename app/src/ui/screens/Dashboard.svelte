@@ -3,7 +3,7 @@
   import Welcome from '../components/Welcome.svelte';
   import { memoryWarning } from '../../lib/storage';
   import { sync } from '../../lib/sync/sync.svelte';
-  import { mergeLinks } from '../../lib/sync/client';
+  import { mergeLinks, unmergeLinks } from '../../lib/sync/client';
   import { app, clock, toast, trackerView, type TrackerView } from '../../lib/state.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { go } from '../../lib/router.svelte';
@@ -189,11 +189,21 @@
     await working(async () => {
       const r: MergeResult = await db.write('mergeTrackers', target, sources);
       stopSelecting();
+      const carried = carryLinks(target, r.undo.sources);
       toast(t('merge.done', { n: r.moved }), {
         icon: '🔀',
-        action: { label: t('common.undo'), run: () => void db.write('undoMerge', r.undo) },
+        action: {
+          label: t('common.undo'),
+          run: () =>
+            void (async () => {
+              // The sources go back where they were, then the trackers come back.
+              const l = await carried;
+              if (l) await unmergeLinks(target, l.moves).catch(() => toast(t('merge.linksFailed'), { icon: '⚠️' }));
+              await db.write('undoMerge', r.undo);
+            })(),
+        },
       });
-      await carryLinks(target, r.undo.sources);
+      await carried;
     });
   }
   /** The accounts and calendars that fed the merged trackers feed the kept one (server only). */
@@ -201,8 +211,10 @@
     try {
       const l = await mergeLinks(target, sources);
       if (l && l.skipped) toast(t('merge.linksKept', { n: l.skipped }), { icon: '🔗' });
+      return l;
     } catch {
       toast(t('merge.linksFailed'), { icon: '⚠️' });
+      return null;
     }
   }
   async function trashPicked() {

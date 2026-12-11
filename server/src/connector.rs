@@ -112,7 +112,9 @@ impl Engine {
 
     /// Forgets the failures of an account (a user asked for a reading, or removed the account).
     pub fn forget(&self, kind: &str, id: &str) {
-        crate::lock(&self.0).failing.remove(&key(kind, id));
+        let mut book = crate::lock(&self.0);
+        book.failing.remove(&key(kind, id));
+        book.read.remove(&key(kind, id));
     }
 
     /// Whether this round should read the account (and counts the round for a failing one).
