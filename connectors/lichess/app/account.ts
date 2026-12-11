@@ -5,7 +5,6 @@
  */
 import { readJson, writeJson } from '@app/lib/local-json';
 import { t } from '@app/lib/i18n/index.svelte';
-import type { Key } from '@app/lib/i18n/fr';
 import {
   fetchGames,
   fetchPuzzles,

@@ -14,6 +14,14 @@
     "epoch": true
   },
   "source": { "key": "forge:<account>", "match": { "has": ["sha", "forge"] } },
+  "streams": [
+    {
+      "key": "commits",
+      "name": "forge.new.commits",
+      "icon": "🧑‍💻",
+      "fields": []
+    }
+  ],
   "tag": null,
   "dedupe": null,
   "form": {

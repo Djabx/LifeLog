@@ -235,6 +235,8 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     await open(user);
     await user.click(screen.getByRole('checkbox', { name: /Steam achievements/ }));
     expect(sent).toHaveLength(0);
+    // Not confirmed: the counter is still fed, the box says so.
+    expect(screen.getByRole('checkbox', { name: /Steam achievements/ })).toBeChecked();
     vi.stubGlobal('confirm', () => true);
     await user.click(screen.getByRole('checkbox', { name: /Steam achievements/ }));
     await waitFor(() => expect(sent).toHaveLength(1));
