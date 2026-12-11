@@ -1,0 +1,13 @@
+{
+  "id": "strava",
+  "kinds": ["import"],
+  "icon": "🚴",
+  "origin": "strava.origin",
+  "import": { "server": true, "browser": false },
+  "auth": ["file"],
+  "mode": "import",
+  "ids": { "namespace": "lifelog-trace", "parts": ["tracker", "uid"], "uid_prefix": "strava:", "epoch": false },
+  "source": { "key": "strava", "match": { "has": ["trace"], "equals": { "from": "strava" } } },
+  "tag": "strava",
+  "dedupe": { "group": "outing", "rank": 2 }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "health",
+  "kinds": ["import"],
+  "icon": "❤️",
+  "origin": "health.origin",
+  "import": { "server": true, "browser": true },
+  "auth": ["file"],
+  "mode": "import",
+  "ids": { "namespace": "lifelog-health", "parts": ["tracker", "uid"], "epoch": false },
+  "source": { "key": "health", "match": { "has": ["health"] } },
+  "tag": "health",
+  "dedupe": { "group": "outing", "rank": 0 }
+}

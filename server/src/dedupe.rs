@@ -30,7 +30,7 @@ impl Kind {
         }
     }
     /// Who keeps the entry: the one that carries the trace first.
-    fn rank(self) -> u8 {
+    pub fn rank(self) -> u8 {
         match self {
             Kind::Strava => 2,
             Kind::Trace => 1,

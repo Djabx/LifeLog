@@ -31,7 +31,7 @@ pub const INTERVAL: Duration = Duration::from_secs(30 * 60);
 
 /// How far back a reading looks before the previous one: commits pushed late (a branch
 /// merged today with yesterday's dates) are still found. Duplicates are skipped by id.
-const OVERLAP: chrono::TimeDelta = chrono::TimeDelta::days(2);
+pub const OVERLAP: chrono::TimeDelta = chrono::TimeDelta::days(2);
 
 /// Id of the entry made from a commit.
 pub fn event_id(tracker_id: &str, sha: &str) -> String {
