@@ -16,13 +16,13 @@
   import { displayFlags, formatDisplay, parseDisplay, type Display } from '../../lib/domain/display';
   import { displayLabel } from '../../lib/figure';
   import UnitInput from '../components/UnitInput.svelte';
-  import CalendarLink from '../components/CalendarLink.svelte';
+  import CalendarLink from '@connectors/calendar/app/CalendarLink.svelte';
   import TrackerWebhooks from '../components/TrackerWebhooks.svelte';
   import TrackerOutHooks from '../components/TrackerOutHooks.svelte';
   import TrackerForges from '../components/TrackerForges.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
-  import { readSource } from '../../lib/io/ics';
+  import { readSource } from '@connectors/calendar/app/ics';
   import { originsOf } from '../../lib/origin';
   import { accountConnectors, sourceButtons } from '../../lib/connectors/manifest';
   import ConnectorLinks from '../components/ConnectorLinks.svelte';
@@ -175,7 +175,7 @@
         const src = readSource(e.source);
         if (src) names.add(src.cal);
       }
-    return names.size ? [...names].join(', ') : t('cal.sum.none');
+    return names.size ? [...names].join(', ') : t('calendar.sum.none');
   });
 
   let forgeNames = $state<string[]>([]);
@@ -202,7 +202,7 @@
   const BROUGHT = sourceButtons().map((m) => ({ key: m.id, icon: m.icon, label: m.origin as 'health.origin' }));
   /** External data: the calendars and forge accounts that feed the tracker. */
   const sumSources = $derived.by(() => {
-    const cal = sumCalendar === t('cal.sum.none') ? '' : t('sources.sum.calendar', { names: sumCalendar });
+    const cal = sumCalendar === t('calendar.sum.none') ? '' : t('sources.sum.calendar', { names: sumCalendar });
     const forges = forgeNames.length ? t('sources.sum.commits', { names: forgeNames.join(', ') }) : '';
     const others = BROUGHT.filter((b) => brought[b.key]).map((b) => t(b.label));
     return [cal, forges, ...others].filter(Boolean).join(' · ') || t('sources.sum.none');
@@ -213,7 +213,7 @@
     asked === 'forges' ? 'forges' : asked === 'calendar' ? 'calendar' : null,
   );
   const togglePanel = (p: NonNullable<typeof panel>) => (panel = panel === p ? null : p);
-  const calLinked = $derived(sumCalendar !== t('cal.sum.none'));
+  const calLinked = $derived(sumCalendar !== t('calendar.sum.none'));
   /** Every source button, in the order they show: what the tracker reads (calendars, forges) and what it was brought. */
   const SOURCES = $derived([
     { key: 'calendar', icon: '📆', label: t('sources.calendar'), on: calLinked || !!brought.calendar },
@@ -225,7 +225,9 @@
       on: !!brought[b.key],
     })),
   ]);
-  const fed = $derived(Object.keys(brought).length > 0 || forgeNames.length > 0 || sumCalendar !== t('cal.sum.none'));
+  const fed = $derived(
+    Object.keys(brought).length > 0 || forgeNames.length > 0 || sumCalendar !== t('calendar.sum.none'),
+  );
   /** Entries also typed by hand (the +1 button). */
   // svelte-ignore state_referenced_locally
   let tags = $state<string[]>(existing ? tagsOf(existing) : []);

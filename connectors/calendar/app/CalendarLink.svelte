@@ -1,20 +1,20 @@
 <script lang="ts">
-  import { lastError } from '../../lib/server-errors';
-  import { calName as accountName } from '../../lib/account-names';
-  import { db } from '../../lib/db/client';
-  import { fmtDate, fmtDateTime, fmtRelative, t } from '../../lib/i18n/index.svelte';
-  import { MANIFESTS, formDefaults } from '../../lib/connectors/manifest';
-  import { submitBody } from '../../lib/connectors/form-hooks';
-  import ConnectorForm from './ConnectorForm.svelte';
-  import { calendarItems, parseIcs, type Calendar } from '../../lib/io/ics';
-  import { clock, toast } from '../../lib/state.svelte';
-  import { api, syncNow } from '../../lib/sync/client';
-  import { sync } from '../../lib/sync/sync.svelte';
-  import type { Tracker } from '../../lib/types';
-  import { caldavName, type CaldavAccount, type RemoteCalendar } from '../../lib/caldav';
+  import { lastError } from '@app/lib/server-errors';
+  import { calName as accountName } from '@app/lib/account-names';
+  import { db } from '@app/lib/db/client';
+  import { fmtDate, fmtDateTime, fmtRelative, t } from '@app/lib/i18n/index.svelte';
+  import { MANIFESTS, formDefaults } from '@app/lib/connectors/manifest';
+  import { submitBody } from '@app/lib/connectors/form-hooks';
+  import ConnectorForm from '@app/ui/components/ConnectorForm.svelte';
+  import { calendarItems, parseIcs, type Calendar } from './ics';
+  import { clock, toast } from '@app/lib/state.svelte';
+  import { api, syncNow } from '@app/lib/sync/client';
+  import { sync } from '@app/lib/sync/sync.svelte';
+  import type { Tracker } from '@app/lib/types';
+  import { caldavName, type CaldavAccount, type RemoteCalendar } from './caldav';
   import CaldavAccountForm from './CaldavAccountForm.svelte';
-  import SourceLookForm from './SourceLookForm.svelte';
-  import { lookOf, chosenLook, setLook } from '../../lib/sources.svelte';
+  import SourceLookForm from '@app/ui/components/SourceLookForm.svelte';
+  import { lookOf, chosenLook, setLook } from '@app/lib/sources.svelte';
 
   /**
    * Calendars that feed a tracker: a public link or a calendar of a CalDAV account (set in
@@ -170,7 +170,7 @@
 
   const check = () =>
     run(async () => {
-      doing = t('cal.reading');
+      doing = t('calendar.reading');
       try {
         preview = await api<Preview>('/api/v1/calendars/preview', {
           method: 'POST',
@@ -190,7 +190,7 @@
 
   const link = () =>
     run(async () => {
-      doing = t('cal.linking');
+      doing = t('calendar.linking');
       // The server only knows trackers it has received.
       await syncNow();
       const name =
@@ -208,7 +208,7 @@
       });
       await syncNow();
       doing = '';
-      toast(t('cal.linkedToast', { name: name ?? '' }), { icon: '📆' });
+      toast(t('calendar.linkedToast', { name: name ?? '' }), { icon: '📆' });
       onlinked?.();
       url = '';
       preview = null;
@@ -250,19 +250,19 @@
   }
   const saveFilter = (f: Feed) =>
     run(async () => {
-      doing = t('cal.reading');
+      doing = t('calendar.reading');
       const submit = settings.submit!;
       await api(submit.path.replace('{id}', f.id), { method: submit.method, json: submitBody(settings, edited) });
       await syncNow();
       filtering = null;
-      toast(t('cal.filterSaved'), { icon: '📆' });
+      toast(t('calendar.filterSaved'), { icon: '📆' });
       await loadFeeds();
     });
 
   const reimport = (f: Feed) =>
     run(async () => {
       if (!confirm(t('reimport.confirmCal', { name: shown(f) }))) return;
-      doing = t('cal.reading');
+      doing = t('calendar.reading');
       await api(`/api/v1/calendars/${f.id}/reimport`, { method: 'POST' });
       await syncNow();
       toast(t('reimport.done', { name: shown(f) }), { icon: '♻️' });
@@ -271,10 +271,10 @@
 
   const unlink = (f: Feed) =>
     run(async () => {
-      if (!confirm(t('cal.unlinkConfirm', { name: shown(f) }))) return;
+      if (!confirm(t('calendar.unlinkConfirm', { name: shown(f) }))) return;
       const trash = confirm(t('origin.trashAsk', { name: shown(f) }));
       await api(`/api/v1/calendars/${f.id}${trash ? '?entries=trash' : ''}`, { method: 'DELETE' });
-      toast(t('cal.unlinked'));
+      toast(t('calendar.unlinked'));
       await loadFeeds();
     });
 
@@ -285,7 +285,7 @@
     if (!f) return;
     await run(async () => {
       const cal = parseIcs(await f.text());
-      if (!cal.events.length) throw new Error(t('cal.dav.none'));
+      if (!cal.events.length) throw new Error(t('calendar.dav.none'));
       file = { name: cal.name ?? f.name.replace(/\.ics$/i, ''), cal };
       filePreview();
     });
@@ -316,7 +316,7 @@
       if (!file) return;
       const items = await calendarItems(tracker.id, file.cal, { includePast, titleFilter: filter });
       const s = await db.write('importCalendar', tracker.id, file.name, items);
-      toast(t('cal.imported', { added: s.added, updated: s.updated, removed: s.removed }), { icon: '📆' });
+      toast(t('calendar.imported', { added: s.added, updated: s.updated, removed: s.removed }), { icon: '📆' });
       onlinked?.();
       file = null;
       preview = null;
@@ -338,29 +338,29 @@
   }
 
   function when(b: Brief) {
-    return b.all_day ? `${fmtDate(b.start)} · ${t('cal.allDay')}` : fmtDateTime(b.start);
+    return b.all_day ? `${fmtDate(b.start)} · ${t('calendar.allDay')}` : fmtDateTime(b.start);
   }
 </script>
 
 <div class="cal">
-  <p class="small muted intro">{t('cal.intro')}</p>
+  <p class="small muted intro">{t('calendar.intro')}</p>
 
   {#each feeds as f (f.id)}
     <div class="feed">
       <div class="head">
         <span aria-hidden="true">{lookOf(`cal:${f.id}`)?.icon || f.icon || '📆'}</span> <b>{shown(f)}</b>
-        <span class="pill">{t(`cal.kind.${f.kind}`)}</span>
+        <span class="pill">{t(`calendar.kind.${f.kind}`)}</span>
         <div class="small muted hint">{f.hint}</div>
       </div>
       {#if f.last_error}<div class="banner warn small">{lastError(f.last_error)}</div>{/if}
       <div class="small muted">
         {f.last_sync_at
-          ? t('cal.lastSync', { when: fmtRelative(Date.parse(f.last_sync_at), clock.now) })
-          : t('cal.neverSynced')}
-        {#if f.stats}· {t('cal.stats', { upcoming: f.stats.upcoming, past: f.stats.past })}{/if}
+          ? t('calendar.lastSync', { when: fmtRelative(Date.parse(f.last_sync_at), clock.now) })
+          : t('calendar.neverSynced')}
+        {#if f.stats}· {t('calendar.stats', { upcoming: f.stats.upcoming, past: f.stats.past })}{/if}
       </div>
       {#if f.stats?.erased}<div class="small muted">🕳️ {t('erased.cal', { n: f.stats.erased })}</div>{/if}
-      <div class="small muted">{t('cal.every')}</div>
+      <div class="small muted">{t('calendar.every')}</div>
       {#if looking === f.id}
         <SourceLookForm
           name={chosenLook(`cal:${f.id}`)?.name ?? null}
@@ -374,7 +374,7 @@
       {#if filtering === f.id}
         <div class="editfilter">
           <ConnectorForm form={settings} bind:values={edited} />
-          <p class="small muted">{t('cal.settingsKept')}</p>
+          <p class="small muted">{t('calendar.settingsKept')}</p>
           <div class="row">
             <button type="button" class="btn small primary" disabled={busy} onclick={() => saveFilter(f)}>
               {t('common.save')}
@@ -384,7 +384,9 @@
         </div>
       {/if}
       <div class="row">
-        <button type="button" class="btn small" disabled={busy} onclick={() => syncFeed(f)}>{t('cal.syncNow')}</button>
+        <button type="button" class="btn small" disabled={busy} onclick={() => syncFeed(f)}>
+          {t('calendar.syncNow')}
+        </button>
         <button
           type="button"
           class="btn small"
@@ -394,32 +396,34 @@
           🎨 {t('look.edit')}
         </button>
         <button type="button" class="btn small" aria-expanded={filtering === f.id} onclick={() => editFilterOf(f)}>
-          🔎 {t('cal.editFilter')}
+          🔎 {t('calendar.editFilter')}
         </button>
         <button type="button" class="btn small" disabled={busy} onclick={() => reimport(f)}>
           ♻️ {t('reimport.button')}
         </button>
         <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(f)}>
-          {t('cal.unlink')}
+          {t('calendar.unlink')}
         </button>
       </div>
     </div>
   {/each}
 
   {#if !adding}
-    <button type="button" class="btn small" onclick={() => (adding = true)}>＋ {t('cal.another')}</button>
+    <button type="button" class="btn small" onclick={() => (adding = true)}>＋ {t('calendar.another')}</button>
   {:else}
     <div class="segmented" role="group">
       {#each ['link', 'caldav', 'file'] as const as s (s)}
-        <button type="button" aria-pressed={source === s} onclick={() => pickSource(s)}>{t(`cal.src.${s}`)}</button>
+        <button type="button" aria-pressed={source === s} onclick={() => pickSource(s)}>
+          {t(`calendar.src.${s}`)}
+        </button>
       {/each}
     </div>
 
     {#if source !== 'file' && !server}
-      <p class="banner small">{t('cal.needServer')}</p>
+      <p class="banner small">{t('calendar.needServer')}</p>
     {:else if source === 'link'}
       <label class="field">
-        <span>{t('cal.link.url')}</span>
+        <span>{t('calendar.link.url')}</span>
         <input
           type="text"
           class="mono"
@@ -431,28 +435,30 @@
         />
       </label>
       <button type="button" class="linkish small" aria-expanded={showHelp} onclick={() => (showHelp = !showHelp)}>
-        {t('cal.link.help')}
+        {t('calendar.link.help')}
       </button>
       {#if showHelp}
         <ol class="steps small">
-          <li>{t('cal.link.step1')}</li>
-          <li>{t('cal.link.step2')}</li>
-          <li>{t('cal.link.step3')}</li>
-          <li>{t('cal.link.step4')}</li>
+          <li>{t('calendar.link.step1')}</li>
+          <li>{t('calendar.link.step2')}</li>
+          <li>{t('calendar.link.step3')}</li>
+          <li>{t('calendar.link.step4')}</li>
         </ol>
-        <p class="banner warn small">{t('cal.link.privacy')}</p>
+        <p class="banner warn small">{t('calendar.link.privacy')}</p>
       {/if}
     {:else if source === 'caldav'}
       {#if newAccount || !accounts.length}
-        <p class="small muted">{t(accounts.length ? 'cal.dav.newAccountHelp' : 'cal.dav.firstAccountHelp')}</p>
+        <p class="small muted">
+          {t(accounts.length ? 'calendar.dav.newAccountHelp' : 'calendar.dav.firstAccountHelp')}
+        </p>
         <CaldavAccountForm
           oncreated={accountAdded}
           oncancel={accounts.length ? () => (newAccount = false) : undefined}
         />
       {:else}
         <div class="field">
-          <span>{t('cal.dav.account')}</span>
-          <div class="segmented" role="group" aria-label={t('cal.dav.account')}>
+          <span>{t('calendar.dav.account')}</span>
+          <div class="segmented" role="group" aria-label={t('calendar.dav.account')}>
             {#each accounts as a (a.id)}
               <button type="button" aria-pressed={accountId === a.id} onclick={() => chooseAccount(a)}>
                 {accountName(a)}
@@ -465,10 +471,10 @@
       {#if newAccount || remotes === null}
         <!-- an account to pick or add first -->
       {:else if remotes.length === 0}
-        <p class="small muted">{t('cal.dav.none')}</p>
+        <p class="small muted">{t('calendar.dav.none')}</p>
       {:else}
         <div class="field">
-          <span>{t('cal.dav.pick')}</span>
+          <span>{t('calendar.dav.pick')}</span>
           <div class="segmented">
             {#each remotes as r (r.url)}
               <button type="button" aria-pressed={chosen?.url === r.url} onclick={() => pick(r)}>
@@ -479,9 +485,9 @@
         </div>
       {/if}
     {:else}
-      <p class="small muted">{t('cal.file.help')}</p>
+      <p class="small muted">{t('calendar.file.help')}</p>
       <label class="btn file">
-        {t('cal.file.pick')}<input type="file" accept=".ics,text/calendar" onchange={readFile} />
+        {t('calendar.file.pick')}<input type="file" accept=".ics,text/calendar" onchange={readFile} />
       </label>
       {#if file}<span class="small muted"> {file.name}</span>{/if}
     {/if}
@@ -505,34 +511,34 @@
 
         {#if preview}
           <div class="banner small preview">
-            {t('cal.found', { name: preview.name ?? chosen?.name ?? '' })}<br />
-            <b>{t('cal.counts', { total: preview.total, upcoming: preview.upcoming, past: preview.past })}</b>
-            {#if preview.first_at}{t('cal.since', { date: fmtDate(preview.first_at) })}{/if}
+            {t('calendar.found', { name: preview.name ?? chosen?.name ?? '' })}<br />
+            <b>{t('calendar.counts', { total: preview.total, upcoming: preview.upcoming, past: preview.past })}</b>
+            {#if preview.first_at}{t('calendar.since', { date: fmtDate(preview.first_at) })}{/if}
           </div>
           {#if preview.next.length}
-            <div class="small muted label">{t('cal.upcoming')}</div>
+            <div class="small muted label">{t('calendar.upcoming')}</div>
             {#each preview.next as b, i (i)}
               <div class="ev">
                 <b>{b.title}</b>{#if b.location}{' · '}{b.location}{/if}<br /><span class="small muted">{when(b)}</span>
               </div>
             {/each}
           {/if}
-          <p class="small muted">{t('cal.notePreview')}</p>
+          <p class="small muted">{t('calendar.notePreview')}</p>
         {/if}
 
         <div class="row end">
           {#if source === 'file'}
             <button type="button" class="btn primary" disabled={busy || !file} onclick={importFile}>
-              {t('cal.file.do')}
+              {t('calendar.file.do')}
             </button>
           {:else if preview}
-            <button type="button" class="btn primary" disabled={busy} onclick={link}>{t('cal.link.do')}</button>
+            <button type="button" class="btn primary" disabled={busy} onclick={link}>{t('calendar.link.do')}</button>
           {:else if source === 'link'}
             <button type="button" class="btn primary" disabled={busy || !url.trim()} onclick={check}>
-              {t('cal.check')}
+              {t('calendar.check')}
             </button>
           {:else if chosen}
-            <button type="button" class="btn primary" disabled={busy} onclick={check}>{t('cal.check')}</button>
+            <button type="button" class="btn primary" disabled={busy} onclick={check}>{t('calendar.check')}</button>
           {/if}
         </div>
       </div>

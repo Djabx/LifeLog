@@ -1,12 +1,12 @@
 /**
  * Calendar files (.ics, RFC 5545): their events become events of a tracker.
  *
- * Same rules as the server (`server/src/calendar`), which reads linked calendars: an event
+ * Same rules as the server (`connectors/calendar/server`), which reads linked calendars: an event
  * keeps an id derived from its calendar UID, so importing a file again, or linking the same
  * calendar on the server, updates events instead of duplicating them. Recurring events
  * (RRULE) count as their first occurrence only, plus occurrences listed on their own.
  */
-import { nameUuid } from '../db/ids';
+import { nameUuid } from '@app/lib/db/ids';
 
 export interface CalEvent {
   uid: string;

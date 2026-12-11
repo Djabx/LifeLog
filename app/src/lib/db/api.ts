@@ -6,7 +6,7 @@ import { toCsv } from '../io/csv';
 import type { ChangeSet, EventInput, FieldInput, TrackerInput } from '../types';
 import type { HealthItem } from '@connectors/health/app/plan';
 import type { TraceItem } from '../io/trace-import';
-import type { CalendarItem } from '../io/ics';
+import type { CalendarItem } from '@connectors/calendar/app/ics';
 import type { DemoTracker } from '../demo';
 import type { MergeSource, MergeUndo } from '../domain/merge';
 

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { MANIFESTS } from '../../lib/connectors/manifest';
-  import type { CaldavAccount, RemoteCalendar } from '../../lib/caldav';
-  import AccountForm from './AccountForm.svelte';
+  import { MANIFESTS } from '@app/lib/connectors/manifest';
+  import type { CaldavAccount, RemoteCalendar } from './caldav';
+  import AccountForm from '@app/ui/components/AccountForm.svelte';
 
   /**
    * Adds a CalDAV account (iCloud or another server). The server checks it by listing its

@@ -27,7 +27,12 @@ import { MANIFESTS, sourceKindSql } from '../connectors/manifest';
 import { readHealthSource, type HealthImportSummary, type HealthItem } from '@connectors/health/app/plan';
 import { readTraceSource, type TraceItem } from '../io/trace-import';
 import type { LichessItem } from '@connectors/lichess/app/io';
-import { readSource, type CalendarImportSummary, type CalendarItem, type EventSource } from '../io/ics';
+import {
+  readSource,
+  type CalendarImportSummary,
+  type CalendarItem,
+  type EventSource,
+} from '@connectors/calendar/app/ics';
 import type {
   ChangeSet,
   EventInput,
@@ -622,7 +627,7 @@ export class Store {
   }
 
   /**
-   * Brings the events of a calendar file into a tracker (see `io/ics.ts`). The calendar owns
+   * Brings the events of a calendar file into a tracker (see `connectors/calendar/app/ics.ts`). The calendar owns
    * the date, the end (span trackers) and the note while nobody edited it; measures and a
    * note written in LifeLog stay. A cancelled future event goes to the trash, and an event
    * in the trash stays there. Events missing from the file are left alone: a file may hold

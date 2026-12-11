@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import CalendarLink from '../components/CalendarLink.svelte';
-import { sync } from '../../lib/sync/sync.svelte';
-import type { Tracker } from '../../lib/types';
-import { FakeServer, json } from '../../test/server';
+import CalendarLink from './CalendarLink.svelte';
+import { sync } from '@app/lib/sync/sync.svelte';
+import type { Tracker } from '@app/lib/types';
+import { FakeServer, json } from '@app/test/server';
 
 let server: FakeServer;
 let sent: unknown[];

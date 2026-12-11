@@ -68,6 +68,10 @@ path = "../connectors/strava/server/tests/strava.rs"
 name = "health"
 path = "../connectors/health/server/tests/health.rs"
 
+[[test]]
+name = "calendar"
+path = "../connectors/calendar/server/tests/calendar.rs"
+
 [profile.release]
 lto = "thin"
 strip = true

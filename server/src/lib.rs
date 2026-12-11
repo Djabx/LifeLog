@@ -4,7 +4,6 @@ pub mod accounts;
 pub mod api;
 pub mod auth;
 pub mod blobs;
-pub mod calendar;
 pub mod config;
 pub mod connector;
 pub mod db;
