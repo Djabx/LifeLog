@@ -142,8 +142,19 @@ pub async fn remove_account(
     Query(q): Query<Removal>,
 ) -> Result<Json<Value>, AppError> {
     let uid = require_user(&state, &jar).await?;
+    let links: Vec<String> = state
+        .db
+        .forge_links_of(&uid)
+        .await?
+        .into_iter()
+        .filter(|l| l.account_id == id)
+        .map(|l| l.id)
+        .collect();
     if !state.db.delete_forge_account(&uid, &id).await? {
         return Err(AppError::NotFound);
+    }
+    for l in &links {
+        state.engine.forget(super::ID, l);
     }
     let trashed = if q.trash() {
         state
@@ -169,6 +180,8 @@ fn view(state: &AppState, l: &Link) -> Value {
 /// Reads a link in the background: a first reading can take a few minutes.
 /// With `reset`, the whole history is read again and the account's entries rebuilt.
 fn spawn_sync(state: &AppState, l: &Link, reset: bool) -> Value {
+    // Asked by hand: a link that kept failing is read again at once.
+    state.engine.forget(super::ID, &l.id);
     let task = (state.clone(), l.clone());
     tokio::spawn(async move {
         let _ = sync_with(&task.0, &task.1, reset).await;
@@ -355,6 +368,7 @@ pub async fn remove(
         .await?
         .ok_or(AppError::NotFound)?;
     state.db.delete_forge_link(&uid, &id).await?;
+    state.engine.forget(super::ID, &id);
     let trashed = if q.trash() {
         state
             .trash_sourced(&uid, Some(&link.tracker_id), |s| {

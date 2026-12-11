@@ -48,8 +48,6 @@ pub struct Inner {
     pub http: reqwest::Client,
     /// Client for the outgoing webhooks (no redirects, short timeout).
     pub hooks_http: reqwest::Client,
-    /// Forge accounts being read right now (one reading at a time per account).
-    pub forges_running: std::sync::Mutex<std::collections::HashSet<String>>,
     /// Live connectors' readings in progress and failing accounts.
     pub engine: connector::Engine,
     /// Strava exports being imported (or waiting to be), by id.
@@ -91,7 +89,6 @@ impl AppState {
             secrets,
             http,
             hooks_http: outhooks::send::client(),
-            forges_running: Default::default(),
             engine: Default::default(),
             strava_jobs: Default::default(),
             health_jobs: Default::default(),

@@ -40,7 +40,10 @@ async fn main() -> anyhow::Result<()> {
     }
     tokio::spawn(lifelog_server::calendar::run(state.clone()));
     tokio::spawn(lifelog_server::outhooks::send::run(state.clone()));
-    tokio::spawn(lifelog_server::forges::run(state.clone()));
+    tokio::spawn(lifelog_server::connector::run(
+        state.clone(),
+        lifelog_server::forges::Connector,
+    ));
     tokio::spawn(lifelog_server::connector::run(
         state.clone(),
         lifelog_server::lichess::Connector,
