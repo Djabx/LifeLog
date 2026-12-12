@@ -3,22 +3,22 @@
   import { toast } from '../../lib/state.svelte';
   import { api, syncNow } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
-  import type { Tracker } from '../../lib/types';
+  import type { Tile } from '../../lib/types';
   import {
     canAddShortcut,
     hookExamples,
     hookUrl,
     SHORTCUT_TEMPLATE,
-    trackerHooks,
+    tileHooks,
     type HookAction,
     type HookToken,
   } from '../../lib/webhooks';
 
   /**
-   * Webhooks of one tracker (server mode): URLs that add an event, or start and end a
+   * Webhooks of one tile (server mode): URLs that add an event, or start and end a
    * period, from a shortcut, Home Assistant or a script.
    */
-  let { tracker, span, onnames }: { tracker: Tracker; span: boolean; onnames?: (names: string[]) => void } = $props();
+  let { tile, span, onnames }: { tile: Tile; span: boolean; onnames?: (names: string[]) => void } = $props();
 
   type Hook = HookToken;
 
@@ -27,14 +27,14 @@
   let name = $state('');
   let busy = $state(false);
   let created = $state<string | null>(null);
-  /** What the iOS shortcut does on a span tracker. */
+  /** What the iOS shortcut does on a span tile. */
   let shortcutAction = $state<HookAction>('toggle');
   const ios = canAddShortcut(navigator);
 
   async function load() {
     try {
       const all = (await api<{ tokens: Hook[] }>('/api/v1/tokens')).tokens;
-      hooks = trackerHooks(all, tracker.id);
+      hooks = tileHooks(all, tile.id);
       onnames?.(hooks.map((h) => h.name));
     } catch {
       /* offline */
@@ -57,10 +57,10 @@
 
   const create = () =>
     run(async () => {
-      await syncNow(); // the tracker must exist on the server
+      await syncNow(); // the tile must exist on the server
       const r = await api<{ webhook_url: string }>('/api/v1/tokens', {
         method: 'POST',
-        json: { name: name.trim() || t('hook.defaultName'), scope: 'webhook', tracker_id: tracker.id },
+        json: { name: name.trim() || t('hook.defaultName'), scope: 'webhook', tile_id: tile.id },
       });
       created = r.webhook_url;
       name = '';

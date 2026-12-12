@@ -194,7 +194,7 @@ pub async fn export_data(
 
 // ---------- events pushed from outside ----------
 
-/// What an incoming event does on a span tracker (sleep, fasting).
+/// What an incoming event does on a span tile (sleep, fasting).
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum SpanAction {
@@ -209,13 +209,13 @@ pub enum SpanAction {
 #[derive(Deserialize, Default)]
 pub struct NewEvent {
     occurred_at: Option<String>,
-    /// End of a period (span trackers), RFC 3339.
+    /// End of a period (span tiles), RFC 3339.
     ended_at: Option<String>,
     tz_offset: Option<i64>,
     note: Option<String>,
     /// Keys: field id or name (case-insensitive).
     measures: Option<Map<String, Value>>,
-    /// Span trackers only: start or end a period in two calls.
+    /// Span tiles only: start or end a period in two calls.
     action: Option<SpanAction>,
 }
 
@@ -235,11 +235,11 @@ fn parse_time(field: &str, s: &str) -> Result<chrono::DateTime<chrono::Utc>, App
 async fn resolve_measures(
     state: &AppState,
     user_id: &str,
-    tracker_id: &str,
+    tile_id: &str,
     given: Map<String, Value>,
     into: &mut Map<String, Value>,
 ) -> Result<(), AppError> {
-    let fields = state.db.tracker_fields(user_id, tracker_id).await?;
+    let fields = state.db.tile_fields(user_id, tile_id).await?;
     for (k, v) in given {
         let Some(n) = v
             .as_f64()
@@ -277,12 +277,12 @@ fn clip_note(note: String) -> Value {
 async fn create_event(
     state: &AppState,
     user_id: &str,
-    tracker_id: &str,
+    tile_id: &str,
     body: NewEvent,
 ) -> Result<(StatusCode, Value), AppError> {
     let span = state
         .db
-        .tracker_span(user_id, tracker_id)
+        .tile_span(user_id, tile_id)
         .await?
         .ok_or(AppError::NotFound)?;
     if let Some(action) = body.action {
@@ -293,7 +293,7 @@ async fn create_event(
         }
         let running = state
             .db
-            .running_span(user_id, tracker_id, &iso(chrono::Utc::now()))
+            .running_span(user_id, tile_id, &iso(chrono::Utc::now()))
             .await?;
         match (action, running) {
             (SpanAction::Start, Some(_)) => {
@@ -303,7 +303,7 @@ async fn create_event(
                 return Err(AppError::Conflict("aucune période en cours".into()))
             }
             (SpanAction::Stop | SpanAction::Toggle, Some(row)) => {
-                return stop_span(state, user_id, tracker_id, row, body).await
+                return stop_span(state, user_id, tile_id, row, body).await
             }
             (SpanAction::Start | SpanAction::Toggle, None) => {
                 if body.ended_at.is_some() {
@@ -343,12 +343,12 @@ async fn create_event(
     });
     let mut measures = Map::new();
     if let Some(m) = body.measures {
-        resolve_measures(state, user_id, tracker_id, m, &mut measures).await?;
+        resolve_measures(state, user_id, tile_id, m, &mut measures).await?;
     }
     let id = uuid::Uuid::now_v7().to_string();
     let mut row = Row::new();
     row.insert("id".into(), json!(id));
-    row.insert("tracker_id".into(), json!(tracker_id));
+    row.insert("tile_id".into(), json!(tile_id));
     row.insert("occurred_at".into(), json!(iso(at)));
     row.insert("ended_at".into(), ended_at);
     row.insert("tz_offset".into(), json!(tz_offset));
@@ -373,7 +373,7 @@ async fn create_event(
 async fn stop_span(
     state: &AppState,
     user_id: &str,
-    tracker_id: &str,
+    tile_id: &str,
     mut row: Row,
     body: NewEvent,
 ) -> Result<(StatusCode, Value), AppError> {
@@ -403,7 +403,7 @@ async fn stop_span(
             .and_then(Value::as_str)
             .and_then(|s| serde_json::from_str::<Map<String, Value>>(s).ok())
             .unwrap_or_default();
-        resolve_measures(state, user_id, tracker_id, m, &mut measures).await?;
+        resolve_measures(state, user_id, tile_id, m, &mut measures).await?;
         row.insert("measures".into(), measures_value(measures));
     }
     if let Some(n) = body.note {
@@ -431,12 +431,12 @@ fn parse_body(body: &Bytes, q: EventQuery) -> Result<NewEvent, AppError> {
     Ok(ev)
 }
 
-/// POST /api/v1/trackers/{id}/events — session or `events:write` token.
+/// POST /api/v1/tiles/{id}/events — session or `events:write` token.
 pub async fn add_event(
     State(state): State<AppState>,
     jar: CookieJar,
     headers: HeaderMap,
-    Path(tracker_id): Path<String>,
+    Path(tile_id): Path<String>,
     Query(q): Query<EventQuery>,
     body: Bytes,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
@@ -446,7 +446,7 @@ pub async fn add_event(
             return Err(AppError::Forbidden("portée du jeton insuffisante".into()));
         }
     }
-    let (status, ev) = create_event(&state, &uid, &tracker_id, parse_body(&body, q)?).await?;
+    let (status, ev) = create_event(&state, &uid, &tile_id, parse_body(&body, q)?).await?;
     Ok((status, Json(ev)))
 }
 
@@ -467,8 +467,8 @@ async fn hook_inner(
     if !state.rate_limit.check(&t.id) {
         return Err(AppError::TooManyRequests);
     }
-    let tracker = t.tracker_id.clone().ok_or(AppError::NotFound)?;
-    let (status, ev) = create_event(state, &t.user_id, &tracker, parse_body(body, q)?).await?;
+    let tile = t.tile_id.clone().ok_or(AppError::NotFound)?;
+    let (status, ev) = create_event(state, &t.user_id, &tile, parse_body(body, q)?).await?;
     Ok((status, Json(ev)))
 }
 
@@ -507,7 +507,7 @@ pub async fn list_tokens(
 pub struct NewToken {
     name: String,
     scope: String,
-    tracker_id: Option<String>,
+    tile_id: Option<String>,
 }
 
 pub async fn create_token(
@@ -520,12 +520,12 @@ pub async fn create_token(
     if name.is_empty() {
         return Err(AppError::BadRequest("nom obligatoire".into()));
     }
-    let tracker = match b.scope.as_str() {
+    let tile = match b.scope.as_str() {
         "webhook" => {
-            let id = b.tracker_id.ok_or_else(|| {
+            let id = b.tile_id.ok_or_else(|| {
                 AppError::BadRequest("compteur obligatoire pour un webhook".into())
             })?;
-            if !state.db.tracker_exists(&uid, &id).await? {
+            if !state.db.tile_exists(&uid, &id).await? {
                 return Err(AppError::BadRequest(
                     "compteur inconnu (synchronise d'abord)".into(),
                 ));
@@ -537,7 +537,7 @@ pub async fn create_token(
     };
     let (info, token) = state
         .db
-        .create_token(&uid, &name, &b.scope, tracker.as_deref())
+        .create_token(&uid, &name, &b.scope, tile.as_deref())
         .await?;
     let mut hook = state.config.public_url.clone();
     hook.set_path(&format!("/hooks/{token}"));

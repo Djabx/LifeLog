@@ -3,7 +3,7 @@
   import { normalizeTags } from '../../lib/domain/tags';
 
   /**
-   * Tags of the selected trackers: one three-state box per tag (all / some / none of the selection),
+   * Tags of the selected tiles: one three-state box per tag (all / some / none of the selection),
    * plus a field for a new one. Applying adds or removes only what the user changed.
    */
   let {
@@ -14,7 +14,7 @@
     onclose,
   }: {
     tags: string[];
-    /** How many of the selected trackers carry each tag. */
+    /** How many of the selected tiles carry each tag. */
     counts: Record<string, number>;
     total: number;
     onapply: (change: { add: string[]; remove: string[] }) => void;

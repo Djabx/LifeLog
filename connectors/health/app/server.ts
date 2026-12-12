@@ -14,7 +14,7 @@ export interface Scan {
 
 export interface Created {
   key: string;
-  tracker_id: string;
+  tile_id: string;
   /** Slot id → id of the field made for it. */
   fields: Record<string, string>;
 }
@@ -34,7 +34,7 @@ export interface Progress {
 }
 
 export interface MappingEntry {
-  tracker_id?: string;
+  tile_id?: string;
   create?: {
     name: string;
     icon: string | null;

@@ -71,7 +71,7 @@
     border-radius: 0;
     margin-top: -2px;
   }
-  /* Planned: an outline of the tracker's colour, like planned days in the calendar. */
+  /* Planned: an outline of the tile's colour, like planned days in the calendar. */
   .bar.planned {
     box-sizing: border-box;
     border: 2px dashed var(--c);

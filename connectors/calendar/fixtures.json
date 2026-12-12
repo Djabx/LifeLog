@@ -4,7 +4,7 @@
     {
       "name": "plain",
       "args": {
-        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "tile": "0190c0de-0000-7000-8000-000000000001",
         "uid": "abc@example.com",
         "recurrence": null,
         "epoch": 0
@@ -14,7 +14,7 @@
     {
       "name": "recurrence",
       "args": {
-        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "tile": "0190c0de-0000-7000-8000-000000000001",
         "uid": "abc@example.com",
         "recurrence": "20261201T100000Z",
         "epoch": 0
@@ -24,7 +24,7 @@
     {
       "name": "epoch 2",
       "args": {
-        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "tile": "0190c0de-0000-7000-8000-000000000001",
         "uid": "abc@example.com",
         "recurrence": null,
         "epoch": 2

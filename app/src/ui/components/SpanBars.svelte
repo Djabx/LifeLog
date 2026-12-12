@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The last periods of a span tracker, one row each, placed on a shared time of day axis:
+   * The last periods of a span tile, one row each, placed on a shared time of day axis:
    * nights line up from bedtime to waking up, and an unusual night stands out.
    */
   import { barPlace, barWindow, durationOf, type SpanBar } from '../../lib/domain/span';

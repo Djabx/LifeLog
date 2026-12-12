@@ -10,7 +10,7 @@
   "schedule": { "interval_min": 60, "overlap": null },
   "ids": {
     "namespace": "lifelog-steam",
-    "parts": ["tracker", "kind", "uid"],
+    "parts": ["tile", "kind", "uid"],
     "epoch": false
   },
   "source": {
@@ -21,7 +21,7 @@
     }
   },
   "stats": "steam.stats",
-  "tracker_button": true,
+  "tile_button": true,
   "streams": [
     {
       "key": "achievements",

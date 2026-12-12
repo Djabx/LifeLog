@@ -24,13 +24,13 @@ beforeEach(async () => {
 
 async function arrange() {
   const api = await rawApi();
-  const run = await api.saveTracker({ ...base, name: 'Run' }, [{ name: 'km', unit: 'km' }] as never);
-  const smoke = await api.saveTracker({ ...base, name: 'Smoke' }, []);
-  const kept = await api.saveEvent({ tracker_id: run.id });
-  const gone = await api.saveEvent({ tracker_id: run.id });
-  await api.saveEvent({ tracker_id: smoke.id });
+  const run = await api.saveTile({ ...base, name: 'Run' }, [{ name: 'km', unit: 'km' }] as never);
+  const smoke = await api.saveTile({ ...base, name: 'Smoke' }, []);
+  const kept = await api.saveEvent({ tile_id: run.id });
+  const gone = await api.saveEvent({ tile_id: run.id });
+  await api.saveEvent({ tile_id: smoke.id });
   await api.addAttachment(kept.id, { name: 'a.gpx', mime: 'application/gpx+xml', bytes: new Uint8Array([1]) });
-  await api.addAttachment((await api.saveEvent({ tracker_id: smoke.id })).id, {
+  await api.addAttachment((await api.saveEvent({ tile_id: smoke.id })).id, {
     name: 'b.gpx',
     mime: 'application/gpx+xml',
     bytes: new Uint8Array([2]),
@@ -40,19 +40,19 @@ async function arrange() {
 }
 
 describe('partial export', () => {
-  it('keeps only the chosen trackers, in every format', async () => {
+  it('keeps only the chosen tiles, in every format', async () => {
     const { run } = await arrange();
     const json = (await db.call('exportJson', [run.id])) as unknown as {
-      trackers: { id: string }[];
+      tiles: { id: string }[];
       events: unknown[];
     };
-    expect(json.trackers.map((t) => t.id)).toEqual([run.id]);
+    expect(json.tiles.map((t) => t.id)).toEqual([run.id]);
     expect(json.events).toHaveLength(1); // the deleted entry is not there
     const file = SqliteSql.fromBytes(
       await sqlite3(),
       new Uint8Array((await db.call('exportSqlite', [run.id])) as Uint8Array),
     );
-    expect(file.all('SELECT id FROM tracker')).toHaveLength(1);
+    expect(file.all('SELECT id FROM tile')).toHaveLength(1);
     expect(file.all('SELECT id FROM event')).toHaveLength(1);
     file.close();
     const csv = (await db.call('exportCsv', [run.id])) as string;
@@ -60,20 +60,20 @@ describe('partial export', () => {
     expect(csv).not.toContain('Smoke');
   });
 
-  it('leaves out a trashed tracker and its files, and zips only the chosen files', async () => {
+  it('leaves out a trashed tile and its files, and zips only the chosen files', async () => {
     const { api, run, smoke } = await arrange();
     const entries = await readZipEntries(await exportBackup([run.id]));
     expect(entries.filter((e) => e.name.startsWith('files/'))).toHaveLength(1);
-    await api.deleteTrackers([run.id]);
-    const json = (await db.call('exportJson', [run.id])) as { trackers: unknown[]; events: unknown[] };
-    expect(json.trackers).toEqual([]);
+    await api.deleteTiles([run.id]);
+    const json = (await db.call('exportJson', [run.id])) as { tiles: unknown[]; events: unknown[] };
+    expect(json.tiles).toEqual([]);
     expect(json.events).toEqual([]);
-    expect(((await db.call('exportJson', [smoke.id])) as { trackers: unknown[] }).trackers).toHaveLength(1);
+    expect(((await db.call('exportJson', [smoke.id])) as { tiles: unknown[] }).tiles).toHaveLength(1);
   });
 
   it('keeps full exports unchanged', async () => {
     await arrange();
-    expect(((await db.call('exportJson')) as { trackers: unknown[] }).trackers).toHaveLength(2);
+    expect(((await db.call('exportJson')) as { tiles: unknown[] }).tiles).toHaveLength(2);
   });
 
   it('downloads under the chosen format', async () => {
@@ -93,21 +93,21 @@ describe('partial export', () => {
 describe('readable layer of a SQLite export', () => {
   async function build(pick?: (run: { id: string }) => string[]) {
     const api = await resetDb();
-    const run = await api.saveTracker({ ...base, name: 'Run', tagList: ['Sport', 'Health'] }, [
+    const run = await api.saveTile({ ...base, name: 'Run', tagList: ['Sport', 'Health'] }, [
       { name: 'Distance', unit: 'km' },
       { name: 'Shoes', unit: null },
     ] as never);
     const [km, shoes] = api.listFields(run.id);
-    const other = await api.saveTracker({ ...base, name: 'Smoke' }, []);
+    const other = await api.saveTile({ ...base, name: 'Smoke' }, []);
     const a = await api.saveEvent({
-      tracker_id: run.id,
+      tile_id: run.id,
       occurred_at: '2026-12-01T08:00:00.000Z',
       tz_offset: 60,
       ended_at: '2026-12-01T08:45:00.000Z',
       measures: { [km.id]: 7.5, [shoes.id]: 'Blue' } as never,
     });
-    const gone = await api.saveEvent({ tracker_id: run.id, measures: { [km.id]: 99 } });
-    await api.saveEvent({ tracker_id: other.id });
+    const gone = await api.saveEvent({ tile_id: run.id, measures: { [km.id]: 99 } });
+    await api.saveEvent({ tile_id: other.id });
     await api.addAttachment(a.id, { name: 'a.gpx', mime: 'application/gpx+xml', bytes: new Uint8Array([1]) });
     await api.addAttachment(gone.id, { name: 'b.gpx', mime: 'application/gpx+xml', bytes: new Uint8Array([2]) });
     await api.deleteEvent(gone.id);
@@ -118,7 +118,7 @@ describe('readable layer of a SQLite export', () => {
 
   it('lists tags, one row per measure, attachments and source looks', async () => {
     const { run, a, file } = await build();
-    expect(file.all('SELECT tag FROM tracker_tag WHERE tracker_id = ? ORDER BY position', [run.id])).toEqual([
+    expect(file.all('SELECT tag FROM tile_tag WHERE tile_id = ? ORDER BY position', [run.id])).toEqual([
       { tag: 'Sport' },
       { tag: 'Health' },
     ]);
@@ -131,10 +131,10 @@ describe('readable layer of a SQLite export', () => {
     file.close();
   });
 
-  it('reads an entry with its tracker, local time and duration', async () => {
+  it('reads an entry with its tile, local time and duration', async () => {
     const { a, file } = await build();
-    expect(file.all('SELECT tracker, local_time, duration_min FROM v_event WHERE id = ?', [a.id])).toEqual([
-      { tracker: 'Run', local_time: '2026-12-01T09:00:00', duration_min: 45 },
+    expect(file.all('SELECT tile, local_time, duration_min FROM v_event WHERE id = ?', [a.id])).toEqual([
+      { tile: 'Run', local_time: '2026-12-01T09:00:00', duration_min: 45 },
     ]);
     expect(file.all('SELECT count(*) AS n FROM v_event')).toEqual([{ n: 2 }]); // the deleted entry is not there
     file.close();
@@ -145,7 +145,7 @@ describe('readable layer of a SQLite export', () => {
     const run = part.run;
     expect(part.file.all('SELECT * FROM source_look')).toEqual([]);
     expect(part.file.all('SELECT count(*) AS n FROM v_event')).toEqual([{ n: 1 }]);
-    expect(part.file.all('SELECT * FROM v_event WHERE tracker_id != ?', [run.id])).toEqual([]);
+    expect(part.file.all('SELECT * FROM v_event WHERE tile_id != ?', [run.id])).toEqual([]);
     part.file.close();
     // The extra tables are ignored on the way back: the data comes back whole.
     const full = (await db.call('exportSqlite')) as Uint8Array;
@@ -153,7 +153,7 @@ describe('readable layer of a SQLite export', () => {
     await api.importFile(full);
     expect(
       api
-        .listTrackers()
+        .listTiles()
         .map((t) => t.name)
         .sort(),
     ).toEqual(['Run', 'Smoke']);
@@ -167,12 +167,12 @@ describe('export formats', () => {
     for (const f of EXPORT_FORMATS) expect(f.extension.startsWith('.') && f.mime.includes('/')).toBe(true);
   });
 
-  it('keeps the files of a trashed tracker out of the readable layer', async () => {
+  it('keeps the files of a trashed tile out of the readable layer', async () => {
     const api = await resetDb();
-    const run = await api.saveTracker({ ...base, name: 'Run' }, []);
-    const e = await api.saveEvent({ tracker_id: run.id });
+    const run = await api.saveTile({ ...base, name: 'Run' }, []);
+    const e = await api.saveEvent({ tile_id: run.id });
     await api.addAttachment(e.id, { name: 'a.gpx', mime: 'application/gpx+xml', bytes: new Uint8Array([1]) });
-    await api.deleteTrackers([run.id]);
+    await api.deleteTiles([run.id]);
     const file = SqliteSql.fromBytes(await sqlite3(), new Uint8Array((await db.call('exportSqlite')) as Uint8Array));
     expect(file.all('SELECT * FROM attachment')).toEqual([]);
     expect(file.all('SELECT * FROM v_event')).toEqual([]);

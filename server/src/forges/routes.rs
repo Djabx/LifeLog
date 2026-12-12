@@ -1,4 +1,4 @@
-//! HTTP routes for forge accounts and their links to trackers (signed-in user only, never
+//! HTTP routes for forge accounts and their links to tiles (signed-in user only, never
 //! with an API token).
 
 use super::remote::{self, clean_emails, Kind, Remote};
@@ -133,7 +133,7 @@ pub async fn update_account(
     Ok(Json(json!({ "account": account })))
 }
 
-/// DELETE /api/v1/forge-accounts/{id} — forgets the token and unlinks every tracker.
+/// DELETE /api/v1/forge-accounts/{id} — forgets the token and unlinks every tile.
 /// The entries stay, unless `?entries=trash`.
 pub async fn remove_account(
     State(state): State<AppState>,
@@ -168,7 +168,7 @@ pub async fn remove_account(
     Ok(Json(json!({ "trashed": trashed })))
 }
 
-// ---------- links (tracker settings) ----------
+// ---------- links (tile settings) ----------
 
 /// What the app shows of a link: the row, and whether it is being read.
 fn view(state: &AppState, l: &Link) -> Value {
@@ -206,7 +206,7 @@ pub async fn list(State(state): State<AppState>, jar: CookieJar) -> Result<Json<
 
 #[derive(Deserialize)]
 pub struct CreateBody {
-    tracker_id: String,
+    tile_id: String,
     account_id: String,
     /// Author addresses that count; the account's own when empty.
     #[serde(default)]
@@ -227,19 +227,19 @@ fn checked_since(since: Option<&str>) -> Result<Option<String>, AppError> {
     }
 }
 
-/// POST /api/v1/forges — links an account to a tracker, and starts reading it.
+/// POST /api/v1/forges — links an account to a tile, and starts reading it.
 pub async fn create(
     State(state): State<AppState>,
     jar: CookieJar,
     Json(b): Json<CreateBody>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let uid = require_user_limited(&state, &jar, "forge").await?;
-    if !state.db.tracker_exists(&uid, &b.tracker_id).await? {
-        return Err(Coded::new("tracker.unknown", "compteur inconnu (synchronise d'abord)").into());
+    if !state.db.tile_exists(&uid, &b.tile_id).await? {
+        return Err(Coded::new("tile.unknown", "compteur inconnu (synchronise d'abord)").into());
     }
-    if state.db.source_kind(&uid, &b.tracker_id).await? == Some("calendar") {
+    if state.db.source_kind(&uid, &b.tile_id).await? == Some("calendar") {
         return Err(Coded::new(
-            "tracker.follows_calendar",
+            "tile.follows_calendar",
             "ce compteur suit déjà un calendrier : délie-le d'abord",
         )
         .into());
@@ -268,7 +268,7 @@ pub async fn create(
     }
     let link = state
         .db
-        .insert_forge_link(&uid, &b.tracker_id, &acc.id, &emails, since.as_deref())
+        .insert_forge_link(&uid, &b.tile_id, &acc.id, &emails, since.as_deref())
         .await?;
     Ok((
         StatusCode::CREATED,
@@ -323,7 +323,7 @@ pub async fn sync_now(
 }
 
 /// POST /api/v1/forges/{id}/reimport — reads the whole history again, in the background:
-/// the entries of the account in this tracker are put back as freshly imported (what the
+/// the entries of the account in this tile are put back as freshly imported (what the
 /// user changed in them is lost, the trashed ones come back) and the ones that no longer
 /// match are erased for good. What was typed by hand stays.
 pub async fn reimport(
@@ -353,8 +353,8 @@ pub async fn reimport(
     ))
 }
 
-/// DELETE /api/v1/forges/{id} — unlinks the account from the tracker. The entries stay,
-/// unless `?entries=trash`: then the ones this account brought to the tracker go to the trash.
+/// DELETE /api/v1/forges/{id} — unlinks the account from the tile. The entries stay,
+/// unless `?entries=trash`: then the ones this account brought to the tile go to the trash.
 pub async fn remove(
     State(state): State<AppState>,
     jar: CookieJar,
@@ -371,7 +371,7 @@ pub async fn remove(
     state.engine.forget(super::ID, &id);
     let trashed = if q.trash() {
         state
-            .trash_sourced(&uid, Some(&link.tracker_id), |s| {
+            .trash_sourced(&uid, Some(&link.tile_id), |s| {
                 s.get("forge").and_then(Value::as_str) == Some(link.account_id.as_str())
             })
             .await?

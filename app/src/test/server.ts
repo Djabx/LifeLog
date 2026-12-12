@@ -52,7 +52,7 @@ export class FakeServer {
 
   /** Adds rows as if another device had pushed them. */
   seed(changes: Partial<ChangeSet>) {
-    for (const t of ['purge', 'tracker', 'tracker_field', 'event', 'attachment', 'source_look'] as const)
+    for (const t of ['purge', 'tile', 'tile_field', 'event', 'attachment', 'source_look'] as const)
       for (const r of changes[t] ?? []) this.log.push([t, r]);
   }
 
@@ -88,8 +88,8 @@ export class FakeServer {
       const limit = Number(url.searchParams.get('limit') ?? 1000);
       const slice = this.log.slice(since, since + limit);
       const changes: ChangeSet = {
-        tracker: [],
-        tracker_field: [],
+        tile: [],
+        tile_field: [],
         event: [],
         purge: [],
         attachment: [],

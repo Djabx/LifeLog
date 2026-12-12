@@ -9,7 +9,7 @@
   /**
    * One source of entries, the same line everywhere in the settings (a calendar, a forge account,
    * Lichess, an import, what is typed by hand): its name and icon, when it last brought entries, the
-   * trackers it feeds, and two buttons that always do the same thing: 🎨 changes the name and icon,
+   * tiles it feeds, and two buttons that always do the same thing: 🎨 changes the name and icon,
    * ⚙️ opens the settings of the source under the line.
    */
   let {
@@ -28,7 +28,7 @@
     name: string;
     /** « Read on 10/12 · 1 240 entries », « Never imported »… */
     sub?: string;
-    /** The trackers the source feeds, each opens its tracker; an error, if the last reading failed. */
+    /** The tiles the source feeds, each opens its tile; an error, if the last reading failed. */
     feeds?: { id: string; name: string; error?: string | null }[];
     defaultName: string;
     defaultIcon: string;

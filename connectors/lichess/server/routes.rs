@@ -36,9 +36,9 @@ pub struct Body {
     #[serde(default)]
     url: String,
     #[serde(default)]
-    games_tracker: Option<String>,
+    games_tile: Option<String>,
     #[serde(default)]
-    puzzles_tracker: Option<String>,
+    puzzles_tile: Option<String>,
     #[serde(default)]
     lang: String,
 }
@@ -74,8 +74,8 @@ pub async fn put(
     let old = state.db.lichess_account(&uid).await?;
     let token = b.token.trim();
     let has_token = !token.is_empty() || old.as_ref().is_some_and(|a| !a.secret.is_empty());
-    let games = b.games_tracker.filter(|t| !t.is_empty());
-    let puzzles = b.puzzles_tracker.filter(|t| !t.is_empty());
+    let games = b.games_tile.filter(|t| !t.is_empty());
+    let puzzles = b.puzzles_tile.filter(|t| !t.is_empty());
     if puzzles.is_some() && !has_token {
         return Err(Coded::new(
             "lichess.puzzles_need_token",
@@ -85,15 +85,15 @@ pub async fn put(
     }
     if games.is_none() && puzzles.is_none() {
         return Err(Coded::new(
-            "lichess.no_tracker",
+            "lichess.no_tile",
             "choisis un compteur pour les parties ou les problèmes",
         )
         .into());
     }
     for t in games.iter().chain(puzzles.iter()) {
-        if !state.db.tracker_exists(&uid, t).await? {
+        if !state.db.tile_exists(&uid, t).await? {
             return Err(
-                Coded::new("tracker.unknown", "compteur inconnu (synchronise d'abord)").into(),
+                Coded::new("tile.unknown", "compteur inconnu (synchronise d'abord)").into(),
             );
         }
     }
@@ -110,8 +110,8 @@ pub async fn put(
                 username,
                 base_url: &base,
                 sealed: sealed.as_deref(),
-                games_tracker: games.as_deref(),
-                puzzles_tracker: puzzles.as_deref(),
+                games_tile: games.as_deref(),
+                puzzles_tile: puzzles.as_deref(),
                 lang: if b.lang.starts_with("fr") { "fr" } else { "en" },
             },
         )

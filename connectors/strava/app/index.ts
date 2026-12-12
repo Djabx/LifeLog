@@ -9,6 +9,6 @@ const app: ConnectorApp = {
     Screen: StravaImport,
     needsServer: 'strava.needsServer',
   },
-  eventId: (a) => traceEventId(a.tracker as string, `strava:${a.uid}`),
+  eventId: (a) => traceEventId(a.tile as string, `strava:${a.uid}`),
 };
 export default app;

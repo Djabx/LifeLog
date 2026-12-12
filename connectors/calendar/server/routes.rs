@@ -185,7 +185,7 @@ pub async fn preview(
 
 #[derive(Deserialize)]
 pub struct CreateBody {
-    tracker_id: String,
+    tile_id: String,
     source: Source,
     #[serde(default)]
     name: Option<String>,
@@ -232,19 +232,19 @@ async fn synced(
     Ok(Json(json!({ "calendar": fresh })))
 }
 
-/// POST /api/v1/calendars — links a calendar to a tracker, and reads it right away.
+/// POST /api/v1/calendars — links a calendar to a tile, and reads it right away.
 pub async fn create(
     State(state): State<AppState>,
     jar: CookieJar,
     Json(b): Json<CreateBody>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let uid = require_user(&state, &jar).await?;
-    if !state.db.tracker_exists(&uid, &b.tracker_id).await? {
-        return Err(Coded::new("tracker.unknown", "compteur inconnu (synchronise d'abord)").into());
+    if !state.db.tile_exists(&uid, &b.tile_id).await? {
+        return Err(Coded::new("tile.unknown", "compteur inconnu (synchronise d'abord)").into());
     }
-    if state.db.source_kind(&uid, &b.tracker_id).await? == Some("forge") {
+    if state.db.source_kind(&uid, &b.tile_id).await? == Some("forge") {
         return Err(Coded::new(
-            "tracker.follows_forge",
+            "tile.follows_forge",
             "ce compteur suit déjà des commits : délie d'abord ses comptes",
         )
         .into());
@@ -285,7 +285,7 @@ pub async fn create(
             &uid,
             &sealed,
             &NewFeed {
-                tracker_id: &b.tracker_id,
+                tile_id: &b.tile_id,
                 source: &source,
                 hint: &hint,
                 name: &name,

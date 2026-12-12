@@ -1,6 +1,6 @@
 # Adding a connector
 
-A connector brings entries from somewhere else into a tracker. This page is the checklist; the
+A connector brings entries from somewhere else into a tile. This page is the checklist; the
 code is the reference. Everything is described once, in
 a manifest, and read by both sides (app: TypeScript, server: Rust).
 
@@ -45,8 +45,8 @@ imports from Settings (`fileImport`: which files are its own, its screen) and ho
    - `ids`: how an entry's id is derived (namespace + parts, hashed: the same recipe in TS and Rust);
    - `source.match`: the rule that recognises the connector's `event.source` JSON (`has`, `any`, `absent`,
      `in`, `equals`, `differs`; only text values count);
-   - `tag`, `icon`, `origin` (i18n key of the default name), `tracker_button`;
-   - `streams`: what the source reads, one stream per kind of entries (`key`, `name`, `icon`, `group`, `fields`, `display`, and the link `settings` that feed it, which are keys of the `settings` form). The tracker is made from it, both when a stream is ticked in the source's settings and when a source is linked from a tracker (the stream is picked, the settings it fixes are not asked again). A connector with one stream needs no `settings`.
+   - `tag`, `icon`, `origin` (i18n key of the default name), `tile_button`;
+   - `streams`: what the source reads, one stream per kind of entries (`key`, `name`, `icon`, `group`, `fields`, `display`, and the link `settings` that feed it, which are keys of the `settings` form). The tile is made from it, both when a stream is ticked in the source's settings and when a source is linked from a tile (the stream is picked, the settings it fixes are not asked again). A connector with one stream needs no `settings`.
    - `dedupe: { group, rank }` to merge with other connectors that see the same thing (same `group`, the
      higher `rank` is the main entry, the other is linked to it as the same fact
      (`event.same_as`) and its measures complete the main one);
@@ -70,7 +70,7 @@ imports from Settings (`fileImport`: which files are its own, its screen) and ho
 4a. **Server, live connector with accounts** (`steam` is the example): when the connector is only a key or a
    login plus a list of things to read, the manifest's `form` and `settings` are all the storage, routes and
    forms it needs. Implement `accounts::Reader` in `connectors/<id>/server/mod.rs` (`check`: ask the service who the account is; `read`: read it
-   into the trackers its links point to, keep what must be remembered in the link's `state`); `build.rs` finds the
+   into the tiles its links point to, keep what must be remembered in the link's `state`); `build.rs` finds the
    `impl Reader for <Type>` and registers it. The interval comes from `schedule.interval_min`. Otherwise:
 4b. **Server, live connector with its own storage**: implement `connector::Live` (`id`, `interval`, `first_delay`, `accounts`,
    `sync`), spawn it in `main.rs` with `connector::run`. In `sync`:
@@ -84,11 +84,11 @@ imports from Settings (`fileImport`: which files are its own, its screen) and ho
 6. **Errors**: use coded errors (`error::coded("<id>.<what>", text)`, values in `args`) and add a
    `serr.<code>` text in both languages: the app translates them.
 7. **App**: a connector with generic accounts (4a) needs no screen: Settings → External accounts lists its
-   accounts (`ConnectorAccounts`), the picker adds one with `AccountForm`, and the tracker form draws its
+   accounts (`ConnectorAccounts`), the picker adds one with `AccountForm`, and the tile form draws its
    links with `ConnectorLinks` (from `settings`). Otherwise, if the connector has a form, the account screen uses
    `ConnectorForm` (or `AccountForm` when the manifest has `submit`) with the manifest's `form`; only a screen that
    needs more (listing calendars after the account is checked, a file preview) is written by hand. Source names and
-   icons, tags and the tracker-form button come from the manifest.
+   icons, tags and the tile-form button come from the manifest.
 8. **Tests** (coverage target 80 %): the shared fixtures, the connector's own reading (server tests with a
    fake HTTP server; see `connectors/steam/server/tests/steam.rs`), idempotence (reading twice adds nothing), and that
    trashed/erased entries do not come back.

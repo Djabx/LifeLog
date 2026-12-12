@@ -12,7 +12,7 @@
   "mode": "import",
   "ids": {
     "namespace": "lifelog-trace",
-    "parts": ["tracker", "uid"],
+    "parts": ["tile", "uid"],
     "uid_prefix": "strava:",
     "epoch": false
   },
@@ -25,7 +25,7 @@
       }
     }
   },
-  "tracker_button": true,
+  "tile_button": true,
   "tag": "strava",
   "dedupe": {
     "group": "outing",

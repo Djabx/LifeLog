@@ -90,7 +90,7 @@ describe('trace import', () => {
     expect(await readTraceFile('a.tcx', tcx, 0)).toMatchObject({ trace: 'tcx', minutes: 10, ascent: null });
   });
 
-  it('derives a stable id from the tracker and the file', async () => {
+  it('derives a stable id from the tile and the file', async () => {
     expect(await traceEventId('t1', 'abc')).toBe(await traceEventId('t1', 'abc'));
     expect(await traceEventId('t1', 'abc')).not.toBe(await traceEventId('t2', 'abc'));
   });
@@ -115,57 +115,57 @@ describe('Store.importTraces', () => {
   async function setup() {
     const sql = await memorySql();
     const store = new Store(sql);
-    const tracker = store.saveTracker({ ...base, name: 'Course' }, [{ name: 'Distance', unit: 'km' }]);
-    const field = store.listFields(tracker.id)[0].id;
+    const tile = store.saveTile({ ...base, name: 'Course' }, [{ name: 'Distance', unit: 'km' }]);
+    const field = store.listFields(tile.id)[0].id;
     const items = await traceItems(
-      tracker.id,
+      tile.id,
       [await readTraceFile('a.gpx', GPX, 0)],
       { distance: { id: field, factor: 1 }, duration: null, ascent: null },
       false,
     );
-    return { store, tracker, items, field, sql };
+    return { store, tile, items, field, sql };
   }
 
   it('adds an entry per file, with its origin, and a second import changes nothing', async () => {
-    const { store, tracker, items } = await setup();
-    expect(store.importTraces(tracker.id, items).map((r) => r.status)).toEqual(['added']);
-    const [e] = store.listEvents(tracker.id);
+    const { store, tile, items } = await setup();
+    expect(store.importTraces(tile.id, items).map((r) => r.status)).toEqual(['added']);
+    const [e] = store.listEvents(tile.id);
     expect(e.occurred_at).toBe('2026-12-01T08:00:00.000Z');
     expect(readTraceSource(e.source)).toMatchObject({ trace: 'gpx' });
     expect(originOf(e, (k) => k).key).toBe('trace');
-    expect(store.importTraces(tracker.id, items).map((r) => r.status)).toEqual(['unchanged']);
-    expect(store.listEvents(tracker.id)).toHaveLength(1);
+    expect(store.importTraces(tile.id, items).map((r) => r.status)).toEqual(['unchanged']);
+    expect(store.listEvents(tile.id)).toHaveLength(1);
   });
 
   it('writes nothing on a dry run, and updates an entry the file now reads differently', async () => {
-    const { store, tracker, items } = await setup();
-    expect(store.importTraces(tracker.id, items, true)[0].status).toBe('added');
-    expect(store.listEvents(tracker.id)).toHaveLength(0);
-    store.importTraces(tracker.id, items);
-    expect(store.importTraces(tracker.id, [{ ...items[0], hash: 'other', measures: null }])[0].status).toBe('updated');
+    const { store, tile, items } = await setup();
+    expect(store.importTraces(tile.id, items, true)[0].status).toBe('added');
+    expect(store.listEvents(tile.id)).toHaveLength(0);
+    store.importTraces(tile.id, items);
+    expect(store.importTraces(tile.id, [{ ...items[0], hash: 'other', measures: null }])[0].status).toBe('updated');
   });
 
   it('leaves alone an entry in the trash, or erased for good', async () => {
-    const { store, tracker, items } = await setup();
-    store.importTraces(tracker.id, items);
+    const { store, tile, items } = await setup();
+    store.importTraces(tile.id, items);
     store.deleteEvent(items[0].id);
-    expect(store.importTraces(tracker.id, items)[0].status).toBe('skipped');
-    expect(store.listEvents(tracker.id)).toHaveLength(0);
+    expect(store.importTraces(tile.id, items)[0].status).toBe('skipped');
+    expect(store.listEvents(tile.id)).toHaveLength(0);
   });
 
   it('does not bring back an entry erased for good', async () => {
-    const { store, tracker, items, sql } = await setup();
+    const { store, tile, items, sql } = await setup();
     sql.run('INSERT INTO purge (id, tbl, updated_at, device_id) VALUES (?, ?, ?, ?)', [
       items[0].id,
       'event',
       '1795600000000-0000-dev1',
       'dev1',
     ]);
-    expect(store.importTraces(tracker.id, items)[0].status).toBe('skipped');
-    expect(store.listEvents(tracker.id)).toHaveLength(0);
+    expect(store.importTraces(tile.id, items)[0].status).toBe('skipped');
+    expect(store.listEvents(tile.id)).toHaveLength(0);
   });
 
-  it('refuses an unknown tracker', async () => {
+  it('refuses an unknown tile', async () => {
     const { store, items } = await setup();
     expect(() => store.importTraces('nope', items)).toThrow();
   });

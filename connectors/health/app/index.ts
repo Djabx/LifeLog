@@ -11,6 +11,6 @@ const app: ConnectorApp = {
     Screen: HealthImport,
     needsServer: 'health.needsServer',
   },
-  eventId: (a) => healthEventId(a.tracker as string, a.uid as string),
+  eventId: (a) => healthEventId(a.tile as string, a.uid as string),
 };
 export default app;

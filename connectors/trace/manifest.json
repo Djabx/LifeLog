@@ -12,7 +12,7 @@
   "mode": "import",
   "ids": {
     "namespace": "lifelog-trace",
-    "parts": ["tracker", "uid"],
+    "parts": ["tile", "uid"],
     "epoch": false
   },
   "source": {

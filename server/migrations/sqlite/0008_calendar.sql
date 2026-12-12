@@ -1,12 +1,12 @@
 -- Where an event comes from when a calendar brought it (JSON: feed, cal, uid, note), NULL otherwise.
 ALTER TABLE event ADD COLUMN source TEXT;
 
--- Calendars linked to a tracker (server only, never synced or exported).
+-- Calendars linked to a tile (server only, never synced or exported).
 -- `secret` holds the link or the CalDAV credentials, encrypted with the server key.
 CREATE TABLE IF NOT EXISTS calendar_feed (
   id           TEXT PRIMARY KEY,
   user_id      TEXT NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
-  tracker_id   TEXT NOT NULL,
+  tile_id   TEXT NOT NULL,
   kind         TEXT NOT NULL CHECK (kind IN ('link','caldav')),
   name         TEXT NOT NULL,
   hint         TEXT NOT NULL,

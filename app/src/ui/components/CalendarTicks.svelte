@@ -5,7 +5,7 @@
   import { db } from '../../lib/db/client';
   import { formDefaults, MANIFESTS, type Form, type Stream } from '../../lib/connectors/manifest';
   import { submitBody } from '../../lib/connectors/form-hooks';
-  import { makeTracker } from '../../lib/connectors/streams';
+  import { makeTile } from '../../lib/connectors/streams';
   import type { RemoteCalendar } from '@connectors/calendar/app/caldav';
   import StreamTicks from './StreamTicks.svelte';
 
@@ -15,7 +15,7 @@
    */
   interface Feed {
     id: string;
-    tracker_id: string;
+    tile_id: string;
     account_id: string | null;
     name: string;
   }
@@ -42,8 +42,8 @@
   async function tick(s: Stream) {
     busy = s.key;
     try {
-      const made = await makeTracker(s, {
-        saveTracker: (input, fields) => db.write('saveTracker', input, fields),
+      const made = await makeTile(s, {
+        saveTile: (input, fields) => db.write('saveTile', input, fields),
         listFields: (id) => db.write('listFields', id),
       });
       // The server only links a counter it knows.
@@ -51,7 +51,7 @@
       await api('/api/v1/calendars', {
         method: 'POST',
         json: {
-          tracker_id: made.id,
+          tile_id: made.id,
           source: { kind: 'account', account, calendar: s.key, name: s.name },
           name: s.name,
           settings: submitBody(m.settings as Form, formDefaults(m.settings as Form)),
@@ -84,7 +84,7 @@
 {#if streams.length}
   <StreamTicks
     {streams}
-    feeding={Object.fromEntries(remotes!.map((r) => [r.url, feedOf(r)?.tracker_id]))}
+    feeding={Object.fromEntries(remotes!.map((r) => [r.url, feedOf(r)?.tile_id]))}
     {busy}
     ontick={tick}
     onuntick={untick}

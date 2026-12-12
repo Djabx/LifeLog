@@ -11,7 +11,7 @@ async function newStore() {
 describe('Store', () => {
   it('crée un compteur avec des mesures et des événements', async () => {
     const s = await newStore();
-    const t = s.saveTracker(
+    const t = s.saveTile(
       {
         name: 'Course',
         icon: '🏃',
@@ -29,15 +29,15 @@ describe('Store', () => {
     );
     const fields = s.listFields(t.id);
     expect(fields.map((f) => f.name)).toEqual(['Distance', 'Durée']);
-    s.saveEvent({ tracker_id: t.id, measures: { [fields[0].id]: 5.2, [fields[1].id]: 31 } });
+    s.saveEvent({ tile_id: t.id, measures: { [fields[0].id]: 5.2, [fields[1].id]: 31 } });
     const [e] = s.listEvents(t.id);
     expect(e.measures).toEqual({ [fields[0].id]: 5.2, [fields[1].id]: 31 });
-    expect(s.listTrackers()[0].goal_count).toBe(3);
+    expect(s.listTiles()[0].goal_count).toBe(3);
   });
 
   it('lists every event page by page, without the sync stamps, skipping deleted ones', async () => {
     const s = await newStore();
-    const t = s.saveTracker(
+    const t = s.saveTile(
       {
         name: 'Pas',
         icon: null,
@@ -51,7 +51,7 @@ describe('Store', () => {
       [{ name: 'n', unit: null }],
     );
     const f = s.listFields(t.id)[0];
-    const ids = [1, 2, 3, 4, 5].map((n) => s.saveEvent({ tracker_id: t.id, measures: { [f.id]: n } }).id);
+    const ids = [1, 2, 3, 4, 5].map((n) => s.saveEvent({ tile_id: t.id, measures: { [f.id]: n } }).id);
     s.deleteEvent(ids[1]);
     const seen: number[] = [];
     let cursor: number | null = 0;
@@ -77,9 +77,9 @@ describe('Store', () => {
     ).toEqual([1, 3, 4, 5]);
   });
 
-  it('summarises each tracker for the home screen without keeping its entries', async () => {
+  it('summarises each tile for the home screen without keeping its entries', async () => {
     const s = await newStore();
-    const t = s.saveTracker(
+    const t = s.saveTile(
       {
         name: 'Course',
         icon: null,
@@ -93,11 +93,11 @@ describe('Store', () => {
       [{ name: 'km', unit: 'km' }],
     );
     const km = s.listFields(t.id)[0].id;
-    s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [km]: 5 }, note: 'old' });
-    s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-02T10:00:00Z', measures: { [km]: 7 } });
-    s.saveEvent({ tracker_id: t.id, occurred_at: '2999-01-01T10:00:00Z', note: 'to come' });
+    s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [km]: 5 }, note: 'old' });
+    s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-02T10:00:00Z', measures: { [km]: 7 } });
+    s.saveEvent({ tile_id: t.id, occurred_at: '2999-01-01T10:00:00Z', note: 'to come' });
     const [v] = s.summaries(Date.parse('2026-06-01T00:00:00Z'));
-    expect(v.tracker.id).toBe(t.id);
+    expect(v.tile.id).toBe(t.id);
     expect(v.events).toEqual([]);
     expect(v.stats.count).toBe(2);
     expect(v.stats.gaps).toEqual([]);
@@ -108,7 +108,7 @@ describe('Store', () => {
 
   it('sums up what each file import brought', async () => {
     const s = await newStore();
-    const t = s.saveTracker(
+    const t = s.saveTile(
       {
         name: 'Run',
         icon: null,
@@ -122,7 +122,7 @@ describe('Store', () => {
       [],
     );
     const add = (source: object, at: string) => {
-      const e = s.saveEvent({ tracker_id: t.id, occurred_at: at });
+      const e = s.saveEvent({ tile_id: t.id, occurred_at: at });
       (s as unknown as { sql: { run(q: string, p: unknown[]): void } }).sql.run(
         'UPDATE event SET source = ?, created_at = ? WHERE id = ?',
         [JSON.stringify(source), at, e.id],
@@ -134,18 +134,18 @@ describe('Store', () => {
     add({ trace: 'gpx', uid: 'strava:1', from: 'strava' }, '2026-01-04T10:00:00Z');
     add({ lichess: 'game', uid: 'x', user: 'u' }, '2026-01-05T10:00:00Z');
     add({ trace: 'gpx', uid: 'd', from: 'strava', also: ['health'] }, '2026-01-06T10:00:00Z');
-    s.saveEvent({ tracker_id: t.id });
+    s.saveEvent({ tile_id: t.id });
     const by = Object.fromEntries(s.importSummary().map((r) => [r.kind, r]));
     expect(by.health).toMatchObject({ count: 3, last: '2026-01-06T10:00:00Z' });
     expect(by.trace).toMatchObject({ count: 1, last: '2026-01-02T10:00:00Z' });
     expect(by.strava).toMatchObject({ count: 2, last: '2026-01-06T10:00:00Z' });
     expect(Object.keys(by)).toHaveLength(3);
-    expect(by.health.trackers).toEqual([t.id]);
+    expect(by.health.tiles).toEqual([t.id]);
   });
 
-  it('names one sample entry per tracker and origin', async () => {
+  it('names one sample entry per tile and origin', async () => {
     const s = await newStore();
-    const t = s.saveTracker(
+    const t = s.saveTile(
       {
         name: 'Agenda',
         icon: null,
@@ -162,17 +162,17 @@ describe('Store', () => {
       { id: 'a', uid: 'a', start: '2026-01-01T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
       { id: 'b', uid: 'b', start: '2026-01-02T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
     ]);
-    s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-03T10:00:00Z' });
+    s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-03T10:00:00Z' });
     const samples = s.originSamples();
     expect(samples).toHaveLength(1);
-    expect(samples[0].tracker_id).toBe(t.id);
+    expect(samples[0].tile_id).toBe(t.id);
     expect(JSON.parse(samples[0].source).cal).toBe('Spectacles');
   });
 
   it('supprime logiquement, et propage la suppression par la fusion', async () => {
     const a = await newStore();
     const b = await newStore();
-    const t = a.saveTracker({
+    const t = a.saveTile({
       name: 'Cigarette',
       icon: '🚬',
       color: null,
@@ -182,7 +182,7 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     });
-    const e = a.saveEvent({ tracker_id: t.id });
+    const e = a.saveEvent({ tile_id: t.id });
     b.merge(a.snapshot());
     expect(b.listEvents(t.id)).toHaveLength(1);
     a.deleteEvent(e.id);
@@ -193,7 +193,7 @@ describe('Store', () => {
   it('fusion idempotente et commutative, le plus récent gagne', async () => {
     const a = await newStore();
     const b = await newStore();
-    const t = a.saveTracker({
+    const t = a.saveTile({
       name: 'Eau',
       icon: null,
       color: null,
@@ -204,23 +204,23 @@ describe('Store', () => {
       goal_period: null,
     });
     b.merge(a.snapshot());
-    a.saveTracker({ ...t, name: 'Eau (A)' });
+    a.saveTile({ ...t, name: 'Eau (A)' });
     await new Promise((r) => setTimeout(r, 5)); // otherwise same millisecond: tie broken by device
-    b.saveTracker({ ...t, name: 'Eau (B)' }); // newer
+    b.saveTile({ ...t, name: 'Eau (B)' }); // newer
     const sa = a.snapshot();
     const sb = b.snapshot();
     const first = a.merge(sb);
     b.merge(sa);
     expect(first.updated).toBe(1);
-    expect(a.getTracker(t.id)!.name).toBe('Eau (B)');
-    expect(b.getTracker(t.id)!.name).toBe('Eau (B)');
+    expect(a.getTile(t.id)!.name).toBe('Eau (B)');
+    expect(b.getTile(t.id)!.name).toBe('Eau (B)');
     const again = a.merge(sb);
     expect(again.inserted + again.updated).toBe(0);
   });
 
   it('exporte et réimporte un fichier SQLite et du JSON', async () => {
     const a = await newStore();
-    const t = a.saveTracker(
+    const t = a.saveTile(
       {
         name: 'Tension',
         icon: '🩺',
@@ -237,7 +237,7 @@ describe('Store', () => {
       ],
     );
     const [sys, dia] = a.listFields(t.id);
-    a.saveEvent({ tracker_id: t.id, measures: { [sys.id]: 12.5, [dia.id]: 8 }, note: 'matin' });
+    a.saveEvent({ tile_id: t.id, measures: { [sys.id]: 12.5, [dia.id]: 8 }, note: 'matin' });
 
     const file = await memorySql();
     a.writeExport(file);
@@ -258,7 +258,7 @@ describe('Store', () => {
   it('ignore les lignes invalides', async () => {
     const s = await newStore();
     const sum = s.merge({
-      tracker: [
+      tile: [
         {
           id: 'x',
           name: 'Bad',
@@ -275,7 +275,7 @@ describe('Store', () => {
 
   it('supprime ou garde les champs de mesure à la modification', async () => {
     const s = await newStore();
-    const t = s.saveTracker(
+    const t = s.saveTile(
       {
         name: 'Run',
         icon: null,
@@ -292,7 +292,7 @@ describe('Store', () => {
       ],
     );
     const [fa] = s.listFields(t.id);
-    s.saveTracker({ ...t }, [{ id: fa.id, name: 'A2', unit: 'km' }]);
+    s.saveTile({ ...t }, [{ id: fa.id, name: 'A2', unit: 'km' }]);
     const fields = s.listFields(t.id);
     expect(fields).toHaveLength(1);
     expect(fields[0]).toMatchObject({ id: fa.id, name: 'A2', unit: 'km' });
@@ -300,7 +300,7 @@ describe('Store', () => {
 
   it("restaure un compteur supprimé, même après réimport d'un export plus ancien", async () => {
     const a = await newStore();
-    const t = a.saveTracker({
+    const t = a.saveTile({
       name: 'Cigarette',
       icon: '🚬',
       color: null,
@@ -310,30 +310,30 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     });
-    const kept = a.saveEvent({ tracker_id: t.id });
-    const removedBefore = a.saveEvent({ tracker_id: t.id });
+    const kept = a.saveEvent({ tile_id: t.id });
+    const removedBefore = a.saveEvent({ tile_id: t.id });
     a.deleteEvent(removedBefore.id);
     const backup = a.snapshot();
 
     await new Promise((r) => setTimeout(r, 5));
-    a.deleteTracker(t.id);
+    a.deleteTile(t.id);
     const b = await newStore();
     b.merge(a.snapshot()); // other device: sees the deletion
-    expect(b.getTracker(t.id)).toBeNull();
+    expect(b.getTile(t.id)).toBeNull();
     const sum = a.merge(backup);
     expect(sum.stillDeleted).toBe(1);
-    expect(a.getTracker(t.id)).toBeNull();
-    expect(a.listDeletedTrackers().map((d) => [d.id, d.event_count])).toEqual([[t.id, 1]]);
+    expect(a.getTile(t.id)).toBeNull();
+    expect(a.listDeletedTiles().map((d) => [d.id, d.event_count])).toEqual([[t.id, 1]]);
 
-    a.restoreTracker(t.id);
-    expect(a.getTracker(t.id)?.name).toBe('Cigarette');
+    a.restoreTile(t.id);
+    expect(a.getTile(t.id)?.name).toBe('Cigarette');
     expect(a.listEvents(t.id).map((e) => e.id)).toEqual([kept.id]); // the event deleted earlier stays deleted
-    expect(a.listDeletedTrackers()).toHaveLength(0);
+    expect(a.listDeletedTiles()).toHaveLength(0);
 
     // The restore wins the merge on the device that had seen the deletion.
     b.merge(a.snapshot());
     expect(b.listEvents(t.id)).toHaveLength(1);
-    expect(b.getTracker(t.id)?.name).toBe('Cigarette');
+    expect(b.getTile(t.id)?.name).toBe('Cigarette');
   });
 
   it('supprime définitivement depuis la corbeille : plus rien en base, ici comme ailleurs', async () => {
@@ -341,7 +341,7 @@ describe('Store', () => {
     const sqlB = await memorySql();
     const a = new Store(sqlA);
     const b = new Store(sqlB);
-    const t = a.saveTracker(
+    const t = a.saveTile(
       {
         name: 'Tension',
         icon: '🩺',
@@ -355,35 +355,35 @@ describe('Store', () => {
       [{ name: 'Systole', unit: 'mm[Hg]' }],
     );
     const [f] = a.listFields(t.id);
-    a.saveEvent({ tracker_id: t.id, measures: { [f.id]: 12 }, note: 'secret' });
+    a.saveEvent({ tile_id: t.id, measures: { [f.id]: 12 }, note: 'secret' });
     b.merge(a.snapshot());
     const stale = b.changesSince('');
-    a.deleteTracker(t.id);
-    expect(a.listDeletedTrackers()).toHaveLength(1);
-    a.purgeTracker(t.id);
-    expect(a.listDeletedTrackers()).toHaveLength(0);
-    a.restoreTracker(t.id);
-    expect(a.listTrackers()).toHaveLength(0);
+    a.deleteTile(t.id);
+    expect(a.listDeletedTiles()).toHaveLength(1);
+    a.purgeTile(t.id);
+    expect(a.listDeletedTiles()).toHaveLength(0);
+    a.restoreTile(t.id);
+    expect(a.listTiles()).toHaveLength(0);
     b.merge(a.changesSince(''));
     const count = (sql: typeof sqlA, table: string) =>
       sql.all<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)[0].n;
     for (const sql of [sqlA, sqlB]) {
-      for (const table of ['tracker', 'tracker_field', 'event']) expect(count(sql, table)).toBe(0);
-      expect(sql.all('SELECT * FROM purge')).toEqual([expect.objectContaining({ id: t.id, tbl: 'tracker' })]);
+      for (const table of ['tile', 'tile_field', 'event']) expect(count(sql, table)).toBe(0);
+      expect(sql.all('SELECT * FROM purge')).toEqual([expect.objectContaining({ id: t.id, tbl: 'tile' })]);
     }
     // A late device sends back the old rows: they do not come back.
     const sum = a.merge(stale);
     expect(sum.inserted + sum.updated).toBe(0);
     expect(count(sqlA, 'event')).toBe(0);
     // The export contains only data.
-    expect(a.snapshot()).toEqual({ tracker: [], tracker_field: [], event: [] });
+    expect(a.snapshot()).toEqual({ tile: [], tile_field: [], event: [] });
   });
 
   it('met les événements supprimés à la corbeille, restaurables ou effaçables', async () => {
     const sqlA = await memorySql();
     const a = new Store(sqlA);
     const b = await newStore();
-    const t = a.saveTracker({
+    const t = a.saveTile({
       name: 'Cigarette',
       icon: '🚬',
       color: null,
@@ -393,11 +393,11 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     });
-    const e1 = a.saveEvent({ tracker_id: t.id });
-    const e2 = a.saveEvent({ tracker_id: t.id });
+    const e1 = a.saveEvent({ tile_id: t.id });
+    const e2 = a.saveEvent({ tile_id: t.id });
     a.deleteEvent(e1.id);
     a.deleteEvent(e2.id);
-    expect(a.listDeletedEvents().map((e) => [e.id, e.tracker_name])).toEqual([
+    expect(a.listDeletedEvents().map((e) => [e.id, e.tile_name])).toEqual([
       [e2.id, 'Cigarette'],
       [e1.id, 'Cigarette'],
     ]);
@@ -416,7 +416,7 @@ describe('Store', () => {
   it('efface pour de bon les anciens compteurs vidés (∅)', async () => {
     const sql = await memorySql();
     const s = new Store(sql);
-    const t = s.saveTracker({
+    const t = s.saveTile({
       name: 'Vieux',
       icon: null,
       color: null,
@@ -426,10 +426,10 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     });
-    s.saveEvent({ tracker_id: t.id });
-    sql.run("UPDATE tracker SET name = '∅', deleted_at = ?", [new Date().toISOString()]);
+    s.saveEvent({ tile_id: t.id });
+    sql.run("UPDATE tile SET name = '∅', deleted_at = ?", [new Date().toISOString()]);
     expect(s.purgeExpiredTrash()).toBe(1);
-    expect(sql.all('SELECT id FROM tracker')).toEqual([]);
+    expect(sql.all('SELECT id FROM tile')).toEqual([]);
     expect(sql.all('SELECT id FROM event')).toEqual([]);
   });
 
@@ -439,7 +439,7 @@ describe('Store', () => {
     const sqlB = await memorySql();
     const b = new Store(sqlB);
     const mk = (name: string, fields: { name: string; unit: string }[] = []) =>
-      a.saveTracker(
+      a.saveTile(
         {
           name,
           icon: null,
@@ -453,27 +453,27 @@ describe('Store', () => {
         fields,
       );
     const gone = mk('Parti', [{ name: 'Poids', unit: 'kg' }]);
-    a.saveEvent({ tracker_id: gone.id, note: 'secret' });
+    a.saveEvent({ tile_id: gone.id, note: 'secret' });
     const kept = mk('Gardé', [
       { name: 'Distance', unit: 'km' },
       { name: 'Durée', unit: 'min' },
     ]);
-    const live = a.saveEvent({ tracker_id: kept.id });
-    a.deleteEvent(a.saveEvent({ tracker_id: kept.id, note: 'oups' }).id);
+    const live = a.saveEvent({ tile_id: kept.id });
+    a.deleteEvent(a.saveEvent({ tile_id: kept.id, note: 'oups' }).id);
     const [dist] = a.listFields(kept.id);
-    a.saveTracker({ ...a.getTracker(kept.id)! }, [{ id: dist.id, name: dist.name, unit: dist.unit }]);
-    a.deleteTracker(gone.id);
+    a.saveTile({ ...a.getTile(kept.id)! }, [{ id: dist.id, name: dist.name, unit: dist.unit }]);
+    a.deleteTile(gone.id);
     b.merge(a.changesSince(''));
     expect(sqlB.all('SELECT id FROM event WHERE deleted_at IS NOT NULL')).toHaveLength(2);
 
     expect(a.emptyTrash()).toBe(3);
     b.merge(a.changesSince(''));
     for (const sql of [sqlA, sqlB]) {
-      expect(sql.all('SELECT id FROM tracker')).toEqual([{ id: kept.id }]);
+      expect(sql.all('SELECT id FROM tile')).toEqual([{ id: kept.id }]);
       expect(sql.all('SELECT id FROM event')).toEqual([{ id: live.id }]);
-      expect(sql.all('SELECT id FROM tracker_field')).toEqual([{ id: dist.id }]);
+      expect(sql.all('SELECT id FROM tile_field')).toEqual([{ id: dist.id }]);
     }
-    expect(a.listDeletedTrackers()).toHaveLength(0);
+    expect(a.listDeletedTiles()).toHaveLength(0);
     expect(b.listDeletedEvents()).toHaveLength(0);
     expect(a.emptyTrash()).toBe(0);
   });
@@ -482,7 +482,7 @@ describe('Store', () => {
     const sql = await memorySql();
     const s = new Store(sql);
     const mk = (name: string) =>
-      s.saveTracker({
+      s.saveTile({
         name,
         icon: null,
         color: null,
@@ -494,10 +494,10 @@ describe('Store', () => {
       });
     const a = mk('A');
     const b = mk('B');
-    const live = s.saveEvent({ tracker_id: a.id });
-    s.deleteEvent(s.saveEvent({ tracker_id: a.id }).id);
-    s.deleteEvent(s.saveEvent({ tracker_id: a.id }).id);
-    const other = s.saveEvent({ tracker_id: b.id });
+    const live = s.saveEvent({ tile_id: a.id });
+    s.deleteEvent(s.saveEvent({ tile_id: a.id }).id);
+    s.deleteEvent(s.saveEvent({ tile_id: a.id }).id);
+    const other = s.saveEvent({ tile_id: b.id });
     s.deleteEvent(other.id);
     expect(s.emptyTrash(a.id)).toBe(2);
     expect(sql.all('SELECT id FROM event ORDER BY id')).toEqual(
@@ -509,7 +509,7 @@ describe('Store', () => {
   it('vide la corbeille après 30 jours', async () => {
     const s = await newStore();
     const mk = (name: string) =>
-      s.saveTracker({
+      s.saveTile({
         name,
         icon: null,
         color: null,
@@ -522,25 +522,25 @@ describe('Store', () => {
     const old = mk('Ancien');
     const recent = mk('Récent');
     const kept = mk('Gardé');
-    s.deleteEvent(s.saveEvent({ tracker_id: kept.id }).id);
-    s.deleteTracker(old.id);
-    s.deleteTracker(recent.id);
+    s.deleteEvent(s.saveEvent({ tile_id: kept.id }).id);
+    s.deleteTile(old.id);
+    s.deleteTile(recent.id);
     const in31days = Date.now() + 31 * 86_400_000;
     expect(s.purgeExpiredTrash(30, Date.now() + 10 * 86_400_000)).toBe(0);
     expect(s.purgeExpiredTrash(30, in31days)).toBe(3);
     expect(s.listDeletedEvents()).toHaveLength(0);
-    expect(s.listTrackers()).toHaveLength(1);
-    expect(s.listDeletedTrackers()).toHaveLength(0);
+    expect(s.listTiles()).toHaveLength(1);
+    expect(s.listDeletedTiles()).toHaveLength(0);
     expect(s.purgeExpiredTrash(30, in31days)).toBe(0);
   });
 
   it('ajoute la colonne des trophées à une base existante et la synchronise', async () => {
     const sql = await memorySql();
-    sql.exec(`CREATE TABLE tracker (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT, color TEXT, polarity TEXT NOT NULL,
+    sql.exec(`CREATE TABLE tile (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT, color TEXT, polarity TEXT NOT NULL,
       display_mode TEXT NOT NULL, goal_kind TEXT, goal_count INTEGER, goal_period TEXT, sort_order REAL NOT NULL DEFAULT 0,
       archived_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, device_id TEXT NOT NULL)`);
     const a = new Store(sql);
-    const t = a.saveTracker({
+    const t = a.saveTile({
       name: 'Tension',
       icon: null,
       color: null,
@@ -551,11 +551,11 @@ describe('Store', () => {
       goal_period: null,
       achievements: 1,
     });
-    expect(a.getTracker(t.id)!.achievements).toBe(1);
+    expect(a.getTile(t.id)!.achievements).toBe(1);
     const b = await newStore();
     b.merge(a.snapshot());
-    expect(b.getTracker(t.id)!.achievements).toBe(1);
-    a.saveTracker({
+    expect(b.getTile(t.id)!.achievements).toBe(1);
+    a.saveTile({
       id: t.id,
       name: 'Tension',
       icon: null,
@@ -566,9 +566,9 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     });
-    expect(a.getTracker(t.id)!.achievements).toBe(1);
+    expect(a.getTile(t.id)!.achievements).toBe(1);
     // The tile size arrives the same way on an old database.
-    expect(a.getTracker(t.id)!.size).toBeNull();
+    expect(a.getTile(t.id)!.size).toBeNull();
   });
 
   it('enregistre et synchronise la taille de la tuile, et ignore une valeur inconnue', async () => {
@@ -583,17 +583,17 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const t = a.saveTracker({ ...input, size: 'small' });
+    const t = a.saveTile({ ...input, size: 'small' });
     const b = await newStore();
     b.merge(a.snapshot());
-    expect(b.getTracker(t.id)!.size).toBe('small');
-    a.saveTracker({ ...input, id: t.id });
-    expect(a.getTracker(t.id)!.size).toBe('small');
+    expect(b.getTile(t.id)!.size).toBe('small');
+    a.saveTile({ ...input, id: t.id });
+    expect(a.getTile(t.id)!.size).toBe('small');
     const snap = a.snapshot();
-    snap.tracker[0].size = 'géante';
-    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    snap.tile[0].size = 'géante';
+    snap.tile[0].updated_at = 'z' + snap.tile[0].updated_at;
     b.merge(snap);
-    expect(b.getTracker(t.id)!.size).toBeNull();
+    expect(b.getTile(t.id)!.size).toBeNull();
   });
 
   it('enregistre et synchronise le compte à rebours du prochain prévu', async () => {
@@ -608,14 +608,14 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const t = a.saveTracker({ ...input, show_next: 1 });
+    const t = a.saveTile({ ...input, show_next: 1 });
     const b = await newStore();
     b.merge(a.snapshot());
-    expect(b.getTracker(t.id)!.show_next).toBe(1);
-    a.saveTracker({ ...input, id: t.id });
-    expect(a.getTracker(t.id)!.show_next).toBe(1);
-    a.saveTracker({ ...input, id: t.id, show_next: null });
-    expect(a.getTracker(t.id)!.show_next).toBeNull();
+    expect(b.getTile(t.id)!.show_next).toBe(1);
+    a.saveTile({ ...input, id: t.id });
+    expect(a.getTile(t.id)!.show_next).toBe(1);
+    a.saveTile({ ...input, id: t.id, show_next: null });
+    expect(a.getTile(t.id)!.show_next).toBeNull();
   });
 
   it('keeps or drops typing by hand, and syncs it', async () => {
@@ -630,32 +630,32 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const t = a.saveTracker(input);
-    expect(a.getTracker(t.id)!.manual).toBeNull();
+    const t = a.saveTile(input);
+    expect(a.getTile(t.id)!.manual).toBeNull();
     a.setManual(t.id, false);
-    expect(a.getTracker(t.id)!.manual).toBe(0);
-    const stamp = a.getTracker(t.id)!.updated_at;
+    expect(a.getTile(t.id)!.manual).toBe(0);
+    const stamp = a.getTile(t.id)!.updated_at;
     a.setManual(t.id, false);
-    expect(a.getTracker(t.id)!.updated_at).toBe(stamp);
-    a.saveTracker({ ...input, id: t.id });
-    expect(a.getTracker(t.id)!.manual).toBe(0);
+    expect(a.getTile(t.id)!.updated_at).toBe(stamp);
+    a.saveTile({ ...input, id: t.id });
+    expect(a.getTile(t.id)!.manual).toBe(0);
     const b = await newStore();
     b.merge(a.snapshot());
-    expect(b.getTracker(t.id)!.manual).toBe(0);
-    a.saveTracker({ ...input, id: t.id, manual: 1 });
-    expect(a.getTracker(t.id)!.manual).toBeNull();
+    expect(b.getTile(t.id)!.manual).toBe(0);
+    a.saveTile({ ...input, id: t.id, manual: 1 });
+    expect(a.getTile(t.id)!.manual).toBeNull();
     a.setManual(t.id, false);
     a.setManual(t.id, true);
-    expect(a.getTracker(t.id)!.manual).toBeNull();
+    expect(a.getTile(t.id)!.manual).toBeNull();
     a.setManual('nope', true);
     const snap = a.snapshot();
-    snap.tracker[0].manual = 7;
-    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    snap.tile[0].manual = 7;
+    snap.tile[0].updated_at = 'z' + snap.tile[0].updated_at;
     b.merge(snap);
-    expect(b.getTracker(t.id)!.manual).toBeNull();
+    expect(b.getTile(t.id)!.manual).toBeNull();
   });
 
-  it('keeps a tracker group, trims it, and syncs it', async () => {
+  it('keeps a tile group, trims it, and syncs it', async () => {
     const a = await newStore();
     const input = {
       name: 'Pas',
@@ -667,25 +667,25 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const t = a.saveTracker(input);
-    expect(a.getTracker(t.id)!.grp).toBeNull();
-    a.saveTracker({ ...input, id: t.id, grp: '  Apple Health ' });
-    expect(a.getTracker(t.id)!.grp).toBe('Apple Health');
-    a.saveTracker({ ...input, id: t.id });
-    expect(a.getTracker(t.id)!.grp).toBe('Apple Health');
+    const t = a.saveTile(input);
+    expect(a.getTile(t.id)!.grp).toBeNull();
+    a.saveTile({ ...input, id: t.id, grp: '  Apple Health ' });
+    expect(a.getTile(t.id)!.grp).toBe('Apple Health');
+    a.saveTile({ ...input, id: t.id });
+    expect(a.getTile(t.id)!.grp).toBe('Apple Health');
     const b = await newStore();
     b.merge(a.snapshot());
-    expect(b.getTracker(t.id)!.grp).toBe('Apple Health');
-    a.saveTracker({ ...input, id: t.id, grp: '   ' });
-    expect(a.getTracker(t.id)!.grp).toBeNull();
+    expect(b.getTile(t.id)!.grp).toBe('Apple Health');
+    a.saveTile({ ...input, id: t.id, grp: '   ' });
+    expect(a.getTile(t.id)!.grp).toBeNull();
     const snap = a.snapshot();
-    (snap.tracker[0] as unknown as Record<string, unknown>).grp = 42;
-    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    (snap.tile[0] as unknown as Record<string, unknown>).grp = 42;
+    snap.tile[0].updated_at = 'z' + snap.tile[0].updated_at;
     b.merge(snap);
-    expect(b.getTracker(t.id)!.grp).toBeNull();
+    expect(b.getTile(t.id)!.grp).toBeNull();
   });
 
-  it('adds and removes tags on several trackers at once and reports what changed', async () => {
+  it('adds and removes tags on several tiles at once and reports what changed', async () => {
     const a = await newStore();
     const input = {
       name: 'A',
@@ -697,24 +697,24 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const x = a.saveTracker({ ...input, grp: 'Old' });
-    const y = a.saveTracker({ ...input, name: 'B' });
-    const z = a.saveTracker({ ...input, name: 'C', tagList: ['New', 'Old'] });
+    const x = a.saveTile({ ...input, grp: 'Old' });
+    const y = a.saveTile({ ...input, name: 'B' });
+    const z = a.saveTile({ ...input, name: 'C', tagList: ['New', 'Old'] });
     const before = a.setTags([x.id, y.id, z.id, 'nope'], { add: [' New '], remove: ['old'] });
     expect(before).toEqual([
       { id: x.id, tags: ['Old'] },
       { id: y.id, tags: [] },
       { id: z.id, tags: ['New', 'Old'] },
     ]);
-    expect([x, y, z].map((t) => tagsOf(a.getTracker(t.id)!))).toEqual([['New'], ['New'], ['New']]);
-    expect(a.getTracker(z.id)!.grp).toBe('New');
+    expect([x, y, z].map((t) => tagsOf(a.getTile(t.id)!))).toEqual([['New'], ['New'], ['New']]);
+    expect(a.getTile(z.id)!.grp).toBe('New');
     expect(a.setTags([x.id], { add: ['New'] })).toEqual([]);
     a.restoreTags(before);
-    expect([x, y, z].map((t) => tagsOf(a.getTracker(t.id)!))).toEqual([['Old'], [], ['New', 'Old']]);
-    expect(a.getTracker(y.id)!.tags).toBeNull();
+    expect([x, y, z].map((t) => tagsOf(a.getTile(t.id)!))).toEqual([['Old'], [], ['New', 'Old']]);
+    expect(a.getTile(y.id)!.tags).toBeNull();
   });
 
-  it('keeps every tag when a tracker is saved again with its own first tag as group', async () => {
+  it('keeps every tag when a tile is saved again with its own first tag as group', async () => {
     const a = await newStore();
     const input = {
       name: 'A',
@@ -726,16 +726,16 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const x = a.saveTracker({ ...input, tagList: ['Sport', 'Santé'] });
-    a.saveTracker({ ...input, id: x.id, grp: 'Sport' });
-    expect(tagsOf(a.getTracker(x.id)!)).toEqual(['Sport', 'Santé']);
-    a.saveTracker({ ...x, name: 'A2' });
-    expect(tagsOf(a.getTracker(x.id)!)).toEqual(['Sport', 'Santé']);
-    a.saveTracker({ ...input, id: x.id, grp: 'Autre' });
-    expect(tagsOf(a.getTracker(x.id)!)).toEqual(['Autre']);
+    const x = a.saveTile({ ...input, tagList: ['Sport', 'Santé'] });
+    a.saveTile({ ...input, id: x.id, grp: 'Sport' });
+    expect(tagsOf(a.getTile(x.id)!)).toEqual(['Sport', 'Santé']);
+    a.saveTile({ ...x, name: 'A2' });
+    expect(tagsOf(a.getTile(x.id)!)).toEqual(['Sport', 'Santé']);
+    a.saveTile({ ...input, id: x.id, grp: 'Autre' });
+    expect(tagsOf(a.getTile(x.id)!)).toEqual(['Autre']);
   });
 
-  it('renames and deletes a tag everywhere, archived trackers included', async () => {
+  it('renames and deletes a tag everywhere, archived tiles included', async () => {
     const a = await newStore();
     const input = {
       name: 'A',
@@ -747,18 +747,18 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const x = a.saveTracker({ ...input, tagList: ['Sport', 'Santé'] });
-    const y = a.saveTracker({ ...input, name: 'B', tagList: ['Santé'] });
-    const z = a.saveTracker({ ...input, name: 'C', tagList: ['Sport'] });
+    const x = a.saveTile({ ...input, tagList: ['Sport', 'Santé'] });
+    const y = a.saveTile({ ...input, name: 'B', tagList: ['Santé'] });
+    const z = a.saveTile({ ...input, name: 'C', tagList: ['Sport'] });
     a.setArchived(z.id, true);
     expect(a.renameTag('Sport', 'Course')).toBe(2);
-    expect(tagsOf(a.getTracker(x.id)!)).toEqual(['Course', 'Santé']);
-    expect(tagsOf(a.getTracker(z.id)!)).toEqual(['Course']);
+    expect(tagsOf(a.getTile(x.id)!)).toEqual(['Course', 'Santé']);
+    expect(tagsOf(a.getTile(z.id)!)).toEqual(['Course']);
     expect(a.renameTag('Santé', 'Course')).toBe(2);
-    expect(tagsOf(a.getTracker(x.id)!)).toEqual(['Course']);
+    expect(tagsOf(a.getTile(x.id)!)).toEqual(['Course']);
     expect(a.renameTag('Course', '  ')).toBe(0);
     expect(a.deleteTag('course')).toBe(3);
-    expect([x, y, z].map((t) => tagsOf(a.getTracker(t.id)!))).toEqual([[], [], []]);
+    expect([x, y, z].map((t) => tagsOf(a.getTile(t.id)!))).toEqual([[], [], []]);
     expect(a.deleteTag('gone')).toBe(0);
   });
 
@@ -774,22 +774,22 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const x = a.saveTracker({ ...input, tagList: ['Sport', 'Santé'] });
+    const x = a.saveTile({ ...input, tagList: ['Sport', 'Santé'] });
     const b = await newStore();
     b.merge(a.snapshot());
     const snap = a.snapshot();
-    snap.tracker[0].tags = null; // exported by an older version
-    snap.tracker[0].grp = 'Legacy';
-    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    snap.tile[0].tags = null; // exported by an older version
+    snap.tile[0].grp = 'Legacy';
+    snap.tile[0].updated_at = 'z' + snap.tile[0].updated_at;
     b.merge(snap);
-    expect(tagsOf(b.getTracker(x.id)!)).toEqual(['Legacy']);
-    snap.tracker[0].tags = 'not json';
-    snap.tracker[0].updated_at = 'zz' + snap.tracker[0].updated_at;
+    expect(tagsOf(b.getTile(x.id)!)).toEqual(['Legacy']);
+    snap.tile[0].tags = 'not json';
+    snap.tile[0].updated_at = 'zz' + snap.tile[0].updated_at;
     b.merge(snap);
-    expect(b.getTracker(x.id)!.tags).toBeNull();
+    expect(b.getTile(x.id)!.tags).toBeNull();
   });
 
-  it('pins and unpins several trackers at once and reports what changed', async () => {
+  it('pins and unpins several tiles at once and reports what changed', async () => {
     const a = await newStore();
     const input = {
       name: 'A',
@@ -801,16 +801,16 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const x = a.saveTracker({ ...input, pinned: 1 });
-    const y = a.saveTracker({ ...input, name: 'B' });
+    const x = a.saveTile({ ...input, pinned: 1 });
+    const y = a.saveTile({ ...input, name: 'B' });
     expect(a.setPinned([x.id, y.id, 'nope'], true)).toEqual([y.id]);
-    expect([x, y].map((t) => a.getTracker(t.id)!.pinned)).toEqual([1, 1]);
+    expect([x, y].map((t) => a.getTile(t.id)!.pinned)).toEqual([1, 1]);
     expect(a.setPinned([x.id, y.id], false)).toEqual([x.id, y.id]);
-    expect(a.getTracker(x.id)!.pinned).toBeNull();
+    expect(a.getTile(x.id)!.pinned).toBeNull();
     expect(a.setPinned([x.id], false)).toEqual([]);
   });
 
-  it('archives, trashes and restores several trackers in one go', async () => {
+  it('archives, trashes and restores several tiles in one go', async () => {
     const a = await newStore();
     const input = {
       name: 'A',
@@ -822,22 +822,22 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const x = a.saveTracker(input);
-    const y = a.saveTracker({ ...input, name: 'B' });
-    a.saveEvent({ tracker_id: x.id });
+    const x = a.saveTile(input);
+    const y = a.saveTile({ ...input, name: 'B' });
+    a.saveEvent({ tile_id: x.id });
     a.setArchivedMany([x.id, y.id], true);
-    expect(a.listTrackers().map((t) => t.id)).toEqual([]);
+    expect(a.listTiles().map((t) => t.id)).toEqual([]);
     a.setArchivedMany([x.id, y.id], false);
-    expect(a.listTrackers()).toHaveLength(2);
-    a.deleteTrackers([x.id, y.id]);
-    expect(a.listTrackers()).toHaveLength(0);
-    expect(a.listDeletedTrackers()).toHaveLength(2);
-    a.restoreTrackers([x.id, y.id]);
-    expect(a.listTrackers()).toHaveLength(2);
+    expect(a.listTiles()).toHaveLength(2);
+    a.deleteTiles([x.id, y.id]);
+    expect(a.listTiles()).toHaveLength(0);
+    expect(a.listDeletedTiles()).toHaveLength(2);
+    a.restoreTiles([x.id, y.id]);
+    expect(a.listTiles()).toHaveLength(2);
     expect(a.listEvents(x.id)).toHaveLength(1);
   });
 
-  it('keeps pinned trackers and syncs them', async () => {
+  it('keeps pinned tiles and syncs them', async () => {
     const a = await newStore();
     const input = {
       name: 'Pas',
@@ -849,21 +849,21 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const t = a.saveTracker(input);
-    expect(a.getTracker(t.id)!.pinned).toBeNull();
-    a.saveTracker({ ...input, id: t.id, pinned: 1 });
-    a.saveTracker({ ...input, id: t.id });
-    expect(a.getTracker(t.id)!.pinned).toBe(1);
+    const t = a.saveTile(input);
+    expect(a.getTile(t.id)!.pinned).toBeNull();
+    a.saveTile({ ...input, id: t.id, pinned: 1 });
+    a.saveTile({ ...input, id: t.id });
+    expect(a.getTile(t.id)!.pinned).toBe(1);
     const b = await newStore();
     b.merge(a.snapshot());
-    expect(b.getTracker(t.id)!.pinned).toBe(1);
-    a.saveTracker({ ...input, id: t.id, pinned: 0 });
-    expect(a.getTracker(t.id)!.pinned).toBeNull();
+    expect(b.getTile(t.id)!.pinned).toBe(1);
+    a.saveTile({ ...input, id: t.id, pinned: 0 });
+    expect(a.getTile(t.id)!.pinned).toBeNull();
     const snap = a.snapshot();
-    (snap.tracker[0] as unknown as Record<string, unknown>).pinned = 5;
-    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    (snap.tile[0] as unknown as Record<string, unknown>).pinned = 5;
+    snap.tile[0].updated_at = 'z' + snap.tile[0].updated_at;
     b.merge(snap);
-    expect(b.getTracker(t.id)!.pinned).toBeNull();
+    expect(b.getTile(t.id)!.pinned).toBeNull();
   });
 
   it('keeps the hidden +1 button choice and syncs it', async () => {
@@ -878,21 +878,21 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const t = a.saveTracker(input);
-    expect(a.getTracker(t.id)!.hide_log).toBeNull();
-    a.saveTracker({ ...input, id: t.id, hide_log: 1 });
-    a.saveTracker({ ...input, id: t.id });
-    expect(a.getTracker(t.id)!.hide_log).toBe(1);
+    const t = a.saveTile(input);
+    expect(a.getTile(t.id)!.hide_log).toBeNull();
+    a.saveTile({ ...input, id: t.id, hide_log: 1 });
+    a.saveTile({ ...input, id: t.id });
+    expect(a.getTile(t.id)!.hide_log).toBe(1);
     const b = await newStore();
     b.merge(a.snapshot());
-    expect(b.getTracker(t.id)!.hide_log).toBe(1);
-    a.saveTracker({ ...input, id: t.id, hide_log: 0 });
-    expect(a.getTracker(t.id)!.hide_log).toBeNull();
+    expect(b.getTile(t.id)!.hide_log).toBe(1);
+    a.saveTile({ ...input, id: t.id, hide_log: 0 });
+    expect(a.getTile(t.id)!.hide_log).toBeNull();
     const snap = a.snapshot();
-    (snap.tracker[0] as unknown as Record<string, unknown>).hide_log = 5;
-    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    (snap.tile[0] as unknown as Record<string, unknown>).hide_log = 5;
+    snap.tile[0].updated_at = 'z' + snap.tile[0].updated_at;
     b.merge(snap);
-    expect(b.getTracker(t.id)!.hide_log).toBeNull();
+    expect(b.getTile(t.id)!.hide_log).toBeNull();
   });
 
   it('saves and syncs what the tile shows, and rejects unknown choices', async () => {
@@ -907,35 +907,35 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const t = a.saveTracker({ ...input, display: 'measure:f1:sum:week' });
-    expect(a.getTracker(t.id)!.display).toBe('measure:f1:sum:week');
-    a.saveTracker({ ...input, id: t.id });
-    expect(a.getTracker(t.id)!.display).toBe('measure:f1:sum:week');
-    a.saveTracker({ ...input, id: t.id, display: 'whatever' });
-    expect(a.getTracker(t.id)!.display).toBeNull();
+    const t = a.saveTile({ ...input, display: 'measure:f1:sum:week' });
+    expect(a.getTile(t.id)!.display).toBe('measure:f1:sum:week');
+    a.saveTile({ ...input, id: t.id });
+    expect(a.getTile(t.id)!.display).toBe('measure:f1:sum:week');
+    a.saveTile({ ...input, id: t.id, display: 'whatever' });
+    expect(a.getTile(t.id)!.display).toBeNull();
 
     // From the tile: the older columns follow, for older apps.
     a.setDisplay(t.id, 'count');
-    expect(a.getTracker(t.id)).toMatchObject({ display: 'count', display_mode: 'frequency', show_next: null });
+    expect(a.getTile(t.id)).toMatchObject({ display: 'count', display_mode: 'frequency', show_next: null });
     a.setDisplay(t.id, 'next');
-    expect(a.getTracker(t.id)).toMatchObject({ display: 'next', display_mode: 'frequency', show_next: 1 });
+    expect(a.getTile(t.id)).toMatchObject({ display: 'next', display_mode: 'frequency', show_next: 1 });
     a.setDisplay(t.id, null);
-    expect(a.getTracker(t.id)).toMatchObject({ display: null, show_next: null });
+    expect(a.getTile(t.id)).toMatchObject({ display: null, show_next: null });
 
     a.setDisplay(t.id, 'avg');
     const b = await newStore();
     b.merge(a.snapshot());
-    expect(b.getTracker(t.id)!.display).toBe('avg');
+    expect(b.getTile(t.id)!.display).toBe('avg');
     const snap = a.snapshot();
-    snap.tracker[0].display = 'measure:x:sum:year';
-    snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
+    snap.tile[0].display = 'measure:x:sum:year';
+    snap.tile[0].updated_at = 'z' + snap.tile[0].updated_at;
     b.merge(snap);
-    expect(b.getTracker(t.id)!.display).toBeNull();
+    expect(b.getTile(t.id)!.display).toBeNull();
   });
 
   it('enregistre la fin des périodes et refuse une fin avant le début', async () => {
     const a = await newStore();
-    const t = a.saveTracker({
+    const t = a.saveTile({
       name: 'Sommeil',
       icon: null,
       color: null,
@@ -946,27 +946,27 @@ describe('Store', () => {
       goal_period: null,
       span: 1,
     });
-    expect(a.getTracker(t.id)!.span).toBe(1);
-    const running = a.saveEvent({ tracker_id: t.id, occurred_at: '2026-11-27T22:10:00.000Z', ended_at: null });
+    expect(a.getTile(t.id)!.span).toBe(1);
+    const running = a.saveEvent({ tile_id: t.id, occurred_at: '2026-11-27T22:10:00.000Z', ended_at: null });
     expect(running.ended_at).toBeNull();
     const done = a.saveEvent({
       id: running.id,
-      tracker_id: t.id,
+      tile_id: t.id,
       occurred_at: running.occurred_at,
       ended_at: '2026-11-28T05:35:00.000Z',
     });
     expect(done.ended_at).toBe('2026-11-28T05:35:00.000Z');
     // Editing the note keeps the end.
     expect(
-      a.saveEvent({ id: running.id, tracker_id: t.id, occurred_at: running.occurred_at, note: 'bien dormi' }).ended_at,
+      a.saveEvent({ id: running.id, tile_id: t.id, occurred_at: running.occurred_at, note: 'bien dormi' }).ended_at,
     ).toBe(done.ended_at);
     expect(() =>
-      a.saveEvent({ tracker_id: t.id, occurred_at: '2026-11-28T05:00:00.000Z', ended_at: '2026-11-28T04:00:00.000Z' }),
+      a.saveEvent({ tile_id: t.id, occurred_at: '2026-11-28T05:00:00.000Z', ended_at: '2026-11-28T04:00:00.000Z' }),
     ).toThrow();
     const b = await newStore();
     b.merge(a.snapshot());
     expect(b.listEvents(t.id)[0].ended_at).toBe(done.ended_at);
-    expect(b.getTracker(t.id)!.span).toBe(1);
+    expect(b.getTile(t.id)!.span).toBe(1);
   });
 });
 
@@ -988,7 +988,7 @@ describe('Store.importHealth', () => {
   });
   const setup = async () => {
     const s = await newStore();
-    const t = s.saveTracker(
+    const t = s.saveTile(
       {
         name: 'Tension',
         icon: null,
@@ -1004,9 +1004,9 @@ describe('Store.importHealth', () => {
     return { s, t, f: s.listFields(t.id)[0].id };
   };
 
-  it('gives each tracker one tag per source feeding it, next to its own tags', async () => {
+  it('gives each tile one tag per source feeding it, next to its own tags', async () => {
     const { s, t } = await setup();
-    const mine = s.saveTracker(
+    const mine = s.saveTile(
       {
         name: 'Pas',
         icon: null,
@@ -1020,7 +1020,7 @@ describe('Store.importHealth', () => {
       },
       [],
     );
-    const hand = s.saveTracker(
+    const hand = s.saveTile(
       {
         name: 'Eau',
         icon: null,
@@ -1035,16 +1035,16 @@ describe('Store.importHealth', () => {
     );
     s.importHealth(t.id, [item('g1')]);
     s.importHealth(mine.id, [item('g2')]);
-    const e = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T10:00:00Z' });
+    const e = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T10:00:00Z' });
     (s as unknown as { sql: { run(q: string, p: unknown[]): void } }).sql.run(
       'UPDATE event SET source = ? WHERE id = ?',
       [JSON.stringify({ trace: 'gpx', uid: 'strava:1', from: 'strava', h: '' }), e.id],
     );
     const tags = { health: 'Apple Health', strava: 'Strava', lichess: 'Lichess' };
     expect(s.tagSources(tags)).toBe(2);
-    expect(tagsOf(s.getTracker(t.id)!)).toEqual(['Apple Health', 'Strava']);
-    expect(tagsOf(s.getTracker(mine.id)!)).toEqual(['Sport', 'Apple Health']);
-    expect(tagsOf(s.getTracker(hand.id)!)).toEqual([]);
+    expect(tagsOf(s.getTile(t.id)!)).toEqual(['Apple Health', 'Strava']);
+    expect(tagsOf(s.getTile(mine.id)!)).toEqual(['Sport', 'Apple Health']);
+    expect(tagsOf(s.getTile(hand.id)!)).toEqual([]);
     expect(s.tagSources(tags)).toBe(0);
   });
 
@@ -1064,7 +1064,7 @@ describe('Store.importHealth', () => {
     const { s, t, f } = await setup();
     s.importHealth(t.id, [item('e1', { measures: { [f]: 122 } })]);
     const [e] = s.listEvents(t.id);
-    s.saveEvent({ id: e.id, tracker_id: t.id, note: 'after coffee', occurred_at: e.occurred_at });
+    s.saveEvent({ id: e.id, tile_id: t.id, note: 'after coffee', occurred_at: e.occurred_at });
     expect(s.importHealth(t.id, [item('e1', { measures: { [f]: 125 }, hash: 'h2' })])).toMatchObject({ updated: 1 });
     const [after] = s.listEvents(t.id);
     expect(after.measures).toEqual({ [f]: 125 });
@@ -1113,13 +1113,13 @@ describe('Store.importHealth', () => {
     expect(s.listEvents(t.id)).toHaveLength(0);
   });
 
-  it('refuses an unknown tracker', async () => {
+  it('refuses an unknown tile', async () => {
     const { s } = await setup();
     expect(() => s.importHealth('nope', [])).toThrow();
   });
 });
 
-describe('Store: merging trackers', () => {
+describe('Store: merging tiles', () => {
   const base = {
     icon: null,
     color: null,
@@ -1132,23 +1132,23 @@ describe('Store: merging trackers', () => {
 
   async function setup() {
     const s = await newStore();
-    const walk = s.saveTracker({ ...base, name: 'Marche' }, [
+    const walk = s.saveTile({ ...base, name: 'Marche' }, [
       { name: 'Distance', unit: 'km' },
       { name: 'Durée', unit: 'min' },
     ]);
-    const hike = s.saveTracker({ ...base, name: 'Randonnée' }, [
+    const hike = s.saveTile({ ...base, name: 'Randonnée' }, [
       { name: 'Distance', unit: 'km' },
       { name: 'Énergie', unit: 'kcal' },
     ]);
     const wf = s.listFields(walk.id);
     const hf = s.listFields(hike.id);
-    s.saveEvent({ tracker_id: walk.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [wf[0].id]: 3 } });
+    s.saveEvent({ tile_id: walk.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [wf[0].id]: 3 } });
     s.saveEvent({
-      tracker_id: hike.id,
+      tile_id: hike.id,
       occurred_at: '2026-01-02T10:00:00Z',
       measures: { [hf[0].id]: 12, [hf[1].id]: 900 },
     });
-    s.saveEvent({ tracker_id: hike.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [hf[0].id]: 3 } });
+    s.saveEvent({ tile_id: hike.id, occurred_at: '2026-01-01T10:00:00Z', measures: { [hf[0].id]: 3 } });
     return { s, walk, hike, wf, hf };
   }
 
@@ -1160,10 +1160,10 @@ describe('Store: merging trackers', () => {
 
   it('moves entries, maps measures, keeps duplicates in the trash, and undoes', async () => {
     const { s, walk, hike, wf, hf } = await setup();
-    const r = s.mergeTrackers(walk.id, [{ id: hike.id, fields: { [hf[0].id]: wf[0].id, [hf[1].id]: 'new' } }]);
+    const r = s.mergeTiles(walk.id, [{ id: hike.id, fields: { [hf[0].id]: wf[0].id, [hf[1].id]: 'new' } }]);
     expect(r).toMatchObject({ moved: 1, duplicates: 1 });
-    expect(s.getTracker(hike.id)).toBeNull();
-    expect(s.listDeletedTrackers().map((t) => t.id)).toContain(hike.id);
+    expect(s.getTile(hike.id)).toBeNull();
+    expect(s.listDeletedTiles().map((t) => t.id)).toContain(hike.id);
     const fields = s.listFields(walk.id);
     expect(fields.map((f) => f.name)).toEqual(['Distance', 'Durée', 'Énergie']);
     const moved = s.listEvents(walk.id).find((e) => e.occurred_at.startsWith('2026-01-02'))!;
@@ -1171,7 +1171,7 @@ describe('Store: merging trackers', () => {
     expect(s.listEvents(walk.id)).toHaveLength(2);
 
     s.undoMerge(r.undo);
-    expect(s.getTracker(hike.id)).not.toBeNull();
+    expect(s.getTile(hike.id)).not.toBeNull();
     expect(s.listEvents(hike.id)).toHaveLength(2);
     expect(s.listEvents(walk.id)).toHaveLength(1);
     expect(s.listFields(walk.id)).toHaveLength(2);
@@ -1183,7 +1183,7 @@ describe('Store: merging trackers', () => {
 
   it('drops a value mapped to nothing', async () => {
     const { s, walk, hike, hf } = await setup();
-    s.mergeTrackers(walk.id, [{ id: hike.id, fields: { [hf[0].id]: null, [hf[1].id]: null } }]);
+    s.mergeTiles(walk.id, [{ id: hike.id, fields: { [hf[0].id]: null, [hf[1].id]: null } }]);
     expect(s.listEvents(walk.id).find((e) => e.occurred_at.startsWith('2026-01-02'))!.measures).toBeNull();
   });
 
@@ -1192,8 +1192,8 @@ describe('Store: merging trackers', () => {
     s.setMeta(
       'health.rules',
       JSON.stringify({
-        hiking: { tracker: hike.id, aggregation: 'sum', fields: { distance: hf[0].id, energy: hf[1].id } },
-        other: { tracker: null, aggregation: 'sum', fields: {} },
+        hiking: { tile: hike.id, aggregation: 'sum', fields: { distance: hf[0].id, energy: hf[1].id } },
+        other: { tile: null, aggregation: 'sum', fields: {} },
       }),
     );
     const item = (uid: string, measures: Record<string, number>) => ({
@@ -1209,50 +1209,50 @@ describe('Store: merging trackers', () => {
     });
     const first = s.importHealth(hike.id, [item('a', { [hf[0].id]: 12 })]);
     expect(first.added).toBe(1);
-    s.mergeTrackers(walk.id, [{ id: hike.id, fields: { [hf[0].id]: wf[0].id, [hf[1].id]: null } }]);
+    s.mergeTiles(walk.id, [{ id: hike.id, fields: { [hf[0].id]: wf[0].id, [hf[1].id]: null } }]);
     const rules = JSON.parse(s.getMeta('health.rules')!);
     expect(rules.hiking).toEqual({
-      tracker: walk.id,
+      tile: walk.id,
       aggregation: 'sum',
       fields: { distance: wf[0].id, energy: null },
     });
-    expect(rules.other.tracker).toBeNull();
+    expect(rules.other.tile).toBeNull();
     // Same sample, but its id now derives from the target: found by its uid, not added again.
     const again = s.importHealth(walk.id, [item('a', { [wf[0].id]: 12 })]);
     expect(again).toMatchObject({ added: 0, unchanged: 1 });
-    s.undoMerge(s.mergeTrackers(walk.id, []).undo);
+    s.undoMerge(s.mergeTiles(walk.id, []).undo);
   });
 
   it('converts values when the units differ (metres into kilometres)', async () => {
     const s = await newStore();
-    const a = s.saveTracker({ ...base, name: 'Walk' }, [{ name: 'Distance', unit: 'km' }]);
-    const b = s.saveTracker({ ...base, name: 'Old walk' }, [
+    const a = s.saveTile({ ...base, name: 'Walk' }, [{ name: 'Distance', unit: 'km' }]);
+    const b = s.saveTile({ ...base, name: 'Old walk' }, [
       { name: 'Distance', unit: 'm' },
       { name: 'Weight', unit: 'kg' },
     ]);
     const [af] = s.listFields(a.id);
     const bf = s.listFields(b.id);
     s.saveEvent({
-      tracker_id: b.id,
+      tile_id: b.id,
       occurred_at: '2026-01-02T10:00:00Z',
       measures: { [bf[0].id]: 2500, [bf[1].id]: 70 },
     });
-    s.mergeTrackers(a.id, [{ id: b.id, fields: { [bf[0].id]: af.id, [bf[1].id]: af.id } }]);
+    s.mergeTiles(a.id, [{ id: b.id, fields: { [bf[0].id]: af.id, [bf[1].id]: af.id } }]);
     // metres become kilometres; kg cannot convert to km, so it is copied as it is (the last one wins here)
     const [e] = s.listEvents(a.id);
     expect(Object.values(e.measures!)).toEqual([70]);
-    const c = s.saveTracker({ ...base, name: 'C' }, [{ name: 'Distance', unit: 'km' }]);
-    const d = s.saveTracker({ ...base, name: 'D' }, [{ name: 'Distance', unit: 'm' }]);
+    const c = s.saveTile({ ...base, name: 'C' }, [{ name: 'Distance', unit: 'km' }]);
+    const d = s.saveTile({ ...base, name: 'D' }, [{ name: 'Distance', unit: 'm' }]);
     const cf = s.listFields(c.id)[0];
     const df = s.listFields(d.id)[0];
-    s.saveEvent({ tracker_id: d.id, occurred_at: '2026-02-02T10:00:00Z', measures: { [df.id]: 2500 } });
-    s.mergeTrackers(c.id, [{ id: d.id, fields: { [df.id]: cf.id } }]);
+    s.saveEvent({ tile_id: d.id, occurred_at: '2026-02-02T10:00:00Z', measures: { [df.id]: 2500 } });
+    s.mergeTiles(c.id, [{ id: d.id, fields: { [df.id]: cf.id } }]);
     expect(s.listEvents(c.id)[0].measures).toEqual({ [cf.id]: 2.5 });
   });
 
   it('refuses a missing target', async () => {
     const { s } = await setup();
-    expect(() => s.mergeTrackers('nope', [])).toThrow();
+    expect(() => s.mergeTiles('nope', [])).toThrow();
   });
 });
 
@@ -1284,8 +1284,8 @@ describe('source looks', () => {
     // Rows without a key or a stamp are refused.
     expect(
       a.merge({
-        tracker: [],
-        tracker_field: [],
+        tile: [],
+        tile_field: [],
         event: [],
         source_look: [
           { id: '', updated_at: 'z', name: null, icon: null, device_id: 'd' },

@@ -55,7 +55,7 @@ describe('display choice', () => {
     expect(validDisplay(null)).toBeNull();
   });
 
-  it('picks a sensible default from the kind of tracker', () => {
+  it('picks a sensible default from the kind of tile', () => {
     expect(autoDisplay({ ...t, span: 1 }, [], 3, false).kind).toBe('span');
     expect(autoDisplay({ ...t, show_next: 1 }, [], 3, false).kind).toBe('next');
     expect(autoDisplay({ ...t, display_mode: 'abstinence', ...goal }, f, 3, false).kind).toBe('since');
@@ -84,7 +84,7 @@ describe('display choice', () => {
     const locked = (...a: Parameters<typeof lockedOptions>) =>
       lockedOptions(...a).map((l) => `${l.display.kind}:${l.unlock}`);
     expect(locked(t, [], false)).toEqual(['span:span', 'next:plan', 'measure:fields', 'goal:goal']);
-    // Nothing locked once everything is there; a span tracker never asks for « Number of times ».
+    // Nothing locked once everything is there; a span tile never asks for « Number of times ».
     expect(locked({ ...t, span: 1, ...goal }, f, true)).toEqual([]);
     expect(locked({ ...t, show_next: 1 }, f, false)).toEqual(['span:span', 'goal:goal']);
   });

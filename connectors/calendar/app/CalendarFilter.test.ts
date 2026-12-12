@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import CalendarLink from './CalendarLink.svelte';
 import { sync } from '@app/lib/sync/sync.svelte';
-import type { Tracker } from '@app/lib/types';
+import type { Tile } from '@app/lib/types';
 import { FakeServer, json } from '@app/test/server';
 
 let server: FakeServer;
@@ -12,7 +12,7 @@ let sent: unknown[];
 
 const feed = (over: object = {}) => ({
   id: 'f1',
-  tracker_id: 't1',
+  tile_id: 't1',
   kind: 'caldav',
   name: 'Gigs',
   hint: 'iCloud',
@@ -52,7 +52,7 @@ describe('CalendarLink: filter of a linked calendar', () => {
       return undefined;
     });
     const user = userEvent.setup();
-    render(CalendarLink, { props: { tracker: { id: 't1' } as Tracker } });
+    render(CalendarLink, { props: { tile: { id: 't1' } as Tile } });
     await user.click(await screen.findByRole('button', { name: /Settings/ }));
     const input = screen.getByLabelText('Only if the title contains…');
     expect(input).toHaveValue('Concert');
@@ -78,7 +78,7 @@ describe('CalendarLink: filter of a linked calendar', () => {
       return undefined;
     });
     const user = userEvent.setup();
-    render(CalendarLink, { props: { tracker: { id: 't1' } as Tracker } });
+    render(CalendarLink, { props: { tile: { id: 't1' } as Tile } });
     const open = await screen.findByRole('button', { name: /Settings/ });
     await user.click(open);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));

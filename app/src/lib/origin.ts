@@ -110,7 +110,7 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
   return fixed(m);
 }
 
-/** The labels of where a tracker's entries come from (« Apple Santé », « GitHub · alex »…), hand-typed ones left out. */
+/** The labels of where a tile's entries come from (« Apple Santé », « GitHub · alex »…), hand-typed ones left out. */
 export function originLabels(
   events: readonly Pick<LifeEvent, 'source'>[],
   kindLabel: (k: ForgeKind) => string,

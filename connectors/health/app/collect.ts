@@ -1,5 +1,5 @@
 /**
- * Turns what the file holds into entries, ready for a tracker: the first pass counts the types
+ * Turns what the file holds into entries, ready for a tile: the first pass counts the types
  * (`Scanner`), the second keeps the ones the person selected (`Collector`).
  */
 import { categoryLabel, isSleepAsleep, isSleepInBed, keyOfRecord, kindOfKey, normalize, workoutKey } from './catalog';
@@ -46,7 +46,7 @@ export class Scanner {
   }
 }
 
-/** One entry before it reaches a tracker. `values` are keyed by slot id. */
+/** One entry before it reaches a tile. `values` are keyed by slot id. */
 export interface HealthEntry {
   /** Stable text identifying the sample (the id is derived from it). */
   uid: string;

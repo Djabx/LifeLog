@@ -1,15 +1,15 @@
 import { db } from './db/client';
 import { startSpan, stopSpan } from './spans';
 import { t } from './i18n/index.svelte';
-import { toast, type TrackerView } from './state.svelte';
+import { toast, type TileView } from './state.svelte';
 import type { LifeEvent } from './types';
 
 /**
- * The +1 of a tracker, from a tile or a row. A period starts or stops; a tracker with measures
+ * The +1 of a tile, from a tile or a row. A period starts or stops; a tile with measures
  * asks for them through `ask`; otherwise the entry is saved right away, with an undo.
  */
-export async function quickLog(view: TrackerView, ask: (mode?: 'stop', event?: LifeEvent) => void): Promise<void> {
-  const tr = view.tracker;
+export async function quickLog(view: TileView, ask: (mode?: 'stop', event?: LifeEvent) => void): Promise<void> {
+  const tr = view.tile;
   if (view.span) {
     const running = view.running;
     if (running && view.fields.length) ask('stop', running);
@@ -21,7 +21,7 @@ export async function quickLog(view: TrackerView, ask: (mode?: 'stop', event?: L
     ask();
     return;
   }
-  const ev = await db.write('saveEvent', { tracker_id: tr.id });
+  const ev = await db.write('saveEvent', { tile_id: tr.id });
   navigator.vibrate?.(20);
   toast(t('dash.logged', { name: tr.name }), {
     icon: tr.icon ?? undefined,

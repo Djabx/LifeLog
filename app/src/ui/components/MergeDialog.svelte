@@ -19,9 +19,9 @@
     dialog?.showModal();
   });
 
-  const trackers = $derived(ids.map((id) => app.trackers.find((x) => x.id === id)).filter((x) => !!x));
-  const fieldsOf = (id: string) => app.fields.filter((f) => f.tracker_id === id);
-  // The first ticked tracker survives, unless the person picks another.
+  const tiles = $derived(ids.map((id) => app.tiles.find((x) => x.id === id)).filter((x) => !!x));
+  const fieldsOf = (id: string) => app.fields.filter((f) => f.tile_id === id);
+  // The first ticked tile survives, unless the person picks another.
   let target = $state('');
   $effect.pre(() => {
     if (!ids.includes(target)) target = ids[0];
@@ -39,7 +39,7 @@
     void db.call('previewMerge', tg, src).then((p) => (preview = p));
   });
   const infoOf = (id: string) => preview.find((p) => p.id === id);
-  const nameOf = (id: string) => app.trackers.find((x) => x.id === id)?.name ?? '';
+  const nameOf = (id: string) => app.tiles.find((x) => x.id === id)?.name ?? '';
   function go() {
     onmerge(
       target,
@@ -66,7 +66,7 @@
     <p class="small muted">{t('merge.help')}</p>
     <fieldset class="targets">
       <legend>{t('merge.target')}</legend>
-      {#each trackers as tr (tr.id)}
+      {#each tiles as tr (tr.id)}
         <label class="opt">
           <input type="radio" name="merge-target" value={tr.id} bind:group={target} />
           <span aria-hidden="true">{tr.icon ?? '•'}</span>

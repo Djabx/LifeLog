@@ -42,23 +42,23 @@
   const label = (key: string) => (KNOWN[key] ? t(`health.type.${KNOWN[key]}` as Key) : humanize(key));
   const kindText = (key: string) => t(`health.kind.${kindOfKey(key)}` as Key);
   const slotName = (sid: string, fallback: string) => tOr(`health.slot.${sid}`, fallback);
-  const fieldsOf = (tid: string | null) => (tid ? app.fields.filter((f) => f.tracker_id === tid) : []);
-  const trackerOf = (key: string) => app.trackers.find((x) => x.id === rules[key]?.tracker);
+  const fieldsOf = (tid: string | null) => (tid ? app.fields.filter((f) => f.tile_id === tid) : []);
+  const tileOf = (key: string) => app.tiles.find((x) => x.id === rules[key]?.tile);
 
-  /** A first guess for each type: the remembered choice, else a tracker of the same name, else a new one. */
+  /** A first guess for each type: the remembered choice, else a tile of the same name, else a new one. */
   function suggest(key: string, remembered: Rules): Rule {
     const r = remembered[key];
-    if (r && (r.tracker === null || app.trackers.some((x) => x.id === r.tracker))) {
-      return { ...defaultRule(key), ...r, fields: r.tracker ? r.fields : {} };
+    if (r && (r.tile === null || app.tiles.some((x) => x.id === r.tile))) {
+      return { ...defaultRule(key), ...r, fields: r.tile ? r.fields : {} };
     }
-    const same = app.trackers.find((x) => x.name.trim().toLowerCase() === label(key).toLowerCase());
+    const same = app.tiles.find((x) => x.name.trim().toLowerCase() === label(key).toLowerCase());
     const rule = defaultRule(key);
-    return same ? { ...rule, tracker: same.id, fields: matchFields(key, fieldsOf(same.id)) } : rule;
+    return same ? { ...rule, tile: same.id, fields: matchFields(key, fieldsOf(same.id)) } : rule;
   }
 
-  function setTracker(key: string, tid: string) {
-    const tracker = tid || null;
-    rules[key] = { ...rules[key], tracker, fields: tracker ? matchFields(key, fieldsOf(tracker)) : {} };
+  function setTile(key: string, tid: string) {
+    const tile = tid || null;
+    rules[key] = { ...rules[key], tile, fields: tile ? matchFields(key, fieldsOf(tile)) : {} };
   }
 
   /** The file comes from the import zone in Settings, which already told what it is. */
@@ -107,9 +107,9 @@
       for (const ty of chosen) {
         const rule = rules[ty.key];
         const sleep = kindOfKey(ty.key) === 'sleep';
-        if (rule.tracker) {
-          const span = !!(await db.call('getTracker', rule.tracker))?.span;
-          mapping[ty.key] = { tracker_id: rule.tracker, fields: rule.fields, aggregation: rule.aggregation, span };
+        if (rule.tile) {
+          const span = !!(await db.call('getTile', rule.tile))?.span;
+          mapping[ty.key] = { tile_id: rule.tile, fields: rule.fields, aggregation: rule.aggregation, span };
         } else {
           mapping[ty.key] = {
             create: {
@@ -167,8 +167,8 @@
       const rule = rules[ty.key];
       const made = p.created.find((c) => c.key === ty.key);
       remembered[ty.key] = made
-        ? { tracker: made.tracker_id, aggregation: rule.aggregation, fields: made.fields }
-        : { tracker: rule.tracker, aggregation: rule.aggregation, fields: rule.fields };
+        ? { tile: made.tile_id, aggregation: rule.aggregation, fields: made.fields }
+        : { tile: rule.tile, aggregation: rule.aggregation, fields: rule.fields };
     }
     await db.write('setMeta', META_KEY, JSON.stringify(remembered));
     step = 'done';
@@ -250,27 +250,27 @@
               aria-expanded={open === ty.key}
               onclick={() => (open = open === ty.key ? null : ty.key)}
             >
-              {rules[ty.key].tracker ? (trackerOf(ty.key)?.name ?? '') : t('health.dest.new')} ▾
+              {rules[ty.key].tile ? (tileOf(ty.key)?.name ?? '') : t('health.dest.new')} ▾
             </button>
           </div>
           {#if open === ty.key}
             <div class="detail">
               <label class="field">
                 <span>{t('health.dest')}</span>
-                <select value={rules[ty.key].tracker ?? ''} onchange={(e) => setTracker(ty.key, e.currentTarget.value)}>
+                <select value={rules[ty.key].tile ?? ''} onchange={(e) => setTile(ty.key, e.currentTarget.value)}>
                   <option value="">{t('health.dest.new')}</option>
-                  {#each app.trackers as tr (tr.id)}
+                  {#each app.tiles as tr (tr.id)}
                     <option value={tr.id}>{tr.icon ?? ''} {tr.name}</option>
                   {/each}
                 </select>
               </label>
-              {#if rules[ty.key].tracker}
+              {#if rules[ty.key].tile}
                 {#each slotsOf(ty.key) as slot (slot.id)}
                   <label class="field">
                     <span>{slotName(slot.id, slot.name)}{slot.unit ? ` (${slot.unit})` : ''}</span>
                     <select bind:value={rules[ty.key].fields[slot.id]}>
                       <option value={null}>{t('health.field.none')}</option>
-                      {#each fieldsOf(rules[ty.key].tracker) as f (f.id)}
+                      {#each fieldsOf(rules[ty.key].tile) as f (f.id)}
                         <option value={f.id}>{f.name}{f.unit ? ` (${f.unit})` : ''}</option>
                       {/each}
                     </select>

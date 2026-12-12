@@ -1,18 +1,18 @@
 /**
- * From the types the person selected to rows in trackers: which tracker each type feeds, which
+ * From the types the person selected to rows in tiles: which tile each type feeds, which
  * measure each value goes into, and the stable id of every entry.
  */
 import { nameUuid } from '@app/lib/db/ids';
-import type { FieldInput, TrackerField, TrackerInput } from '@app/lib/types';
+import type { FieldInput, TileField, TileInput } from '@app/lib/types';
 import { defaultAggregation, iconOf, kindOfKey, slotsOf, type Aggregation } from './catalog';
 import type { HealthEntry } from './collect';
 
 /** What is remembered for a type between two imports (meta `health.rules`). */
 export interface Rule {
-  /** An existing tracker, or null to create one. */
-  tracker: string | null;
+  /** An existing tile, or null to create one. */
+  tile: string | null;
   aggregation: Aggregation;
-  /** Slot id → field id of the tracker (null: value not kept). */
+  /** Slot id → field id of the tile (null: value not kept). */
   fields: Record<string, string | null>;
 }
 
@@ -31,7 +31,7 @@ export function readRules(raw: string | null): Rules {
 }
 
 /** Guesses which field takes a slot: by name first, then by position. */
-export function matchFields(key: string, fields: TrackerField[]): Record<string, string | null> {
+export function matchFields(key: string, fields: TileField[]): Record<string, string | null> {
   const slots = slotsOf(key);
   const hints: Record<string, RegExp> = {
     distance: /dist|km/i,
@@ -54,15 +54,15 @@ export function matchFields(key: string, fields: TrackerField[]): Record<string,
   return out;
 }
 
-/** The tracker to create for a type, with its measures. */
-export function newTracker(
+/** The tile to create for a type, with its measures. */
+export function newTile(
   key: string,
   name: string,
   slotName: (id: string, fallback: string) => string = (_, f) => f,
   group: string | null = null,
-): { tracker: TrackerInput; fields: FieldInput[] } {
+): { tile: TileInput; fields: FieldInput[] } {
   const span = kindOfKey(key) === 'sleep';
-  const tracker: TrackerInput = {
+  const tile: TileInput = {
     name,
     icon: iconOf(key),
     color: null,
@@ -79,16 +79,16 @@ export function newTracker(
     manual: 0,
     grp: group,
   };
-  return { tracker, fields: slotsOf(key).map((s) => ({ name: slotName(s.id, s.name), unit: s.unit })) };
+  return { tile, fields: slotsOf(key).map((s) => ({ name: slotName(s.id, s.name), unit: s.unit })) };
 }
 
 export function defaultRule(key: string): Rule {
-  return { tracker: null, aggregation: defaultAggregation(key), fields: {} };
+  return { tile: null, aggregation: defaultAggregation(key), fields: {} };
 }
 
 /** Id of the entry made from a sample (same recipe as calendar events, other prefix). */
-export async function healthEventId(trackerId: string, uid: string): Promise<string> {
-  return nameUuid('lifelog-health', trackerId, uid);
+export async function healthEventId(tileId: string, uid: string): Promise<string> {
+  return nameUuid('lifelog-health', tileId, uid);
 }
 
 /** An entry ready for the store. */
@@ -107,7 +107,7 @@ export interface HealthItem {
 }
 
 export async function healthItems(
-  trackerId: string,
+  tileId: string,
   key: string,
   entries: HealthEntry[],
   fields: Record<string, string | null>,
@@ -121,7 +121,7 @@ export async function healthItems(
         if (f) measures[f] = v;
       }
       return {
-        id: await healthEventId(trackerId, e.uid),
+        id: await healthEventId(tileId, e.uid),
         key,
         uid: e.uid,
         start: e.start,

@@ -148,7 +148,7 @@ pub fn router(state: AppState) -> Router {
         .route("/import/health/{id}", get(health::routes::status))
         .route("/import/health/{id}/run", post(health::routes::start))
         .route("/export", get(api::export_data))
-        .route("/trackers/{id}/events", post(api::add_event))
+        .route("/tiles/{id}/events", post(api::add_event))
         .route("/tokens", get(api::list_tokens).post(api::create_token))
         .route("/tokens/{id}", delete(api::revoke_token))
         .route(
@@ -227,8 +227,8 @@ pub fn router(state: AppState) -> Router {
             "/connectors/{id}/links/{link}/settings",
             patch(accounts::set_link_settings),
         )
-        .route("/trackers/merge-links", post(merge_links::merge))
-        .route("/trackers/unmerge-links", post(merge_links::unmerge))
+        .route("/tiles/merge-links", post(merge_links::merge))
+        .route("/tiles/unmerge-links", post(merge_links::unmerge))
         .route("/schedules", get(schedule::list))
         .route("/schedules/{kind}", put(schedule::set))
         .route(

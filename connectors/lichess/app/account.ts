@@ -1,6 +1,6 @@
 /**
  * The Lichess account remembered on this device, and the reading of its games and puzzles into
- * trackers. The name, the token and the « read up to » moments stay in this browser: they are not
+ * tiles. The name, the token and the « read up to » moments stay in this browser: they are not
  * synced and not exported. The token is a personal one with the read-only `puzzle:read` scope.
  */
 import { readJson, writeJson } from '@app/lib/local-json';
@@ -17,15 +17,15 @@ import {
   type Slot,
 } from './io';
 import { MANIFESTS } from '@app/lib/connectors/manifest';
-import { makeTracker, streamByKey } from '@app/lib/connectors/streams';
-import type { FieldInput, Tracker, TrackerField, TrackerInput } from '@app/lib/types';
+import { makeTile, streamByKey } from '@app/lib/connectors/streams';
+import type { FieldInput, Tile, TileField, TileInput } from '@app/lib/types';
 
 export type Kind = 'game' | 'puzzle';
 
 export interface LichessAccount {
   username: string;
   token: string;
-  /** The tracker each kind goes to (null: not made yet). */
+  /** The tile each kind goes to (null: not made yet). */
   games: string | null;
   puzzles: string | null;
   /** Newest entry read, per kind (ms): the next reading starts there. */
@@ -67,11 +67,11 @@ export function noteOf(p: NoteParts): string {
 
 /** The few things the sync needs from the database, so tests can stand in for it. */
 export interface Backend {
-  getTracker(id: string): Promise<Tracker | null | undefined>;
-  listFields(id: string): Promise<TrackerField[]>;
-  saveTracker(input: TrackerInput & { id?: string }, fields: FieldInput[]): Promise<{ id: string }>;
+  getTile(id: string): Promise<Tile | null | undefined>;
+  listFields(id: string): Promise<TileField[]>;
+  saveTile(input: TileInput & { id?: string }, fields: FieldInput[]): Promise<{ id: string }>;
   importLichess(
-    trackerId: string,
+    tileId: string,
     items: Parameters<import('@app/lib/db/store').Store['importLichess']>[1],
   ): Promise<{ added: number; unchanged: number; skipped: number }>;
 }
@@ -79,18 +79,18 @@ export interface Backend {
 /** The measures of each kind, in the order of its stream's `fields` in the manifest. */
 const SPEC = { game: { slots: GAME_SLOTS }, puzzle: { slots: PUZZLE_SLOTS } } as const;
 
-/** The tracker of a kind, made (with its measures, showing this month's success rate) when it is not there. */
-export async function trackerFor(
+/** The tile of a kind, made (with its measures, showing this month's success rate) when it is not there. */
+export async function tileFor(
   kind: Kind,
   id: string | null,
   db: Backend,
-): Promise<{ id: string; fields: TrackerField[] }> {
+): Promise<{ id: string; fields: TileField[] }> {
   if (id) {
-    const tr = await db.getTracker(id);
+    const tr = await db.getTile(id);
     if (tr && !tr.deleted_at) return { id, fields: await db.listFields(id) };
   }
   // What it holds (name, measures, what the tile shows) is the manifest's stream.
-  return makeTracker(streamByKey(MANIFESTS.lichess, kind === 'game' ? 'games' : 'puzzles')!, db);
+  return makeTile(streamByKey(MANIFESTS.lichess, kind === 'game' ? 'games' : 'puzzles')!, db);
 }
 
 export interface SyncResult {
@@ -108,7 +108,7 @@ export interface SyncOptions {
 
 /**
  * Reads what is new since the last time and adds it. `full` ignores the « read up to » moment
- * (a first reading, or to catch up with what was erased). Updates the account (trackers made, moment read).
+ * (a first reading, or to catch up with what was erased). Updates the account (tiles made, moment read).
  */
 export async function syncLichess(
   kind: Kind,
@@ -119,13 +119,13 @@ export async function syncLichess(
   const last = kind === 'game' ? account.gamesSince : account.puzzlesSince;
   const since = opts.full || !last ? undefined : last;
   const own = kind === 'game' ? account.games : account.puzzles;
-  const tracker = await trackerFor(kind, own, db);
-  const slotField = (i: number) => tracker.fields[i]?.id;
+  const tile = await tileFor(kind, own, db);
+  const slotField = (i: number) => tile.fields[i]?.id;
   const slots = SPEC[kind].slots;
 
   let newest = last ?? 0;
   const total = { read: 0, added: 0, unchanged: 0, skipped: 0 };
-  /** Maps a batch to the tracker's fields and adds it. */
+  /** Maps a batch to the tile's fields and adds it. */
   const add = async (items: LichessItem[]) => {
     const mapped = items.map((it) => {
       const measures: Record<string, number> = {};
@@ -145,7 +145,7 @@ export async function syncLichess(
         note: noteOf(it.note),
       };
     });
-    const done = await db.importLichess(tracker.id, mapped);
+    const done = await db.importLichess(tile.id, mapped);
     total.read += items.length;
     total.added += done.added;
     total.unchanged += done.unchanged;
@@ -159,7 +159,7 @@ export async function syncLichess(
         const items: LichessItem[] = [];
         for (const g of games) {
           newest = Math.max(newest, g.createdAt ?? 0);
-          const it = await gameItem(tracker.id, g, account.username);
+          const it = await gameItem(tile.id, g, account.username);
           if (it) items.push(it);
         }
         await add(items);
@@ -173,7 +173,7 @@ export async function syncLichess(
         const items: LichessItem[] = [];
         for (const a of acts) {
           newest = Math.max(newest, a.date ?? 0);
-          const it = await puzzleItem(tracker.id, a, account.username);
+          const it = await puzzleItem(tile.id, a, account.username);
           if (it) items.push(it);
         }
         await add(items);
@@ -185,7 +185,7 @@ export async function syncLichess(
   const next = newest ? newest - 86_400_000 : null;
   const updated: LichessAccount =
     kind === 'game'
-      ? { ...account, games: tracker.id, gamesSince: next }
-      : { ...account, puzzles: tracker.id, puzzlesSince: next };
+      ? { ...account, games: tile.id, gamesSince: next }
+      : { ...account, puzzles: tile.id, puzzlesSince: next };
   return { result: { kind, ...total }, account: updated };
 }

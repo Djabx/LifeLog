@@ -1,5 +1,5 @@
 /**
- * Forge accounts (set once in the general settings) and their links to trackers: the server
+ * Forge accounts (set once in the general settings) and their links to tiles: the server
  * turns each commit of the user into an entry (server mode).
  */
 
@@ -22,10 +22,10 @@ export interface ForgeAccount {
   created_at: string;
 }
 
-/** A forge account feeding a tracker. */
+/** A forge account feeding a tile. */
 export interface ForgeLink {
   id: string;
-  tracker_id: string;
+  tile_id: string;
   account_id: string;
   kind: ForgeKind;
   /** The instance, e.g. https://github.com or https://git.example.org. */
@@ -105,9 +105,9 @@ export function tokenPage(kind: ForgeKind, instance: string): string | null {
   }
 }
 
-/** The links of one tracker. */
-export function trackerForges(all: ForgeLink[], trackerId: string): ForgeLink[] {
-  return all.filter((a) => a.tracker_id === trackerId);
+/** The links of one tile. */
+export function tileForges(all: ForgeLink[], tileId: string): ForgeLink[] {
+  return all.filter((a) => a.tile_id === tileId);
 }
 
 /** How an account is named when the user did not name it: « GitHub · alex » or « git.example.org · alex ». */

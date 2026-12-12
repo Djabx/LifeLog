@@ -1,6 +1,6 @@
-import type { Tracker } from '../types';
+import type { Tile } from '../types';
 import { DAY, addMonths } from './time';
-import type { GoalStatus, TrackerStats } from './stats';
+import type { GoalStatus, TileStats } from './stats';
 
 export type AchievementKind = 'abstinence' | 'count' | 'streak' | 'goal';
 
@@ -20,12 +20,12 @@ export interface Achievement {
 type Threshold = { value: number; unit: 'day' | 'month' | 'year' };
 
 /**
- * Trophies enabled for this tracker? Yes by default, except for
- * « neutral » trackers (measures like blood pressure or weight), where they make no sense.
+ * Trophies enabled for this tile? Yes by default, except for
+ * « neutral » tiles (measures like blood pressure or weight), where they make no sense.
  */
-export function achievementsEnabled(tracker: Pick<Tracker, 'achievements' | 'polarity'>): boolean {
-  if (tracker.achievements === 0 || tracker.achievements === 1) return tracker.achievements === 1;
-  return tracker.polarity !== 'neutral';
+export function achievementsEnabled(tile: Pick<Tile, 'achievements' | 'polarity'>): boolean {
+  if (tile.achievements === 0 || tile.achievements === 1) return tile.achievements === 1;
+  return tile.polarity !== 'neutral';
 }
 
 /**
@@ -47,8 +47,8 @@ export function yearMilestones(upTo: number): number[] {
  * the last one, for a habit to avoid: a gap in a good habit (meditating) or in an
  * « at least N » goal is a miss, not a success.
  */
-export function abstinenceCounts(tracker: Pick<Tracker, 'display_mode' | 'polarity' | 'goal_kind'>): boolean {
-  return tracker.display_mode === 'abstinence' && tracker.polarity !== 'good' && tracker.goal_kind !== 'min';
+export function abstinenceCounts(tile: Pick<Tile, 'display_mode' | 'polarity' | 'goal_kind'>): boolean {
+  return tile.display_mode === 'abstinence' && tile.polarity !== 'good' && tile.goal_kind !== 'min';
 }
 
 const ABSTINENCE: Threshold[] = [
@@ -76,15 +76,15 @@ function ratio(th: Threshold, from: number, to: number): number {
   return Math.min(1, Math.max(0, (to - from) / (target - from)));
 }
 
-/** List of a tracker's achievements, computed from the statistics. */
-export function achievements(tracker: Tracker, stats: TrackerStats, goal: GoalStatus | null): Achievement[] {
+/** List of a tile's achievements, computed from the statistics. */
+export function achievements(tile: Tile, stats: TileStats, goal: GoalStatus | null): Achievement[] {
   const out: Achievement[] = [];
-  if (!achievementsEnabled(tracker)) return out;
-  // Counting or chaining occurrences is only an achievement for a « good » tracker:
+  if (!achievementsEnabled(tile)) return out;
+  // Counting or chaining occurrences is only an achievement for a « good » tile:
   // smoking 10 cigarettes or taking your blood pressure 10 times does not deserve a trophy.
-  const good = tracker.polarity === 'good';
+  const good = tile.polarity === 'good';
 
-  if (abstinenceCounts(tracker)) {
+  if (abstinenceCounts(tile)) {
     // Fixed milestones, then 2, 3, 5, 10 years and every 5 years, up to the next one after the record.
     const longest = stats.longestGap;
     const years = longest ? Math.floor((longest.to - longest.from) / (365.25 * DAY)) : 0;

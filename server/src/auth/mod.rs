@@ -59,7 +59,7 @@ pub struct TokenInfo {
     pub id: String,
     pub name: String,
     pub scope: String,
-    pub tracker_id: Option<String>,
+    pub tile_id: Option<String>,
     pub created_at: String,
     pub last_used_at: Option<String>,
 }
@@ -70,7 +70,7 @@ pub struct ApiToken {
     pub id: String,
     pub user_id: String,
     pub scope: String,
-    pub tracker_id: Option<String>,
+    pub tile_id: Option<String>,
 }
 
 impl Db {
@@ -293,26 +293,26 @@ impl Db {
         user_id: &str,
         name: &str,
         scope: &str,
-        tracker_id: Option<&str>,
+        tile_id: Option<&str>,
     ) -> Result<(TokenInfo, String)> {
         let token = random_token("lt_");
         let info = TokenInfo {
             id: uuid::Uuid::now_v7().to_string(),
             name: name.to_string(),
             scope: scope.to_string(),
-            tracker_id: tracker_id.map(str::to_string),
+            tile_id: tile_id.map(str::to_string),
             created_at: now(),
             last_used_at: None,
         };
         sqlx::query(
-            "INSERT INTO api_token (id, user_id, name, token_hash, scope, tracker_id, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO api_token (id, user_id, name, token_hash, scope, tile_id, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(&info.id)
         .bind(user_id)
         .bind(&info.name)
         .bind(hash_token(&token))
         .bind(&info.scope)
-        .bind(info.tracker_id.clone())
+        .bind(info.tile_id.clone())
         .bind(&info.created_at)
         .execute(&self.pool)
         .await?;
@@ -321,7 +321,7 @@ impl Db {
 
     pub async fn tokens(&self, user_id: &str) -> Result<Vec<TokenInfo>> {
         Ok(sqlx::query(
-            "SELECT id, name, scope, tracker_id, created_at, last_used_at FROM api_token WHERE user_id = $1 ORDER BY created_at",
+            "SELECT id, name, scope, tile_id, created_at, last_used_at FROM api_token WHERE user_id = $1 ORDER BY created_at",
         )
         .bind(user_id)
         .fetch_all(&self.pool)
@@ -331,7 +331,7 @@ impl Db {
             id: r.get("id"),
             name: r.get("name"),
             scope: r.get("scope"),
-            tracker_id: r.get("tracker_id"),
+            tile_id: r.get("tile_id"),
             created_at: r.get("created_at"),
             last_used_at: r.get("last_used_at"),
         })
@@ -351,18 +351,17 @@ impl Db {
     }
 
     pub async fn token_auth(&self, token: &str) -> Result<Option<ApiToken>> {
-        let row = sqlx::query(
-            "SELECT id, user_id, scope, tracker_id FROM api_token WHERE token_hash = $1",
-        )
-        .bind(hash_token(token))
-        .fetch_optional(&self.pool)
-        .await?;
+        let row =
+            sqlx::query("SELECT id, user_id, scope, tile_id FROM api_token WHERE token_hash = $1")
+                .bind(hash_token(token))
+                .fetch_optional(&self.pool)
+                .await?;
         let Some(r) = row else { return Ok(None) };
         let t = ApiToken {
             id: r.get("id"),
             user_id: r.get("user_id"),
             scope: r.get("scope"),
-            tracker_id: r.get("tracker_id"),
+            tile_id: r.get("tile_id"),
         };
         sqlx::query("UPDATE api_token SET last_used_at = $1 WHERE id = $2")
             .bind(now())

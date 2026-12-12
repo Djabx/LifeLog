@@ -1,11 +1,11 @@
-import type { DisplayMode, LifeEvent, Period, Tracker, TrackerField } from '../types';
+import type { DisplayMode, LifeEvent, Period, Tile, TileField } from '../types';
 import { isSpan } from './span';
 
 /**
  * What a tile shows big:
  * - since: time since the last one (« 6 mois et 2 jours »);
  * - count: how many times today, this week;
- * - span: length of the last period, or the running one (span trackers);
+ * - span: length of the last period, or the running one (span tiles);
  * - next: countdown to the next planned event;
  * - measure: a measure, its last value or its total over a period;
  * - avg: an average (length of a period, a measure per entry, or times per week);
@@ -50,17 +50,17 @@ export function validDisplay(v: unknown): string | null {
   return typeof v === 'string' ? formatDisplay(parseDisplay(v)) : null;
 }
 
-type Facts = Pick<Tracker, 'span' | 'show_next' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period'>;
+type Facts = Pick<Tile, 'span' | 'show_next' | 'display_mode' | 'goal_kind' | 'goal_count' | 'goal_period'>;
 
 const hasGoal = (t: Facts) => !!(t.goal_kind && t.goal_count && t.goal_period);
 
 /**
- * The choices that make sense for this tracker, in the order of the picker. `planned`:
+ * The choices that make sense for this tile, in the order of the picker. `planned`:
  * something is planned (the countdown is only offered then, or when already chosen).
  */
 export function displayOptions(
   t: Facts,
-  fields: Pick<TrackerField, 'id'>[],
+  fields: Pick<TileField, 'id'>[],
   planned: boolean,
   current: Display | null = null,
 ): Display[] {
@@ -78,17 +78,17 @@ export function displayOptions(
   return out;
 }
 
-/** What a tracker lacks for a choice it is not offered: periods, a goal, a measure, a planned event. */
+/** What a tile lacks for a choice it is not offered: periods, a goal, a measure, a planned event. */
 export type Unlock = 'span' | 'goal' | 'fields' | 'plan';
 
 /**
- * The choices not offered to this tracker yet, with what would offer them, so that the picker
- * can show them greyed out. Only what can be added: « Number of times » for a span tracker is
- * left out, a span tracker counts periods.
+ * The choices not offered to this tile yet, with what would offer them, so that the picker
+ * can show them greyed out. Only what can be added: « Number of times » for a span tile is
+ * left out, a span tile counts periods.
  */
 export function lockedOptions(
   t: Facts,
-  fields: Pick<TrackerField, 'id'>[],
+  fields: Pick<TileField, 'id'>[],
   planned: boolean,
 ): { display: Display; unlock: Unlock }[] {
   const offered = new Set(displayOptions(t, fields, planned).map((d) => d.kind));
@@ -102,10 +102,10 @@ export function lockedOptions(
 
 /**
  * The automatic choice. It keeps what the tile showed before this choice existed: periods
- * for a span tracker, the countdown or the time since when asked for, else the measures,
+ * for a span tile, the countdown or the time since when asked for, else the measures,
  * the goal, the countdown when only planned events exist, and the count.
  */
-export function autoDisplay(t: Facts, fields: Pick<TrackerField, 'id'>[], past: number, planned: boolean): Display {
+export function autoDisplay(t: Facts, fields: Pick<TileField, 'id'>[], past: number, planned: boolean): Display {
   if (isSpan(t)) return { kind: 'span' };
   if (t.show_next === 1) return { kind: 'next' };
   if (t.display_mode === 'abstinence') return { kind: 'since' };
@@ -117,8 +117,8 @@ export function autoDisplay(t: Facts, fields: Pick<TrackerField, 'id'>[], past: 
 
 /** What the tile shows: the user's choice while it still makes sense, else the automatic one. */
 export function resolveDisplay(
-  t: Facts & Pick<Tracker, 'display'>,
-  fields: Pick<TrackerField, 'id'>[],
+  t: Facts & Pick<Tile, 'display'>,
+  fields: Pick<TileField, 'id'>[],
   past: LifeEvent[] | number,
   planned: boolean,
 ): Display {

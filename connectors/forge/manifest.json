@@ -10,7 +10,7 @@
   "schedule": { "interval_min": 30, "overlap": "2d" },
   "ids": {
     "namespace": "lifelog-commit",
-    "parts": ["tracker", "sha"],
+    "parts": ["tile", "sha"],
     "epoch": true
   },
   "source": { "key": "forge:<account>", "match": { "has": ["sha", "forge"] } },

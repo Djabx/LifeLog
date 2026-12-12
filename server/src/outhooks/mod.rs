@@ -1,5 +1,5 @@
-//! Outgoing webhooks: when an entry of a tracker changes, the server calls the addresses
-//! set on that tracker.
+//! Outgoing webhooks: when an entry of a tile changes, the server calls the addresses
+//! set on that tile.
 //!
 //! Every write of an event goes through [`crate::db::Db::apply`], which hands the changed
 //! rows to [`enqueue`] inside the same transaction: one pending row per webhook in
@@ -55,7 +55,7 @@ pub struct Prev {
 
 /// What a change means for the webhooks, if anything.
 ///
-/// On a span tracker, a period that starts is `span.started` and one that gets its end is
+/// On a span tile, a period that starts is `span.started` and one that gets its end is
 /// `span.stopped`. A whole period added at once (with its end) is an `entry.created`.
 pub fn classify(
     prev: Option<Prev>,
@@ -98,9 +98,9 @@ pub(crate) fn changed_at(updated_at: &str) -> Option<DateTime<Utc>> {
     }
 }
 
-/// A tracker as the webhooks describe it.
+/// A tile as the webhooks describe it.
 #[derive(Debug, Clone, Serialize)]
-pub struct TrackerInfo {
+pub struct TileInfo {
     pub id: String,
     pub name: String,
     pub icon: Option<String>,
@@ -111,10 +111,10 @@ pub struct TrackerInfo {
     pub fields: Vec<(String, String, Option<String>)>,
 }
 
-/// The JSON body of a call: `{ type, timestamp, data: { tracker, entry } }`.
+/// The JSON body of a call: `{ type, timestamp, data: { tile, entry } }`.
 pub fn body(
     kind: &str,
-    tracker: &TrackerInfo,
+    tile: &TileInfo,
     row: &Row,
     include_note: bool,
     now: DateTime<Utc>,
@@ -141,7 +141,7 @@ pub fn body(
         let given: Map<String, Value> = s("measures")
             .and_then(|m| serde_json::from_str(&m).ok())
             .unwrap_or_default();
-        let measures: Vec<Value> = tracker
+        let measures: Vec<Value> = tile
             .fields
             .iter()
             .filter_map(|(id, name, unit)| {
@@ -161,7 +161,7 @@ pub fn body(
     json!({
         "type": kind,
         "timestamp": iso(now),
-        "data": { "tracker": tracker, "entry": entry },
+        "data": { "tile": tile, "entry": entry },
     })
 }
 
@@ -169,7 +169,7 @@ pub fn body(
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Hook {
     pub id: String,
-    pub tracker_id: String,
+    pub tile_id: String,
     pub name: String,
     pub url: String,
     pub format: String,
@@ -184,12 +184,12 @@ pub struct Hook {
     pub next_retry_at: Option<String>,
 }
 
-pub(crate) const HOOK_COLUMNS: &str = "h.id, h.tracker_id, h.name, h.url, h.format, h.events, CAST(h.include_note AS BIGINT) AS include_note, h.lang, CAST(h.enabled AS BIGINT) AS enabled, h.created_at, h.last_attempt_at, CAST(h.last_status AS BIGINT) AS last_status, h.failing_since, (SELECT MIN(d.next_at) FROM out_delivery d WHERE d.hook_id = h.id AND d.at IS NULL AND d.attempt > 1) AS next_retry_at";
+pub(crate) const HOOK_COLUMNS: &str = "h.id, h.tile_id, h.name, h.url, h.format, h.events, CAST(h.include_note AS BIGINT) AS include_note, h.lang, CAST(h.enabled AS BIGINT) AS enabled, h.created_at, h.last_attempt_at, CAST(h.last_status AS BIGINT) AS last_status, h.failing_since, (SELECT MIN(d.next_at) FROM out_delivery d WHERE d.hook_id = h.id AND d.at IS NULL AND d.attempt > 1) AS next_retry_at";
 
 pub(crate) fn hook_of(r: &sqlx::any::AnyRow) -> Hook {
     Hook {
         id: r.get("id"),
-        tracker_id: r.get("tracker_id"),
+        tile_id: r.get("tile_id"),
         name: r.get("name"),
         url: r.get("url"),
         format: r.get("format"),
@@ -205,34 +205,34 @@ pub(crate) fn hook_of(r: &sqlx::any::AnyRow) -> Hook {
     }
 }
 
-/// The tracker, its span flag and its measures, as seen inside a transaction.
-pub(crate) async fn tracker_info(
+/// The tile, its span flag and its measures, as seen inside a transaction.
+pub(crate) async fn tile_info(
     conn: &mut sqlx::AnyConnection,
     user_id: &str,
-    tracker_id: &str,
-) -> Result<Option<TrackerInfo>> {
+    tile_id: &str,
+) -> Result<Option<TileInfo>> {
     let Some(t) = sqlx::query(
-        "SELECT name, icon, CAST(COALESCE(span, 0) AS BIGINT) AS span FROM tracker WHERE user_id = $1 AND id = $2",
+        "SELECT name, icon, CAST(COALESCE(span, 0) AS BIGINT) AS span FROM tile WHERE user_id = $1 AND id = $2",
     )
     .bind(user_id)
-    .bind(tracker_id)
+    .bind(tile_id)
     .fetch_optional(&mut *conn)
     .await?
     else {
         return Ok(None);
     };
     let fields = sqlx::query(
-        "SELECT id, name, unit FROM tracker_field WHERE user_id = $1 AND tracker_id = $2 AND deleted_at IS NULL ORDER BY sort_order",
+        "SELECT id, name, unit FROM tile_field WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL ORDER BY sort_order",
     )
     .bind(user_id)
-    .bind(tracker_id)
+    .bind(tile_id)
     .fetch_all(&mut *conn)
     .await?
     .iter()
     .map(|r| (r.get("id"), r.get("name"), r.get("unit")))
     .collect();
-    Ok(Some(TrackerInfo {
-        id: tracker_id.to_string(),
+    Ok(Some(TileInfo {
+        id: tile_id.to_string(),
         name: t.get("name"),
         icon: t.get("icon"),
         span: t.get::<i64, _>("span") != 0,
@@ -248,18 +248,18 @@ pub async fn enqueue(
 ) -> Result<()> {
     let now = Utc::now();
     let stale = now - Duration::days(STALE_DAYS);
-    let mut by_tracker: HashMap<&str, Vec<&Change>> = HashMap::new();
+    let mut by_tile: HashMap<&str, Vec<&Change>> = HashMap::new();
     for c in changes {
-        if let Some(t) = c.row.get("tracker_id").and_then(Value::as_str) {
-            by_tracker.entry(t).or_default().push(c);
+        if let Some(t) = c.row.get("tile_id").and_then(Value::as_str) {
+            by_tile.entry(t).or_default().push(c);
         }
     }
-    for (tracker_id, list) in by_tracker {
+    for (tile_id, list) in by_tile {
         let hooks: Vec<(String, Vec<String>, bool)> = sqlx::query(
-            "SELECT id, events, CAST(include_note AS BIGINT) AS include_note FROM out_hook WHERE user_id = $1 AND tracker_id = $2 AND enabled = 1",
+            "SELECT id, events, CAST(include_note AS BIGINT) AS include_note FROM out_hook WHERE user_id = $1 AND tile_id = $2 AND enabled = 1",
         )
         .bind(user_id)
-        .bind(tracker_id)
+        .bind(tile_id)
         .fetch_all(&mut **tx)
         .await?
         .iter()
@@ -274,7 +274,7 @@ pub async fn enqueue(
         if hooks.is_empty() {
             continue;
         }
-        let Some(tracker) = tracker_info(tx, user_id, tracker_id).await? else {
+        let Some(tile) = tile_info(tx, user_id, tile_id).await? else {
             continue;
         };
         for c in list {
@@ -287,15 +287,14 @@ pub async fn enqueue(
                 continue;
             }
             let has = |col: &str| c.row.get(col).is_some_and(|v| !v.is_null());
-            let Some(kind) = classify(c.prev, has("deleted_at"), has("ended_at"), tracker.span)
-            else {
+            let Some(kind) = classify(c.prev, has("deleted_at"), has("ended_at"), tile.span) else {
                 continue;
             };
             for (hook_id, events, include_note) in &hooks {
                 if !events.iter().any(|e| e == kind) {
                     continue;
                 }
-                let payload = body(kind, &tracker, &c.row, *include_note, now);
+                let payload = body(kind, &tile, &c.row, *include_note, now);
                 sqlx::query(
                     "INSERT INTO out_delivery (id, hook_id, msg_id, event_id, event_type, payload, attempt, next_at) VALUES ($1, $2, $3, $4, $5, $6, 1, $7)",
                 )
@@ -386,8 +385,8 @@ mod tests {
         assert!(changed_at("nope").is_none());
     }
 
-    fn tracker() -> TrackerInfo {
-        TrackerInfo {
+    fn tile() -> TileInfo {
+        TileInfo {
             id: "t".into(),
             name: "Course".into(),
             icon: Some("🏃".into()),
@@ -406,24 +405,24 @@ mod tests {
     #[test]
     fn body_names_measures_and_keeps_the_note_only_when_asked() {
         let r = row(json!({
-            "id": "e", "tracker_id": "t", "occurred_at": "2026-11-30T20:00:00.000Z",
+            "id": "e", "tile_id": "t", "occurred_at": "2026-11-30T20:00:00.000Z",
             "ended_at": "2026-11-30T20:45:00.000Z", "tz_offset": 60,
             "measures": "{\"f1\":5.2,\"gone\":3}", "note": "Au parc",
         }));
         let now = parse("2026-11-30T21:00:00Z").unwrap();
-        let b = body("entry.created", &tracker(), &r, false, now);
+        let b = body("entry.created", &tile(), &r, false, now);
         assert_eq!(b["type"], "entry.created");
-        assert_eq!(b["data"]["tracker"]["name"], "Course");
+        assert_eq!(b["data"]["tile"]["name"], "Course");
         assert_eq!(b["data"]["entry"]["duration_minutes"], 45);
         assert_eq!(
             b["data"]["entry"]["measures"],
             json!([{ "name": "Distance", "unit": "km", "value": 5.2 }])
         );
         assert!(b["data"]["entry"].get("note").is_none());
-        let b = body("entry.created", &tracker(), &r, true, now);
+        let b = body("entry.created", &tile(), &r, true, now);
         assert_eq!(b["data"]["entry"]["note"], "Au parc");
         // A deleted entry says which one, nothing of its content.
-        let b = body("entry.deleted", &tracker(), &r, true, now);
+        let b = body("entry.deleted", &tile(), &r, true, now);
         assert!(b["data"]["entry"].get("note").is_none());
         assert!(b["data"]["entry"].get("measures").is_none());
     }

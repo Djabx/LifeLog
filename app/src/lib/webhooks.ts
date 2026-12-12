@@ -1,4 +1,4 @@
-/** Webhooks of a tracker: URLs, ready-made commands and the iOS Shortcuts template. */
+/** Webhooks of a tile: URLs, ready-made commands and the iOS Shortcuts template. */
 
 import type { Key } from './i18n/fr';
 
@@ -8,7 +8,7 @@ export interface HookToken {
   id: string;
   name: string;
   scope: string;
-  tracker_id: string | null;
+  tile_id: string | null;
   last_used_at: string | null;
 }
 
@@ -20,12 +20,12 @@ export interface HookToken {
  */
 export const SHORTCUT_TEMPLATE = 'https://www.icloud.com/shortcuts/d078a1031c194293ad4e4121d967a273';
 
-/** The webhooks of one tracker, from the account's token list. */
-export function trackerHooks(tokens: HookToken[], trackerId: string): HookToken[] {
-  return tokens.filter((x) => x.scope === 'webhook' && x.tracker_id === trackerId);
+/** The webhooks of one tile, from the account's token list. */
+export function tileHooks(tokens: HookToken[], tileId: string): HookToken[] {
+  return tokens.filter((x) => x.scope === 'webhook' && x.tile_id === tileId);
 }
 
-/** The webhook URL for an action (span trackers), or as is for a plain event. */
+/** The webhook URL for an action (span tiles), or as is for a plain event. */
 export function hookUrl(url: string, action: HookAction | null = null): string {
   if (!action) return url;
   const u = new URL(url);

@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Track what matters.</b><br>
-  Your habits, your trackers, your data.
+  Your habits, your tiles, your data.
 </p>
 
 <p align="center">
@@ -23,9 +23,9 @@
 
 ---
 
-LifeLog counts the things that happen in your life, good or bad: a cigarette, a run, a night's sleep, a concert. Log them in one tap, and each tracker shows the number that matters to you.
+LifeLog counts the things that happen in your life, good or bad: a cigarette, a run, a night's sleep, a concert. Log them in one tap, and each tile shows the number that matters to you.
 
-| | Tracker | On its tile |
+| | Tile | On its tile |
 |---|---|---|
 | 🚭 | Cigarette | **6 months** without |
 | 🏃 | Running | **3 times** this week · 24 km |
@@ -36,7 +36,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 
 ## Features
 
-- **Trackers** for good habits, bad ones, or neutral measurements, each with an emoji, a colour and a tile size. Templates get you started: cigarette, alcohol, running, water, blood pressure, sleep.
+- **Tiles** for good habits, bad ones, or neutral measurements, each with an emoji, a colour and a tile size. Templates get you started: cigarette, alcohol, running, water, blood pressure, sleep.
 - **One-tap logging** with **+1** from the home screen. Change the time afterwards, add a note or measures.
 - **What the tile shows is up to you**: time since last time, how many times, how long, time until the next one, an average, a goal, the last value of a measure.
 - **Measures**: several per event (distance and duration, systolic and diastolic…), with UCUM units.
@@ -44,7 +44,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 - **Planned events** and countdowns, with measures to fill in afterwards.
 - **Goals**: at most or at least N per day, week or month.
 - **Stats**: streaks, records, charts, a calendar heatmap, averages over any period, and milestones reached ("1 year without", "100 times").
-- **External data**: an iCloud or CalDAV calendar, or an `.ics` file, feeds a tracker (concerts, shows); so do your commits on GitHub, GitLab and Forgejo/Gitea (server mode).
+- **External data**: an iCloud or CalDAV calendar, or an `.ics` file, feeds a tile (concerts, shows); so do your commits on GitHub, GitLab and Forgejo/Gitea (server mode).
 - **Export and import**: SQLite, JSON and CSV export; SQLite and JSON import, merged without duplicates.
 - **Trash** with real, permanent erasure: nothing is kept behind your back.
 - **Server mode**: multiple accounts, passkeys and OIDC, automatic sync, API tokens, incoming webhooks (iOS Shortcuts, Home Assistant, `curl`…) and outgoing webhooks (n8n, Home Assistant, Discord, Slack, ntfy).
@@ -71,7 +71,7 @@ Switch from one to the other by exporting and importing your data (Settings → 
 
 ## Roadmap
 
-Custom milestones per tracker, reminders and push notifications, GPX / FIT / TCX and CSV import, and Strava as a data source. Details in [section 3.2 of the spec](docs/SPEC.md#32-later-not-in-v1) and [section 8](docs/SPEC.md#8-future-integrations).
+Custom milestones per tile, reminders and push notifications, GPX / FIT / TCX and CSV import, and Strava as a data source. Details in [section 3.2 of the spec](docs/SPEC.md#32-later-not-in-v1) and [section 8](docs/SPEC.md#8-future-integrations).
 
 ## Under the hood
 
@@ -134,7 +134,7 @@ The `.github/workflows/pages.yml` workflow publishes the PWA on every push to `m
 
 ## Webhooks
 
-In the app connected to the server, open a tracker's settings and create a webhook. The URL is shown only once.
+In the app connected to the server, open a tile's settings and create a webhook. The URL is shown only once.
 
 ```sh
 curl -X POST https://lifelog.example.com/hooks/lt_…                          # one event, now
@@ -143,7 +143,7 @@ curl -X POST https://lifelog.example.com/hooks -H "Authorization: Bearer lt_…"
      -d '{"measures": {"Distance": 10.2, "Duration": 52}, "note": "Easy run"}'
 ```
 
-For trackers that record periods (sleep, fasting), `action` starts or ends one in two calls. It goes in the JSON body or, for tools that can only send an empty POST, in the query string. `start` creates a period without an end, `stop` ends the running one (200, with an optional `ended_at`, `note` and `measures`), and `toggle` does whichever fits, for a single button. Starting while a period runs, or stopping when none does, answers 409. Without `action`, nothing changes: send `occurred_at` and `ended_at` to record a whole period at once.
+For tiles that record periods (sleep, fasting), `action` starts or ends one in two calls. It goes in the JSON body or, for tools that can only send an empty POST, in the query string. `start` creates a period without an end, `stop` ends the running one (200, with an optional `ended_at`, `note` and `measures`), and `toggle` does whichever fits, for a single button. Starting while a period runs, or stopping when none does, answers 409. Without `action`, nothing changes: send `occurred_at` and `ended_at` to record a whole period at once.
 
 ```sh
 curl -X POST "https://lifelog.example.com/hooks/lt_…?action=start"            # bedtime
@@ -154,13 +154,13 @@ curl -X POST https://lifelog.example.com/hooks/lt_… -H "Content-Type: applicat
 
 ### Outgoing webhooks
 
-A tracker's settings (✏️ → Webhooks → Send) also list addresses the server calls on each entry: new, edited or deleted, and the start and end of a period. Pick the moments, and whether the note goes along.
+A tile's settings (✏️ → Webhooks → Send) also list addresses the server calls on each entry: new, edited or deleted, and the start and end of a period. Pick the moments, and whether the note goes along.
 
 - **Signed JSON** (n8n, Home Assistant, Node-RED, your code), signed per [Standard Webhooks](https://www.standardwebhooks.com/) with the `whsec_…` secret shown once:
 
   ```json
   { "type": "entry.created", "timestamp": "2026-11-30T17:05:02.120Z",
-    "data": { "tracker": { "id": "…", "name": "Course", "icon": "🏃" },
+    "data": { "tile": { "id": "…", "name": "Course", "icon": "🏃" },
               "entry": { "id": "…", "occurred_at": "2026-11-30T17:05:00.000Z", "ended_at": null, "tz_offset": 60,
                          "measures": [{ "name": "Distance", "unit": "km", "value": 10.2 }] } } }
   ```
@@ -172,14 +172,14 @@ A call that fails is tried again for about a day (1 min, 5 min, 30 min, 2 h, 12 
 
 ## Commits from forges
 
-Add your forge accounts once, under Settings → Account → External accounts: GitHub, GitLab or Forgejo/Gitea, on any instance. Then a tracker's settings (✏️ → External data → Commits) pick the accounts that feed it. Each commit you author on the default branch of your repositories becomes an entry, with the note `repository : commit title`.
+Add your forge accounts once, under Settings → Account → External accounts: GitHub, GitLab or Forgejo/Gitea, on any instance. Then a tile's settings (✏️ → External data → Commits) pick the accounts that feed it. Each commit you author on the default branch of your repositories becomes an entry, with the note `repository : commit title`.
 
-- Give a **read-only token**: a fine-grained GitHub token (repository access *All repositories* or selected ones, not *Public repositories*) with the repository permission *Contents: Read-only* (and the account permission *Email addresses: Read-only* to find your addresses), a GitLab token with `read_api`, or a Forgejo token with `read:repository` and `read:user`. It is encrypted with the server key and never sent back to the app. One account can feed several trackers.
-- Only commits whose author address is one of yours count; each tracker picks the addresses, and where its history starts (all of it, a date, or now). The server reads every 30 minutes, or on demand; a link whose reading fails is read every 2nd, 4th, then 8th round at most until one works, or at once when you ask.
+- Give a **read-only token**: a fine-grained GitHub token (repository access *All repositories* or selected ones, not *Public repositories*) with the repository permission *Contents: Read-only* (and the account permission *Email addresses: Read-only* to find your addresses), a GitLab token with `read_api`, or a Forgejo token with `read:repository` and `read:user`. It is encrypted with the server key and never sent back to the app. One account can feed several tiles.
+- Only commits whose author address is one of yours count; each tile picks the addresses, and where its history starts (all of it, a date, or now). The server reads every 30 minutes, or on demand; a link whose reading fails is read every 2nd, 4th, then 8th round at most until one works, or at once when you ask.
 - A commit present on two forges (a mirror) counts once, and a commit entry you trash or delete for good is not brought back.
 - Each source (a forge account, a calendar) can have its own **name and icon** (🎨 *Name and icon*): they show on its entries in the journal, in the entry's dialog and in the statistics filter. They are kept on the server and cached on the device.
-- **♻️ Purge and reimport** reads a source's whole history again: its entries in the tracker are put back as freshly imported (what you changed in them is lost, the trashed ones come back) and the ones that no longer match (another address list, a deleted calendar event) are erased for good. What you typed by hand stays. The server also forgets the entries you had erased for good (or that left the trash after 30 days), which it otherwise remembers so that they never come back: the source card says how many, and a reimport brings them back.
-- A tracker takes one kind of external data (a calendar, or commits). Linking one turns off typing by hand (the +1 button); turn it back on in the same place to also note what the source does not know.
+- **♻️ Purge and reimport** reads a source's whole history again: its entries in the tile are put back as freshly imported (what you changed in them is lost, the trashed ones come back) and the ones that no longer match (another address list, a deleted calendar event) are erased for good. What you typed by hand stays. The server also forgets the entries you had erased for good (or that left the trash after 30 days), which it otherwise remembers so that they never come back: the source card says how many, and a reimport brings them back.
+- A tile takes one kind of external data (a calendar, or commits). Linking one turns off typing by hand (the +1 button); turn it back on in the same place to also note what the source does not know.
 
 ## Development
 

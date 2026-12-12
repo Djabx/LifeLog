@@ -24,20 +24,14 @@ enum Ty {
     Real,
 }
 
-pub const TABLES: [&str; 3] = ["tracker", "tracker_field", "event"];
+pub const TABLES: [&str; 3] = ["tile", "tile_field", "event"];
 
 /// Tables that travel through the sync: the ones of the export, and the attachments (which the
 /// export files do not carry).
-pub const SYNC_TABLES: [&str; 5] = [
-    "tracker",
-    "tracker_field",
-    "event",
-    "attachment",
-    "source_look",
-];
+pub const SYNC_TABLES: [&str; 5] = ["tile", "tile_field", "event", "attachment", "source_look"];
 
 /// Tables whose rows can be permanently erased (the look of a source is only overwritten).
-const PURGE_TABLES: [&str; 4] = ["tracker", "tracker_field", "event", "attachment"];
+const PURGE_TABLES: [&str; 4] = ["tile", "tile_field", "event", "attachment"];
 
 /// Permanent erasure: id of the erased row, with no content.
 const PURGE_COLUMNS: &[(&str, Ty)] = &[
@@ -50,7 +44,7 @@ const PURGE_COLUMNS: &[(&str, Ty)] = &[
 fn columns(table: &str) -> &'static [(&'static str, Ty)] {
     use Ty::*;
     match table {
-        "tracker" => &[
+        "tile" => &[
             ("id", Text),
             ("name", Text),
             ("icon", OptText),
@@ -77,9 +71,9 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
             ("deleted_at", OptText),
             ("device_id", Text),
         ],
-        "tracker_field" => &[
+        "tile_field" => &[
             ("id", Text),
-            ("tracker_id", Text),
+            ("tile_id", Text),
             ("name", Text),
             ("unit", OptText),
             ("sort_order", Real),
@@ -90,7 +84,7 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
         ],
         "event" => &[
             ("id", Text),
-            ("tracker_id", Text),
+            ("tile_id", Text),
             ("occurred_at", Text),
             ("tz_offset", Int),
             ("measures", OptText),
@@ -132,9 +126,9 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
 #[derive(Debug, Default, Clone, Serialize, serde::Deserialize)]
 pub struct ChangeSet {
     #[serde(default)]
-    pub tracker: Vec<Row>,
+    pub tile: Vec<Row>,
     #[serde(default)]
-    pub tracker_field: Vec<Row>,
+    pub tile_field: Vec<Row>,
     #[serde(default)]
     pub event: Vec<Row>,
     /// Files attached to entries (the row only: contents go through `/blobs`).
@@ -151,8 +145,8 @@ pub struct ChangeSet {
 impl ChangeSet {
     pub fn table(&self, t: &str) -> &Vec<Row> {
         match t {
-            "tracker" => &self.tracker,
-            "tracker_field" => &self.tracker_field,
+            "tile" => &self.tile,
+            "tile_field" => &self.tile_field,
             "purge" => &self.purge,
             "attachment" => &self.attachment,
             "source_look" => &self.source_look,
@@ -161,8 +155,8 @@ impl ChangeSet {
     }
     fn table_mut(&mut self, t: &str) -> &mut Vec<Row> {
         match t {
-            "tracker" => &mut self.tracker,
-            "tracker_field" => &mut self.tracker_field,
+            "tile" => &mut self.tile,
+            "tile_field" => &mut self.tile_field,
             "purge" => &mut self.purge,
             "attachment" => &mut self.attachment,
             "source_look" => &mut self.source_look,
@@ -170,8 +164,8 @@ impl ChangeSet {
         }
     }
     pub fn len(&self) -> usize {
-        self.tracker.len()
-            + self.tracker_field.len()
+        self.tile.len()
+            + self.tile_field.len()
             + self.event.len()
             + self.attachment.len()
             + self.source_look.len()
@@ -216,7 +210,7 @@ pub fn sanitize(table: &str, raw: &Row) -> Option<Row> {
         out.insert((*col).to_string(), v);
     }
     match table {
-        "tracker" => {
+        "tile" => {
             let ok = |c: &str, allowed: &[&str], opt: bool| match out.get(c) {
                 Some(Value::String(s)) => allowed.contains(&s.as_str()),
                 Some(Value::Null) | None => opt,
@@ -496,7 +490,7 @@ impl Db {
                     .await?;
                 if notify {
                     let live = sqlx::query(
-                        "SELECT tracker_id, occurred_at, ended_at, CAST(tz_offset AS BIGINT) AS tz_offset FROM event WHERE user_id = $1 AND id = $2 AND deleted_at IS NULL",
+                        "SELECT tile_id, occurred_at, ended_at, CAST(tz_offset AS BIGINT) AS tz_offset FROM event WHERE user_id = $1 AND id = $2 AND deleted_at IS NULL",
                     )
                     .bind(user_id)
                     .bind(&id)
@@ -506,7 +500,7 @@ impl Db {
                         let ended: Option<String> = e.get("ended_at");
                         let mut row = Row::new();
                         row.insert("id".into(), json!(id));
-                        row.insert("tracker_id".into(), json!(e.get::<String, _>("tracker_id")));
+                        row.insert("tile_id".into(), json!(e.get::<String, _>("tile_id")));
                         row.insert(
                             "occurred_at".into(),
                             json!(e.get::<String, _>("occurred_at")),
@@ -532,14 +526,14 @@ impl Db {
                     .execute(&mut *tx)
                     .await?;
             }
-            if tbl == "tracker" {
-                sqlx::query("DELETE FROM attachment WHERE user_id = $1 AND event_id IN (SELECT id FROM event WHERE user_id = $1 AND tracker_id = $2)")
+            if tbl == "tile" {
+                sqlx::query("DELETE FROM attachment WHERE user_id = $1 AND event_id IN (SELECT id FROM event WHERE user_id = $1 AND tile_id = $2)")
                     .bind(user_id)
                     .bind(&id)
                     .execute(&mut *tx)
                     .await?;
-                // The Lichess account keeps the token but stops pointing at a tracker that is gone.
-                for col in ["games_tracker", "puzzles_tracker"] {
+                // The Lichess account keeps the token but stops pointing at a tile that is gone.
+                for col in ["games_tile", "puzzles_tile"] {
                     sqlx::query(sqlx::AssertSqlSafe(format!(
                         "UPDATE lichess_account SET {col} = NULL WHERE user_id = $1 AND {col} = $2"
                     )))
@@ -556,10 +550,10 @@ impl Db {
                     "api_token",
                     "out_hook",
                     "event",
-                    "tracker_field",
+                    "tile_field",
                 ] {
                     sqlx::query(sqlx::AssertSqlSafe(format!(
-                        "DELETE FROM {child} WHERE user_id = $1 AND tracker_id = $2"
+                        "DELETE FROM {child} WHERE user_id = $1 AND tile_id = $2"
                     )))
                     .bind(user_id)
                     .bind(&id)
@@ -603,7 +597,7 @@ impl Db {
                 let id = row["id"].as_str().unwrap_or_default();
                 let updated_at = row["updated_at"].as_str().unwrap_or_default();
                 let parent = row
-                    .get("tracker_id")
+                    .get("tile_id")
                     .or_else(|| row.get("event_id"))
                     .and_then(Value::as_str)
                     .unwrap_or(id);
@@ -687,8 +681,8 @@ impl Db {
         let mut truncated = false;
         for table in [
             "purge",
-            "tracker",
-            "tracker_field",
+            "tile",
+            "tile_field",
             "event",
             "attachment",
             "source_look",
@@ -737,24 +731,26 @@ impl Db {
         Ok(out)
     }
 
-    pub async fn tracker_exists(&self, user_id: &str, tracker_id: &str) -> Result<bool> {
-        Ok(sqlx::query(
-            "SELECT id FROM tracker WHERE user_id = $1 AND id = $2 AND deleted_at IS NULL",
+    pub async fn tile_exists(&self, user_id: &str, tile_id: &str) -> Result<bool> {
+        Ok(
+            sqlx::query(
+                "SELECT id FROM tile WHERE user_id = $1 AND id = $2 AND deleted_at IS NULL",
+            )
+            .bind(user_id)
+            .bind(tile_id)
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some(),
         )
-        .bind(user_id)
-        .bind(tracker_id)
-        .fetch_optional(&self.pool)
-        .await?
-        .is_some())
     }
 
-    /// Whether a tracker records periods (start and end); `None` if it does not exist.
-    pub async fn tracker_span(&self, user_id: &str, tracker_id: &str) -> Result<Option<bool>> {
+    /// Whether a tile records periods (start and end); `None` if it does not exist.
+    pub async fn tile_span(&self, user_id: &str, tile_id: &str) -> Result<Option<bool>> {
         Ok(sqlx::query(
-            "SELECT span FROM tracker WHERE user_id = $1 AND id = $2 AND deleted_at IS NULL",
+            "SELECT span FROM tile WHERE user_id = $1 AND id = $2 AND deleted_at IS NULL",
         )
         .bind(user_id)
-        .bind(tracker_id)
+        .bind(tile_id)
         .fetch_optional(&self.pool)
         .await?
         .map(|r| {
@@ -766,34 +762,30 @@ impl Db {
         }))
     }
 
-    /// The running period of a span tracker: the latest started event without an end.
+    /// The running period of a span tile: the latest started event without an end.
     pub async fn running_span(
         &self,
         user_id: &str,
-        tracker_id: &str,
+        tile_id: &str,
         now: &str,
     ) -> Result<Option<Row>> {
         let row = sqlx::query(
-            "SELECT * FROM event WHERE user_id = $1 AND tracker_id = $2 AND deleted_at IS NULL \
+            "SELECT * FROM event WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL \
              AND ended_at IS NULL AND occurred_at <= $3 ORDER BY occurred_at DESC LIMIT 1",
         )
         .bind(user_id)
-        .bind(tracker_id)
+        .bind(tile_id)
         .bind(now)
         .fetch_optional(&self.pool)
         .await?;
         row.map(|r| decode("event", &r)).transpose()
     }
 
-    /// Measure fields of a tracker: (id, name).
-    pub async fn tracker_fields(
-        &self,
-        user_id: &str,
-        tracker_id: &str,
-    ) -> Result<Vec<(String, String)>> {
-        Ok(sqlx::query("SELECT id, name FROM tracker_field WHERE user_id = $1 AND tracker_id = $2 AND deleted_at IS NULL")
+    /// Measure fields of a tile: (id, name).
+    pub async fn tile_fields(&self, user_id: &str, tile_id: &str) -> Result<Vec<(String, String)>> {
+        Ok(sqlx::query("SELECT id, name FROM tile_field WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL")
             .bind(user_id)
-            .bind(tracker_id)
+            .bind(tile_id)
             .fetch_all(&self.pool)
             .await?
             .iter()

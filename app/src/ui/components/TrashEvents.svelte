@@ -7,9 +7,9 @@
 
   /**
    * Events in the trash, restorable or erasable one by one. In the general
-   * trash, each row names its tracker; in a tracker's own trash, only the date.
+   * trash, each row names its tile; in a tile's own trash, only the date.
    */
-  let { events, withTracker = true }: { events: DeletedEvent[]; withTracker?: boolean } = $props();
+  let { events, withTile = true }: { events: DeletedEvent[]; withTile?: boolean } = $props();
 </script>
 
 <ul class="list">
@@ -17,7 +17,7 @@
     <li class="row" style="padding:8px 0">
       <div class="grow">
         <div>
-          {#if withTracker}{ev.tracker_icon ?? ''} {ev.tracker_name} ·
+          {#if withTile}{ev.tile_icon ?? ''} {ev.tile_name} ·
           {/if}{fmtDateTime(ev.occurred_at)}
         </div>
         {#if ev.note}<div class="small note">{ev.note}</div>{/if}

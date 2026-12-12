@@ -1,6 +1,6 @@
 //! Sending: the calls that are due, their signature, and the retries.
 
-use super::{iso, text, tracker_info};
+use super::{iso, text, tile_info};
 use crate::AppState;
 use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine as _;
@@ -349,7 +349,7 @@ pub async fn run(state: AppState) {
 /// Sends a sample call now (« Test » button) and keeps it in the history.
 pub async fn test(state: &AppState, user_id: &str, hook_id: &str) -> Result<Option<Delivery>> {
     let Some(r) = sqlx::query(
-        "SELECT id AS hook_id, tracker_id, url, format, lang, secret FROM out_hook WHERE id = $1 AND user_id = $2",
+        "SELECT id AS hook_id, tile_id, url, format, lang, secret FROM out_hook WHERE id = $1 AND user_id = $2",
     )
     .bind(hook_id)
     .bind(user_id)
@@ -359,9 +359,8 @@ pub async fn test(state: &AppState, user_id: &str, hook_id: &str) -> Result<Opti
         return Ok(None);
     };
     let target = Target::of(&r);
-    let tracker_id: String = r.get("tracker_id");
-    let Some(tracker) =
-        tracker_info(&mut *state.db.pool.acquire().await?, user_id, &tracker_id).await?
+    let tile_id: String = r.get("tile_id");
+    let Some(tile) = tile_info(&mut *state.db.pool.acquire().await?, user_id, &tile_id).await?
     else {
         return Ok(None);
     };
@@ -377,7 +376,7 @@ pub async fn test(state: &AppState, user_id: &str, hook_id: &str) -> Result<Opti
             .local_minus_utc() as i64
             / 60
     };
-    let body = text::test_body(&tracker, now, offset);
+    let body = text::test_body(&tile, now, offset);
     let msg_id = format!("msg_{}", uuid::Uuid::now_v7().simple());
     let (status, duration_ms, error) = call(state, &target, &msg_id, &body).await;
     let d = Delivery {

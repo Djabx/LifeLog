@@ -1,4 +1,4 @@
-import type { ChartPeriod, LifeEvent, Period, Tracker, TrackerField } from '../types';
+import type { ChartPeriod, LifeEvent, Period, Tile, TileField } from '../types';
 import { durationOf, isSpan } from './span';
 import { DAY, addMonths, dayKey, dayNumber, keyFromDayNumber, nextPeriod, periodKey, previousPeriod } from './time';
 
@@ -9,10 +9,10 @@ export interface Gap {
   current: boolean;
 }
 
-export interface TrackerStats {
+export interface TileStats {
   count: number;
   lastAt: number | null;
-  /** Start of the current gap (last event, or the tracker's creation). */
+  /** Start of the current gap (last event, or the tile's creation). */
   currentGapFrom: number;
   longestGap: Gap | null;
   gaps: Gap[];
@@ -35,11 +35,11 @@ const evMs = (e: LifeEvent) => {
 };
 export const evDay = (e: LifeEvent) => dayKey(evMs(e), e.tz_offset);
 
-/** Statistics of a tracker. `events`: non-deleted, in any order. */
-export function computeStats(tracker: Tracker, events: LifeEvent[], now: number, tzOffset: number): TrackerStats {
+/** Statistics of a tile. `events`: non-deleted, in any order. */
+export function computeStats(tile: Tile, events: LifeEvent[], now: number, tzOffset: number): TileStats {
   const sorted = [...events].sort((a, b) => evMs(a) - evMs(b));
   const stamps = sorted.map(evMs);
-  const created = Date.parse(tracker.created_at);
+  const created = Date.parse(tile.created_at);
 
   // Gaps between consecutive events (and since creation if it precedes the first one).
   const gaps: Gap[] = [];
@@ -170,14 +170,14 @@ export interface GoalStatus {
   bestStreak: number;
   /** The last finished period missed the goal (min: not reached; max: exceeded). A « min » goal already met in the running period is back on track. */
   lapsed: boolean;
-  /** What target and current count: events, or minutes of periods (span trackers). */
+  /** What target and current count: events, or minutes of periods (span tiles). */
   unit: 'count' | 'minutes';
 }
 
-export function goalStatus(tracker: Tracker, events: LifeEvent[], now: number, tzOffset: number): GoalStatus | null {
-  const { goal_kind: kind, goal_count: target, goal_period: period } = tracker;
+export function goalStatus(tile: Tile, events: LifeEvent[], now: number, tzOffset: number): GoalStatus | null {
+  const { goal_kind: kind, goal_count: target, goal_period: period } = tile;
   if (!kind || target === null || target === undefined || !period) return null;
-  const minutes = isSpan(tracker);
+  const minutes = isSpan(tile);
   const counts = new Map<string, number>();
   for (const e of events) {
     const k = periodKey(evDay(e), period);
@@ -187,8 +187,8 @@ export function goalStatus(tracker: Tracker, events: LifeEvent[], now: number, t
   const currentKey = periodKey(dayKey(now, tzOffset), period);
   const current = counts.get(currentKey) ?? 0;
 
-  // Finished periods, since the tracker's creation (or the first event).
-  const created = Date.parse(tracker.created_at);
+  // Finished periods, since the tile's creation (or the first event).
+  const created = Date.parse(tile.created_at);
   const first = events.reduce((m, e) => Math.min(m, evMs(e)), created);
   const startKey = periodKey(dayKey(first, tzOffset), period);
   const keys: string[] = [];
@@ -219,7 +219,7 @@ export function goalStatus(tracker: Tracker, events: LifeEvent[], now: number, t
 // ---------- measures ----------
 
 export interface FieldSummary {
-  field: TrackerField;
+  field: TileField;
   last: number | null;
   total: number;
   average: number | null;
@@ -228,7 +228,7 @@ export interface FieldSummary {
   count: number;
 }
 
-export function fieldSummaries(fields: TrackerField[], events: readonly LifeEvent[]): FieldSummary[] {
+export function fieldSummaries(fields: TileField[], events: readonly LifeEvent[]): FieldSummary[] {
   const sorted = [...events].sort((a, b) => evMs(a) - evMs(b));
   return fields.map((field) => {
     const values = sorted

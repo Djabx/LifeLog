@@ -16,8 +16,8 @@ struct World {
 
 async fn world(state: AppState) -> World {
     let c = login(&state).await;
-    let data = json!({ "changes": { "tracker": [
-        tracker("keep", "Keep", H), tracker("a", "A", H), tracker("b", "B", H),
+    let data = json!({ "changes": { "tile": [
+        tile("keep", "Keep", H), tile("a", "A", H), tile("b", "B", H),
     ] }});
     c.req("POST", "/api/v1/changes", Some(data), None).await;
     let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
@@ -31,7 +31,7 @@ impl World {
             .c
             .req(
                 "POST",
-                "/api/v1/trackers/merge-links",
+                "/api/v1/tiles/merge-links",
                 Some(json!({ "target": "keep", "sources": sources })),
                 None,
             )
@@ -40,12 +40,12 @@ impl World {
         v
     }
 
-    async fn ids(&self, table: &str, tracker: &str) -> usize {
+    async fn ids(&self, table: &str, tile: &str) -> usize {
         sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT id FROM {table} WHERE user_id = $1 AND tracker_id = $2"
+            "SELECT id FROM {table} WHERE user_id = $1 AND tile_id = $2"
         )))
         .bind(&self.uid)
-        .bind(tracker)
+        .bind(tile)
         .fetch_all(&self.state.db.pool)
         .await
         .unwrap()
@@ -63,32 +63,32 @@ impl World {
         id
     }
 
-    async fn forge_link(&self, account: &str, tracker: &str) {
-        sqlx::query("INSERT INTO forge_link (id, user_id, tracker_id, account_id, emails, created_at) VALUES ($1, $2, $3, $4, '[]', 'now')")
+    async fn forge_link(&self, account: &str, tile: &str) {
+        sqlx::query("INSERT INTO forge_link (id, user_id, tile_id, account_id, emails, created_at) VALUES ($1, $2, $3, $4, '[]', 'now')")
             .bind(uuid::Uuid::now_v7().to_string())
             .bind(&self.uid)
-            .bind(tracker)
+            .bind(tile)
             .bind(account)
             .execute(&self.state.db.pool)
             .await
             .unwrap();
     }
 
-    async fn feed(&self, tracker: &str, hint: &str) {
-        sqlx::query("INSERT INTO calendar_feed (id, user_id, tracker_id, kind, name, hint, secret, created_at) VALUES ($1, $2, $3, 'link', 'Cal', $4, 's', 'now')")
+    async fn feed(&self, tile: &str, hint: &str) {
+        sqlx::query("INSERT INTO calendar_feed (id, user_id, tile_id, kind, name, hint, secret, created_at) VALUES ($1, $2, $3, 'link', 'Cal', $4, 's', 'now')")
             .bind(uuid::Uuid::now_v7().to_string())
             .bind(&self.uid)
-            .bind(tracker)
+            .bind(tile)
             .bind(hint)
             .execute(&self.state.db.pool)
             .await
             .unwrap();
     }
 
-    async fn connector_link(&self, account: &str, tracker: &str, settings: &Map<String, Value>) {
+    async fn connector_link(&self, account: &str, tile: &str, settings: &Map<String, Value>) {
         self.state
             .db
-            .insert_connector_link(&self.uid, account, "steam", tracker, settings)
+            .insert_connector_link(&self.uid, account, "steam", tile, settings)
             .await
             .unwrap();
     }
@@ -165,7 +165,7 @@ async fn calendars_move_and_the_same_calendar_is_not_doubled() {
 async fn lichess_counters_follow_the_kept_one() {
     for (_, state) in backends().await {
         let w = world(state).await;
-        sqlx::query("INSERT INTO lichess_account (id, user_id, username, base_url, secret, games_tracker, puzzles_tracker, lang, created_at) VALUES ($2, $1, 'me', 'https://x', '', 'a', 'b', 'en', 'now')")
+        sqlx::query("INSERT INTO lichess_account (id, user_id, username, base_url, secret, games_tile, puzzles_tile, lang, created_at) VALUES ($2, $1, 'me', 'https://x', '', 'a', 'b', 'en', 'now')")
             .bind(&w.uid)
             .bind(uuid::Uuid::now_v7().to_string())
             .execute(&w.state.db.pool)
@@ -173,16 +173,15 @@ async fn lichess_counters_follow_the_kept_one() {
             .unwrap();
         let r = w.merge(&["a"]).await;
         assert_eq!(r["moved"], json!(1));
-        let row = sqlx::query(
-            "SELECT games_tracker, puzzles_tracker FROM lichess_account WHERE user_id = $1",
-        )
-        .bind(&w.uid)
-        .fetch_one(&w.state.db.pool)
-        .await
-        .unwrap();
+        let row =
+            sqlx::query("SELECT games_tile, puzzles_tile FROM lichess_account WHERE user_id = $1")
+                .bind(&w.uid)
+                .fetch_one(&w.state.db.pool)
+                .await
+                .unwrap();
         use sqlx::Row as _;
-        assert_eq!(row.get::<String, _>("games_tracker"), "keep");
-        assert_eq!(row.get::<String, _>("puzzles_tracker"), "b");
+        assert_eq!(row.get::<String, _>("games_tile"), "keep");
+        assert_eq!(row.get::<String, _>("puzzles_tile"), "b");
     }
 }
 
@@ -194,7 +193,7 @@ async fn merging_needs_a_session_and_a_known_target() {
     let (s, _, _) = anon
         .req(
             "POST",
-            "/api/v1/trackers/merge-links",
+            "/api/v1/tiles/merge-links",
             Some(body.clone()),
             None,
         )
@@ -202,7 +201,7 @@ async fn merging_needs_a_session_and_a_known_target() {
     assert_eq!(s, 401);
     let c = login(&state).await;
     let (s, _, _) = c
-        .req("POST", "/api/v1/trackers/merge-links", Some(body), None)
+        .req("POST", "/api/v1/tiles/merge-links", Some(body), None)
         .await;
     assert_eq!(s, 400);
 }
@@ -220,7 +219,7 @@ async fn unmerging_puts_the_moved_links_back() {
             .unwrap();
         w.connector_link(&acc.id, "a", &none).await;
         w.feed("b", "work").await;
-        sqlx::query("INSERT INTO lichess_account (id, user_id, username, base_url, secret, games_tracker, puzzles_tracker, lang, created_at) VALUES ($2, $1, 'me', 'https://x', '', 'a', 'b', 'en', 'now')")
+        sqlx::query("INSERT INTO lichess_account (id, user_id, username, base_url, secret, games_tile, puzzles_tile, lang, created_at) VALUES ($2, $1, 'me', 'https://x', '', 'a', 'b', 'en', 'now')")
             .bind(&w.uid)
             .bind(uuid::Uuid::now_v7().to_string())
             .execute(&w.state.db.pool)
@@ -232,7 +231,7 @@ async fn unmerging_puts_the_moved_links_back() {
         let (s, v, _) =
             w.c.req(
                 "POST",
-                "/api/v1/trackers/unmerge-links",
+                "/api/v1/tiles/unmerge-links",
                 Some(json!({ "target": "keep", "moves": r["moves"] })),
                 None,
             )
@@ -245,7 +244,7 @@ async fn unmerging_puts_the_moved_links_back() {
         let (_, v, _) =
             w.c.req(
                 "POST",
-                "/api/v1/trackers/unmerge-links",
+                "/api/v1/tiles/unmerge-links",
                 Some(json!({ "target": "keep", "moves": r["moves"] })),
                 None,
             )
@@ -263,8 +262,8 @@ async fn unmerging_ignores_tables_it_does_not_know_and_other_users() {
         .c
         .req(
             "POST",
-            "/api/v1/trackers/unmerge-links",
-            Some(json!({ "target": "keep", "moves": [{ "table": "tracker", "col": "id", "id": "keep", "from": "a" }] })),
+            "/api/v1/tiles/unmerge-links",
+            Some(json!({ "target": "keep", "moves": [{ "table": "tile", "col": "id", "id": "keep", "from": "a" }] })),
             None,
         )
         .await;
@@ -273,7 +272,7 @@ async fn unmerging_ignores_tables_it_does_not_know_and_other_users() {
     let (s, _, _) = Client::anonymous(&w.state)
         .req(
             "POST",
-            "/api/v1/trackers/unmerge-links",
+            "/api/v1/tiles/unmerge-links",
             Some(json!({ "target": "keep", "moves": [] })),
             None,
         )
@@ -285,7 +284,7 @@ async fn unmerging_ignores_tables_it_does_not_know_and_other_users() {
 async fn unmerging_a_lichess_account_only_touches_the_column_that_moved() {
     let state = state_with(|_| {}).await;
     let w = world(state).await;
-    sqlx::query("INSERT INTO lichess_account (id, user_id, username, base_url, secret, games_tracker, puzzles_tracker, lang, created_at) VALUES ($2, $1, 'me', 'https://x', '', 'a', 'keep', 'en', 'now')")
+    sqlx::query("INSERT INTO lichess_account (id, user_id, username, base_url, secret, games_tile, puzzles_tile, lang, created_at) VALUES ($2, $1, 'me', 'https://x', '', 'a', 'keep', 'en', 'now')")
         .bind(&w.uid)
             .bind(uuid::Uuid::now_v7().to_string())
         .execute(&w.state.db.pool)
@@ -295,22 +294,21 @@ async fn unmerging_a_lichess_account_only_touches_the_column_that_moved() {
     assert_eq!(r["moves"].as_array().unwrap().len(), 1);
     w.c.req(
         "POST",
-        "/api/v1/trackers/unmerge-links",
+        "/api/v1/tiles/unmerge-links",
         Some(json!({ "target": "keep", "moves": r["moves"] })),
         None,
     )
     .await;
     use sqlx::Row as _;
-    let row = sqlx::query(
-        "SELECT games_tracker, puzzles_tracker FROM lichess_account WHERE user_id = $1",
-    )
-    .bind(&w.uid)
-    .fetch_one(&w.state.db.pool)
-    .await
-    .unwrap();
-    assert_eq!(row.get::<String, _>("games_tracker"), "a");
+    let row =
+        sqlx::query("SELECT games_tile, puzzles_tile FROM lichess_account WHERE user_id = $1")
+            .bind(&w.uid)
+            .fetch_one(&w.state.db.pool)
+            .await
+            .unwrap();
+    assert_eq!(row.get::<String, _>("games_tile"), "a");
     // The other column was already on the kept counter: it stays there.
-    assert_eq!(row.get::<String, _>("puzzles_tracker"), "keep");
+    assert_eq!(row.get::<String, _>("puzzles_tile"), "keep");
 }
 
 #[tokio::test]
@@ -318,13 +316,12 @@ async fn unmerging_does_not_send_a_link_to_a_counter_that_is_not_the_users() {
     let state = state_with(|_| {}).await;
     let w = world(state).await;
     w.feed("keep", "work").await;
-    let (_, v, _) = w
-        .c
-        .req(
+    let (_, v, _) =
+        w.c.req(
             "POST",
-            "/api/v1/trackers/unmerge-links",
+            "/api/v1/tiles/unmerge-links",
             Some(json!({ "target": "keep", "moves": [
-                { "table": "calendar_feed", "col": "tracker_id", "id": "x", "from": "someone-elses" }
+                { "table": "calendar_feed", "col": "tile_id", "id": "x", "from": "someone-elses" }
             ]})),
             None,
         )

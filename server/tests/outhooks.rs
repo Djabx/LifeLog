@@ -90,16 +90,16 @@ fn hlc(ago_ms: i64, n: u32) -> String {
     )
 }
 
-fn span_tracker(id: &str, name: &str) -> Value {
-    let mut t = tracker(id, name, &hlc(60_000, 0));
+fn span_tile(id: &str, name: &str) -> Value {
+    let mut t = tile(id, name, &hlc(60_000, 0));
     t["span"] = json!(1);
     t["icon"] = json!("😴");
     t
 }
 
 /// An event changed just now.
-fn entry(id: &str, tracker_id: &str, n: u32) -> Value {
-    let mut e = event(id, tracker_id, &hlc(1_000, n));
+fn entry(id: &str, tile_id: &str, n: u32) -> Value {
+    let mut e = event(id, tile_id, &hlc(1_000, n));
     e["note"] = json!("Au parc");
     e
 }
@@ -146,13 +146,13 @@ async fn settings_are_checked_and_private() {
         let c = login(&state).await;
         push(
             &c,
-            json!({ "tracker": [tracker("t1", "Course", &hlc(60_000, 0))] }),
+            json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0))] }),
         )
         .await;
-        let ok = json!({ "tracker_id": "t1", "name": "n8n", "url": "https://n8n.example.org/webhook/x", "format": "json", "events": ["entry.created"] });
+        let ok = json!({ "tile_id": "t1", "name": "n8n", "url": "https://n8n.example.org/webhook/x", "format": "json", "events": ["entry.created"] });
 
         for (field, value) in [
-            ("tracker_id", json!("nope")),
+            ("tile_id", json!("nope")),
             ("url", json!("ftp://example.org")),
             ("url", json!("pas une adresse")),
             ("format", json!("matrix")),
@@ -238,7 +238,7 @@ async fn settings_are_checked_and_private() {
             .await;
         assert_eq!(s, StatusCode::NOT_FOUND);
 
-        // Ten at most per tracker.
+        // Ten at most per tile.
         for _ in 0..9 {
             create(&c, ok.clone()).await;
         }
@@ -259,12 +259,12 @@ async fn a_new_entry_sends_a_signed_json() {
         push(
             &c,
             json!({
-                "tracker": [tracker("t1", "Course", &hlc(60_000, 0))],
-                "tracker_field": [field("f1", "t1", "Distance", "km")],
+                "tile": [tile("t1", "Course", &hlc(60_000, 0))],
+                "tile_field": [field("f1", "t1", "Distance", "km")],
             }),
         )
         .await;
-        let v = create(&c, json!({ "tracker_id": "t1", "name": "n8n", "url": rx.url, "events": ["entry.created", "entry.deleted"] })).await;
+        let v = create(&c, json!({ "tile_id": "t1", "name": "n8n", "url": rx.url, "events": ["entry.created", "entry.deleted"] })).await;
         let secret = v["secret"].as_str().unwrap().to_string();
         let hook_id = v["hook"]["id"].as_str().unwrap().to_string();
 
@@ -280,7 +280,7 @@ async fn a_new_entry_sends_a_signed_json() {
         assert_eq!(g.header("content-type"), "application/json");
         let body = g.json();
         assert_eq!(body["type"], "entry.created");
-        assert_eq!(body["data"]["tracker"]["name"], "Course");
+        assert_eq!(body["data"]["tile"]["name"], "Course");
         assert_eq!(body["data"]["entry"]["id"], "e1");
         assert_eq!(
             body["data"]["entry"]["measures"],
@@ -347,14 +347,10 @@ async fn a_new_entry_sends_a_signed_json() {
         let d = login(&state).await;
         push(
             &d,
-            json!({ "tracker": [tracker("t1", "Course", &hlc(60_000, 0))] }),
+            json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0))] }),
         )
         .await;
-        create(
-            &d,
-            json!({ "tracker_id": "t1", "name": "x", "url": rx.url }),
-        )
-        .await;
+        create(&d, json!({ "tile_id": "t1", "name": "x", "url": rx.url })).await;
         let export: Value = serde_json::from_slice(&export).unwrap();
         let (s, v, _) = d.req("POST", "/api/v1/import", Some(export), None).await;
         assert_eq!(s, StatusCode::OK, "{url} {v}");
@@ -371,12 +367,12 @@ async fn the_note_goes_only_when_asked() {
     let c = login(&state).await;
     push(
         &c,
-        json!({ "tracker": [tracker("t1", "Course", &hlc(60_000, 0))] }),
+        json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0))] }),
     )
     .await;
     create(
         &c,
-        json!({ "tracker_id": "t1", "name": "x", "url": rx.url, "include_note": true }),
+        json!({ "tile_id": "t1", "name": "x", "url": rx.url, "include_note": true }),
     )
     .await;
     push(&c, json!({ "event": [entry("e1", "t1", 1)] })).await;
@@ -391,8 +387,8 @@ async fn periods_send_their_start_and_end() {
         reset(&state).await;
         let rx = Receiver::start().await;
         let c = login(&state).await;
-        push(&c, json!({ "tracker": [span_tracker("s1", "Sommeil")] })).await;
-        create(&c, json!({ "tracker_id": "s1", "name": "ntfy", "url": format!("{}?x=1", rx.url), "format": "ntfy", "events": ["span.started", "span.stopped"] })).await;
+        push(&c, json!({ "tile": [span_tile("s1", "Sommeil")] })).await;
+        create(&c, json!({ "tile_id": "s1", "name": "ntfy", "url": format!("{}?x=1", rx.url), "format": "ntfy", "events": ["span.started", "span.stopped"] })).await;
 
         let mut e = entry("p1", "s1", 1);
         e["occurred_at"] = json!("2026-11-29T22:30:00.000Z");
@@ -406,7 +402,7 @@ async fn periods_send_their_start_and_end() {
 
         let got = rx.take();
         assert_eq!(got.len(), 2, "{url}");
-        // ntfy: the tracker as title, readable lines as body.
+        // ntfy: the tile as title, readable lines as body.
         assert!(got[0].uri.starts_with("/hook?x=1&title="), "{}", got[0].uri);
         assert!(got[0].uri.contains("Sommeil"));
         assert_eq!(got[0].header("content-type"), "text/plain; charset=utf-8");
@@ -426,11 +422,11 @@ async fn chat_formats_send_a_readable_message() {
     let c = login(&state).await;
     push(
         &c,
-        json!({ "tracker": [tracker("t1", "Course", &hlc(60_000, 0))] }),
+        json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0))] }),
     )
     .await;
-    create(&c, json!({ "tracker_id": "t1", "name": "d", "url": rx.url, "format": "discord", "include_note": true })).await;
-    create(&c, json!({ "tracker_id": "t1", "name": "s", "url": rx.url, "format": "slack", "include_note": true, "lang": "en" })).await;
+    create(&c, json!({ "tile_id": "t1", "name": "d", "url": rx.url, "format": "discord", "include_note": true })).await;
+    create(&c, json!({ "tile_id": "t1", "name": "s", "url": rx.url, "format": "slack", "include_note": true, "lang": "en" })).await;
     let mut e = entry("e1", "t1", 1);
     e["note"] = json!("@everyone <b>");
     push(&c, json!({ "event": [e] })).await;
@@ -468,14 +464,10 @@ async fn failures_are_retried_then_the_webhook_turns_off() {
         let c = login(&state).await;
         push(
             &c,
-            json!({ "tracker": [tracker("t1", "Course", &hlc(60_000, 0))] }),
+            json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0))] }),
         )
         .await;
-        let v = create(
-            &c,
-            json!({ "tracker_id": "t1", "name": "n8n", "url": rx.url }),
-        )
-        .await;
+        let v = create(&c, json!({ "tile_id": "t1", "name": "n8n", "url": rx.url })).await;
         let id = v["hook"]["id"].as_str().unwrap().to_string();
         push(&c, json!({ "event": [entry("e1", "t1", 1)] })).await;
 
@@ -544,14 +536,10 @@ async fn pausing_drops_what_was_waiting() {
     let c = login(&state).await;
     push(
         &c,
-        json!({ "tracker": [tracker("t1", "Course", &hlc(60_000, 0))] }),
+        json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0))] }),
     )
     .await;
-    let id = create(
-        &c,
-        json!({ "tracker_id": "t1", "name": "x", "url": rx.url }),
-    )
-    .await["hook"]["id"]
+    let id = create(&c, json!({ "tile_id": "t1", "name": "x", "url": rx.url })).await["hook"]["id"]
         .as_str()
         .unwrap()
         .to_string();
@@ -589,13 +577,9 @@ async fn erasing_for_good_leaves_nothing_behind() {
         reset(&state).await;
         let rx = Receiver::start().await;
         let c = login(&state).await;
-        push(&c, json!({ "tracker": [tracker("t1", "Course", &hlc(60_000, 0)), tracker("t2", "Café", &hlc(60_000, 0))] })).await;
-        create(&c, json!({ "tracker_id": "t1", "name": "x", "url": rx.url, "events": ["entry.created", "entry.deleted"], "include_note": true })).await;
-        create(
-            &c,
-            json!({ "tracker_id": "t2", "name": "y", "url": rx.url }),
-        )
-        .await;
+        push(&c, json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0)), tile("t2", "Café", &hlc(60_000, 0))] })).await;
+        create(&c, json!({ "tile_id": "t1", "name": "x", "url": rx.url, "events": ["entry.created", "entry.deleted"], "include_note": true })).await;
+        create(&c, json!({ "tile_id": "t2", "name": "y", "url": rx.url })).await;
         push(
             &c,
             json!({ "event": [entry("e1", "t1", 1), entry("e2", "t2", 1)] }),
@@ -618,8 +602,8 @@ async fn erasing_for_good_leaves_nothing_behind() {
             .unwrap();
         assert_eq!(notes, 0, "{url}");
 
-        // Tracker t2 erased: its webhook and calls go with it.
-        push(&c, json!({ "purge": [{ "id": "t2", "tbl": "tracker", "updated_at": hlc(100, 6), "device_id": "dev1" }] })).await;
+        // Tile t2 erased: its webhook and calls go with it.
+        push(&c, json!({ "purge": [{ "id": "t2", "tbl": "tile", "updated_at": hlc(100, 6), "device_id": "dev1" }] })).await;
         let (_, v, _) = c.req("GET", "/api/v1/outhooks", None, None).await;
         assert_eq!(v["hooks"].as_array().unwrap().len(), 1, "{url}");
         assert_eq!(pending(&state).await, 1, "{url}");
@@ -634,12 +618,12 @@ async fn the_test_button_calls_now() {
     let c = login(&state).await;
     push(
         &c,
-        json!({ "tracker": [tracker("t1", "Course", &hlc(60_000, 0))] }),
+        json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0))] }),
     )
     .await;
     let id = create(
         &c,
-        json!({ "tracker_id": "t1", "name": "x", "url": rx.url, "format": "slack" }),
+        json!({ "tile_id": "t1", "name": "x", "url": rx.url, "format": "slack" }),
     )
     .await["hook"]["id"]
         .as_str()
@@ -718,7 +702,7 @@ async fn local_addresses_can_be_refused() {
     let c = login(&state).await;
     push(
         &c,
-        json!({ "tracker": [tracker("t1", "Course", &hlc(60_000, 0))] }),
+        json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0))] }),
     )
     .await;
     for u in [
@@ -731,7 +715,7 @@ async fn local_addresses_can_be_refused() {
             .req(
                 "POST",
                 "/api/v1/outhooks",
-                Some(json!({ "tracker_id": "t1", "name": "x", "url": u })),
+                Some(json!({ "tile_id": "t1", "name": "x", "url": u })),
                 None,
             )
             .await;
@@ -747,14 +731,10 @@ async fn history_keeps_the_latest_attempts() {
     let c = login(&state).await;
     push(
         &c,
-        json!({ "tracker": [tracker("t1", "Course", &hlc(60_000, 0))] }),
+        json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0))] }),
     )
     .await;
-    let id = create(
-        &c,
-        json!({ "tracker_id": "t1", "name": "x", "url": rx.url }),
-    )
-    .await["hook"]["id"]
+    let id = create(&c, json!({ "tile_id": "t1", "name": "x", "url": rx.url })).await["hook"]["id"]
         .as_str()
         .unwrap()
         .to_string();

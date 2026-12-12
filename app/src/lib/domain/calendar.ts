@@ -31,7 +31,7 @@ export function dayWeights(events: LifeEvent[], weight: (e: LifeEvent) => number
 }
 
 /**
- * Shades relative to the tracker's own range: its quietest day is the lightest, its busiest the
+ * Shades relative to the tile's own range: its quietest day is the lightest, its busiest the
  * darkest. The calendar shows a trend, not values, so the same scale works for 1–2 runs a day,
  * 20 cigarettes or 5 to 9 hours of sleep.
  */

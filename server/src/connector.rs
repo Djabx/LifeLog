@@ -186,10 +186,10 @@ pub struct NewEntry {
     pub row: Row,
 }
 
-/// An entry a connector brings, at `at_ms`: `measures` go to the tracker's `fields` in their order (a
+/// An entry a connector brings, at `at_ms`: `measures` go to the tile's `fields` in their order (a
 /// missing one leaves its field empty), `source` is the entry's `event.source`.
 pub struct Entry<'a> {
-    pub tracker: &'a str,
+    pub tile: &'a str,
     pub id: &'a str,
     pub at_ms: i64,
     pub fields: &'a [String],
@@ -202,7 +202,7 @@ pub struct Entry<'a> {
 pub fn entry_row(state: &AppState, e: &Entry) -> Row {
     use chrono::{Offset, TimeZone};
     let Entry {
-        tracker,
+        tile,
         id,
         at_ms,
         fields,
@@ -231,7 +231,7 @@ pub fn entry_row(state: &AppState, e: &Entry) -> Row {
     }
     let mut row = Row::new();
     row.insert("id".into(), serde_json::json!(id));
-    row.insert("tracker_id".into(), serde_json::json!(tracker));
+    row.insert("tile_id".into(), serde_json::json!(tile));
     row.insert("occurred_at".into(), serde_json::json!(crate::iso(at)));
     row.insert("tz_offset".into(), serde_json::json!(offset));
     row.insert(
@@ -259,11 +259,11 @@ pub fn entry_row(state: &AppState, e: &Entry) -> Row {
 }
 
 impl Db {
-    /// The ids of the fields of a tracker, in their order.
-    pub async fn tracker_field_ids(&self, user_id: &str, tracker_id: &str) -> Result<Vec<String>> {
-        Ok(sqlx::query("SELECT id FROM tracker_field WHERE user_id = $1 AND tracker_id = $2 AND deleted_at IS NULL ORDER BY sort_order, id")
+    /// The ids of the fields of a tile, in their order.
+    pub async fn tile_field_ids(&self, user_id: &str, tile_id: &str) -> Result<Vec<String>> {
+        Ok(sqlx::query("SELECT id FROM tile_field WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL ORDER BY sort_order, id")
             .bind(user_id)
-            .bind(tracker_id)
+            .bind(tile_id)
             .fetch_all(&self.pool)
             .await?
             .iter()
@@ -271,16 +271,12 @@ impl Db {
             .collect())
     }
 
-    /// Ids of all the entries of a tracker, trashed ones included.
-    pub async fn tracker_event_ids(
-        &self,
-        user_id: &str,
-        tracker_id: &str,
-    ) -> Result<HashSet<String>> {
+    /// Ids of all the entries of a tile, trashed ones included.
+    pub async fn tile_event_ids(&self, user_id: &str, tile_id: &str) -> Result<HashSet<String>> {
         Ok(
-            sqlx::query("SELECT id FROM event WHERE user_id = $1 AND tracker_id = $2")
+            sqlx::query("SELECT id FROM event WHERE user_id = $1 AND tile_id = $2")
                 .bind(user_id)
-                .bind(tracker_id)
+                .bind(tile_id)
                 .fetch_all(&self.pool)
                 .await?
                 .iter()
@@ -290,17 +286,17 @@ impl Db {
     }
 }
 
-/// Adds the entries that are not there yet in a tracker (not even in the trash), skips the ones
+/// Adds the entries that are not there yet in a tile (not even in the trash), skips the ones
 /// erased for good, and returns (added, erased). `notify`: whether the new entries call the
-/// tracker's webhooks (not for a first reading, which brings the past).
+/// tile's webhooks (not for a first reading, which brings the past).
 pub async fn append(
     state: &AppState,
     user_id: &str,
-    tracker_id: &str,
+    tile_id: &str,
     entries: Vec<NewEntry>,
     notify: bool,
 ) -> Result<(u32, u32)> {
-    let existing = state.db.tracker_event_ids(user_id, tracker_id).await?;
+    let existing = state.db.tile_event_ids(user_id, tile_id).await?;
     let purged = state.db.purged_event_ids(user_id).await?;
     let mut changes = ChangeSet::default();
     let mut seen = HashSet::new();

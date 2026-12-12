@@ -5,7 +5,7 @@
   import { clock, toast } from '../../lib/state.svelte';
   import { api, syncNow } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
-  import type { Tracker } from '../../lib/types';
+  import type { Tile } from '../../lib/types';
   import {
     dayStart,
     FORGE_ICONS,
@@ -13,7 +13,7 @@
     forgeIcon,
     forgeName,
     startOfYear,
-    trackerForges,
+    tileForges,
     type ForgeAccount,
     type ForgeKind,
     type ForgeLink,
@@ -23,11 +23,11 @@
   import { loadSources, chosenLook, setLook } from '../../lib/sources.svelte';
 
   /**
-   * Forge accounts feeding one tracker (server mode): pick one of the accounts set in the
+   * Forge accounts feeding one tile (server mode): pick one of the accounts set in the
    * general settings (or add one here), the author addresses that count and where the
    * history starts. The server then turns each of the user's commits into an entry.
    */
-  let { tracker, onnames, onlinked }: { tracker: Tracker; onnames?: (names: string[]) => void; onlinked?: () => void } =
+  let { tile, onnames, onlinked }: { tile: Tile; onnames?: (names: string[]) => void; onlinked?: () => void } =
     $props();
 
   const server = $derived(sync.mode === 'server' && !!sync.user);
@@ -49,7 +49,7 @@
   let editing = $state<string | null>(null);
   let editEmails = $state('');
 
-  /** Accounts not feeding this tracker yet. */
+  /** Accounts not feeding this tile yet. */
   const free = $derived(accounts.filter((a) => !links.some((l) => l.account_id === a.id)));
 
   let poll: ReturnType<typeof setTimeout> | undefined;
@@ -60,7 +60,7 @@
         api<{ forges: ForgeLink[] }>('/api/v1/forges'),
         api<{ accounts: ForgeAccount[] }>('/api/v1/forge-accounts'),
       ]);
-      const mine = trackerForges(l.forges, tracker.id);
+      const mine = tileForges(l.forges, tile.id);
       // A reading just ended: its entries are on the server, bring them here.
       if (links.some((x) => x.syncing && mine.find((y) => y.id === x.id && !y.syncing))) void syncNow();
       links = mine;
@@ -118,12 +118,12 @@
 
   const link = () =>
     run(async () => {
-      // The server only knows trackers it has received.
+      // The server only knows tiles it has received.
       await syncNow();
       const since = history === 'all' ? null : history === 'now' ? new Date().toISOString() : dayStart(sinceDay);
       const r = await api<{ forge: ForgeLink }>('/api/v1/forges', {
         method: 'POST',
-        json: { tracker_id: tracker.id, account_id: accountId, emails: chosen, since },
+        json: { tile_id: tile.id, account_id: accountId, emails: chosen, since },
       });
       toast(t('forge.linkedToast', { name: nameOf(r.forge) }), { icon: FORGE_ICONS[r.forge.kind] });
       accountId = null;

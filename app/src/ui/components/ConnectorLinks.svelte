@@ -6,15 +6,15 @@
   import { toast } from '../../lib/state.svelte';
   import { api } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
-  import type { Tracker } from '../../lib/types';
+  import type { Tile } from '../../lib/types';
   import ConnectorForm from './ConnectorForm.svelte';
 
   /**
-   * What a connector described by its manifest alone (Steam…) brings to one tracker: the accounts
-   * of the user, the links of this tracker with their settings, drawn from the manifest's
+   * What a connector described by its manifest alone (Steam…) brings to one tile: the accounts
+   * of the user, the links of this tile with their settings, drawn from the manifest's
    * `settings` form, and a way to add one. All of it is the manifest: a new setting is a new field.
    */
-  let { connector, tracker, onlinked }: { connector: string; tracker: Tracker; onlinked?: () => void } = $props();
+  let { connector, tile, onlinked }: { connector: string; tile: Tile; onlinked?: () => void } = $props();
 
   interface Account {
     id: string;
@@ -23,7 +23,7 @@
   }
   interface Link {
     id: string;
-    tracker_id: string;
+    tile_id: string;
     account_id: string;
     settings: Record<string, string | boolean | null>;
   }
@@ -38,7 +38,7 @@
   let busy = $state(false);
   let error = $state('');
   const mine = $derived(
-    accounts.flatMap((a) => a.links.filter((l) => l.tracker_id === tracker.id).map((l) => ({ ...l, account: a.name }))),
+    accounts.flatMap((a) => a.links.filter((l) => l.tile_id === tile.id).map((l) => ({ ...l, account: a.name }))),
   );
 
   async function load() {
@@ -72,7 +72,7 @@
   let adding = $state(false);
   let accountId = $state('');
   let values = $state<Record<string, string | boolean>>(formDefaults(settings));
-  /** The stream this tracker will hold (a connector with several: the user picks one; it fixes some of the settings). */
+  /** The stream this tile will hold (a connector with several: the user picks one; it fixes some of the settings). */
   let streamKey = $state(m.streams?.[0]?.key ?? '');
   const stream = $derived(m.streams?.find((s) => s.key === streamKey));
   /** What is left to choose once the stream is: the settings it fixes are not asked again. */
@@ -92,7 +92,7 @@
         method: 'POST',
         json: {
           account_id: accountId,
-          tracker_id: tracker.id,
+          tile_id: tile.id,
           settings: submitBody(settings, { ...values, ...stream?.settings }),
         },
       });

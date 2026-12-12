@@ -4,7 +4,7 @@
   import { memoryWarning } from '../../lib/storage';
   import { sync } from '../../lib/sync/sync.svelte';
   import { mergeLinks, unmergeLinks } from '../../lib/sync/client';
-  import { app, clock, toast, trackerView, type TrackerView } from '../../lib/state.svelte';
+  import { app, clock, toast, tileView, type TileView } from '../../lib/state.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { go } from '../../lib/router.svelte';
   import { db } from '../../lib/db/client';
@@ -14,7 +14,7 @@
   import MergeDialog from '../components/MergeDialog.svelte';
   import type { FieldTarget, MergeResult } from '../../lib/domain/merge';
   import CompactRow from '../components/CompactRow.svelte';
-  import TrackerCard from '../components/TrackerCard.svelte';
+  import TileCard from '../components/TileCard.svelte';
   import EventDialog from '../components/EventDialog.svelte';
   import SyncBadge from '../components/SyncBadge.svelte';
   import { flip } from 'svelte/animate';
@@ -34,10 +34,10 @@
     inTag,
     inView,
     resolveView,
-    searchTrackers,
+    searchTiles,
     defaultSort,
     SORT_MODES,
-    sortTrackers,
+    sortTiles,
     splitHome,
     type HomeMode,
     type SortMode,
@@ -51,19 +51,19 @@
   let liveOrder = $state<string[]>([]);
   /** Order kept on screen until the save comes back (no jump). */
   let settling = $state(false);
-  const allViews = $derived(app.trackers.map((tr) => trackerView(tr, clock.now)));
+  const allViews = $derived(app.tiles.map((tr) => tileView(tr, clock.now)));
   /** During a drag-and-drop, the tiles follow the order in progress. */
   const views = $derived(
     lifted || settling
-      ? liveOrder.map((id) => allViews.find((v) => v.tracker.id === id)).filter((v) => v !== undefined)
+      ? liveOrder.map((id) => allViews.find((v) => v.tile.id === id)).filter((v) => v !== undefined)
       : allViews,
   );
   const GROUP_KEY = 'lifelog.homeGroup';
   /** The chip selected on the home screen, remembered on this device (nothing stored = default). */
   let chosen = $state<string | null>(typeof localStorage === 'undefined' ? null : localStorage.getItem(GROUP_KEY));
-  const groups = $derived(tagNames(app.trackers));
-  const hasPinned = $derived(app.trackers.some((tr) => tr.pinned === 1));
-  const hasUntagged = $derived(showsUntagged(app.trackers));
+  const groups = $derived(tagNames(app.tiles));
+  const hasPinned = $derived(app.tiles.some((tr) => tr.pinned === 1));
+  const hasUntagged = $derived(showsUntagged(app.tiles));
   /** A chip that no longer exists falls back to the default. */
   const home = $derived(resolveView(chosen, groups, hasPinned, hasUntagged));
   const homeKey = $derived(
@@ -78,18 +78,18 @@
   const visible = $derived.by(() => {
     const ids = new Set(
       inView(
-        views.map((v) => v.tracker),
+        views.map((v) => v.tile),
         home,
       ).map((tr) => tr.id),
     );
-    const shown = views.filter((v) => ids.has(v.tracker.id));
+    const shown = views.filter((v) => ids.has(v.tile.id));
     // While a tile is being dragged the order is the manual one in progress.
-    return lifted || settling ? shown : sortTrackers(shown, sort);
+    return lifted || settling ? shown : sortTiles(shown, sort);
   });
   const MODE_KEY = 'lifelog.homeModes';
   /** Tiles or list, per chip (remembered on this device). Missing: a default by chip. */
   const modes = chipPref<HomeMode>(MODE_KEY);
-  const mode = $derived<HomeMode>(modes.get(homeKey) ?? defaultViewMode(home, inView(app.trackers, home)));
+  const mode = $derived<HomeMode>(modes.get(homeKey) ?? defaultViewMode(home, inView(app.tiles, home)));
   function pickMode(m: HomeMode) {
     modes.set(homeKey, m);
   }
@@ -100,7 +100,7 @@
   function pickSort(e: Event) {
     sorts.set(homeKey, (e.currentTarget as HTMLSelectElement).value as SortMode);
   }
-  // ---------- « Organiser »: tick trackers to act on several at once ----------
+  // ---------- « Organiser »: tick tiles to act on several at once ----------
   let picked = $state<string[]>([]);
   function toggle(id: string) {
     picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
@@ -112,7 +112,7 @@
     picked = on ? order.filter((id) => byId.has(id)) : [];
   }
   let grouping = $state(false);
-  /** A batch is running: the bar shows it and ignores further taps (30 trackers with their entries take a moment). */
+  /** A batch is running: the bar shows it and ignores further taps (30 tiles with their entries take a moment). */
   let busy = $state(false);
   async function working(fn: () => Promise<void>) {
     if (busy) return;
@@ -125,10 +125,10 @@
       busy = false;
     }
   }
-  /** How many selected trackers carry each tag (for the three-state boxes). */
+  /** How many selected tiles carry each tag (for the three-state boxes). */
   const pickedCounts = $derived.by(() => {
     const counts: Record<string, number> = {};
-    for (const tr of app.trackers)
+    for (const tr of app.tiles)
       if (picked.includes(tr.id)) for (const tag of tagsOf(tr)) counts[tag] = (counts[tag] ?? 0) + 1;
     return counts;
   });
@@ -146,9 +146,9 @@
       });
     });
   }
-  /** Every selected tracker is pinned already: the button then unpins. */
+  /** Every selected tile is pinned already: the button then unpins. */
   const allPinned = $derived(
-    picked.length > 0 && picked.every((id) => app.trackers.find((tr) => tr.id === id)?.pinned === 1),
+    picked.length > 0 && picked.every((id) => app.tiles.find((tr) => tr.id === id)?.pinned === 1),
   );
   const pinPicked = () =>
     working(async () => {
@@ -187,7 +187,7 @@
   async function mergePicked(target: string, sources: { id: string; fields: Record<string, FieldTarget> }[]) {
     merging = false;
     await working(async () => {
-      const r: MergeResult = await db.write('mergeTrackers', target, sources);
+      const r: MergeResult = await db.write('mergeTiles', target, sources);
       stopSelecting();
       const carried = carryLinks(target, r.undo.sources);
       toast(t('merge.done', { n: r.moved }), {
@@ -196,7 +196,7 @@
           label: t('common.undo'),
           run: () =>
             void (async () => {
-              // The sources go back where they were, then the trackers come back.
+              // The sources go back where they were, then the tiles come back.
               const l = await carried;
               if (l) await unmergeLinks(target, l.moves).catch(() => toast(t('merge.linksFailed'), { icon: '⚠️' }));
               await db.write('undoMerge', r.undo);
@@ -206,7 +206,7 @@
       await carried;
     });
   }
-  /** The accounts and calendars that fed the merged trackers feed the kept one (server only). */
+  /** The accounts and calendars that fed the merged tiles feed the kept one (server only). */
   async function carryLinks(target: string, sources: string[]) {
     try {
       const l = await mergeLinks(target, sources);
@@ -221,11 +221,11 @@
     const ids = $state.snapshot(picked);
     if (busy || !ids.length || !confirm(t('dash.select.confirm', { n: ids.length }))) return;
     await working(async () => {
-      await db.write('deleteTrackers', ids);
+      await db.write('deleteTiles', ids);
       stopSelecting();
       toast(t('dash.select.done', { n: ids.length }), {
         icon: '🗑️',
-        action: { label: t('common.undo'), run: () => void db.write('restoreTrackers', ids) },
+        action: { label: t('common.undo'), run: () => void db.write('restoreTiles', ids) },
       });
     });
   }
@@ -233,14 +233,14 @@
   let searching = $state(false);
   let query = $state('');
   const searchActive = $derived(searching && query.trim() !== '');
-  /** Where each tracker's entries come from, so « apple » or « github » finds them even outside a group. */
+  /** Where each tile's entries come from, so « apple » or « github » finds them even outside a group. */
   let samples = $state.raw(new Map<string, { source: string }[]>());
   $effect(() => {
     if (!searchActive) return;
     void app.rev;
     void db.call('originSamples').then((rows) => {
       const by = new Map<string, { source: string }[]>();
-      for (const r of rows) by.set(r.tracker_id, [...(by.get(r.tracker_id) ?? []), r]);
+      for (const r of rows) by.set(r.tile_id, [...(by.get(r.tile_id) ?? []), r]);
       samples = by;
     });
   });
@@ -248,15 +248,15 @@
     searchActive
       ? new Map(
           views.map((v) => [
-            v.tracker.id,
-            originLabels(samples.get(v.tracker.id) ?? [], (k: ForgeKind) => t(`forge.kind.${k}`), lookOf).join(' '),
+            v.tile.id,
+            originLabels(samples.get(v.tile.id) ?? [], (k: ForgeKind) => t(`forge.kind.${k}`), lookOf).join(' '),
           ]),
         )
       : new Map<string, string>(),
   );
   const found = $derived(
     searchActive
-      ? views.filter((v) => searchTrackers([v.tracker], query, () => originText.get(v.tracker.id) ?? '').length > 0)
+      ? views.filter((v) => searchTiles([v.tile], query, () => originText.get(v.tile.id) ?? '').length > 0)
       : [],
   );
   function openSearch() {
@@ -277,24 +277,24 @@
       /* private mode */
     }
   }
-  let logging = $state<{ view: TrackerView; mode?: 'done' | 'plan' | 'stop'; event?: LifeEvent } | null>(null);
+  let logging = $state<{ view: TileView; mode?: 'done' | 'plan' | 'stop'; event?: LifeEvent } | null>(null);
 
   // ---------- reordering ----------
   let reordering = $state(false);
   /** Order being edited (ids). */
   let order = $state<string[]>([]);
   let dragging = $state<string | null>(null);
-  const byId = $derived(new Map(app.trackers.map((tr) => [tr.id, tr])));
+  const byId = $derived(new Map(app.tiles.map((tr) => [tr.id, tr])));
 
   /** Temporary view sort in « Organiser »: only changes what is shown (nothing is saved unless the order is kept). */
   let orgSort = $state<SortMode>('manual');
   const shownOrder = $derived.by(() => {
     if (orgSort === 'manual') return order;
-    const viewOf = new Map(allViews.map((v) => [v.tracker.id, v]));
-    return sortTrackers(
+    const viewOf = new Map(allViews.map((v) => [v.tile.id, v]));
+    return sortTiles(
       order.map((id) => viewOf.get(id)).filter((v) => v !== undefined),
       orgSort,
-    ).map((v) => v.tracker.id);
+    ).map((v) => v.tile.id);
   });
   async function keepSorted() {
     order = [...shownOrder];
@@ -303,14 +303,14 @@
   }
 
   function startReorder() {
-    order = app.trackers.map((tr) => tr.id);
+    order = app.tiles.map((tr) => tr.id);
     orgSort = 'manual';
     reordering = true;
   }
 
   async function save() {
-    const current = app.trackers.map((tr) => tr.id);
-    if (order.some((id, i) => id !== current[i])) await db.write('reorderTrackers', $state.snapshot(order));
+    const current = app.tiles.map((tr) => tr.id);
+    if (order.some((id, i) => id !== current[i])) await db.write('reorderTiles', $state.snapshot(order));
   }
 
   async function finishReorder() {
@@ -368,9 +368,9 @@
   /** Last tile we swapped with: no swap back until the pointer leaves it (no flicker between tiles of different sizes). */
   let lastSwap: string | null = null;
   let scrollFrame = 0;
-  /** Keeps the release after a move from opening the tracker. */
+  /** Keeps the release after a move from opening the tile. */
   let swallowClick = false;
-  const liftedView = $derived(lifted ? allViews.find((v) => v.tracker.id === lifted) : undefined);
+  const liftedView = $derived(lifted ? allViews.find((v) => v.tile.id === lifted) : undefined);
 
   function cellOf(id: string): HTMLElement | undefined {
     return grid?.querySelector<HTMLElement>(`.cell[data-cell="${CSS.escape(id)}"]`) ?? undefined;
@@ -409,7 +409,7 @@
     const r = cell.getBoundingClientRect();
     grabOffset = { x: pointer.x - r.left, y: pointer.y - r.top };
     ghost = { x: r.left, y: r.top, w: r.width, h: r.height, dropping: false };
-    liveOrder = app.trackers.map((tr) => tr.id);
+    liveOrder = app.tiles.map((tr) => tr.id);
     lastSwap = null;
     lifted = id;
     haptic(15);
@@ -477,7 +477,7 @@
     ghost = null;
     haptic(10);
     try {
-      if (ids.some((id, i) => id !== app.trackers[i]?.id)) await db.write('reorderTrackers', ids);
+      if (ids.some((id, i) => id !== app.tiles[i]?.id)) await db.write('reorderTiles', ids);
     } finally {
       settling = false;
     }
@@ -510,7 +510,7 @@
   <header class="topbar">
     <h1 class="brand"><img src="./favicon.svg" alt="" width="28" height="28" />{t('app.name')}</h1>
     <SyncBadge />
-    {#if app.trackers.length > 1}
+    {#if app.tiles.length > 1}
       <button
         class="icon-btn"
         class:on={reordering}
@@ -522,7 +522,7 @@
         ↕️
       </button>
     {/if}
-    {#if app.trackers.length > 1 && !reordering}
+    {#if app.tiles.length > 1 && !reordering}
       <button
         class="icon-btn"
         class:on={searching}
@@ -637,7 +637,7 @@
             aria-pressed={home.kind === 'favorites'}
             onclick={() => pickGroup(FAVORITES)}
           >
-            ⭐ {t('dash.favorites')} <small>{allViews.filter((v) => v.tracker.pinned === 1).length}</small>
+            ⭐ {t('dash.favorites')} <small>{allViews.filter((v) => v.tile.pinned === 1).length}</small>
           </button>
         {/if}
         {#each groups as g (g)}
@@ -650,7 +650,7 @@
             {g}
             <small>
               {inTag(
-                allViews.map((v) => v.tracker),
+                allViews.map((v) => v.tile),
                 g,
               ).length}
             </small>
@@ -663,7 +663,7 @@
             aria-pressed={home.kind === 'untagged'}
             onclick={() => pickGroup(UNTAGGED)}
           >
-            {t('dash.untagged')} <small>{allViews.filter((v) => isUntagged(v.tracker)).length}</small>
+            {t('dash.untagged')} <small>{allViews.filter((v) => isUntagged(v.tile)).length}</small>
           </button>
         {/if}
         <button
@@ -704,16 +704,16 @@
         }
       }}
     >
-      {#each tileViews as v (v.tracker.id)}
+      {#each tileViews as v (v.tile.id)}
         <div
-          class="cell {tileSize(v.tracker, v.display)}"
-          class:placeholder={lifted === v.tracker.id}
-          class:pressing={pressing === v.tracker.id}
-          data-cell={v.tracker.id}
-          style:--c={v.tracker.color ?? 'var(--accent)'}
+          class="cell {tileSize(v.tile, v.display)}"
+          class:placeholder={lifted === v.tile.id}
+          class:pressing={pressing === v.tile.id}
+          data-cell={v.tile.id}
+          style:--c={v.tile.color ?? 'var(--accent)'}
           animate:flip={{ duration: FLIP_MS, easing: cubicOut }}
         >
-          <TrackerCard view={v} now={clock.now} onlog={(view, mode, event) => (logging = { view, mode, event })} />
+          <TileCard view={v} now={clock.now} onlog={(view, mode, event) => (logging = { view, mode, event })} />
         </div>
       {/each}
     </div>
@@ -722,7 +722,7 @@
         {#if searchActive}
           <div class="lh"><h2 class="lab">{t('dash.search.results')} <small>{rowViews.length}</small></h2></div>
         {/if}
-        {#each rowViews as v (v.tracker.id)}
+        {#each rowViews as v (v.tile.id)}
           <CompactRow view={v} now={clock.now} onlog={(view, m, event) => (logging = { view, mode: m, event })} />
         {/each}
       </section>
@@ -737,7 +737,7 @@
         style:--drop-ms="{DROP_MS}ms"
         aria-hidden="true"
       >
-        <TrackerCard view={liftedView} now={clock.now} onlog={() => {}} lifted />
+        <TileCard view={liftedView} now={clock.now} onlog={() => {}} lifted />
       </div>
     {/if}
     {#if views.length > 1 && !searchActive}<p class="small muted hint">{t('dash.dragHint')}</p>{/if}
@@ -788,7 +788,7 @@
 
 {#if logging}
   <EventDialog
-    tracker={logging.view.tracker}
+    tile={logging.view.tile}
     fields={logging.view.fields}
     mode={logging.mode}
     event={logging.event ?? null}
@@ -1047,12 +1047,12 @@
     }
   }
   /* Long press in progress: the tile sinks a little, then lifts. */
-  .cell > :global(.tracker) {
+  .cell > :global(.tile) {
     transition:
       transform 0.15s,
       opacity 0.15s;
   }
-  .cell.pressing > :global(.tracker) {
+  .cell.pressing > :global(.tile) {
     transform: scale(0.96);
     transition: transform 0.4s ease-out;
   }
@@ -1060,7 +1060,7 @@
   .cell.placeholder {
     position: relative;
   }
-  .cell.placeholder > :global(.tracker) {
+  .cell.placeholder > :global(.tile) {
     opacity: 0;
   }
   .cell.placeholder::after {
@@ -1084,10 +1084,10 @@
   .ghost.dropping {
     transition: transform var(--drop-ms) cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  .ghost > :global(.tracker) {
+  .ghost > :global(.tile) {
     animation: lift 0.18s ease-out both;
   }
-  .ghost.dropping > :global(.tracker) {
+  .ghost.dropping > :global(.tile) {
     animation: none;
     transform: none;
     box-shadow: none;
@@ -1102,10 +1102,10 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .cell.pressing > :global(.tracker) {
+    .cell.pressing > :global(.tile) {
       transform: none;
     }
-    .ghost > :global(.tracker) {
+    .ghost > :global(.tile) {
       animation: none;
     }
   }
@@ -1184,7 +1184,7 @@
   /* Sticky, not fixed: on iOS (installed PWA) a fixed button was left mid-screen after a reload, because
      WebKit kept a stale layout viewport. Sticky is positioned against the scroll, which it cannot get wrong.
      The negative margin lets the dock overlap the page's bottom padding instead of adding height. */
-  /* The page is at least one screen tall (dvh follows Safari's toolbar), so with few trackers the dock's
+  /* The page is at least one screen tall (dvh follows Safari's toolbar), so with few tiles the dock's
      in-flow position, pushed down by margin-top: auto, is the bottom of the screen, not right under the content. */
   .home {
     display: flex;

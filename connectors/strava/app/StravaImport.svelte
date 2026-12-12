@@ -6,7 +6,7 @@
   import { fmtDate, t, tOr } from '@app/lib/i18n/index.svelte';
   import { buildMapping, defaultChoices, run, status, upload, type Choice, type Progress, type Summary } from './io';
 
-  /** Import of a Strava export: the zip goes to the server, which reads it; here, each type of activity gets its tracker. */
+  /** Import of a Strava export: the zip goes to the server, which reads it; here, each type of activity gets its tile. */
   let { file, onclose }: { file: File; onclose: () => void } = $props();
 
   let id = $state('');
@@ -35,7 +35,7 @@
         summary = r.summary;
         choices = defaultChoices(
           r.summary.types.map((x) => x.type),
-          app.trackers,
+          app.tiles,
         );
       } catch (e) {
         if (!gone) error = e instanceof Error ? e.message : String(e);
@@ -50,7 +50,7 @@
     try {
       const spans = new Map<string, boolean>();
       for (const c of Object.values(choices))
-        if (c.kind === 'tracker') spans.set(c.id, !!(await db.call('getTracker', c.id))?.span);
+        if (c.kind === 'tile') spans.set(c.id, !!(await db.call('getTile', c.id))?.span);
       const mapping = buildMapping(choices, app.fields, (tid) => spans.get(tid) ?? false, slotName, t('strava.group'));
       await run(id, mapping, keep);
       progress = await status(id);
@@ -139,7 +139,7 @@
           <b>{ty.type}</b> <span class="small muted">{t('strava.count', { n: ty.count, files: ty.with_file })}</span>
           <select
             aria-label={ty.type}
-            value={c.kind === 'tracker' ? c.id : c.kind}
+            value={c.kind === 'tile' ? c.id : c.kind}
             onchange={(e) => {
               const v = e.currentTarget.value;
               choices[ty.type] =
@@ -147,12 +147,12 @@
                   ? { kind: 'skip' }
                   : v === 'new'
                     ? { kind: 'new', name: ty.type }
-                    : { kind: 'tracker', id: v };
+                    : { kind: 'tile', id: v };
             }}
           >
             <option value="new">{t('strava.new')}</option>
             <option value="skip">{t('strava.skip')}</option>
-            {#each app.trackers.filter((x) => !x.archived_at || (c.kind === 'tracker' && c.id === x.id)) as tr (tr.id)}<option
+            {#each app.tiles.filter((x) => !x.archived_at || (c.kind === 'tile' && c.id === x.id)) as tr (tr.id)}<option
                 value={tr.id}
               >
                 {tr.icon ?? ''}

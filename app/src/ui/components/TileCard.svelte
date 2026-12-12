@@ -5,7 +5,7 @@
   import { figureOf } from '../../lib/figure';
   import { quickLog } from '../../lib/quicklog';
   import { tileSize } from '../../lib/domain/tile';
-  import { toast, type TrackerView } from '../../lib/state.svelte';
+  import { toast, type TileView } from '../../lib/state.svelte';
   import { go } from '../../lib/router.svelte';
   import GoalBar from './GoalBar.svelte';
   import DisplayPicker from './DisplayPicker.svelte';
@@ -20,13 +20,13 @@
     onlog,
     lifted = false,
   }: {
-    view: TrackerView;
+    view: TileView;
     now: number;
     /** Opens the entry dialog: a new event (done or planned), or one to complete. */
-    onlog: (v: TrackerView, mode?: 'done' | 'plan' | 'stop', event?: LifeEvent) => void;
+    onlog: (v: TileView, mode?: 'done' | 'plan' | 'stop', event?: LifeEvent) => void;
     lifted?: boolean;
   } = $props();
-  const tr = $derived(view.tracker);
+  const tr = $derived(view.tile);
   const s = $derived(view.stats);
   const size = $derived(tileSize(tr, view.display));
   const wide = $derived(size === 'wide');
@@ -34,10 +34,10 @@
   const next = $derived(view.upcoming[0] ?? null);
   /** The tile looks ahead: a countdown to the next planned event. */
   const ahead = $derived(view.display.kind === 'next');
-  /** Span tracker (sleep, fasting): Start, then Stop. */
+  /** Span tile (sleep, fasting): Start, then Stop. */
   const sp = $derived(view.span);
   const running = $derived(view.running);
-  /** What the tile shows big, as chosen in the tracker form (or automatically). */
+  /** What the tile shows big, as chosen in the tile form (or automatically). */
   const fig = $derived(figureOf(view, view.display, now, size));
   const tallyLabel = $derived(
     fig.tally
@@ -102,7 +102,7 @@
 </script>
 
 <article
-  class="tracker {size}"
+  class="tile {size}"
   class:has-todo={!!todo}
   class:lifted
   data-id={tr.id}
@@ -168,7 +168,7 @@
     </button>
   {/if}
   {#if !showsLogButton(tr)}
-    <!-- Fed by external data, or the +1 button is switched off: nothing to press (the display choice is in the tracker's settings). -->
+    <!-- Fed by external data, or the +1 button is switched off: nothing to press (the display choice is in the tile's settings). -->
   {:else}
     <span class="split">
       {#if sp}
@@ -246,7 +246,7 @@
 </dialog>
 
 <style>
-  .tracker {
+  .tile {
     --tint: color-mix(in srgb, var(--c) 16%, var(--surface));
     display: grid;
     grid-template-rows: 1fr;
@@ -259,22 +259,22 @@
     transition: transform 0.15s;
   }
   /* Long press: a floating copy of the tile lifts and follows the finger (see Dashboard). */
-  .tracker {
+  .tile {
     -webkit-touch-callout: none;
     user-select: none;
   }
-  .tracker.lifted {
+  .tile.lifted {
     transform: scale(1.05) rotate(-1.5deg);
     box-shadow:
       0 4px 10px rgb(20 10 60 / 0.12),
       0 20px 44px color-mix(in srgb, var(--c) 45%, transparent);
   }
   /* The place in the grid (columns, rows) is given by Dashboard. */
-  .tracker.small {
+  .tile.small {
     padding: 12px;
     gap: 8px;
   }
-  .tracker.wide {
+  .tile.wide {
     grid-template-rows: none;
     grid-template-columns: 1fr auto;
     align-items: center;

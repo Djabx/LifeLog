@@ -34,7 +34,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  app.trackers = [];
+  app.tiles = [];
   sync.mode = 'solo';
   sync.user = null;
 });
@@ -47,13 +47,13 @@ describe('CalendarTicks', () => {
     render(CalendarTicks, { props: { account: 'd1', feeds: [], onchanged: changed } });
     await user.click(await screen.findByRole('checkbox', { name: /Work/ }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    const [made] = api.listTrackers().filter((x) => x.name === 'Work');
+    const [made] = api.listTiles().filter((x) => x.name === 'Work');
     expect(made.icon).toBe('📆');
     expect(sent[0]).toMatchObject({
       method: 'POST',
       path: '/api/v1/calendars',
       body: {
-        tracker_id: made.id,
+        tile_id: made.id,
         name: 'Work',
         source: { kind: 'account', account: 'd1', calendar: 'https://cal.example.org/work' },
       },
@@ -64,7 +64,7 @@ describe('CalendarTicks', () => {
   it('shows the calendars already linked as ticked, and unticking unlinks after a confirmation', async () => {
     const user = userEvent.setup();
     const changed = vi.fn();
-    const feeds = [{ id: 'f1', tracker_id: 't1', account_id: 'd1', name: 'Home' }];
+    const feeds = [{ id: 'f1', tile_id: 't1', account_id: 'd1', name: 'Home' }];
     render(CalendarTicks, { props: { account: 'd1', feeds, onchanged: changed } });
     const home = await screen.findByRole('checkbox', { name: /Home/ });
     expect(home).toBeChecked();

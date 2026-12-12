@@ -60,17 +60,14 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
 fn server_id(connector: &str, a: &Value) -> Option<String> {
     let epoch = a["epoch"].as_i64().unwrap_or(0);
     Some(match connector {
-        "calendar" => calendar::event_id_at(
-            s(a, "tracker"),
-            s(a, "uid"),
-            a["recurrence"].as_str(),
-            epoch,
-        ),
-        "forge" => forges::event_id_at(s(a, "tracker"), s(a, "sha"), epoch),
-        "health" => health::job::event_id(s(a, "tracker"), s(a, "uid")),
-        "lichess" => lichess::event_id(s(a, "tracker"), s(a, "kind"), s(a, "uid")),
-        "strava" => strava::event_id(s(a, "tracker"), s(a, "uid")),
-        "steam" => lifelog_server::steam::event_id(s(a, "tracker"), s(a, "kind"), s(a, "uid")),
+        "calendar" => {
+            calendar::event_id_at(s(a, "tile"), s(a, "uid"), a["recurrence"].as_str(), epoch)
+        }
+        "forge" => forges::event_id_at(s(a, "tile"), s(a, "sha"), epoch),
+        "health" => health::job::event_id(s(a, "tile"), s(a, "uid")),
+        "lichess" => lichess::event_id(s(a, "tile"), s(a, "kind"), s(a, "uid")),
+        "strava" => strava::event_id(s(a, "tile"), s(a, "uid")),
+        "steam" => lifelog_server::steam::event_id(s(a, "tile"), s(a, "kind"), s(a, "uid")),
         // GPX/TCX/FIT files are read in the app only.
         _ => return None,
     })

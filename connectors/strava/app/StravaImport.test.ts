@@ -12,7 +12,7 @@ const progress = {
   no_file: 0,
   unreadable: 0,
   unreadable_names: [],
-  trackers_created: 1,
+  tiles_created: 1,
   files_kept: 2,
   files_dropped: 0,
   error: null,
@@ -44,7 +44,7 @@ const summary = {
 afterEach(() => vi.clearAllMocks());
 
 describe('StravaImport', () => {
-  it('lets each type go to a tracker, runs, and shows the result', async () => {
+  it('lets each type go to a tile, runs, and shows the result', async () => {
     strava.upload.mockResolvedValue({ id: 'j1', summary });
     strava.run.mockResolvedValue(undefined);
     strava.status.mockResolvedValue(progress);
@@ -75,11 +75,11 @@ describe('StravaImport', () => {
     strava.run.mockResolvedValue(undefined);
     strava.status
       .mockResolvedValueOnce({ ...progress, state: 'running', done: 1 })
-      .mockResolvedValue({ ...progress, state: 'failed', error: 'unknown tracker for Run' });
+      .mockResolvedValue({ ...progress, state: 'failed', error: 'unknown tile for Run' });
     render(StravaImport, { file, onclose: () => {} });
     await screen.findByText('Run');
     await fireEvent.click(screen.getByRole('button', { name: /Importer|Import$/ }));
-    await screen.findByText('unknown tracker for Run', {}, { timeout: 4000 });
+    await screen.findByText('unknown tile for Run', {}, { timeout: 4000 });
   });
 
   it('can be cancelled while the zip is being sent', async () => {

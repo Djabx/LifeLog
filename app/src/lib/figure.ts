@@ -14,9 +14,9 @@ import type { GoalStatus } from './domain/stats';
 import { TALLY_MAX } from './domain/tile';
 import type { Display } from './domain/display';
 import { localOffset } from './db/store';
-import { displayFields, digestOf, type Digest, type TrackerView } from './domain/view';
+import { displayFields, digestOf, type Digest, type TileView } from './domain/view';
 import { unitLabel } from './templates';
-import type { LifeEvent, TileSize, TrackerField } from './types';
+import type { LifeEvent, TileSize, TileField } from './types';
 
 /** What a tile (or a preview of it) shows: one big figure and a line under it. */
 export interface Figure {
@@ -42,7 +42,7 @@ export interface Figure {
  * « 4 verres », « 1 verre », « 12,5 km » : a value with its unit, or the field's name when it
  * has none (a name in the plural, « Verres », loses its « s » for one: under 2 in French).
  */
-function withUnit(n: number, f: TrackerField): string {
+function withUnit(n: number, f: TileField): string {
   const u = unitLabel(f.unit);
   if (u) return `${fmtNumber(n, 1)} ${u}`;
   const name = f.name.toLocaleLowerCase();
@@ -51,14 +51,14 @@ function withUnit(n: number, f: TrackerField): string {
 }
 
 /** The entry figures of a display: the tile's own, or worked out from the entries for another choice. */
-function digestFor(view: TrackerView, d: Display, now: number): Digest {
+function digestFor(view: TileView, d: Display, now: number): Digest {
   return JSON.stringify(d) === JSON.stringify(view.display)
     ? view.digest
     : digestOf(view.events, view.fields, d, !!view.span, now, localOffset());
 }
 
 /** One curve per measure: a shared scale for a shared unit (blood pressure), else each its own. */
-function sparkOf(events: LifeEvent[], fields: TrackerField[]): Figure['spark'] {
+function sparkOf(events: LifeEvent[], fields: TileField[]): Figure['spark'] {
   if (events.length < 2) return undefined;
   const shared = new Set(fields.map((f) => f.unit)).size === 1;
   const all = events.flatMap((e) => fields.map((f) => e.measures![f.id]).filter((n) => n !== undefined));
@@ -78,7 +78,7 @@ function sparkOf(events: LifeEvent[], fields: TrackerField[]): Figure['spark'] {
   });
 }
 
-function count(view: TrackerView): Figure {
+function count(view: TileView): Figure {
   const s = view.stats;
   const streak = s.currentStreak > 1 ? ` · 🔥 ${t('dash.streak', { n: s.currentStreak })}` : '';
   return {
@@ -88,15 +88,15 @@ function count(view: TrackerView): Figure {
   };
 }
 
-/** The figure of a tracker for a display choice, at `now`. */
-export function figureOf(view: TrackerView, d: Display, now: number, size: TileSize = 'normal'): Figure {
+/** The figure of a tile for a display choice, at `now`. */
+export function figureOf(view: TileView, d: Display, now: number, size: TileSize = 'normal'): Figure {
   const s = view.stats;
   switch (d.kind) {
     case 'since': {
       const big = humanDuration(s.currentGapFrom, now);
       // A gap in a habit to keep up is not time held without: say when it was last done,
       // and flag it once the « at least » goal of the last finished period was missed.
-      const keepUp = view.tracker.polarity === 'good' || view.goal?.kind === 'min';
+      const keepUp = view.tile.polarity === 'good' || view.goal?.kind === 'min';
       const lapsed = keepUp && view.goal?.kind === 'min' && view.goal.lapsed && s.count > 0;
       const since = sinceLabel(s.currentGapFrom, now, s.count === 0, keepUp);
       return { big, sub: lapsed ? `${t('since.lapsed')} · ${since}` : since, small: big, lapsed };
@@ -190,11 +190,11 @@ export function spanSinceLabel(from: number, now: number): string {
 }
 
 /**
- * What a period tracker says about itself, in one place (tile and detail page):
+ * What a period tile says about itself, in one place (tile and detail page):
  * running (with its planned end, if any), else the last finished period, plus the next planned one.
  */
 export function spanFigure(
-  view: TrackerView,
+  view: TileView,
   now: number,
 ): { big: string; sub: string; live?: string; bar?: number; none?: boolean } {
   const sp = view.span;
@@ -230,7 +230,7 @@ export function spanFigure(
 }
 
 /** The name of a display choice: « Depuis quand », or the measure's name. */
-export function displayLabel(d: Display, view: Pick<TrackerView, 'fields'>): string {
+export function displayLabel(d: Display, view: Pick<TileView, 'fields'>): string {
   if (d.kind === 'measure') {
     const f = d.field ? view.fields.find((x) => x.id === d.field) : view.fields.length === 1 ? view.fields[0] : null;
     return f?.name ?? t('form.fold.fields');

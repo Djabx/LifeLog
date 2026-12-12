@@ -31,4 +31,4 @@ CREATE TABLE IF NOT EXISTS blob (
 
 -- Permanent erasures may now name an attachment.
 ALTER TABLE purge DROP CONSTRAINT IF EXISTS purge_tbl_check;
-ALTER TABLE purge ADD CONSTRAINT purge_tbl_check CHECK (tbl IN ('tracker','tracker_field','event','attachment'));
+ALTER TABLE purge ADD CONSTRAINT purge_tbl_check CHECK (tbl IN ('tile','tile_field','event','attachment'));

@@ -1,12 +1,12 @@
 //! Steam, read with the official Web API (`api.steampowered.com`): the account is a key and a
 //! SteamID (everything else comes from `connectors/steam/manifest.json`, see `accounts.rs`).
 //!
-//! Each link of the account to a tracker brings one thing, chosen in its settings:
+//! Each link of the account to a tile brings one thing, chosen in its settings:
 //! - `achievements`: one entry per unlocked achievement, at the moment it was unlocked, noted
 //!   "Game — Achievement";
 //! - `playtime`: Steam only says the total minutes played per game, so each reading adds an entry
 //!   per game played since the last one (at its "last played" time), with the difference in
-//!   minutes as the first measure of the tracker. The first reading brings the totals so far.
+//!   minutes as the first measure of the tile. The first reading brings the totals so far.
 //!
 //! The profile's "game details" must be public, or Steam says nothing. A title filter keeps only
 //! the games whose name contains it. Reading again never makes duplicates (ids come from the
@@ -27,8 +27,8 @@ const MAX_GAMES_PER_READING: usize = 150;
 
 /// Id of the entry made from an achievement (`uid` = `<appid>:<apiname>`) or a stretch of play
 /// (`<appid>:<last played>`), same recipe as in the manifest.
-pub fn event_id(tracker_id: &str, kind: &str, uid: &str) -> String {
-    crate::name_uuid(&format!("lifelog-steam\n{tracker_id}\n{kind}\n{uid}"))
+pub fn event_id(tile_id: &str, kind: &str, uid: &str) -> String {
+    crate::name_uuid(&format!("lifelog-steam\n{tile_id}\n{kind}\n{uid}"))
 }
 
 pub struct Steam;
@@ -182,10 +182,10 @@ impl Reader for Steam {
         let (mut added, mut erased) = (0, 0);
         let mut failed = None;
         for link in links {
-            // A tracker that was deleted leaves a link with nothing to feed.
+            // A tile that was deleted leaves a link with nothing to feed.
             if !state
                 .db
-                .tracker_exists(&account.user_id, &link.tracker_id)
+                .tile_exists(&account.user_id, &link.tile_id)
                 .await?
             {
                 continue;
@@ -211,7 +211,7 @@ impl Reader for Steam {
     }
 }
 
-/// The entries of a link are written to its tracker.
+/// The entries of a link are written to its tile.
 async fn write(
     state: &AppState,
     account: &Account,
@@ -219,9 +219,9 @@ async fn write(
     entries: Vec<NewEntry>,
 ) -> Result<(u32, u32)> {
     // The first pass brings the past (a big library takes several rounds): only what comes after
-    // it calls the tracker's webhooks.
+    // it calls the tile's webhooks.
     let done = link.state.get("done") == Some(&json!(true));
-    connector::append(state, &account.user_id, &link.tracker_id, entries, done).await
+    connector::append(state, &account.user_id, &link.tile_id, entries, done).await
 }
 
 async fn read_playtime(
@@ -243,7 +243,7 @@ async fn read_playtime(
         .unwrap_or_default();
     let fields = state
         .db
-        .tracker_field_ids(&account.user_id, &link.tracker_id)
+        .tile_field_ids(&account.user_id, &link.tile_id)
         .await?;
     let now_ms = chrono::Utc::now().timestamp_millis();
     let mut entries = vec![];
@@ -261,13 +261,13 @@ async fn read_playtime(
         };
         // The total makes the id: minutes that came without a new "last played" are not lost.
         let uid = format!("{}:{}:{}", g.appid, g.last_played, g.minutes);
-        let id = event_id(&link.tracker_id, "playtime", &uid);
+        let id = event_id(&link.tile_id, "playtime", &uid);
         let source = json!({ "steam": "playtime", "uid": uid, "game": g.name });
         entries.push(NewEntry {
             row: entry_row(
                 state,
                 &Entry {
-                    tracker: &link.tracker_id,
+                    tile: &link.tile_id,
                     id: &id,
                     at_ms: at,
                     fields: &fields,
@@ -308,7 +308,7 @@ async fn read_achievements(
         .unwrap_or_default();
     let fields = state
         .db
-        .tracker_field_ids(&account.user_id, &link.tracker_id)
+        .tile_field_ids(&account.user_id, &link.tile_id)
         .await?;
     let due: Vec<&&Game> = wanted
         .iter()
@@ -363,14 +363,14 @@ async fn read_achievements(
                         continue;
                     }
                     let uid = format!("{appid}:{api}");
-                    let id = event_id(&link.tracker_id, "achievement", &uid);
+                    let id = event_id(&link.tile_id, "achievement", &uid);
                     let title = a["name"].as_str().unwrap_or(api);
                     let source = json!({ "steam": "achievement", "uid": uid, "game": g.name });
                     entries.push(NewEntry {
                         row: entry_row(
                             state,
                             &Entry {
-                                tracker: &link.tracker_id,
+                                tile: &link.tile_id,
                                 id: &id,
                                 at_ms: at * 1000,
                                 fields: &fields,

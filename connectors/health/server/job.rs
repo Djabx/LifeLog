@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 /// Entries written per call.
 const BATCH: usize = 2000;
 
-/// Where an entry of a type goes: tracker, slot → field, and whether it keeps periods.
+/// Where an entry of a type goes: tile, slot → field, and whether it keeps periods.
 type Target = (String, HashMap<String, Option<String>>, bool);
 
 impl crate::imports::ImportJob for Job {
@@ -53,7 +53,7 @@ pub(super) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
 pub struct Created {
     pub key: String,
-    pub tracker_id: String,
+    pub tile_id: String,
     /// Slot id → id of the field made for it.
     pub fields: HashMap<String, String>,
 }
@@ -128,7 +128,7 @@ pub struct NewField {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct NewTracker {
+pub struct NewTile {
     pub name: String,
     pub icon: Option<String>,
     pub group: Option<String>,
@@ -137,17 +137,17 @@ pub struct NewTracker {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Mapping {
-    /// An existing tracker, or…
-    pub tracker_id: Option<String>,
+    /// An existing tile, or…
+    pub tile_id: Option<String>,
     /// …a new one.
-    pub create: Option<NewTracker>,
-    /// Slot id → field id of the tracker (null: value not kept).
+    pub create: Option<NewTile>,
+    /// Slot id → field id of the tile (null: value not kept).
     #[serde(default)]
     pub fields: HashMap<String, Option<String>>,
     /// `each`, `day-sum` or `day-avg`.
     #[serde(default)]
     pub aggregation: String,
-    /// The tracker keeps periods (the entry gets an end).
+    /// The tile keeps periods (the entry gets an end).
     #[serde(default)]
     pub span: bool,
 }
@@ -171,8 +171,8 @@ pub struct RunRequest {
 // ---------- the import itself ----------
 
 /// Id of the entry made from a sample: the app's recipe (`healthEventId`).
-pub fn event_id(tracker_id: &str, uid: &str) -> String {
-    crate::name_uuid(&format!("lifelog-health\n{tracker_id}\n{uid}"))
+pub fn event_id(tile_id: &str, uid: &str) -> String {
+    crate::name_uuid(&format!("lifelog-health\n{tile_id}\n{uid}"))
 }
 
 /// A number written the way JavaScript's `JSON.stringify` writes it.
@@ -198,9 +198,9 @@ fn iso_now() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
-fn tracker_rows(
+fn tile_rows(
     state: &AppState,
-    n: &NewTracker,
+    n: &NewTile,
     span: bool,
     order: f64,
 ) -> (Row, Vec<Row>, HashMap<String, String>) {
@@ -243,7 +243,7 @@ fn tracker_rows(
         let mut r = Row::new();
         for (k, v) in [
             ("id", json!(id)),
-            ("tracker_id", json!(tid)),
+            ("tile_id", json!(tid)),
             ("name", json!(f.name)),
             ("unit", json!(f.unit)),
             ("sort_order", json!(i as f64)),
@@ -288,17 +288,17 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
         let j = lock(job);
         (j.user_id.clone(), j.path.clone())
     };
-    // Checks, then the trackers to create, once.
+    // Checks, then the tiles to create, once.
     let mut targets: HashMap<String, Target> = HashMap::new();
     let mut setup = ChangeSet::default();
     let mut created = Vec::new();
-    let existing = state.db.tracker_count(&uid).await? as f64;
+    let existing = state.db.tile_count(&uid).await? as f64;
     let mut keys: Vec<&String> = req.mapping.keys().collect();
     keys.sort();
     for (i, key) in keys.into_iter().enumerate() {
         let m = &req.mapping[key];
         if let Some(n) = &m.create {
-            let (t, fs, ids) = tracker_rows(state, n, m.span, existing + i as f64);
+            let (t, fs, ids) = tile_rows(state, n, m.span, existing + i as f64);
             let tid = t["id"].as_str().unwrap_or_default().to_string();
             targets.insert(
                 key.clone(),
@@ -312,14 +312,14 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
             );
             created.push(Created {
                 key: key.clone(),
-                tracker_id: tid,
+                tile_id: tid,
                 fields: ids,
             });
-            setup.tracker.push(t);
-            setup.tracker_field.extend(fs);
-        } else if let Some(t) = &m.tracker_id {
-            if !state.db.tracker_exists(&uid, t).await? {
-                bail!("unknown tracker for {key}");
+            setup.tile.push(t);
+            setup.tile_field.extend(fs);
+        } else if let Some(t) = &m.tile_id {
+            if !state.db.tile_exists(&uid, t).await? {
+                bail!("unknown tile for {key}");
             }
             targets.insert(key.clone(), (t.clone(), m.fields.clone(), m.span));
         }
@@ -364,9 +364,9 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
     }
     drop(collector);
     for (key, entries) in all {
-        let (tracker, fields, span) = &targets[&key];
+        let (tile, fields, span) = &targets[&key];
         write_type(
-            state, job, &uid, &purged, &key, tracker, fields, *span, entries,
+            state, job, &uid, &purged, &key, tile, fields, *span, entries,
         )
         .await?;
     }
@@ -380,7 +380,7 @@ async fn write_type(
     uid: &str,
     purged: &HashSet<String>,
     key: &str,
-    tracker: &str,
+    tile: &str,
     fields: &HashMap<String, Option<String>>,
     span: bool,
     entries: Vec<super::collect::Entry>,
@@ -411,7 +411,7 @@ async fn write_type(
                     measures.clone().unwrap_or_else(|| "{}".into())
                 );
                 (
-                    event_id(tracker, &e.uid),
+                    event_id(tile, &e.uid),
                     e,
                     hash,
                     measures,
@@ -426,7 +426,7 @@ async fn write_type(
             .any(|i| !rows.contains_key(&i.0) && !purged.contains(&i.0))
             && origins.is_none()
         {
-            origins = Some(state.db.health_origins(uid, tracker).await?);
+            origins = Some(state.db.health_origins(uid, tile).await?);
         }
         let mut moved = Vec::new();
         for (id, e, _, _, _) in &items {
@@ -464,7 +464,7 @@ async fn write_type(
                     let mut r = Row::new();
                     for (k, v) in [
                         ("id", json!(id)),
-                        ("tracker_id", json!(tracker)),
+                        ("tile_id", json!(tile)),
                         ("occurred_at", json!(e.start)),
                         ("tz_offset", json!(e.tz)),
                         ("measures", json!(measures)),
@@ -553,16 +553,16 @@ impl crate::db::Db {
         Ok(out)
     }
 
-    /// The samples a tracker already holds, `"<type key>\n<sample uid>"` → entry id.
+    /// The samples a tile already holds, `"<type key>\n<sample uid>"` → entry id.
     pub async fn health_origins(
         &self,
         user_id: &str,
-        tracker_id: &str,
+        tile_id: &str,
     ) -> Result<HashMap<String, String>> {
         use sqlx::Row as _;
-        let rows = sqlx::query("SELECT id, source FROM event WHERE user_id = $1 AND tracker_id = $2 AND source LIKE '%\"health\":%'")
+        let rows = sqlx::query("SELECT id, source FROM event WHERE user_id = $1 AND tile_id = $2 AND source LIKE '%\"health\":%'")
             .bind(user_id)
-            .bind(tracker_id)
+            .bind(tile_id)
             .fetch_all(&self.pool)
             .await?;
         let mut out = HashMap::new();

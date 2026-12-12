@@ -9,23 +9,23 @@
   import { clock, toast } from '@app/lib/state.svelte';
   import { api, syncNow } from '@app/lib/sync/client';
   import { sync } from '@app/lib/sync/sync.svelte';
-  import type { Tracker } from '@app/lib/types';
+  import type { Tile } from '@app/lib/types';
   import { calName as accountName, caldavName, type CaldavAccount, type RemoteCalendar } from './caldav';
   import CaldavAccountForm from './CaldavAccountForm.svelte';
   import SourceLookForm from '@app/ui/components/SourceLookForm.svelte';
   import { lookOf, chosenLook, setLook } from '@app/lib/sources.svelte';
 
   /**
-   * Calendars that feed a tracker: a public link or a calendar of a CalDAV account (set in
+   * Calendars that feed a tile: a public link or a calendar of a CalDAV account (set in
    * the general settings, or added here) read by the server (server mode), or an .ics file
    * imported on this device (always).
    */
-  let { tracker, onfeeds, onlinked }: { tracker: Tracker; onfeeds?: (names: string[]) => void; onlinked?: () => void } =
+  let { tile, onfeeds, onlinked }: { tile: Tile; onfeeds?: (names: string[]) => void; onlinked?: () => void } =
     $props();
 
   interface Feed {
     id: string;
-    tracker_id: string;
+    tile_id: string;
     kind: 'link' | 'caldav';
     name: string;
     hint: string;
@@ -97,7 +97,7 @@
         accountId = null;
         remotes = null;
       }
-      feeds = r.calendars.filter((f) => f.tracker_id === tracker.id);
+      feeds = r.calendars.filter((f) => f.tile_id === tile.id);
       adding = feeds.length === 0;
       onfeeds?.(feeds.map((f) => f.name));
     } catch {
@@ -190,7 +190,7 @@
   const link = () =>
     run(async () => {
       doing = t('calendar.linking');
-      // The server only knows trackers it has received.
+      // The server only knows tiles it has received.
       await syncNow();
       const name =
         source === 'caldav'
@@ -199,7 +199,7 @@
       await api('/api/v1/calendars', {
         method: 'POST',
         json: {
-          tracker_id: tracker.id,
+          tile_id: tile.id,
           source: sourceBody(),
           name,
           settings: submitBody(settings, options),
@@ -313,8 +313,8 @@
   const importFile = () =>
     run(async () => {
       if (!file) return;
-      const items = await calendarItems(tracker.id, file.cal, { includePast, titleFilter: filter });
-      const s = await db.write('importCalendar', tracker.id, file.name, items);
+      const items = await calendarItems(tile.id, file.cal, { includePast, titleFilter: filter });
+      const s = await db.write('importCalendar', tile.id, file.name, items);
       toast(t('calendar.imported', { added: s.added, updated: s.updated, removed: s.removed }), { icon: '📆' });
       onlinked?.();
       file = null;
@@ -322,7 +322,7 @@
     });
 
   /**
-   * Called when the tracker form is saved: a calendar that is ready (checked, not yet linked)
+   * Called when the tile form is saved: a calendar that is ready (checked, not yet linked)
    * gets linked, or imported for a file, rather than silently dropped.
    * Returns false if that failed, so the form stays open with the error.
    */

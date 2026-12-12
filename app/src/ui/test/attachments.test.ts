@@ -5,9 +5,9 @@ import { loadApp, goTo } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
 import { rawApi } from '../../test/db';
 import type { Api } from '../../lib/db/api';
-import type { TrackerInput } from '../../lib/types';
+import type { TileInput } from '../../lib/types';
 
-const base: TrackerInput = {
+const base: TileInput = {
   name: 'Run',
   icon: '🏃',
   color: '#46a758',
@@ -36,8 +36,8 @@ async function openEvent(arrange: (api: Api) => { id: string }) {
 }
 
 const withRun = (api: Api) => {
-  const t = api.saveTracker({ ...base }, []);
-  api.saveEvent({ tracker_id: t.id, note: 'morning run' });
+  const t = api.saveTile({ ...base }, []);
+  api.saveEvent({ tile_id: t.id, note: 'morning run' });
   return t;
 };
 
@@ -82,7 +82,7 @@ describe('attachments in the entry dialog', () => {
     const user = userEvent.setup();
     const { id } = await openEvent(withRun);
     const api = await rawApi();
-    const ev = (await api.listEventsPage(0, 10)).events.find((e) => e.tracker_id === id)!;
+    const ev = (await api.listEventsPage(0, 10)).events.find((e) => e.tile_id === id)!;
     await api.addAttachment(ev.id, { name: 'lost.gpx', mime: '', bytes: new Uint8Array([1]) });
     vi.spyOn(api, 'readAttachment').mockResolvedValue(null);
     await user.click(screen.getByText('morning run').closest('button')!);
@@ -93,7 +93,7 @@ describe('attachments in the entry dialog', () => {
 
   it('keeps files picked for a new entry until it is saved', async () => {
     const user = userEvent.setup();
-    const m = await openEvent((api) => api.saveTracker({ ...base }, []));
+    const m = await openEvent((api) => api.saveTile({ ...base }, []));
     await user.click(screen.getByRole('button', { name: '📅 Plan' }));
     const dialog = await screen.findByRole('dialog');
     await user.upload(within(dialog).getByLabelText('Attach a file'), [

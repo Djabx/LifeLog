@@ -13,6 +13,6 @@ Check, and report each point as OK / problem with `path:line`:
 - **Language**: code, comments, docs, README, commits and PR text in English. Only user-facing UI strings are localized.
 - **UX**: European dates (day/month); durations at a human scale, never seconds (minutes at least, then hours, days, years).
 - **Privacy**: "delete permanently" must really remove rows, no soft-delete leftovers.
-- **Other**: per-tracker features live in the tracker's settings with an overview in general settings; standalone mode (no server) must keep working; memory must not grow with the amount of data; no secrets committed.
+- **Other**: per-tile features live in the tile's settings with an overview in general settings; standalone mode (no server) must keep working; memory must not grow with the amount of data; no secrets committed.
 
 Finish with a short verdict: ready for a PR, or the list of things to fix first.

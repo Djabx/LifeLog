@@ -5,8 +5,8 @@
   import { tagNames } from '../../lib/domain/groups';
   import { tagsOf } from '../../lib/domain/tags';
 
-  /** General overview of the tags: how many trackers carry each, rename and delete (the trackers stay). */
-  const all = $derived([...app.trackers, ...app.archived]);
+  /** General overview of the tags: how many tiles carry each, rename and delete (the tiles stay). */
+  const all = $derived([...app.tiles, ...app.archived]);
   const names = $derived(tagNames(all));
   const count = (tag: string) => all.filter((tr) => tagsOf(tr).includes(tag)).length;
   let editing = $state<string | null>(null);

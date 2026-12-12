@@ -1,4 +1,4 @@
--- The Lichess account of a user (games and puzzles become entries of two trackers).
+-- The Lichess account of a user (games and puzzles become entries of two tiles).
 -- `secret` is the personal token (puzzle:read), encrypted with the server key, or empty.
 -- `games_since` / `puzzles_since` are where the next reading starts (ms since the epoch).
 CREATE TABLE IF NOT EXISTS lichess_account (
@@ -7,8 +7,8 @@ CREATE TABLE IF NOT EXISTS lichess_account (
   username       TEXT NOT NULL,
   base_url       TEXT NOT NULL,
   secret         TEXT NOT NULL,
-  games_tracker  TEXT,
-  puzzles_tracker TEXT,
+  games_tile  TEXT,
+  puzzles_tile TEXT,
   lang           TEXT NOT NULL,
   games_since    BIGINT,
   puzzles_since  BIGINT,

@@ -30,7 +30,7 @@ async function open() {
 describe('Lichess in Settings', () => {
   beforeEach(() => localStorage.clear());
 
-  it('reads the games of a user into a new tracker, and the token stays on the device', async () => {
+  it('reads the games of a user into a new tile, and the token stays on the device', async () => {
     const f = vi.fn(async () => new Response(`${game('g1', 'white')}\n${game('g2', 'black')}\n`));
     vi.stubGlobal('fetch', f);
     const { user, m } = await open();
@@ -38,10 +38,10 @@ describe('Lichess in Settings', () => {
     await user.type(screen.getByLabelText(/Personal token/), 'tok');
     await user.click(screen.getAllByRole('button', { name: 'Read what is new' })[0]);
     expect(await screen.findByText(/2 read: 2 added/)).toBeInTheDocument();
-    await waitFor(() => expect(m.app.trackers.map((t) => t.name)).toEqual(['Lichess games']));
-    expect((await rawApi()).listEvents(m.app.trackers[0].id)).toHaveLength(2);
+    await waitFor(() => expect(m.app.tiles.map((t) => t.name)).toEqual(['Lichess games']));
+    expect((await rawApi()).listEvents(m.app.tiles[0].id)).toHaveLength(2);
     expect(JSON.parse(localStorage.getItem('lifelog.lichess')!)).toMatchObject({ username: 'Alex', token: 'tok' });
-    await user.click(screen.getByRole('button', { name: 'Open the tracker' }));
+    await user.click(screen.getByRole('button', { name: 'Open the tile' }));
     vi.unstubAllGlobals();
   });
 

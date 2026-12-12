@@ -7,7 +7,7 @@ const fields = [{ id: 'km' }, { id: 'min' }];
 function ev(occurred: string, created: string, measures: Record<string, number> | null = null): LifeEvent {
   return {
     id: 'e',
-    tracker_id: 't',
+    tile_id: 't',
     occurred_at: occurred,
     tz_offset: 60,
     measures,
@@ -44,7 +44,7 @@ describe('needsCompletion without a creation stamp', () => {
   it('does not throw and treats the entry as completable', () => {
     const e = {
       id: 'x',
-      tracker_id: 't',
+      tile_id: 't',
       occurred_at: '2026-11-27T18:00:00Z',
       tz_offset: 0,
       measures: null,

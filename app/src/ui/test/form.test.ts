@@ -4,10 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { goTo, loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
 import type { Api } from '../../lib/db/api';
-import type { TrackerInput } from '../../lib/types';
+import type { TileInput } from '../../lib/types';
 import { events } from '../../test/db';
 
-const base: TrackerInput = {
+const base: TileInput = {
   name: 'Water',
   icon: '💧',
   color: null,
@@ -33,14 +33,14 @@ async function edit(arrange: (api: Api) => { id: string }) {
   let id = '';
   const m = await loadApp('#/', (api) => void (id = arrange(api).id));
   goTo(`#/t/${id}/edit`);
-  await screen.findByRole('heading', { name: 'Edit tracker' });
+  await screen.findByRole('heading', { name: 'Edit tile' });
   return { ...m, id };
 }
 
-describe('tracker form', () => {
+describe('tile form', () => {
   it('opens the setting a greyed-out display choice needs', async () => {
     const user = userEvent.setup();
-    await edit((api) => api.saveTracker(base, []));
+    await edit((api) => api.saveTile(base, []));
     await user.click(fold('Display'));
     const picker = screen.getByRole('radiogroup', { name: 'Big on the tile' });
     // Nothing planned can be added from the form: the choice only says where.
@@ -48,31 +48,31 @@ describe('tracker form', () => {
     await user.click(within(picker).getByRole('button', { name: /Needs a measure/ }));
     expect(fold('Measures')).toHaveAttribute('aria-expanded', 'true');
     await user.click(fold('Display'));
-    await user.click(within(picker).getByRole('button', { name: /For a tracker over a period/ }));
+    await user.click(within(picker).getByRole('button', { name: /For a tile over a period/ }));
     expect(fold('Type')).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('switches the +1 button off for the home tile, and back on', async () => {
     const user = userEvent.setup();
-    const m = await edit((api) => api.saveTracker(base, []));
+    const m = await edit((api) => api.saveTile(base, []));
     await user.click(fold('Display'));
     await user.click(screen.getByRole('checkbox', { name: /Hide the \+1 button on the tile/ }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.trackers[0].hide_log).toBe(1));
+    await waitFor(() => expect(m.app.tiles[0].hide_log).toBe(1));
     goTo(`#/t/${m.id}/edit`);
-    await screen.findByRole('heading', { name: 'Edit tracker' });
+    await screen.findByRole('heading', { name: 'Edit tile' });
     await user.click(fold('Display'));
     const box = screen.getByRole('checkbox', { name: /Hide the \+1 button on the tile/ });
     expect(box).toBeChecked();
     await user.click(box);
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.trackers[0].hide_log).toBeNull());
+    await waitFor(() => expect(m.app.tiles[0].hide_log).toBeNull());
   });
 
-  it('creates a tracker from scratch', async () => {
+  it('creates a tile from scratch', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/new');
-    await screen.findByRole('heading', { name: 'New tracker' });
+    await screen.findByRole('heading', { name: 'New tile' });
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Push-ups');
     await user.type(screen.getByRole('combobox', { name: /Tags/ }), ' Sport ');
     await user.click(screen.getByRole('checkbox', { name: /Pin on the home screen/ }));
@@ -110,13 +110,13 @@ describe('tracker form', () => {
     expect(fold('Trophies')).toHaveTextContent('Off');
 
     await user.click(fold('External data'));
-    expect(screen.getByText(/Save the tracker first, then come back here to link a source/)).toBeInTheDocument();
+    expect(screen.getByText(/Save the tile first, then come back here to link a source/)).toBeInTheDocument();
     await user.click(fold('Webhook'));
-    expect(screen.getByText(/Save the tracker first, then come back here to create a webhook/)).toBeInTheDocument();
+    expect(screen.getByText(/Save the tile first, then come back here to create a webhook/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.router.route.name).toBe('tracker'));
-    const [tr] = m.app.trackers;
+    await waitFor(() => expect(m.router.route.name).toBe('tile'));
+    const [tr] = m.app.tiles;
     expect(tr).toMatchObject({
       name: 'Push-ups',
       icon: '💪',
@@ -136,7 +136,7 @@ describe('tracker form', () => {
   it('starts from an example, and switches examples', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/new/sleep');
-    await screen.findByRole('heading', { name: 'New tracker' });
+    await screen.findByRole('heading', { name: 'New tile' });
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Sleep');
     await user.click(fold('Goal'));
     expect(screen.getByRole('spinbutton', { name: 'Goal' })).toHaveValue(7);
@@ -149,26 +149,26 @@ describe('tracker form', () => {
     expect(m.router.route).toEqual({ name: 'new', template: undefined });
   });
 
-  it('saves a period tracker with a goal in hours', async () => {
+  it('saves a period tile with a goal in hours', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/new/fasting');
-    await screen.findByRole('heading', { name: 'New tracker' });
+    await screen.findByRole('heading', { name: 'New tile' });
     await user.click(fold('Goal'));
     await user.click(screen.getByRole('button', { name: 'At most' }));
     const goal = screen.getByRole('spinbutton', { name: 'Goal' });
     await user.clear(goal);
     await user.type(goal, '16');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.trackers).toHaveLength(1));
-    expect(m.app.trackers[0]).toMatchObject({ span: 1, goal_kind: 'max', goal_count: 960 });
+    await waitFor(() => expect(m.app.tiles).toHaveLength(1));
+    expect(m.app.tiles[0]).toMatchObject({ span: 1, goal_kind: 'max', goal_count: 960 });
   });
 
   it('picks a measure for the tile, as a total per period', async () => {
     const user = userEvent.setup();
     const m = await edit((api) => {
-      const t = api.saveTracker({ ...base }, [{ name: 'Glasses', unit: null }]);
+      const t = api.saveTile({ ...base }, [{ name: 'Glasses', unit: null }]);
       const [f] = api.listFields(t.id);
-      api.saveEvent({ tracker_id: t.id, measures: { [f.id]: 2 } });
+      api.saveEvent({ tile_id: t.id, measures: { [f.id]: 2 } });
       return t;
     });
     await user.click(fold('Display'));
@@ -178,12 +178,12 @@ describe('tracker form', () => {
     await user.click(screen.getByRole('button', { name: 'The last one' }));
     await user.click(screen.getByRole('button', { name: 'The total' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.trackers[0].display).toMatch(/^measure:.*sum/));
+    await waitFor(() => expect(m.app.tiles[0].display).toMatch(/^measure:.*sum/));
   });
 
-  it('archives, unarchives and deletes a tracker', async () => {
+  it('archives, unarchives and deletes a tile', async () => {
     const user = userEvent.setup();
-    const m = await edit((api) => api.saveTracker({ ...base }, []));
+    const m = await edit((api) => api.saveTile({ ...base }, []));
     await user.click(screen.getByRole('button', { name: /Archive/ }));
     await waitFor(() => expect(m.app.archived).toHaveLength(1));
     goTo(`#/t/${m.id}/edit`);
@@ -195,23 +195,21 @@ describe('tracker form', () => {
     await waitFor(() => expect(m.app.deleted).toHaveLength(1));
     expect(m.router.route.name).toBe('dashboard');
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(m.app.trackers).toHaveLength(1));
+    await waitFor(() => expect(m.app.tiles).toHaveLength(1));
   });
 
-  it('keeps a tracker when the deletion is not confirmed', async () => {
+  it('keeps a tile when the deletion is not confirmed', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('confirm', () => false);
-    const m = await edit((api) => api.saveTracker({ ...base }, []));
+    const m = await edit((api) => api.saveTile({ ...base }, []));
     await user.click(screen.getByRole('button', { name: /Move to trash/ }));
     expect(m.app.deleted).toHaveLength(0);
   });
 
-  it('edits an existing tracker and goes back', async () => {
+  it('edits an existing tile and goes back', async () => {
     const user = userEvent.setup();
     const m = await edit((api) =>
-      api.saveTracker({ ...base, goal_kind: 'max', goal_count: 2, goal_period: 'day' }, [
-        { name: 'Volume', unit: 'mL' },
-      ]),
+      api.saveTile({ ...base, goal_kind: 'max', goal_count: 2, goal_period: 'day' }, [{ name: 'Volume', unit: 'mL' }]),
     );
     expect(fold('Measures')).toHaveTextContent('Volume');
     await user.click(fold('Name and look'));
@@ -222,14 +220,14 @@ describe('tracker form', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), '__other__');
     await user.type(screen.getByRole('textbox', { name: 'Other…' }), 'cups');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.trackers[0].name).toBe('Tea'));
+    await waitFor(() => expect(m.app.tiles[0].name).toBe('Tea'));
     expect(m.app.fields[0].unit).toBe('cups');
   });
 
   it('shows a save error', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/new');
-    await screen.findByRole('heading', { name: 'New tracker' });
+    await screen.findByRole('heading', { name: 'New tile' });
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'X');
     const write = vi.spyOn(m.db, 'write').mockRejectedValueOnce(new Error('disk full'));
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -240,7 +238,7 @@ describe('tracker form', () => {
   it('opens the emoji list and takes a pick', async () => {
     const user = userEvent.setup();
     await loadApp('#/new');
-    await screen.findByRole('heading', { name: 'New tracker' });
+    await screen.findByRole('heading', { name: 'New tile' });
     await user.click(screen.getByRole('button', { name: 'Choose…' }));
     const picker = document.querySelector('emoji-picker')!;
     expect(picker).not.toBeNull();
@@ -249,9 +247,9 @@ describe('tracker form', () => {
     expect(document.querySelector('emoji-picker')).toBeNull();
   });
 
-  it('imports an .ics file into the tracker', async () => {
+  it('imports an .ics file into the tile', async () => {
     const user = userEvent.setup();
-    const m = await edit((api) => api.saveTracker({ ...base, name: 'Shows' }, []));
+    const m = await edit((api) => api.saveTile({ ...base, name: 'Shows' }, []));
     await user.click(fold('External data'));
     await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
     const soon = new Date(Date.now() + 5 * 86_400_000).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
@@ -286,7 +284,7 @@ describe('tracker form', () => {
 
   it('refuses an empty .ics file', async () => {
     const user = userEvent.setup();
-    await edit((api) => api.saveTracker({ ...base }, []));
+    await edit((api) => api.saveTile({ ...base }, []));
     await user.click(fold('External data'));
     await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
     const input = document.querySelector<HTMLInputElement>('.cal input[type=file]')!;
@@ -296,7 +294,7 @@ describe('tracker form', () => {
 
   it('imports a calendar file picked but not imported when saving', async () => {
     const user = userEvent.setup();
-    const m = await edit((api) => api.saveTracker({ ...base }, []));
+    const m = await edit((api) => api.saveTile({ ...base }, []));
     await user.click(fold('External data'));
     await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
     const ics = [
@@ -318,7 +316,7 @@ describe('tracker form', () => {
   it('shows Apple Health as a source button, with the last import', async () => {
     const user = userEvent.setup();
     await edit((api) => {
-      const t = api.saveTracker({ ...base, name: 'Tension' }, []);
+      const t = api.saveTile({ ...base, name: 'Tension' }, []);
       api.importHealth(t.id, [
         {
           id: 'e1',
@@ -346,7 +344,7 @@ describe('tracker form', () => {
   it('gives every source the same header and the same way to its settings', async () => {
     const user = userEvent.setup();
     await edit((api) => {
-      const t = api.saveTracker({ ...base, name: 'Tension' }, []);
+      const t = api.saveTile({ ...base, name: 'Tension' }, []);
       api.importHealth(t.id, [
         {
           id: 'e1',
@@ -375,7 +373,7 @@ describe('tracker form', () => {
   it('counts what calendars and forges brought like any other source', async () => {
     const user = userEvent.setup();
     await edit((api) => {
-      const t = api.saveTracker({ ...base, name: 'Shows' }, []);
+      const t = api.saveTile({ ...base, name: 'Shows' }, []);
       api.importCalendar(t.id, 'Spectacles', [
         { id: 'a', uid: 'a', start: '2026-01-01T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
       ]);
@@ -390,7 +388,7 @@ describe('tracker form', () => {
 
   it('has Strava and Lichess buttons, each explaining where its data comes from', async () => {
     const user = userEvent.setup();
-    await edit((api) => api.saveTracker({ ...base }, []));
+    await edit((api) => api.saveTile({ ...base }, []));
     await user.click(fold('External data'));
     for (const n of ['🚴 Strava', '♟️ Lichess']) expect(screen.getByRole('button', { name: n })).not.toHaveClass('on');
     await user.click(screen.getByRole('button', { name: '🚴 Strava' }));
@@ -401,7 +399,7 @@ describe('tracker form', () => {
 
   it('greys the source buttons nothing feeds, and Manual is the only one on', async () => {
     const user = userEvent.setup();
-    await edit((api) => api.saveTracker({ ...base }, []));
+    await edit((api) => api.saveTile({ ...base }, []));
     await user.click(fold('External data'));
     expect(screen.getByRole('button', { name: '✍️ Manual' })).toHaveAttribute('aria-pressed', 'true');
     for (const n of ['📆 Calendar', '🧑‍💻 Commits', '❤️ Apple Health'])
@@ -410,7 +408,7 @@ describe('tracker form', () => {
 
   it('says that linking a calendar needs a server', async () => {
     const user = userEvent.setup();
-    await edit((api) => api.saveTracker({ ...base }, []));
+    await edit((api) => api.saveTile({ ...base }, []));
     await user.click(fold('External data'));
     await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
     await user.click(screen.getByRole('button', { name: '🔗 Public link' }));
@@ -419,14 +417,14 @@ describe('tracker form', () => {
   });
 });
 
-describe("tracker's own trash", () => {
-  it('restores, erases and empties the deleted events of one tracker', async () => {
+describe("tile's own trash", () => {
+  it('restores, erases and empties the deleted events of one tile', async () => {
     const user = userEvent.setup();
     const m = await edit((api) => {
-      const tr = api.saveTracker({ ...base }, []);
-      for (const note of ['first', 'second', 'third']) api.deleteEvent(api.saveEvent({ tracker_id: tr.id, note }).id);
-      const other = api.saveTracker({ ...base, name: 'Other' }, []);
-      api.deleteEvent(api.saveEvent({ tracker_id: other.id, note: 'not mine' }).id);
+      const tr = api.saveTile({ ...base }, []);
+      for (const note of ['first', 'second', 'third']) api.deleteEvent(api.saveEvent({ tile_id: tr.id, note }).id);
+      const other = api.saveTile({ ...base, name: 'Other' }, []);
+      api.deleteEvent(api.saveEvent({ tile_id: other.id, note: 'not mine' }).id);
       return tr;
     });
     await user.click(fold('Trash'));
@@ -447,8 +445,8 @@ describe("tracker's own trash", () => {
     const user = userEvent.setup();
     vi.stubGlobal('confirm', () => false);
     const m = await edit((api) => {
-      const tr = api.saveTracker({ ...base }, []);
-      api.deleteEvent(api.saveEvent({ tracker_id: tr.id }).id);
+      const tr = api.saveTile({ ...base }, []);
+      api.deleteEvent(api.saveEvent({ tile_id: tr.id }).id);
       return tr;
     });
     await user.click(fold('Trash'));
@@ -458,7 +456,7 @@ describe("tracker's own trash", () => {
 
   it('takes several kinds of external data together, and drops the +1 once something is linked', async () => {
     const user = userEvent.setup();
-    const m = await edit((api) => api.saveTracker({ ...base, name: 'Shows' }, []));
+    const m = await edit((api) => api.saveTile({ ...base, name: 'Shows' }, []));
     await user.click(fold('External data'));
     await user.click(screen.getByRole('button', { name: '🧑‍💻 Commits' }));
     expect(screen.getByText(/Commits go through the server/)).toBeInTheDocument();
@@ -475,20 +473,20 @@ describe("tracker's own trash", () => {
     await user.upload(document.querySelector<HTMLInputElement>('.cal input[type=file]')!, new File([ics], 'cal.ics'));
     await user.click(await screen.findByRole('button', { name: 'Import' }));
     expect(await screen.findByText(/Typing by hand turned off/)).toBeInTheDocument();
-    await waitFor(() => expect(m.app.trackers[0].manual).toBe(0));
+    await waitFor(() => expect(m.app.tiles[0].manual).toBe(0));
     // Nothing is locked: the calendar is on, and Manual can be turned back on.
     expect(screen.getByRole('button', { name: '📆 Calendar' })).toHaveClass('on');
     const manual = screen.getByRole('button', { name: '✍️ Manual' });
     expect(manual).toHaveAttribute('aria-pressed', 'false');
     await user.click(manual);
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(m.app.trackers[0].manual).toBeNull());
+    await waitFor(() => expect(m.app.tiles[0].manual).toBeNull());
   });
 
-  it('hides the +1 of a tracker fed from outside, on its tile and its page', async () => {
+  it('hides the +1 of a tile fed from outside, on its tile and its page', async () => {
     let id = '';
     const m = await loadApp('#/', (api) => {
-      id = api.saveTracker({ ...base, name: 'Commits' }, []).id;
+      id = api.saveTile({ ...base, name: 'Commits' }, []).id;
       api.setManual(id, false);
     });
     expect(await screen.findByText('Commits')).toBeInTheDocument();
@@ -498,6 +496,6 @@ describe("tracker's own trash", () => {
     goTo(`#/t/${id}`);
     await screen.findByRole('button', { name: 'Edit' });
     expect(screen.queryByRole('button', { name: '+1' })).not.toBeInTheDocument();
-    expect(m.app.trackers[0].manual).toBe(0);
+    expect(m.app.tiles[0].manual).toBe(0);
   });
 });

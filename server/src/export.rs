@@ -85,8 +85,8 @@ pub fn to_json(data: &ChangeSet) -> Value {
         "format": "lifelog",
         "schema_version": SCHEMA_VERSION,
         "exported_at": crate::db::now(),
-        "trackers": data.tracker.iter().map(|r| client_row("tracker", r)).collect::<Vec<_>>(),
-        "tracker_fields": data.tracker_field.iter().map(|r| client_row("tracker_field", r)).collect::<Vec<_>>(),
+        "tiles": data.tile.iter().map(|r| client_row("tile", r)).collect::<Vec<_>>(),
+        "tile_fields": data.tile_field.iter().map(|r| client_row("tile_field", r)).collect::<Vec<_>>(),
         "events": events,
     })
 }
@@ -105,8 +105,8 @@ pub fn from_json(v: &Value) -> Result<ChangeSet> {
             .unwrap_or_default()
     };
     Ok(ChangeSet {
-        tracker: rows("trackers"),
-        tracker_field: rows("tracker_fields"),
+        tile: rows("tiles"),
+        tile_field: rows("tile_fields"),
         event: rows("events"),
         attachment: Vec::new(),
         source_look: Vec::new(),
@@ -252,7 +252,7 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
                 .iter()
                 .map(|r| r.get::<String, _>("name"))
                 .collect();
-        if !tables.iter().any(|t| t == "tracker") || !tables.iter().any(|t| t == "event") {
+        if !tables.iter().any(|t| t == "tile") || !tables.iter().any(|t| t == "event") {
             bail!("ce fichier n'est pas un export LifeLog");
         }
         if tables.iter().any(|t| t == "meta") {
@@ -290,8 +290,8 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
                 let j: String = r.get("j");
                 if let Ok(Value::Object(m)) = serde_json::from_str::<Value>(&j) {
                     match table {
-                        "tracker" => out.tracker.push(m),
-                        "tracker_field" => out.tracker_field.push(m),
+                        "tile" => out.tile.push(m),
+                        "tile_field" => out.tile_field.push(m),
                         _ => out.event.push(m),
                     }
                 }
@@ -307,7 +307,7 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
 
 fn json_cols(table: &str, present: &[String]) -> String {
     let cols: &[&str] = match table {
-        "tracker" => &[
+        "tile" => &[
             "id",
             "name",
             "icon",
@@ -334,9 +334,9 @@ fn json_cols(table: &str, present: &[String]) -> String {
             "deleted_at",
             "device_id",
         ],
-        "tracker_field" => &[
+        "tile_field" => &[
             "id",
-            "tracker_id",
+            "tile_id",
             "name",
             "unit",
             "sort_order",
@@ -347,7 +347,7 @@ fn json_cols(table: &str, present: &[String]) -> String {
         ],
         _ => &[
             "id",
-            "tracker_id",
+            "tile_id",
             "occurred_at",
             "tz_offset",
             "measures",

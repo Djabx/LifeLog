@@ -1,7 +1,7 @@
 {
   "calendar.sum.none": "None",
   "calendar.intro": "Events from a calendar (iCloud, Google, Nextcloud…) come here: upcoming ones are planned, past ones count. The same event never counts twice.",
-  "calendar.saveFirst": "Save the tracker first, then come back here to link a calendar.",
+  "calendar.saveFirst": "Save the tile first, then come back here to link a calendar.",
   "calendar.src.link": "🔗 Public link",
   "calendar.src.caldav": "🔒 Account (CalDAV)",
   "calendar.src.file": "📄 .ics file",
@@ -24,7 +24,7 @@
   "calendar.dav.appPassword": "🔑 Create an app-specific password (Apple Account)",
   "calendar.dav.account": "Account",
   "calendar.dav.checking": "Connecting to the account…",
-  "calendar.dav.firstAccountHelp": "Add your account: it is kept in Settings → Account → External accounts and can serve other trackers.",
+  "calendar.dav.firstAccountHelp": "Add your account: it is kept in Settings → Account → External accounts and can serve other tiles.",
   "calendar.dav.newAccountHelp": "The new account joins Settings → Account → External accounts.",
   "calendar.dav.pick": "Calendar to follow",
   "calendar.dav.none": "No calendar found on this account.",

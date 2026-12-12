@@ -1,5 +1,5 @@
 //! The same outing often arrives twice: from Apple Health and from Strava (and later from Garmin…).
-//! Two entries of one tracker that start a few minutes apart, end close together and come from
+//! Two entries of one tile that start a few minutes apart, end close together and come from
 //! different importers are one entry: the richest source stays, takes what the other knows (its
 //! note and files) and the other one stays, marked as the same fact (`event.same_as`): the app shows
 //! one entry whose measures are both entries' measures, and the next import does not bring it back.
@@ -72,7 +72,7 @@ fn same_end(a: &Candidate, b: &Candidate) -> bool {
     }
 }
 
-/// The merges to make among the entries of one tracker: the closest starts first, each entry in
+/// The merges to make among the entries of one tile: the closest starts first, each entry in
 /// one pair only.
 pub fn plan(events: &[Candidate]) -> Vec<Merge> {
     let mut items: Vec<(&Candidate, Kind, i64)> = events
@@ -150,26 +150,26 @@ fn candidate(r: &Row) -> Option<Candidate> {
 }
 
 impl crate::db::Db {
-    /// The trackers that hold a trace entry: only they can have a duplicate.
-    async fn trace_trackers(&self, user_id: &str) -> Result<Vec<String>> {
+    /// The tiles that hold a trace entry: only they can have a duplicate.
+    async fn trace_tiles(&self, user_id: &str) -> Result<Vec<String>> {
         use sqlx::Row as _;
         let rows = sqlx::query(
-            "SELECT DISTINCT tracker_id FROM event WHERE user_id = $1 AND deleted_at IS NULL AND source LIKE '%\"trace\":%'",
+            "SELECT DISTINCT tile_id FROM event WHERE user_id = $1 AND deleted_at IS NULL AND source LIKE '%\"trace\":%'",
         )
         .bind(user_id)
         .fetch_all(&self.pool)
         .await?;
         rows.iter()
-            .map(|r| Ok(r.try_get::<String, _>("tracker_id")?))
+            .map(|r| Ok(r.try_get::<String, _>("tile_id")?))
             .collect()
     }
 
-    async fn source_events(&self, user_id: &str, tracker: &str) -> Result<Vec<Row>> {
+    async fn source_events(&self, user_id: &str, tile: &str) -> Result<Vec<Row>> {
         let rows = sqlx::query(
-            "SELECT * FROM event WHERE user_id = $1 AND tracker_id = $2 AND deleted_at IS NULL AND same_as IS NULL AND (source LIKE '%\"health\":%' OR source LIKE '%\"trace\":%')",
+            "SELECT * FROM event WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL AND same_as IS NULL AND (source LIKE '%\"health\":%' OR source LIKE '%\"trace\":%')",
         )
         .bind(user_id)
-        .bind(tracker)
+        .bind(tile)
         .fetch_all(&self.pool)
         .await?;
         rows.iter().map(|r| decode("event", r)).collect()
@@ -185,20 +185,20 @@ impl crate::db::Db {
     }
 }
 
-/// Merges the duplicates of one user (of these trackers, or of all those that can have some).
+/// Merges the duplicates of one user (of these tiles, or of all those that can have some).
 /// Returns how many entries were merged away.
 pub async fn merge_duplicates(
     state: &AppState,
     user_id: &str,
-    trackers: Option<&[String]>,
+    tiles: Option<&[String]>,
 ) -> Result<usize> {
-    let trackers = match trackers {
+    let tiles = match tiles {
         Some(t) => t.to_vec(),
-        None => state.db.trace_trackers(user_id).await?,
+        None => state.db.trace_tiles(user_id).await?,
     };
     let mut n = 0;
-    for tracker in trackers {
-        let rows = state.db.source_events(user_id, &tracker).await?;
+    for tile in tiles {
+        let rows = state.db.source_events(user_id, &tile).await?;
         let cands: Vec<Candidate> = rows.iter().filter_map(candidate).collect();
         let merges = plan(&cands);
         if merges.is_empty() {

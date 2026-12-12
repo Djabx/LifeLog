@@ -4,7 +4,7 @@
     {
       "name": "sha is lowercased",
       "args": {
-        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "tile": "0190c0de-0000-7000-8000-000000000001",
         "sha": "ABCDEF0123456789abcdef0123456789abcdef01",
         "epoch": 0
       },
@@ -13,7 +13,7 @@
     {
       "name": "epoch 1",
       "args": {
-        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "tile": "0190c0de-0000-7000-8000-000000000001",
         "sha": "abcdef0123456789abcdef0123456789abcdef01",
         "epoch": 1
       },

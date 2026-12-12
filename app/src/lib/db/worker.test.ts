@@ -75,7 +75,7 @@ describe('database worker', () => {
   it('opens the database on the device and answers calls', async () => {
     const { call } = await start();
     expect((await call('info')).result).toMatchObject({ persistent: true, problem: null });
-    expect((await call('listTrackers')).result).toEqual([]);
+    expect((await call('listTiles')).result).toEqual([]);
   });
 
   it('sends back the error of a failed call', async () => {
@@ -133,7 +133,7 @@ describe('database worker', () => {
     other.postMessage('claim');
     await vi.waitFor(() => expect(replies).toContainEqual({ event: 'displaced' }));
     expect(paused).toHaveBeenCalledTimes(1);
-    expect((await call('listTrackers')).error).toBe(DISPLACED);
+    expect((await call('listTiles')).error).toBe(DISPLACED);
     // A second claim changes nothing.
     other.postMessage('claim');
     await new Promise((r) => setTimeout(r, 20));

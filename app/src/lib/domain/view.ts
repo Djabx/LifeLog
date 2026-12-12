@@ -6,13 +6,13 @@ import {
   evDay,
   type FieldSummary,
   type GoalStatus,
-  type TrackerStats,
+  type TileStats,
 } from './stats';
 import { achievements, type Achievement } from './achievements';
 import { needsCompletion } from './planned';
 import { isSpan, spanStats, type SpanStats } from './span';
 import { dayKey, periodKey } from './time';
-import type { LifeEvent, Tracker, TrackerField } from '../types';
+import type { LifeEvent, Tile, TileField } from '../types';
 
 /** How many recent entries a measure tile draws its curve from. */
 export const RECENT = 12;
@@ -34,20 +34,20 @@ export interface Digest {
   firstAt: number | null;
 }
 
-export interface TrackerView {
-  tracker: Tracker;
-  fields: TrackerField[];
+export interface TileView {
+  tile: Tile;
+  fields: TileField[];
   /** Past events only: everything that already happened (stats, charts, history). Empty in a summary. */
   events: LifeEvent[];
   /** Planned events, still in the future, soonest first. They join `events` once their time comes. */
   upcoming: LifeEvent[];
   /** Past planned events still missing their measures, oldest first. */
   todo: LifeEvent[];
-  /** Span trackers: the period started and not ended yet. */
+  /** Span tiles: the period started and not ended yet. */
   running: LifeEvent | null;
-  /** Span trackers: lengths and times of the periods. */
+  /** Span tiles: lengths and times of the periods. */
   span: SpanStats | null;
-  stats: TrackerStats;
+  stats: TileStats;
   goal: GoalStatus | null;
   achievements: Achievement[];
   /** What the tile shows big: the user's choice, or the automatic one. */
@@ -57,7 +57,7 @@ export interface TrackerView {
 }
 
 /** The last entries carrying any of `fields`, oldest first. */
-export function measuredEvents(events: readonly LifeEvent[], fields: readonly TrackerField[]): LifeEvent[] {
+export function measuredEvents(events: readonly LifeEvent[], fields: readonly TileField[]): LifeEvent[] {
   return events
     .filter((e) => e.measures && fields.some((f) => e.measures![f.id] !== undefined))
     .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
@@ -65,7 +65,7 @@ export function measuredEvents(events: readonly LifeEvent[], fields: readonly Tr
 }
 
 /** The measures a display choice reads: the chosen one, or all of them. */
-export function displayFields(d: Display, fields: TrackerField[]): TrackerField[] {
+export function displayFields(d: Display, fields: TileField[]): TileField[] {
   return d.field ? fields.filter((f) => f.id === d.field) : fields;
 }
 
@@ -106,9 +106,9 @@ export function periodAvg(
 
 export function digestOf(
   events: readonly LifeEvent[],
-  fields: TrackerField[],
+  fields: TileField[],
   display: Display,
-  spanTracker: boolean,
+  spanTile: boolean,
   now: number,
   tz: number,
 ): Digest {
@@ -125,26 +125,26 @@ export function digestOf(
       measure && display.agg === 'sum' && display.period ? periodSum(events, own[0].id, display.period, now, tz) : null,
     avg:
       measure && display.agg === 'avg' && display.period ? periodAvg(events, own[0].id, display.period, now, tz) : null,
-    summary: display.kind === 'avg' && !spanTracker && fields[0] ? fieldSummaries([fields[0]], events)[0] : null,
+    summary: display.kind === 'avg' && !spanTile && fields[0] ? fieldSummaries([fields[0]], events)[0] : null,
     firstAt,
   };
 }
 
 /**
- * The view of a tracker at a given time, from its entries (all of them, planned ones included).
+ * The view of a tile at a given time, from its entries (all of them, planned ones included).
  * `keep` leaves some entries out (the origins switched off in the statistics).
  */
 export function buildView(
-  tracker: Tracker,
-  fields: TrackerField[],
+  tile: Tile,
+  fields: TileField[],
   all: readonly LifeEvent[],
   now: number,
   tz: number,
   keep?: (e: LifeEvent) => boolean,
-): TrackerView {
+): TileView {
   const events: LifeEvent[] = [];
   const upcoming: LifeEvent[] = [];
-  const spans = isSpan(tracker);
+  const spans = isSpan(tile);
   let running: LifeEvent | null = null;
   for (const e of all) {
     if (keep && !keep(e)) continue;
@@ -158,11 +158,11 @@ export function buildView(
   const todo = events
     .filter((e) => needsCompletion(e, fields, now))
     .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
-  const stats = computeStats(tracker, events, now, tz);
-  const goal = goalStatus(tracker, events, now, tz);
-  const display = resolveDisplay(tracker, fields, events, upcoming.length > 0);
+  const stats = computeStats(tile, events, now, tz);
+  const goal = goalStatus(tile, events, now, tz);
+  const display = resolveDisplay(tile, fields, events, upcoming.length > 0);
   return {
-    tracker,
+    tile,
     fields,
     events,
     upcoming,
@@ -171,16 +171,16 @@ export function buildView(
     span: spans ? spanStats(events) : null,
     stats,
     goal,
-    achievements: achievements(tracker, stats, goal),
+    achievements: achievements(tile, stats, goal),
     display,
     digest: digestOf(events, fields, display, spans, now, tz),
   };
 }
 
 /**
- * The same view without its entries, and without the statistics that only a tracker's own
- * screen reads (every gap, every day): small enough to keep for every tracker, and to send.
+ * The same view without its entries, and without the statistics that only a tile's own
+ * screen reads (every gap, every day): small enough to keep for every tile, and to send.
  */
-export function summaryOf(v: TrackerView): TrackerView {
+export function summaryOf(v: TileView): TileView {
   return { ...v, events: [], stats: { ...v.stats, gaps: [], perDay: new Map() } };
 }

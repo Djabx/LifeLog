@@ -77,8 +77,8 @@ async fn setup() -> (Server, Seen, lifelog_server::AppState, Client) {
     let mut pwin = field("pw", "puzzles", "Success", "%");
     pwin["sort_order"] = json!(0);
     let push = json!({ "changes": {
-        "tracker": [tracker("games", "Games", "1795600000000-0000-dev1"), tracker("puzzles", "Puzzles", "1795600000000-0000-dev1")],
-        "tracker_field": [win, rating, pwin],
+        "tile": [tile("games", "Games", "1795600000000-0000-dev1"), tile("puzzles", "Puzzles", "1795600000000-0000-dev1")],
+        "tile_field": [win, rating, pwin],
     } });
     c.req("POST", "/api/v1/changes", Some(push), None).await;
     (server, seen, state, c)
@@ -96,13 +96,13 @@ async fn settled(c: &Client) -> Value {
     panic!("the account was never read");
 }
 
-async fn events(c: &Client, tracker: &str) -> Vec<Value> {
+async fn events(c: &Client, tile: &str) -> Vec<Value> {
     let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
     let mut out: Vec<Value> = v["changes"]["event"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|e| e["deleted_at"].is_null() && e["tracker_id"] == tracker)
+        .filter(|e| e["deleted_at"].is_null() && e["tile_id"] == tile)
         .cloned()
         .collect();
     out.sort_by_key(|e| e["occurred_at"].as_str().unwrap().to_string());
@@ -110,7 +110,7 @@ async fn events(c: &Client, tracker: &str) -> Vec<Value> {
 }
 
 fn body(server: &Server, extra: Value) -> Value {
-    let mut b = json!({ "username": "alex", "url": server.url("lichess.example.org", ""), "games_tracker": "games", "lang": "fr" });
+    let mut b = json!({ "username": "alex", "url": server.url("lichess.example.org", ""), "games_tile": "games", "lang": "fr" });
     for (k, v) in extra.as_object().unwrap() {
         b[k] = v.clone();
     }
@@ -126,7 +126,7 @@ async fn games_and_puzzles_become_entries_with_their_rates() {
             "/api/v1/lichess",
             Some(body(
                 &server,
-                json!({ "puzzles_tracker": "puzzles", "token": " lip_secret " }),
+                json!({ "puzzles_tile": "puzzles", "token": " lip_secret " }),
             )),
             None,
         )
@@ -251,19 +251,19 @@ async fn mistakes_are_said() {
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
-        put(body(&server, json!({ "games_tracker": "nope" }))).await,
+        put(body(&server, json!({ "games_tile": "nope" }))).await,
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
         put(body(
             &server,
-            json!({ "games_tracker": "", "puzzles_tracker": "" })
+            json!({ "games_tile": "", "puzzles_tile": "" })
         ))
         .await,
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
-        put(body(&server, json!({ "puzzles_tracker": "puzzles" }))).await,
+        put(body(&server, json!({ "puzzles_tile": "puzzles" }))).await,
         StatusCode::BAD_REQUEST,
         "puzzles need a token"
     );
@@ -275,7 +275,7 @@ async fn mistakes_are_said() {
     assert!(e["text"].as_str().unwrap().contains("nom d'utilisateur"));
     put(body(
         &server,
-        json!({ "puzzles_tracker": "puzzles", "token": "wrong" }),
+        json!({ "puzzles_tile": "puzzles", "token": "wrong" }),
     ))
     .await;
     for _ in 0..100 {
@@ -323,7 +323,7 @@ async fn the_account_can_be_forgotten_and_needs_a_session() {
 }
 
 #[tokio::test]
-async fn deleting_a_tracker_unlinks_it_from_the_account() {
+async fn deleting_a_tile_unlinks_it_from_the_account() {
     let (server, _seen, _state, c) = setup().await;
     c.req(
         "PUT",
@@ -333,11 +333,11 @@ async fn deleting_a_tracker_unlinks_it_from_the_account() {
     )
     .await;
     settled(&c).await;
-    let mut gone = tracker("games", "Games", "1999999999999-0000-dev1");
+    let mut gone = tile("games", "Games", "1999999999999-0000-dev1");
     gone["deleted_at"] = json!("2026-12-08T10:00:00.000Z");
-    c.req("POST", "/api/v1/changes", Some(json!({ "changes": { "tracker": [gone], "purge": [{ "tbl": "tracker", "id": "games", "updated_at": "1999999999999-0000-dev1", "device_id": "dev1" }] } })), None).await;
+    c.req("POST", "/api/v1/changes", Some(json!({ "changes": { "tile": [gone], "purge": [{ "tbl": "tile", "id": "games", "updated_at": "1999999999999-0000-dev1", "device_id": "dev1" }] } })), None).await;
     let (_, v, _) = c.req("GET", "/api/v1/lichess", None, None).await;
-    assert_eq!(v["account"]["games_tracker"], Value::Null);
+    assert_eq!(v["account"]["games_tile"], Value::Null);
 }
 
 #[tokio::test]

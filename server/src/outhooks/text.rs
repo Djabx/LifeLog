@@ -3,7 +3,7 @@
 use chrono::{DateTime, FixedOffset, Utc};
 use serde_json::Value;
 
-/// A short message: a title (the tracker) and a few lines.
+/// A short message: a title (the tile) and a few lines.
 #[derive(Debug, PartialEq)]
 pub struct Message {
     pub title: String,
@@ -79,10 +79,10 @@ fn local(iso: &str, offset_min: i64) -> Option<DateTime<FixedOffset>> {
 /// The message for a call body (see [`super::body`]).
 pub fn message(body: &Value, lang: &str) -> Message {
     let kind = body["type"].as_str().unwrap_or("test");
-    let tracker = &body["data"]["tracker"];
+    let tile = &body["data"]["tile"];
     let entry = &body["data"]["entry"];
-    let name = tracker["name"].as_str().unwrap_or("LifeLog");
-    let title = match tracker["icon"].as_str().filter(|i| !i.is_empty()) {
+    let name = tile["name"].as_str().unwrap_or("LifeLog");
+    let title = match tile["icon"].as_str().filter(|i| !i.is_empty()) {
         Some(icon) => format!("{icon} {name}"),
         None => name.to_string(),
     };
@@ -137,13 +137,13 @@ pub fn message(body: &Value, lang: &str) -> Message {
     Message { title, lines }
 }
 
-/// A sample body for the « Test » button: the tracker, now, nothing else.
-pub fn test_body(tracker: &super::TrackerInfo, now: DateTime<Utc>, offset_min: i64) -> Value {
+/// A sample body for the « Test » button: the tile, now, nothing else.
+pub fn test_body(tile: &super::TileInfo, now: DateTime<Utc>, offset_min: i64) -> Value {
     serde_json::json!({
         "type": "test",
         "timestamp": super::iso(now),
         "data": {
-            "tracker": tracker,
+            "tile": tile,
             "entry": {
                 "id": null,
                 "occurred_at": super::iso(now),
@@ -175,7 +175,7 @@ mod tests {
         let body = json!({
             "type": "span.stopped",
             "data": {
-                "tracker": { "id": "t", "name": "Sommeil", "icon": "😴" },
+                "tile": { "id": "t", "name": "Sommeil", "icon": "😴" },
                 "entry": {
                     "occurred_at": "2026-11-29T22:30:00.000Z", "ended_at": "2026-11-30T06:15:00.000Z",
                     "tz_offset": 60, "duration_minutes": 465,
@@ -207,7 +207,7 @@ mod tests {
         let body = json!({
             "type": "entry.created",
             "data": {
-                "tracker": { "id": "t", "name": "Course", "icon": "🏃" },
+                "tile": { "id": "t", "name": "Course", "icon": "🏃" },
                 "entry": { "occurred_at": "2026-11-30T17:05:00.000Z", "tz_offset": 60, "measures": [{ "name": "Distance", "unit": "km", "value": 10.0 }] },
             },
         });
@@ -216,7 +216,7 @@ mod tests {
             m.plain(),
             "🏃 Course · nouvelle saisie · 30/11 18:05\nDistance : 10 km"
         );
-        let same_day = json!({ "type": "entry.updated", "data": { "tracker": { "name": "Concert", "icon": "" },
+        let same_day = json!({ "type": "entry.updated", "data": { "tile": { "name": "Concert", "icon": "" },
             "entry": { "occurred_at": "2026-11-30T19:00:00Z", "ended_at": "2026-11-30T21:00:00Z", "tz_offset": 0, "duration_minutes": 120 } } });
         assert_eq!(
             message(&same_day, "en").plain(),

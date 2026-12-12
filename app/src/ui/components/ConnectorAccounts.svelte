@@ -13,9 +13,9 @@
   import { app, toast } from '../../lib/state.svelte';
   import { api, syncNow as syncServer } from '../../lib/sync/client';
   import { db } from '../../lib/db/client';
-  import { makeTracker, streamOfLink } from '../../lib/connectors/streams';
+  import { makeTile, streamOfLink } from '../../lib/connectors/streams';
   import { lookOf } from '../../lib/sources.svelte';
-  import { trackerName } from '../../lib/account-names';
+  import { tileName } from '../../lib/account-names';
   import SourceRow from './SourceRow.svelte';
   import StreamTicks from './StreamTicks.svelte';
   import ReadEvery from './ReadEvery.svelte';
@@ -23,12 +23,12 @@
   /**
    * The accounts of the connectors that are described by their manifest alone (Steam…), as rows of
    * the external accounts: whatever the connector, the same row (name and icon, last reading, the
-   * trackers it feeds, read now, remove). Adding one is `AccountForm` with the manifest's `form`,
+   * tiles it feeds, read now, remove). Adding one is `AccountForm` with the manifest's `form`,
    * done by the picker of the parent.
    */
   interface Link {
     id: string;
-    tracker_id: string;
+    tile_id: string;
     settings?: Record<string, string | boolean | null>;
   }
   interface Account {
@@ -107,8 +107,8 @@
       const settings = submitBody(m.settings as Form, { ...formDefaults(m.settings as Form), ...s.settings });
       const key = `${a.id}/${s.key}`;
       made[key] ??= (
-        await makeTracker(s, {
-          saveTracker: (input, fields) => db.write('saveTracker', input, fields),
+        await makeTile(s, {
+          saveTile: (input, fields) => db.write('saveTile', input, fields),
           listFields: (id) => db.write('listFields', id),
         })
       ).id;
@@ -116,7 +116,7 @@
       await syncServer();
       await api(`/api/v1/connectors/${m.id}/links`, {
         method: 'POST',
-        json: { account_id: a.id, tracker_id: made[key], settings },
+        json: { account_id: a.id, tile_id: made[key], settings },
       });
       delete made[key];
       toast(t('connector.linked'), { icon: m.icon });
@@ -145,9 +145,9 @@
 
   /** What it brought stays: the entries are the user's. */
   async function remove(m: Manifest, a: Account) {
-    const trackers = [...new Set(a.links.map((l) => trackerName(l.tracker_id)))].join(', ');
+    const tiles = [...new Set(a.links.map((l) => tileName(l.tile_id)))].join(', ');
     const msg = a.links.length
-      ? t('accounts.removeConfirmUsed', { name: a.name, trackers })
+      ? t('accounts.removeConfirmUsed', { name: a.name, tiles })
       : t('accounts.removeConfirm', { name: a.name });
     if (!confirm(msg)) return;
     try {
@@ -168,7 +168,7 @@
       icon={lookOf(m.source.key)?.icon || m.icon}
       name={`${lookOf(m.source.key)?.label || label(m)} · ${a.name}`}
       sub={sub(m, a)}
-      feeds={a.links.map((l) => ({ id: l.tracker_id, name: trackerName(l.tracker_id), error }))}
+      feeds={a.links.map((l) => ({ id: l.tile_id, name: tileName(l.tile_id), error }))}
       defaultName={`${label(m)} · ${a.name}`}
       defaultIcon={m.icon}
     >
@@ -177,7 +177,7 @@
         {#if m.streams?.length}
           <StreamTicks
             streams={m.streams}
-            feeding={Object.fromEntries(m.streams.map((st) => [st.key, linkOf(m, a, st)?.tracker_id]))}
+            feeding={Object.fromEntries(m.streams.map((st) => [st.key, linkOf(m, a, st)?.tile_id]))}
             busy={busy?.startsWith(`${a.id}/`) ? busy.slice(a.id.length + 1) : null}
             ontick={(st) => tick(m, a, st)}
             onuntick={(st) => untick(m, a, st)}

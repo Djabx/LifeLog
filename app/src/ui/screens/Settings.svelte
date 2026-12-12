@@ -62,7 +62,7 @@
     ['en', 'English'],
   ] as const;
   /** Only one tile open at a time: opening one closes the previous. */
-  // « Réglages » links from a tracker open the accounts straight away.
+  // « Réglages » links from a tile open the accounts straight away.
   const fold = createFolds(hashParams().get('fold') === 'accounts' ? 'sync' : null).fold;
   $effect(() => {
     navigator.storage?.persisted?.().then((p) => (persisted = p));
@@ -81,7 +81,7 @@
 
   /** The file a connector reads, with its screen. */
   let connectorFile = $state<{ file: File; Screen: NonNullable<ReturnType<typeof importerOf>>['Screen'] } | null>(null);
-  /** GPX / TCX files waiting for a tracker. */
+  /** GPX / TCX files waiting for a tile. */
   let traceFiles = $state<File[] | null>(null);
 
   /** True when every file is a GPX, TCX or FIT trace (possibly gzip-compressed). */
@@ -288,7 +288,7 @@
       icon="🏷️"
       color="#8e4ec6"
       title={t('settings.tags')}
-      summary={t('settings.sum.tags', { n: tagNames([...app.trackers, ...app.archived]).length })}
+      summary={t('settings.sum.tags', { n: tagNames([...app.tiles, ...app.archived]).length })}
       {...fold('tags')}
     >
       <TagsManager />
@@ -329,7 +329,7 @@
         <p class="small muted">{t('settings.trash.help')}</p>
         <div class="card trash">
           {#if app.deleted.length}
-            <h3 class="trash-sub">{t('settings.trash.trackers')} · {app.deleted.length}</h3>
+            <h3 class="trash-sub">{t('settings.trash.tiles')} · {app.deleted.length}</h3>
             <ul class="list">
               {#each app.deleted as tr (tr.id)}
                 <li class="row" style="padding:8px 0">
@@ -347,7 +347,7 @@
                     <button
                       class="btn small"
                       onclick={async () => {
-                        await db.write('restoreTracker', tr.id);
+                        await db.write('restoreTile', tr.id);
                         toast(t('settings.trash.restored', { name: tr.name }), { icon: '♻️' });
                       }}
                     >
@@ -357,7 +357,7 @@
                       class="btn small danger"
                       onclick={async () => {
                         if (!confirm(t('settings.trash.purgeConfirm', { name: tr.name, n: tr.event_count }))) return;
-                        await db.write('purgeTracker', tr.id);
+                        await db.write('purgeTile', tr.id);
                         toast(t('settings.trash.purged', { name: tr.name }), { icon: '🔥' });
                       }}
                     >

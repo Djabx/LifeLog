@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { suggestMapping } from './merge';
-import type { TrackerField } from '../types';
+import type { TileField } from '../types';
 
-const f = (id: string, name: string, unit: string | null): TrackerField =>
-  ({ id, tracker_id: 't', name, unit, sort_order: 0 }) as unknown as TrackerField;
+const f = (id: string, name: string, unit: string | null): TileField =>
+  ({ id, tile_id: 't', name, unit, sort_order: 0 }) as unknown as TileField;
 
 describe('suggestMapping', () => {
   it('matches by name and unit, ignoring case and accents', () => {

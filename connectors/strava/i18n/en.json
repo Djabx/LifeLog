@@ -3,7 +3,7 @@
   "strava.sending": "Sending the export to the server…",
   "strava.found": "{n} activities, {files} with a trace.",
   "strava.count": "{n} activities, {files} with a trace",
-  "strava.new": "New tracker",
+  "strava.new": "New tile",
   "strava.skip": "Do not import",
   "strava.keep": "Keep the traces as attachments (to view the routes)",
   "strava.help": "Each activity becomes an entry (distance, duration, elevation). The server reads the export: importing again creates no duplicates and what you put in the trash does not come back.",
