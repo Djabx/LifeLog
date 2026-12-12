@@ -45,6 +45,11 @@ An import that writes events in the browser database lives in `connectors/<id>/a
 `importItems(store, …)`; the store runs it with `Store.importFrom('<id>', …)`. That file runs in the database worker:
 it must not import a Svelte component.
 
+A connector that keeps import rules in the meta table also exports, from the same file, `mergeMeta` (the meta keys it
+rewrites, which an undo of a merge restores) and `onMerge(store, targetId, mapping)`, called when tiles are merged into
+`targetId`; `mapping` is keyed by the id of a merged tile and says, for each of its field ids, the target field it
+became (or `null`).
+
 ## Steps
 
 1. **Manifest** `connectors/<id>/manifest.json` (copy a close one; the editor checks it against

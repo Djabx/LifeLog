@@ -1182,6 +1182,17 @@ describe('Store: merging tiles', () => {
     s.undoMerge(s.mergeTiles(walk.id, []).undo);
   });
 
+  it('gives the Apple Health rules back when the merge is undone', async () => {
+    const { s, walk, hike, wf, hf } = await setup();
+    const before = JSON.stringify({ hiking: { tile: hike.id, aggregation: 'sum', fields: { distance: hf[0].id } } });
+    s.setMeta('health.rules', before);
+    const { undo } = s.mergeTiles(walk.id, [{ id: hike.id, fields: { [hf[0].id]: wf[0].id } }]);
+    expect(undo.meta).toEqual({ 'health.rules': before });
+    expect(s.getMeta('health.rules')).not.toBe(before);
+    s.undoMerge(undo);
+    expect(s.getMeta('health.rules')).toBe(before);
+  });
+
   it('converts values when the units differ (metres into kilometres)', async () => {
     const s = await newStore();
     const a = s.saveTile({ ...base, name: 'Walk' }, [{ name: 'Distance', unit: 'km' }]);

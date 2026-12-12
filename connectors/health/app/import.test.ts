@@ -3,7 +3,7 @@ import { Store } from '@app/lib/db/store';
 import { SqliteSql } from '@app/lib/db/sql';
 import { memorySql, sqlite3 } from '@app/test/sqlite';
 import { tagsOf } from '@app/lib/domain/tags';
-import { importHealth } from './import';
+import { importHealth, mergeMeta, onMerge } from './import';
 import type { HealthItem } from './plan';
 
 async function newStore() {
@@ -153,5 +153,20 @@ describe('Apple Health import', () => {
   it('refuses an unknown tile', async () => {
     const { s } = await setup();
     expect(() => importHealth(s, 'nope', [])).toThrow();
+  });
+});
+
+describe('Apple Health rules when tiles are merged', () => {
+  it('leaves alone what it cannot read, and rules that point elsewhere', async () => {
+    const s = await newStore();
+    expect(() => onMerge(s, 't', new Map())).not.toThrow();
+    s.setMeta('health.rules', 'not json');
+    onMerge(s, 't', new Map());
+    expect(s.getMeta('health.rules')).toBe('not json');
+    const rules = JSON.stringify({ a: { tile: 'x', fields: {} }, b: { tile: null } });
+    s.setMeta('health.rules', rules);
+    onMerge(s, 't', new Map([['other', {}]]));
+    expect(s.getMeta('health.rules')).toBe(rules);
+    expect(mergeMeta).toEqual(['health.rules']);
   });
 });
