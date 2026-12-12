@@ -1,9 +1,13 @@
 import type { ConnectorApp } from '@app/lib/connectors/registry';
 import HealthImport from './HealthImport.svelte';
-import { healthEventId } from './plan';
+import { healthEventId, readHealthSource } from './plan';
 import { looksLikeHealth } from './server';
 
 const app: ConnectorApp = {
+  eventSource: {
+    read: (raw) => (readHealthSource(raw) ? { key: 'health', name: '' } : null),
+    banner: 'health.imported',
+  },
   fileImport: {
     // The export is an XML file, or a zip holding one. An unreadable zip goes to the server, which says what is wrong.
     claims: (kind, entries) =>

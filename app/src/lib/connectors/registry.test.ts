@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPS, importerOf } from './registry';
+import { APPS, importerOf, sourceOf } from './registry';
 import { MANIFESTS } from './manifest';
 
 describe('connector registry', () => {
@@ -12,5 +12,24 @@ describe('connector registry', () => {
     expect(importerOf('zip', [{ name: 'apple_health_export/export.xml' }])?.id).toBe('health');
     expect(importerOf('xml', [])?.id).toBe('health');
     expect(importerOf('zip', [{ name: 'photos.jpg' }])).toBeUndefined();
+  });
+});
+
+describe('what a connector knows of an entry', () => {
+  it('reads the connector from event.source, nothing for a hand-typed entry', () => {
+    const cal = sourceOf(JSON.stringify({ cal: 'Opéra', uid: 'u1', feed: 'f1' }));
+    expect(cal).toMatchObject({
+      id: 'calendar',
+      key: 'cal:f1',
+      name: 'Opéra',
+      datesLocked: true,
+      banner: 'calendar.from',
+    });
+    const health = sourceOf(JSON.stringify({ health: 'workout', uid: 'u' }));
+    expect(health).toMatchObject({ id: 'health', key: 'health', banner: 'health.imported' });
+    expect(health?.datesLocked).toBeUndefined();
+    expect(sourceOf(JSON.stringify({ uid: 'u' }))).toBeUndefined();
+    expect(sourceOf(null)).toBeUndefined();
+    expect(sourceOf('{"note":"x"}')).toBeUndefined();
   });
 });

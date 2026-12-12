@@ -5,7 +5,7 @@
 import { FORGE_ICONS, host, type ForgeKind } from './forges';
 import { connectorsOf, MANIFESTS, type Manifest } from './connectors/manifest';
 import { t } from './i18n/index.svelte';
-import { readSource } from '@connectors/calendar/app/ics';
+import { APPS } from './connectors/registry';
 import type { LifeEvent } from './types';
 
 export interface Origin {
@@ -103,10 +103,9 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
       label: [where, login].filter(Boolean).join(' · '),
     };
   }
-  if (m.id === 'calendar') {
-    const cal = readSource(e.source);
-    return cal ? { key: `cal:${cal.feed ?? cal.cal}`, icon: m.icon, label: cal.cal } : HAND;
-  }
+  const known = APPS[m.id]?.eventSource?.read(e.source);
+  if (known === null) return HAND;
+  if (known?.perSource) return { key: known.key, icon: m.icon, label: known.name };
   return fixed(m);
 }
 

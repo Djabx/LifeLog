@@ -3,7 +3,7 @@
   import { db } from '../../lib/db/client';
   import { attachAll, readFile } from '../../lib/attach';
   import { fmtDateTime, fmtNumber, humanDuration, t, tOr } from '../../lib/i18n/index.svelte';
-  import { newTile } from '@connectors/health/app/plan';
+  import { blankTile } from '../../lib/connectors/streams';
   import { gunzip } from '../../lib/io/fit';
   import {
     matchTraceFields,
@@ -69,11 +69,9 @@
       let tileId = target;
       let fields: Record<TraceSlot, FieldTarget | null>;
       if (!tileId) {
-        const spec = newTile('workout:HKWorkoutActivityTypeRunning', newName.trim() || t('trace.newName'));
-        spec.tile.icon = '🗺️';
         const saved = await db.write(
           'saveTile',
-          spec.tile,
+          blankTile(newName.trim() || t('trace.newName'), '🗺️'),
           TRACE_SLOTS.map((s) => ({ name: slotName(s.id, s.name), unit: s.unit })),
         );
         tileId = saved.id;

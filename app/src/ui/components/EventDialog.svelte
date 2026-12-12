@@ -7,9 +7,8 @@
   import { toast } from '../../lib/state.svelte';
   import { PLANNED_SLACK, needsCompletion } from '../../lib/domain/planned';
   import DateTimeInput from './DateTimeInput.svelte';
-  import { readSource } from '@connectors/calendar/app/ics';
+  import { sourceOf } from '../../lib/connectors/registry';
   import { readCommitSource, shortSha, type ForgeKind } from '../../lib/forges';
-  import { readHealthSource } from '@connectors/health/app/plan';
   import { originOf } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
   import Attachments from './Attachments.svelte';
@@ -39,11 +38,10 @@
 
   /** An event a calendar brought: its date belongs to the calendar. */
   // svelte-ignore state_referenced_locally
-  const source = readSource(event?.source);
+  const source = sourceOf(event?.source);
   /** An entry a forge account brought: where its commit is. */
   // svelte-ignore state_referenced_locally
   const commit = readCommitSource(event?.source);
-  const health = $derived(readHealthSource(event?.source));
   /** The source's name and icon, as the user set them. */
   // svelte-ignore state_referenced_locally
   const origin = originOf({ source: event?.source ?? null }, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf);
@@ -219,11 +217,10 @@
         })}{#if commit.url}{' '}<a href={commit.url} target="_blank" rel="noreferrer">{t('forge.open')}</a>{/if}
       </p>
     {/if}
-    {#if health && event}
-      <p class="banner small from">{origin.icon} {t('health.imported', { name: origin.label })}</p>
-    {/if}
     {#if source && event}
-      <p class="banner small from">{origin.icon} {t('calendar.from', { name: origin.label || source.cal })}</p>
+      <p class="banner small from">{origin.icon} {t(source.banner, { name: origin.label || source.name })}</p>
+    {/if}
+    {#if source?.datesLocked && event}
       <div class="field">
         <span>{t('event.when')}</span>
         <div class="ro">
@@ -239,7 +236,7 @@
         <button type="button" aria-pressed={planned} onclick={() => setPlanned(true)}>📅 {t('up.planned.tab')}</button>
       </div>
     {/if}
-    {#if !source}
+    {#if !source?.datesLocked}
       <div class="field">
         <span>{spans ? t('span.start') : t('event.when')}</span>
         <DateTimeInput bind:value={when} label={spans ? t('span.start') : t('event.when')} future={planned} />

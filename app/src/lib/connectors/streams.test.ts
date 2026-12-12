@@ -4,7 +4,7 @@ import { memorySql } from '../../test/sqlite';
 import { parseDisplay } from '../domain/display';
 import { GAME_SLOTS, PUZZLE_SLOTS } from '../../../../connectors/lichess/app/io';
 import { MANIFESTS, type Stream } from './manifest';
-import { makeTile, streamByKey, streamOf, streamOfLink } from './streams';
+import { blankTile, makeTile, streamByKey, streamOf, streamOfLink } from './streams';
 
 const steam = MANIFESTS.steam;
 
@@ -62,5 +62,18 @@ describe('streams of a connector', () => {
     expect(l[0].fields.map((f) => f.name.split('.').pop())).toEqual(GAME_SLOTS.map((s) => s.id));
     expect(l[1].fields.map((f) => f.name.split('.').pop())).toEqual(PUZZLE_SLOTS.map((s) => s.id));
     expect(l[0].fields.map((f) => f.unit ?? null)).toEqual(GAME_SLOTS.map((s) => s.unit));
+  });
+});
+
+describe('blankTile', () => {
+  it('is a plain frequency tile with a name, an icon and a group', () => {
+    expect(blankTile('Runs', '🗺️', 'sport')).toMatchObject({
+      name: 'Runs',
+      icon: '🗺️',
+      display_mode: 'frequency',
+      grp: 'sport',
+      goal_kind: null,
+    });
+    expect(blankTile('x', 'y').grp).toBeNull();
   });
 });

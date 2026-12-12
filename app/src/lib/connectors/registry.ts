@@ -18,6 +18,16 @@ export interface ConnectorApp {
     /** Said when there is no server to run it on. */
     needsServer: Key;
   };
+  /** What the connector knows of an entry it brought, read from `event.source`. */
+  eventSource?: {
+    /** `null` when the entry is not this connector's. `key` is the same for every entry of the same origin;
+     * `perSource`: each source (a calendar) has its own key and label, instead of one for the whole connector. */
+    read(
+      raw: string | null | undefined,
+    ): { key: string; name: string; datesLocked?: boolean; perSource?: boolean } | null;
+    /** The banner shown on such an entry (receives the origin's name). */
+    banner: Key;
+  };
   /** Computes the id of an entry of this connector, as the manifest and the server do. */
   eventId?(args: IdArgs): Promise<string>;
 }
@@ -37,4 +47,14 @@ export function importerOf(kind: 'zip' | 'xml', entries: { name: string }[] | nu
     if (claim > (best?.claim ?? 0)) best = { id, claim };
   }
   return best ? { id: best.id, ...APPS[best.id].fileImport! } : undefined;
+}
+
+/** The connector that brought an entry, with what it knows of it (`undefined`: none, e.g. typed by hand). */
+export function sourceOf(raw: string | null | undefined) {
+  for (const [id, a] of Object.entries(APPS)) {
+    const es = a.eventSource;
+    const found = es?.read(raw);
+    if (es && found) return { id, ...found, banner: es.banner };
+  }
+  return undefined;
 }
