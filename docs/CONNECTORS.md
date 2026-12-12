@@ -48,7 +48,8 @@ imports from Settings (`fileImport`: which files are its own, its screen) and ho
    - `tag`, `icon`, `origin` (i18n key of the default name), `tracker_button`;
    - `streams`: what the source reads, one stream per kind of entries (`key`, `name`, `icon`, `group`, `fields`, `display`, and the link `settings` that feed it, which are keys of the `settings` form). The tracker is made from it, both when a stream is ticked in the source's settings and when a source is linked from a tracker (the stream is picked, the settings it fixes are not asked again). A connector with one stream needs no `settings`.
    - `dedupe: { group, rank }` to merge with other connectors that see the same thing (same `group`, the
-     higher `rank` keeps the entry);
+     higher `rank` is the main entry, the other is linked to it as the same fact
+     (`event.same_as`) and its measures complete the main one);
    - `form`: the account form, drawn by `ConnectorForm.svelte`. Fields: `text`, `secret`, `checkbox`, `choice`
      (buttons; an option can `set` other values, like a default instance) and `note` (text, or a warning banner).
      Rules: `required`, `needs` (a checkbox that wants a secret), `at_least_one`, `show_when` (only for given
