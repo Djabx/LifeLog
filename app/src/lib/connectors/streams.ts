@@ -31,11 +31,11 @@ export function streamOfLink(m: Manifest, settings: Record<string, unknown>): St
   return (m.streams ?? []).find((s) => s.settings && Object.entries(s.settings).every(([k, v]) => settings[k] === v));
 }
 
-/** The tile a stream makes: named from its i18n key, with its measures and, when it says so, what its tile shows. */
-export async function makeTile(stream: Stream, db: Maker): Promise<{ id: string; fields: TileField[] }> {
-  const base: TileInput = {
-    name: t(stream.name as Key),
-    icon: stream.icon,
+/** A tile with nothing special: shown as a frequency, no goal, no measure. */
+export function blankTile(name: string, icon: string, group: string | null = null): TileInput {
+  return {
+    name,
+    icon,
     color: null,
     polarity: 'neutral',
     display_mode: 'frequency',
@@ -48,8 +48,13 @@ export async function makeTile(stream: Stream, db: Maker): Promise<{ id: string;
     span: null,
     display: null,
     manual: 0,
-    grp: stream.group ?? null,
+    grp: group,
   };
+}
+
+/** The tile a stream makes: named from its i18n key, with its measures and, when it says so, what its tile shows. */
+export async function makeTile(stream: Stream, db: Maker): Promise<{ id: string; fields: TileField[] }> {
+  const base = blankTile(t(stream.name as Key), stream.icon, stream.group ?? null);
   const made = await db.saveTile(
     base,
     stream.fields.map((f) => ({ name: t(f.name as Key), unit: f.unit ?? null })),

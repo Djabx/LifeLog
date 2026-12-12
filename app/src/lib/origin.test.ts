@@ -76,6 +76,10 @@ describe('originOf', () => {
     expect(originOf(cal, kind)).toEqual({ key: 'cal:f1', icon: '📆', label: 'Perso' });
     expect(originOf({ source: null }, kind)?.key).toBe('hand');
   });
+  it('keeps one key per linked calendar, also without a name', () => {
+    const feed = { source: JSON.stringify({ feed: 'f2', uid: 'u', note: null }) };
+    expect(originOf(feed, kind)).toMatchObject({ key: 'cal:f2', icon: '📆' });
+  });
 });
 
 describe('originOf, Apple Health', () => {
