@@ -100,6 +100,8 @@ export interface MergeSummary {
   /** Tiles present in the file but deleted here since: they stay in the trash. */
   stillDeleted: number;
   byTable: Record<string, { inserted: number; updated: number; ignored: number }>;
+  /** Why rows were skipped, with how many each: invalid, erased, same-or-newer, or the database's error. */
+  reasons?: Record<string, number>;
 }
 
 export type TileInput = Pick<

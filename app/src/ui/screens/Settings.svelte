@@ -101,6 +101,13 @@
     return files.length > 0;
   }
 
+  /** Tells why rows were skipped, unless it is only that they were already here. */
+  function reportSkipped(reasons: Record<string, number> | undefined) {
+    const odd = Object.entries(reasons ?? {}).filter(([r]) => !r.endsWith(': already here'));
+    if (odd.length)
+      toast(t('settings.import.reasons', { reasons: odd.map(([r, n]) => `${r} (${n})`).join(' ; ') }), {}, 20000);
+  }
+
   /** One import for everything: what the file is decides what happens next. */
   async function importFile(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
@@ -149,6 +156,7 @@
         8000,
       );
       if (sum.stillDeleted) toast(t('settings.import.stillDeleted', { n: sum.stillDeleted }), { icon: '🗑️' }, 12000);
+      reportSkipped(sum.reasons);
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), {}, 8000);
     } finally {

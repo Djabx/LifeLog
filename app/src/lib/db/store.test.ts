@@ -324,6 +324,18 @@ describe('Store', () => {
     expect(read.event[0].tile_id).toBe('t');
   });
 
+  it('says why rows were skipped', async () => {
+    const s = await newStore();
+    const stamp = { created_at: 'x', updated_at: 'x', deleted_at: null, device_id: 'd' };
+    const sum = s.merge({
+      tile: [{ id: 't', name: 'Run', polarity: 'nope', display_mode: 'frequency', ...stamp }],
+      event: [{ id: 'e', tile_id: 'missing', occurred_at: 'x', tz_offset: 0, ...stamp }, { name: 'no id' }],
+    });
+    expect(Object.keys(sum.reasons!).join('|')).toMatch(/tile: .*CHECK/);
+    expect(sum.reasons!['event: invalid row']).toBe(1);
+    expect(Object.values(sum.reasons!).reduce((a, b) => a + b, 0)).toBe(sum.ignored);
+  });
+
   it('reads a file from a build that wrote tiles but still said version 1', () => {
     const stamp = { created_at: 'x', updated_at: 'x', deleted_at: null, device_id: 'd' };
     const json = readJsonExport({
