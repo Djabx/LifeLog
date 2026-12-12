@@ -588,8 +588,13 @@ async fn an_apple_health_entry_for_the_same_outing_is_merged_into_the_strava_one
         let ch = pull(&c).await;
         let events = ch["event"].as_array().unwrap();
         let find = |id: &str| events.iter().rev().find(|e| e["id"] == id).unwrap().clone();
-        assert!(
-            !find("11111111-1111-1111-1111-111111111111")["deleted_at"].is_null(),
+        // The Apple Health entry stays, as the same fact as the Strava one (not trashed).
+        let linked = find("11111111-1111-1111-1111-111111111111");
+        assert!(linked["deleted_at"].is_null(), "{url}");
+        assert_eq!(linked["same_as"], strava["id"], "{url}");
+        assert_eq!(
+            linked["measures"].as_str().unwrap(),
+            format!("{{\"{kcal}\":500}}"),
             "{url}"
         );
         let kept = find(strava["id"].as_str().unwrap());
@@ -602,10 +607,7 @@ async fn an_apple_health_entry_for_the_same_outing_is_merged_into_the_strava_one
             .unwrap();
         assert_eq!(moved["event_id"], kept["id"], "{url}");
         assert!(kept["deleted_at"].is_null(), "{url}");
-        assert!(
-            kept["measures"].as_str().unwrap().contains(kcal),
-            "{url} {kept}"
-        );
+        assert!(kept["same_as"].is_null(), "{url}");
         assert!(
             kept["source"]
                 .as_str()

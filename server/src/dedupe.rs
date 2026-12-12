@@ -1,8 +1,8 @@
 //! The same outing often arrives twice: from Apple Health and from Strava (and later from Garmin…).
 //! Two entries of one tracker that start a few minutes apart, end close together and come from
 //! different importers are one entry: the richest source stays, takes what the other knows (its
-//! measures, its note, its files) and the other goes to the trash, so the next import does not bring
-//! it back.
+//! note and files) and the other one stays, marked as the same fact (`event.same_as`): the app shows
+//! one entry whose measures are both entries' measures, and the next import does not bring it back.
 
 use crate::db::{decode, Row};
 use crate::AppState;
@@ -166,7 +166,7 @@ impl crate::db::Db {
 
     async fn source_events(&self, user_id: &str, tracker: &str) -> Result<Vec<Row>> {
         let rows = sqlx::query(
-            "SELECT * FROM event WHERE user_id = $1 AND tracker_id = $2 AND deleted_at IS NULL AND (source LIKE '%\"health\":%' OR source LIKE '%\"trace\":%')",
+            "SELECT * FROM event WHERE user_id = $1 AND tracker_id = $2 AND deleted_at IS NULL AND same_as IS NULL AND (source LIKE '%\"health\":%' OR source LIKE '%\"trace\":%')",
         )
         .bind(user_id)
         .bind(tracker)
@@ -205,7 +205,6 @@ pub async fn merge_duplicates(
             continue;
         }
         let mut changes = crate::db::ChangeSet::default();
-        let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         for m in &merges {
             // A device's clock can be ahead of ours: its rows must not win over the merge.
             for r in &rows {
@@ -219,12 +218,7 @@ pub async fn merge_duplicates(
             let (Some(mut keep), Some(mut drop)) = (by_id(&m.keep), by_id(&m.drop)) else {
                 continue;
             };
-            keep.insert(
-                "measures".into(),
-                m.measures
-                    .as_ref()
-                    .map_or(Value::Null, |x| json!(Value::Object(x.clone()).to_string())),
-            );
+            // The measures stay where they are: the app shows both entries' measures together.
             keep.insert("ended_at".into(), json!(m.ended_at));
             keep.insert("note".into(), json!(m.note));
             keep.insert("source".into(), json!(m.source));
@@ -232,7 +226,7 @@ pub async fn merge_duplicates(
                 r.insert("updated_at".into(), json!(state.hlc.now()));
                 r.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
             }
-            drop.insert("deleted_at".into(), json!(now));
+            drop.insert("same_as".into(), json!(m.keep));
             // The files of the entry that goes stay on the one that remains.
             for mut a in state.db.event_attachments(user_id, &m.drop).await? {
                 if let Some(at) = a["updated_at"].as_str() {
