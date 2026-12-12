@@ -90,7 +90,7 @@ describe('Apple Health import through the server', () => {
     expect(req.filter).toEqual({ from: '2026-12-02', to: undefined, sources: [] });
     expect(await screen.findByText(/Import done: 4 entries added/, { selector: '.banner' })).toBeInTheDocument();
     expect(screen.getByText(/2 ignored/)).toBeInTheDocument();
-    // The choices are remembered for the next import, with the trackers the server made.
+    // The choices are remembered for the next import, with the tiles the server made.
     const rules = JSON.parse((await (await rawApi()).getMeta('health.rules'))!);
     expect(Object.keys(rules).sort()).toEqual([
       'HKQuantityTypeIdentifierStepCount',
@@ -101,11 +101,11 @@ describe('Apple Health import through the server', () => {
     expect(onclose).toHaveBeenCalled();
   });
 
-  it('feeds an existing tracker of the same name through the fields chosen, and follows a run still going', async () => {
-    let tracker = '';
+  it('feeds an existing tile of the same name through the fields chosen, and follows a run still going', async () => {
+    let tile = '';
     let field = '';
     await loadApp('#/settings', async (a) => {
-      const t = await a.saveTracker(
+      const t = await a.saveTile(
         {
           name: 'Weight',
           icon: '⚖️',
@@ -118,10 +118,10 @@ describe('Apple Health import through the server', () => {
         },
         [{ name: 'Mass', unit: 'kg' }],
       );
-      tracker = t.id;
+      tile = t.id;
       field = (await a.listFields(t.id))[0].id;
     });
-    await waitFor(() => expect(app.trackers.length).toBe(1));
+    await waitFor(() => expect(app.tiles.length).toBe(1));
     api.status
       .mockResolvedValueOnce({ ...progress, state: 'running', phase: 'writing', done: 1 })
       .mockResolvedValue(progress);
@@ -131,7 +131,7 @@ describe('Apple Health import through the server', () => {
     await user.click(screen.getByRole('button', { name: /^Import 1 type/ }));
     await waitFor(() => expect(api.run).toHaveBeenCalled());
     const m = api.run.mock.calls[0][1].mapping.HKQuantityTypeIdentifierBodyMass;
-    expect(m).toMatchObject({ tracker_id: tracker, fields: { value: field }, aggregation: 'each' });
+    expect(m).toMatchObject({ tile_id: tile, fields: { value: field }, aggregation: 'each' });
     await screen.findByText(/Import done/, { selector: '.banner' }, { timeout: 4000 });
   });
 
@@ -148,12 +148,12 @@ describe('Apple Health import through the server', () => {
     expect(screen.getByRole('button', { name: 'iPhone' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('lets the person pick a tracker, with the amounts it takes', async () => {
+  it('lets the person pick a tile, with the amounts it takes', async () => {
     const user = userEvent.setup();
     render(HealthImport, { file, onclose: () => {} });
     const row = (await screen.findByRole('checkbox', { name: 'Steps' })).closest('li')!;
-    await user.click(within(row).getByRole('button', { name: /New tracker/ }));
-    expect(within(row).getByText(/Measures created with the tracker: Steps/)).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: /New tile/ }));
+    expect(within(row).getByText(/Measures created with the tile: Steps/)).toBeInTheDocument();
     await user.selectOptions(within(row).getByLabelText('Grouping'), 'each');
     expect(within(row).getByLabelText('Grouping')).toHaveValue('each');
   });
@@ -176,7 +176,7 @@ describe('Apple Health import through the server', () => {
   });
 
   it('shows a failed run', async () => {
-    api.status.mockResolvedValue({ ...progress, state: 'failed', error: 'unknown tracker' });
+    api.status.mockResolvedValue({ ...progress, state: 'failed', error: 'unknown tile' });
     const user = userEvent.setup();
     const onclose = vi.fn();
     render(Toasts);
@@ -185,7 +185,7 @@ describe('Apple Health import through the server', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Weight' }));
     await user.click(screen.getByRole('button', { name: /^Import 1 type/ }));
     await waitFor(() => expect(onclose).toHaveBeenCalled(), { timeout: 4000 });
-    expect(await screen.findByText('unknown tracker')).toBeInTheDocument();
+    expect(await screen.findByText('unknown tile')).toBeInTheDocument();
   });
 });
 

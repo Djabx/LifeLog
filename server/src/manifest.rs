@@ -104,7 +104,7 @@ pub struct Manifest {
     form: Form,
     #[serde(default)]
     schedule: Option<Schedule>,
-    /// What can be chosen for each thing read (a linked calendar, a Steam link to a tracker).
+    /// What can be chosen for each thing read (a linked calendar, a Steam link to a tile).
     #[serde(default)]
     settings: Form,
 }

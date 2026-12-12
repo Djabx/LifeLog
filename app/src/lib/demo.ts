@@ -1,22 +1,22 @@
 import { t } from './i18n/index.svelte';
 import { TEMPLATES } from './templates';
-import type { FieldInput, TrackerInput } from './types';
+import type { FieldInput, TileInput } from './types';
 
 /**
- * Demo data: a few trackers from the templates, with months of history, so that someone can
+ * Demo data: a few tiles from the templates, with months of history, so that someone can
  * try LifeLog (or take screenshots) without typing anything. Generated relative to `now`
  * with a fixed seed: always fresh, and the same every time.
  */
 export interface DemoEvent {
   occurred_at: string;
   ended_at?: string | null;
-  /** Measures by field position (field ids only exist once the tracker is saved). */
+  /** Measures by field position (field ids only exist once the tile is saved). */
   values?: number[];
   note?: string | null;
 }
 
-export interface DemoTracker {
-  tracker: TrackerInput;
+export interface DemoTile {
+  tile: TileInput;
   fields: FieldInput[];
   events: DemoEvent[];
 }
@@ -48,11 +48,11 @@ function at(now: number, days: number, minutes: number): number {
 const iso = (ms: number) => new Date(ms).toISOString();
 const round = (n: number, digits = 1) => Math.round(n * 10 ** digits) / 10 ** digits;
 
-function fromTemplate(id: string, over: Partial<TrackerInput> = {}): Pick<DemoTracker, 'tracker' | 'fields'> {
+function fromTemplate(id: string, over: Partial<TileInput> = {}): Pick<DemoTile, 'tile' | 'fields'> {
   const tpl = TEMPLATES.find((x) => x.id === id)!;
   return {
-    tracker: {
-      // « Course (démo) »: told apart from the user's own trackers at a glance.
+    tile: {
+      // « Course (démo) »: told apart from the user's own tiles at a glance.
       name: t('demo.name', { name: t(tpl.name) }),
       // One group for all of them, so the demo is easy to find (and to select and trash at once).
       grp: t('demo.group'),
@@ -71,13 +71,13 @@ function fromTemplate(id: string, over: Partial<TrackerInput> = {}): Pick<DemoTr
   };
 }
 
-export function demoData(now = Date.now(), seed = 42): DemoTracker[] {
+export function demoData(now = Date.now(), seed = 42): DemoTile[] {
   const rnd = random(seed);
   const pick = (lo: number, hi: number) => lo + rnd() * (hi - lo);
   /** Only past events, except the ones meant to be planned. */
   const past = (list: DemoEvent[]) =>
     list.filter((e) => Date.parse(e.occurred_at) <= now && (!e.ended_at || Date.parse(e.ended_at) <= now));
-  const out: DemoTracker[] = [];
+  const out: DemoTile[] = [];
 
   // Meditation: most mornings for two months, last done 3 days ago.
   const meditation: DemoEvent[] = [];

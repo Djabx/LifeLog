@@ -3,9 +3,9 @@ import { screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
-import type { TrackerInput } from '../../lib/types';
+import type { TileInput } from '../../lib/types';
 
-const base: TrackerInput = {
+const base: TileInput = {
   name: 'Water',
   icon: '💧',
   color: null,
@@ -48,7 +48,7 @@ describe('settings', () => {
 
   it('exports the data in each format', async () => {
     const user = userEvent.setup();
-    await loadApp('#/settings', (api) => void api.saveTracker({ ...base }, []));
+    await loadApp('#/settings', (api) => void api.saveTile({ ...base }, []));
     await user.click(await screen.findByRole('button', { name: /^Data/ }));
     expect(screen.getByText(/stored only in this browser/)).toBeInTheDocument();
     for (const name of ['SQLite file', 'JSON', 'CSV (spreadsheet)']) {
@@ -78,13 +78,13 @@ describe('settings', () => {
       const { createApi } = await import('../../lib/db/api');
       const { memorySql, sqlite3 } = await import('../../test/sqlite');
       const other = createApi(await sqlite3(), await memorySql(), true);
-      other.saveTracker({ ...base, name: 'Imported' }, []);
+      other.saveTile({ ...base, name: 'Imported' }, []);
       return JSON.stringify(other.exportJson());
     })();
     await user.click(await screen.findByRole('button', { name: /^Data/ }));
     const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
     await user.upload(input, new File([json], 'export.json'));
-    await waitFor(() => expect(m.app.trackers.map((t) => t.name)).toEqual(['Imported']));
+    await waitFor(() => expect(m.app.tiles.map((t) => t.name)).toEqual(['Imported']));
     expect(await screen.findByText(/Import done: 1 added/)).toBeInTheDocument();
 
     await user.upload(input, new File(['nope'], 'x.txt'));
@@ -104,7 +104,7 @@ describe('settings', () => {
   it('lists what the file imports brought, with the date of the last one', async () => {
     const user = userEvent.setup();
     await loadApp('#/settings', (api) => {
-      const t = api.saveTracker({ ...base }, []);
+      const t = api.saveTile({ ...base }, []);
       api.importHealth(t.id, [
         {
           id: 'e1',
@@ -123,7 +123,7 @@ describe('settings', () => {
     await user.click(await screen.findByRole('button', { name: /^External accounts/ }));
     expect(await screen.findByRole('heading', { name: 'Imported' })).toBeInTheDocument();
     expect(await screen.findByText(/Last import: .* · 1 entries/)).toBeInTheDocument();
-    // The trackers a source feeds are on its line.
+    // The tiles a source feeds are on its line.
     expect(screen.getByRole('button', { name: 'Water' })).toBeInTheDocument();
     expect(screen.getAllByText('Never imported')).toHaveLength(2);
   });
@@ -142,53 +142,53 @@ describe('settings', () => {
     expect(await screen.findByText('Sorties')).toBeInTheDocument();
   });
 
-  it('opens the accounts when a tracker sends here with ?fold=accounts', async () => {
+  it('opens the accounts when a tile sends here with ?fold=accounts', async () => {
     await loadApp('#/settings?fold=accounts');
     expect(await screen.findByRole('heading', { name: 'Imported' })).toBeInTheDocument();
   });
 
   it('offers the demo data in the import zone, next to the other imports', async () => {
     const user = userEvent.setup();
-    const m = await loadApp('#/settings', (api) => void api.saveTracker({ ...base }, []));
+    const m = await loadApp('#/settings', (api) => void api.saveTile({ ...base }, []));
     await user.click(await screen.findByRole('button', { name: /^Data/ }));
     await user.click(screen.getByRole('button', { name: /Try with demo data/ }));
     expect(await screen.findByText('Demo data loaded')).toBeInTheDocument();
-    await waitFor(() => expect(m.app.trackers.length).toBeGreaterThan(1));
-    expect(m.app.trackers.some((tr) => tr.name.endsWith('(demo)'))).toBe(true);
-    expect(m.app.trackers.some((tr) => tr.name === 'Water')).toBe(true);
+    await waitFor(() => expect(m.app.tiles.length).toBeGreaterThan(1));
+    expect(m.app.tiles.some((tr) => tr.name.endsWith('(demo)'))).toBe(true);
+    expect(m.app.tiles.some((tr) => tr.name === 'Water')).toBe(true);
   });
 
-  it('tells which trackers of an import stay in the trash', async () => {
+  it('tells which tiles of an import stay in the trash', async () => {
     const user = userEvent.setup();
     let json = '';
     const m = await loadApp('#/settings', (api) => {
-      const t = api.saveTracker({ ...base, name: 'Old' }, []);
+      const t = api.saveTile({ ...base, name: 'Old' }, []);
       json = JSON.stringify(api.exportJson());
-      api.deleteTracker(t.id);
+      api.deleteTile(t.id);
     });
     await user.click(await screen.findByRole('button', { name: /^Data/ }));
     await user.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, new File([json], 'export.json'));
-    expect(await screen.findByText(/1 tracker\(s\) from the file were deleted since/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 tile\(s\) from the file were deleted since/)).toBeInTheDocument();
     expect(m.app.deleted).toHaveLength(1);
   });
 
-  it('restores archived trackers and empties the trash', async () => {
+  it('restores archived tiles and empties the trash', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/settings', (api) => {
-      const a = api.saveTracker({ ...base, name: 'Archived' }, []);
+      const a = api.saveTile({ ...base, name: 'Archived' }, []);
       api.setArchived(a.id, true);
-      const d = api.saveTracker({ ...base, name: 'Deleted' }, []);
-      api.saveEvent({ tracker_id: d.id });
-      api.deleteTracker(d.id);
-      const d2 = api.saveTracker({ ...base, name: 'Purged' }, []);
-      api.deleteTracker(d2.id);
-      const k = api.saveTracker({ ...base, name: 'Kept' }, []);
-      const e1 = api.saveEvent({ tracker_id: k.id });
-      const e2 = api.saveEvent({ tracker_id: k.id });
+      const d = api.saveTile({ ...base, name: 'Deleted' }, []);
+      api.saveEvent({ tile_id: d.id });
+      api.deleteTile(d.id);
+      const d2 = api.saveTile({ ...base, name: 'Purged' }, []);
+      api.deleteTile(d2.id);
+      const k = api.saveTile({ ...base, name: 'Kept' }, []);
+      const e1 = api.saveEvent({ tile_id: k.id });
+      const e2 = api.saveEvent({ tile_id: k.id });
       api.deleteEvent(e1.id);
       api.deleteEvent(e2.id);
     });
-    await user.click(await screen.findByRole('button', { name: /^Archived trackers/ }));
+    await user.click(await screen.findByRole('button', { name: /^Archived tiles/ }));
     await user.click(screen.getByRole('button', { name: 'Unarchive' }));
     await waitFor(() => expect(m.app.archived).toHaveLength(0));
 
@@ -211,10 +211,10 @@ describe('settings', () => {
     const user = userEvent.setup();
     vi.stubGlobal('confirm', () => false);
     const m = await loadApp('#/settings', (api) => {
-      const t = api.saveTracker({ ...base }, []);
-      const e = api.saveEvent({ tracker_id: t.id });
+      const t = api.saveTile({ ...base }, []);
+      const e = api.saveEvent({ tile_id: t.id });
       api.deleteEvent(e.id);
-      api.deleteTracker(api.saveTracker({ ...base, name: 'Gone' }, []).id);
+      api.deleteTile(api.saveTile({ ...base, name: 'Gone' }, []).id);
     });
     await user.click(await screen.findByRole('button', { name: /^Trash/ }));
     for (const b of screen.getAllByRole('button', { name: 'Delete for good' })) await user.click(b);
@@ -222,14 +222,14 @@ describe('settings', () => {
     expect(m.app.deletedEvents).toHaveLength(1);
   });
 
-  it('opens an archived tracker', async () => {
+  it('opens an archived tile', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/settings', (api) =>
-      api.setArchived(api.saveTracker({ ...base, name: 'Old' }, []).id, true),
+      api.setArchived(api.saveTile({ ...base, name: 'Old' }, []).id, true),
     );
-    await user.click(await screen.findByRole('button', { name: /^Archived trackers/ }));
+    await user.click(await screen.findByRole('button', { name: /^Archived tiles/ }));
     await user.click(screen.getByRole('button', { name: '💧 Old' }));
-    await waitFor(() => expect(m.router.route.name).toBe('tracker'));
+    await waitFor(() => expect(m.router.route.name).toBe('tile'));
     expect(await screen.findByRole('heading', { name: '💧 Old' })).toBeInTheDocument();
   });
 

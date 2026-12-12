@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS api_token (
   name         TEXT NOT NULL,
   token_hash   TEXT NOT NULL UNIQUE,
   scope        TEXT NOT NULL CHECK (scope IN ('webhook','events:write','export:read')),
-  tracker_id   TEXT,
+  tile_id   TEXT,
   created_at   TEXT NOT NULL,
   last_used_at TEXT
 );
@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS seq_counter (
 );
 INSERT INTO seq_counter (id, value) VALUES (1, 0) ON CONFLICT (id) DO NOTHING;
 
-CREATE TABLE IF NOT EXISTS tracker (
+CREATE TABLE IF NOT EXISTS tile (
   user_id      TEXT NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
   id           TEXT NOT NULL,
   name         TEXT NOT NULL,
@@ -62,12 +62,12 @@ CREATE TABLE IF NOT EXISTS tracker (
   server_seq   BIGINT NOT NULL,
   PRIMARY KEY (user_id, id)
 );
-CREATE INDEX IF NOT EXISTS tracker_seq ON tracker(user_id, server_seq);
+CREATE INDEX IF NOT EXISTS tile_seq ON tile(user_id, server_seq);
 
-CREATE TABLE IF NOT EXISTS tracker_field (
+CREATE TABLE IF NOT EXISTS tile_field (
   user_id      TEXT NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
   id           TEXT NOT NULL,
-  tracker_id   TEXT NOT NULL,
+  tile_id   TEXT NOT NULL,
   name         TEXT NOT NULL,
   unit         TEXT,
   sort_order   DOUBLE PRECISION NOT NULL DEFAULT 0,
@@ -78,12 +78,12 @@ CREATE TABLE IF NOT EXISTS tracker_field (
   server_seq   BIGINT NOT NULL,
   PRIMARY KEY (user_id, id)
 );
-CREATE INDEX IF NOT EXISTS field_seq ON tracker_field(user_id, server_seq);
+CREATE INDEX IF NOT EXISTS field_seq ON tile_field(user_id, server_seq);
 
 CREATE TABLE IF NOT EXISTS event (
   user_id      TEXT NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
   id           TEXT NOT NULL,
-  tracker_id   TEXT NOT NULL,
+  tile_id   TEXT NOT NULL,
   occurred_at  TEXT NOT NULL,
   tz_offset    BIGINT NOT NULL,
   measures     TEXT,

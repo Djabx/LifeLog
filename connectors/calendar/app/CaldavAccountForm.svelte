@@ -5,7 +5,7 @@
 
   /**
    * Adds a CalDAV account (iCloud or another server). The server checks it by listing its
-   * calendars, keeps the password encrypted, and the account can then feed any tracker. The
+   * calendars, keeps the password encrypted, and the account can then feed any tile. The
    * fields come from the `calendar` manifest.
    */
   let {

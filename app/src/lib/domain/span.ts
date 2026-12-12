@@ -1,10 +1,10 @@
-import type { LifeEvent, Tracker } from '../types';
+import type { LifeEvent, Tile } from '../types';
 import { dayKey } from './time';
 
 const MIN = 60_000;
 const DAY_MIN = 1440;
 
-export const isSpan = (t: Pick<Tracker, 'span'>) => t.span === 1;
+export const isSpan = (t: Pick<Tile, 'span'>) => t.span === 1;
 
 /** Length of a finished period, in ms (0 for an instant event or a running period). */
 export function durationOf(e: Pick<LifeEvent, 'occurred_at' | 'ended_at'>): number {
@@ -49,7 +49,7 @@ export interface SpanStats {
   recent: SpanBar[];
 }
 
-/** Statistics of a span tracker. `events`: finished periods (and maybe instant events), any order. */
+/** Statistics of a span tile. `events`: finished periods (and maybe instant events), any order. */
 export function spanStats(events: LifeEvent[], recentCount = 7): SpanStats {
   const done = events.filter((e) => e.ended_at).sort((a, b) => Date.parse(b.ended_at!) - Date.parse(a.ended_at!));
   const window = done.slice(0, 30);

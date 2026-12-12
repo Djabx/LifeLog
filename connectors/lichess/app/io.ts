@@ -28,7 +28,7 @@ export function readLichessSource(raw: string | null | undefined): LichessSource
   }
 }
 
-/** Slots of the measures, in the order of the tracker's fields (the first one drives the success rate). */
+/** Slots of the measures, in the order of the tile's fields (the first one drives the success rate). */
 export const GAME_SLOTS = [
   { id: 'win', unit: '%' },
   { id: 'rating', unit: null },
@@ -65,8 +65,8 @@ export interface NoteParts {
   themes?: string[];
 }
 
-export function lichessEventId(trackerId: string, kind: 'game' | 'puzzle', uid: string): Promise<string> {
-  return nameUuid('lifelog-lichess', trackerId, kind, uid);
+export function lichessEventId(tileId: string, kind: 'game' | 'puzzle', uid: string): Promise<string> {
+  return nameUuid('lifelog-lichess', tileId, kind, uid);
 }
 
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
@@ -102,7 +102,7 @@ function modeOf(g: LichessGame): string {
 }
 
 /** The entry of a game, from `username`'s side. Null when the user played neither side. */
-export async function gameItem(trackerId: string, g: LichessGame, username: string): Promise<LichessItem | null> {
+export async function gameItem(tileId: string, g: LichessGame, username: string): Promise<LichessItem | null> {
   const me = username.toLowerCase();
   const side = (['white', 'black'] as const).find((c) => g.players?.[c]?.user?.id === me);
   if (!side || !g.createdAt) return null;
@@ -122,7 +122,7 @@ export async function gameItem(trackerId: string, g: LichessGame, username: stri
   if (typeof mine.analysis?.accuracy === 'number') slots.accuracy = round(mine.analysis.accuracy);
   if (g.lastMoveAt && g.lastMoveAt > g.createdAt) slots.minutes = round((g.lastMoveAt - g.createdAt) / 60000);
   return {
-    id: await lichessEventId(trackerId, 'game', g.id),
+    id: await lichessEventId(tileId, 'game', g.id),
     lichess: 'game',
     uid: g.id,
     user: username,
@@ -145,13 +145,13 @@ export interface PuzzleActivity {
   puzzle: { id: string; rating?: number; themes?: string[] };
 }
 
-export async function puzzleItem(trackerId: string, a: PuzzleActivity, username: string): Promise<LichessItem | null> {
+export async function puzzleItem(tileId: string, a: PuzzleActivity, username: string): Promise<LichessItem | null> {
   if (!a?.puzzle?.id || !a.date) return null;
   const uid = `${a.puzzle.id}@${a.date}`;
   const slots: LichessItem['slots'] = { win: a.win ? 100 : 0 };
   if (typeof a.puzzle.rating === 'number') slots.rating = a.puzzle.rating;
   return {
-    id: await lichessEventId(trackerId, 'puzzle', uid),
+    id: await lichessEventId(tileId, 'puzzle', uid),
     lichess: 'puzzle',
     uid,
     user: username,

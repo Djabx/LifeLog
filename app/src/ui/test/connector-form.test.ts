@@ -45,7 +45,7 @@ describe('ConnectorForm', () => {
       'https://example.org/token',
     );
     expect(screen.getByText(/The server reads your Lichess account/)).toBeInTheDocument();
-    expect(screen.getByText(/The tracker shows this month/)).toBeInTheDocument();
+    expect(screen.getByText(/The tile shows this month/)).toBeInTheDocument();
   });
 
   it('says a secret is already kept when the server has it', () => {

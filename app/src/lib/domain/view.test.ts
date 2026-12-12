@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildView, digestOf, measuredEvents, periodAvg, periodSum, summaryOf, RECENT } from './view';
-import type { LifeEvent, Tracker, TrackerField } from '../types';
+import type { LifeEvent, Tile, TileField } from '../types';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
-const tracker = (over: Partial<Tracker> = {}): Tracker =>
+const tile = (over: Partial<Tile> = {}): Tile =>
   ({
     id: 't',
     name: 'Pas',
@@ -21,10 +21,10 @@ const tracker = (over: Partial<Tracker> = {}): Tracker =>
     deleted_at: null,
     device_id: '',
     ...over,
-  }) as Tracker;
-const field = (id: string): TrackerField => ({
+  }) as Tile;
+const field = (id: string): TileField => ({
   id,
-  tracker_id: 't',
+  tile_id: 't',
   name: id,
   unit: null,
   sort_order: 0,
@@ -36,7 +36,7 @@ const field = (id: string): TrackerField => ({
 const ev = (at: string, measures: Record<string, number> | null = null, extra: Partial<LifeEvent> = {}): LifeEvent =>
   ({
     id: at + JSON.stringify(measures),
-    tracker_id: 't',
+    tile_id: 't',
     occurred_at: at,
     tz_offset: 0,
     measures,
@@ -46,7 +46,7 @@ const ev = (at: string, measures: Record<string, number> | null = null, extra: P
 
 describe('buildView', () => {
   it('splits past, planned and running entries', () => {
-    const span = tracker({ span: 1 });
+    const span = tile({ span: 1 });
     const v = buildView(
       span,
       [],
@@ -64,7 +64,7 @@ describe('buildView', () => {
   });
 
   it('treats a period whose planned end is ahead as running, not finished', () => {
-    const span = tracker({ span: 1 });
+    const span = tile({ span: 1 });
     const v = buildView(span, [], [ev('2026-12-01T14:30:00Z', null, { ended_at: '2026-12-10T22:00:00Z' })], NOW, 0);
     expect(v.running?.ended_at).toBe('2026-12-10T22:00:00Z');
     expect(v.events).toHaveLength(0);
@@ -73,7 +73,7 @@ describe('buildView', () => {
 
   it('leaves out the entries the filter refuses', () => {
     const v = buildView(
-      tracker(),
+      tile(),
       [],
       [ev('2026-12-01T10:00:00Z', null, { note: 'x' }), ev('2026-12-02T10:00:00Z')],
       NOW,
@@ -126,7 +126,7 @@ describe('digest', () => {
 
 describe('summaryOf', () => {
   it('drops the entries and the per-day and per-gap statistics', () => {
-    const v = summaryOf(buildView(tracker(), [], [ev('2026-12-01T10:00:00Z'), ev('2026-12-03T10:00:00Z')], NOW, 0));
+    const v = summaryOf(buildView(tile(), [], [ev('2026-12-01T10:00:00Z'), ev('2026-12-03T10:00:00Z')], NOW, 0));
     expect(v.events).toEqual([]);
     expect(v.stats.gaps).toEqual([]);
     expect(v.stats.perDay.size).toBe(0);

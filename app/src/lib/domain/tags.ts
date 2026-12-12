@@ -1,4 +1,4 @@
-import type { Tracker } from '../types';
+import type { Tile } from '../types';
 
 export const MAX_TAG_LENGTH = 40;
 export const MAX_TAGS = 20;
@@ -16,11 +16,11 @@ export function normalizeTags(raw: readonly unknown[]): string[] {
 }
 
 /**
- * The tags of a tracker. `tags` is a JSON array; the legacy `grp` column mirrors its first tag.
+ * The tags of a tile. `tags` is a JSON array; the legacy `grp` column mirrors its first tag.
  * A row that was never tagged (`tags` null), or whose `grp` was changed alone by an older client,
  * reads as the single tag `grp`.
  */
-export function tagsOf(tr: Pick<Tracker, 'grp' | 'tags'>): string[] {
+export function tagsOf(tr: Pick<Tile, 'grp' | 'tags'>): string[] {
   let parsed: string[] | null = null;
   if (tr.tags) {
     try {

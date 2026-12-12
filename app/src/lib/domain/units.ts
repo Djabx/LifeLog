@@ -1,4 +1,4 @@
-/** Units that convert into each other (merging trackers whose measures use different units). */
+/** Units that convert into each other (merging tiles whose measures use different units). */
 
 /** Each family: unit → how many base units it makes. */
 const FAMILIES: Record<string, number>[] = [

@@ -21,9 +21,9 @@ async function setup() {
   const store = new Store(sql);
   const blobs = new MemoryBlobs();
   const atts = new Attachments(sql, blobs);
-  const tracker = store.saveTracker({ ...base, name: 'Course' }, []);
-  const event = store.saveEvent({ tracker_id: tracker.id });
-  return { sql, store, blobs, atts, tracker, event };
+  const tile = store.saveTile({ ...base, name: 'Course' }, []);
+  const event = store.saveEvent({ tile_id: tile.id });
+  return { sql, store, blobs, atts, tile, event };
 }
 
 describe('Attachments', () => {
@@ -41,8 +41,8 @@ describe('Attachments', () => {
   });
 
   it('keeps one copy of the same content, and one row per entry', async () => {
-    const { atts, event, store, tracker, blobs } = await setup();
-    const other = store.saveEvent({ tracker_id: tracker.id });
+    const { atts, event, store, tile, blobs } = await setup();
+    const other = store.saveEvent({ tile_id: tile.id });
     const a = await atts.add(event.id, { name: 'a.jpg', mime: 'image/jpeg', bytes: bytes(9, 9) });
     const again = await atts.add(event.id, { name: 'renamed.jpg', mime: 'image/jpeg', bytes: bytes(9, 9) });
     expect(again.id).toBe(a.id);
@@ -135,13 +135,13 @@ describe('Attachments', () => {
 });
 
 describe('erasing for good', () => {
-  it('drops the files of an entry erased from the trash, and of a whole tracker', async () => {
+  it('drops the files of an entry erased from the trash, and of a whole tile', async () => {
     const blobs = new MemoryBlobs();
     const api = createApi(await sqlite3(), await memorySql(), true, null, blobs);
-    const t1 = api.saveTracker({ ...base, name: 'One' }, []);
-    const t2 = api.saveTracker({ ...base, name: 'Two' }, []);
-    const e1 = api.saveEvent({ tracker_id: t1.id });
-    const e2 = api.saveEvent({ tracker_id: t2.id });
+    const t1 = api.saveTile({ ...base, name: 'One' }, []);
+    const t2 = api.saveTile({ ...base, name: 'Two' }, []);
+    const e1 = api.saveEvent({ tile_id: t1.id });
+    const e2 = api.saveEvent({ tile_id: t2.id });
     const a1 = await api.addAttachment(e1.id, { name: 'a', mime: '', bytes: bytes(1) });
     await api.addAttachment(e2.id, { name: 'b', mime: '', bytes: bytes(2) });
     expect(await blobs.list()).toHaveLength(2);
@@ -152,8 +152,8 @@ describe('erasing for good', () => {
     expect(api.listAttachments(e1.id)).toEqual([]);
     expect(await api.readAttachment(a1.id)).toBeNull();
     expect(await blobs.list()).toHaveLength(1);
-    api.deleteTracker(t2.id);
-    await api.purgeTracker(t2.id);
+    api.deleteTile(t2.id);
+    await api.purgeTile(t2.id);
     expect(await blobs.list()).toEqual([]);
     expect(api.attachmentUsage()).toEqual({ used: 0, cap: DEFAULT_CAP });
   });
@@ -161,18 +161,18 @@ describe('erasing for good', () => {
   it('drops the files when emptying the trash or merging an erasure', async () => {
     const blobs = new MemoryBlobs();
     const api = createApi(await sqlite3(), await memorySql(), true, null, blobs);
-    const t = api.saveTracker({ ...base, name: 'One' }, []);
-    const e = api.saveEvent({ tracker_id: t.id });
+    const t = api.saveTile({ ...base, name: 'One' }, []);
+    const e = api.saveEvent({ tile_id: t.id });
     await api.addAttachment(e.id, { name: 'a', mime: '', bytes: bytes(1) });
     api.deleteEvent(e.id);
     await api.emptyTrash();
     expect(await blobs.list()).toEqual([]);
 
-    const e2 = api.saveEvent({ tracker_id: t.id });
+    const e2 = api.saveEvent({ tile_id: t.id });
     await api.addAttachment(e2.id, { name: 'b', mime: '', bytes: bytes(2) });
     await api.merge({
-      tracker: [],
-      tracker_field: [],
+      tile: [],
+      tile_field: [],
       event: [],
       purge: [{ id: e2.id, tbl: 'event', updated_at: '9999-01-01T00:00:00.000Z-0000-x', device_id: 'x' }],
     });

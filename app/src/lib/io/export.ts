@@ -5,7 +5,7 @@ import { exportBackup } from './backup';
 
 /**
  * A way to take data out of LifeLog. Adding one is adding an entry to `EXPORT_FORMATS`: the buttons of
- * Settings and of Organize are built from the list. `only` limits the file to these trackers (their
+ * Settings and of Organize are built from the list. `only` limits the file to these tiles (their
  * live entries and files), so a partial export carries nothing that was deleted.
  */
 export interface ExportFormat {

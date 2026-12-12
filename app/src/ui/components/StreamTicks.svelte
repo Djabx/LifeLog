@@ -2,7 +2,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import type { Key } from '../../lib/i18n/fr';
   import type { Stream } from '../../lib/connectors/manifest';
-  import { trackerName } from '../../lib/account-names';
+  import { tileName } from '../../lib/account-names';
 
   /**
    * The streams of a source, as the same ticks whatever the source (Steam, GitHub, a calendar…):
@@ -43,7 +43,7 @@
       />
       <span aria-hidden="true">{st.icon}</span>
       <span>{t(st.name as Key)}</span>
-      {#if to}<span class="small muted">→ {trackerName(to)}</span>{/if}
+      {#if to}<span class="small muted">→ {tileName(to)}</span>{/if}
     </label>
   {/each}
 </fieldset>

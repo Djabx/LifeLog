@@ -4,7 +4,7 @@ import { memorySql } from '../../test/sqlite';
 
 async function setup() {
   const s = new Store(await memorySql());
-  const t = s.saveTracker(
+  const t = s.saveTile(
     {
       name: 'Run',
       icon: '🏃',
@@ -27,9 +27,9 @@ async function setup() {
 describe('entries that are the same fact', () => {
   it('shows one entry whose measures are completed by the other, the primary winning', async () => {
     const { s, t, km, kcal } = await setup();
-    const a = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T08:00:00Z', measures: { [km.id]: 10 } });
+    const a = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:00:00Z', measures: { [km.id]: 10 } });
     const b = s.saveEvent({
-      tracker_id: t.id,
+      tile_id: t.id,
       occurred_at: '2026-01-01T08:02:00Z',
       measures: { [km.id]: 9.8, [kcal.id]: 600 },
     });
@@ -44,12 +44,12 @@ describe('entries that are the same fact', () => {
 
   it('counts the fact once on the tile', async () => {
     const { s, t } = await setup();
-    const a = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T08:00:00Z' });
-    const b = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T08:01:00Z' });
+    const a = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:00:00Z' });
+    const b = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:01:00Z' });
     const now = Date.parse('2026-01-02T00:00:00Z');
-    const before = s.summaries(now).find((x) => x.tracker.id === t.id)!;
+    const before = s.summaries(now).find((x) => x.tile.id === t.id)!;
     s.linkEvents(a.id, b.id);
-    const after = s.summaries(now).find((x) => x.tracker.id === t.id)!;
+    const after = s.summaries(now).find((x) => x.tile.id === t.id)!;
     expect(before.stats.count).toBe(2);
     expect(after.stats.count).toBe(1);
   });
@@ -57,7 +57,7 @@ describe('entries that are the same fact', () => {
   it('keeps trees flat and lets an entry leave', async () => {
     const { s, t } = await setup();
     const [a, b, c] = ['08', '09', '10'].map((h) =>
-      s.saveEvent({ tracker_id: t.id, occurred_at: `2026-01-01T${h}:00:00Z` }),
+      s.saveEvent({ tile_id: t.id, occurred_at: `2026-01-01T${h}:00:00Z` }),
     );
     s.linkEvents(b.id, c.id);
     s.linkEvents(a.id, b.id); // b already has c: c follows to a
@@ -73,9 +73,9 @@ describe('entries that are the same fact', () => {
     expect(() => s.linkEvents(a.id, a.id)).toThrow();
   });
 
-  it('refuses entries of two trackers and suggests close ones', async () => {
+  it('refuses entries of two tiles and suggests close ones', async () => {
     const { s, t } = await setup();
-    const u = s.saveTracker(
+    const u = s.saveTile(
       {
         name: 'Other',
         icon: '⭐',
@@ -88,10 +88,10 @@ describe('entries that are the same fact', () => {
       },
       [],
     );
-    const a = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T08:00:00Z' });
-    const near = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T09:00:00Z' });
-    s.saveEvent({ tracker_id: t.id, occurred_at: '2026-02-01T09:00:00Z' });
-    const other = s.saveEvent({ tracker_id: u.id, occurred_at: '2026-01-01T08:05:00Z' });
+    const a = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:00:00Z' });
+    const near = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T09:00:00Z' });
+    s.saveEvent({ tile_id: t.id, occurred_at: '2026-02-01T09:00:00Z' });
+    const other = s.saveEvent({ tile_id: u.id, occurred_at: '2026-01-01T08:05:00Z' });
     expect(() => s.linkEvents(a.id, other.id)).toThrow();
     expect(s.linkCandidates(a.id).map((e) => e.id)).toEqual([near.id]);
     s.linkEvents(a.id, near.id);
@@ -100,8 +100,8 @@ describe('entries that are the same fact', () => {
 
   it('shows the other entry again when the primary one is deleted', async () => {
     const { s, t } = await setup();
-    const a = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T08:00:00Z' });
-    const b = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T08:01:00Z' });
+    const a = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:00:00Z' });
+    const b = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:01:00Z' });
     s.linkEvents(a.id, b.id);
     s.deleteEvent(a.id);
     expect(s.listEvents(t.id).map((e) => e.id)).toEqual([b.id]);
@@ -113,18 +113,18 @@ describe('entries that are the same fact', () => {
 describe('same fact, edge cases', () => {
   it('keeps every entry visible when two devices linked in opposite ways', async () => {
     const { s, t } = await setup();
-    const a = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T08:00:00Z' });
-    const b = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T08:01:00Z' });
+    const a = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:00:00Z' });
+    const b = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:01:00Z' });
     s.linkEvents(a.id, b.id);
     const row = { ...s.getEvent(a.id)!, same_as: b.id, updated_at: '9999-01-01T00:00:00.000Z-0000-zz' };
     s.merge({ event: [row as never] } as never);
     expect(s.listEvents(t.id)).toHaveLength(2);
   });
 
-  it('folds in the paged list and a tile only for its own tracker, and ignores unlinking a deleted entry', async () => {
+  it('folds in the paged list and a tile only for its own tile, and ignores unlinking a deleted entry', async () => {
     const { s, t, km, kcal } = await setup();
-    const a = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T08:00:00Z', measures: { [km.id]: 1 } });
-    const b = s.saveEvent({ tracker_id: t.id, occurred_at: '2026-01-01T08:01:00Z', measures: { [kcal.id]: 5 } });
+    const a = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:00:00Z', measures: { [km.id]: 1 } });
+    const b = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:01:00Z', measures: { [kcal.id]: 5 } });
     s.linkEvents(a.id, b.id);
     s.deleteEvent(b.id);
     s.unlinkEvent(b.id);

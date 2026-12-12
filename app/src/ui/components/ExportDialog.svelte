@@ -2,7 +2,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { EXPORT_FORMATS, type ExportKind } from '../../lib/io/export';
 
-  /** Format choice for exporting the selected trackers only. */
+  /** Format choice for exporting the selected tiles only. */
   let { total, onpick, onclose }: { total: number; onpick: (kind: ExportKind) => void; onclose: () => void } = $props();
   let dialog = $state<HTMLDialogElement>();
   $effect(() => {

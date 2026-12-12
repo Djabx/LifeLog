@@ -1,4 +1,4 @@
-/** The screens of a connector described by its manifest alone (Steam): the links of a tracker, the accounts, adding one. */
+/** The screens of a connector described by its manifest alone (Steam): the links of a tile, the accounts, adding one. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
@@ -7,7 +7,7 @@ import ConnectorAccounts from '../components/ConnectorAccounts.svelte';
 import ExternalAccounts from '../components/ExternalAccounts.svelte';
 import { sync } from '../../lib/sync/sync.svelte';
 import { app, toasts } from '../../lib/state.svelte';
-import type { Tracker } from '../../lib/types';
+import type { Tile } from '../../lib/types';
 import { FakeServer, json } from '../../test/server';
 import { rawApi, resetDb } from '../../test/db';
 
@@ -16,7 +16,7 @@ let sent: { method: string; path: string; body: unknown }[];
 
 const link = (over: object = {}) => ({
   id: 'l1',
-  tracker_id: 't1',
+  tile_id: 't1',
   account_id: 'a1',
   connector: 'steam',
   settings: { what: 'achievements' },
@@ -46,24 +46,24 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  app.trackers = [];
+  app.tiles = [];
   sync.mode = 'solo';
   sync.user = null;
 });
 
-const tracker = { id: 't1' } as Tracker;
+const tile = { id: 't1' } as Tile;
 
 describe('ConnectorLinks', () => {
   it('asks for an account first when there is none', async () => {
     accounts = [];
-    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
+    render(ConnectorLinks, { props: { connector: 'steam', tile } });
     expect(await screen.findByText('Add a Steam account first, in the settings.')).toBeInTheDocument();
   });
 
   it('links an account with the settings of the manifest', async () => {
     const user = userEvent.setup();
     const linked = vi.fn();
-    render(ConnectorLinks, { props: { connector: 'steam', tracker, onlinked: linked } });
+    render(ConnectorLinks, { props: { connector: 'steam', tile, onlinked: linked } });
     await user.click(await screen.findByRole('button', { name: /Link an account/ }));
     // The stream is picked; the setting it fixes is not asked again.
     expect(screen.queryByRole('button', { name: /Time played/ })).toBeNull();
@@ -75,20 +75,20 @@ describe('ConnectorLinks', () => {
       {
         method: 'POST',
         path: '/api/v1/connectors/steam/links',
-        body: { account_id: 'a1', tracker_id: 't1', settings: { what: 'playtime', title_filter: 'portal' } },
+        body: { account_id: 'a1', tile_id: 't1', settings: { what: 'playtime', title_filter: 'portal' } },
       },
     ]);
   });
 
-  it('shows the links of the tracker, changes their settings and unlinks them', async () => {
+  it('shows the links of the tile, changes their settings and unlinks them', async () => {
     (accounts[0] as { links: object[] }).links = [
       link({ settings: { what: 'playtime', title_filter: 'portal' } }),
-      link({ id: 'l2', tracker_id: 'other' }),
+      link({ id: 'l2', tile_id: 'other' }),
     ];
     vi.stubGlobal('confirm', () => true);
     const user = userEvent.setup();
-    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
-    // Only this tracker's link, worded by the manifest.
+    render(ConnectorLinks, { props: { connector: 'steam', tile } });
+    // Only this tile's link, worded by the manifest.
     expect(await screen.findByText('Time played · Only games whose name contains… portal')).toBeInTheDocument();
     expect(screen.getAllByText('Gabe')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: /Settings/ }));
@@ -113,7 +113,7 @@ describe('ConnectorLinks', () => {
         ? json({ error: 'boom' }, 500)
         : undefined,
     );
-    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
+    render(ConnectorLinks, { props: { connector: 'steam', tile } });
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.queryByText('Add a Steam account first, in the settings.')).toBeNull();
   });
@@ -122,7 +122,7 @@ describe('ConnectorLinks', () => {
     (accounts[0] as { links: object[] }).links = [link()];
     vi.stubGlobal('confirm', () => false);
     const user = userEvent.setup();
-    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
+    render(ConnectorLinks, { props: { connector: 'steam', tile } });
     await user.click(await screen.findByRole('button', { name: /Unlink/ }));
     expect(sent).toEqual([]);
     vi.unstubAllGlobals();
@@ -131,7 +131,7 @@ describe('ConnectorLinks', () => {
   it('says it needs a server in standalone mode', () => {
     sync.mode = 'solo';
     sync.user = null;
-    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
+    render(ConnectorLinks, { props: { connector: 'steam', tile } });
     expect(screen.getByText(/read by the server/)).toBeInTheDocument();
   });
 });
@@ -142,7 +142,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     (accounts[0] as Record<string, unknown>).last_sync_at = '2026-12-11T10:00:00.000Z';
     (accounts[0] as Record<string, unknown>).stats = { games: 12, links: 1, added: 5, erased: 0 };
     const { unmount } = render(ConnectorAccounts, {});
-    expect(await screen.findByText(/12 games read, 1 tracker\(s\) linked, 5 entries added/)).toBeInTheDocument();
+    expect(await screen.findByText(/12 games read, 1 tile\(s\) linked, 5 entries added/)).toBeInTheDocument();
     unmount();
     (accounts[0] as Record<string, unknown>).last_error = JSON.stringify({
       code: 'steam.private',
@@ -154,9 +154,9 @@ describe('Settings: accounts of a connector described by its manifest', () => {
   });
 
   it('names a trashed counter and sends to the trash instead of a missing page', async () => {
-    (accounts[0] as Record<string, unknown>).links = [link({ tracker_id: 't9' })];
-    app.trackers = [];
-    app.deleted = [{ id: 't9', name: 'Games', icon: null, event_count: 0 } as Tracker & { event_count: number }];
+    (accounts[0] as Record<string, unknown>).links = [link({ tile_id: 't9' })];
+    app.tiles = [];
+    app.deleted = [{ id: 't9', name: 'Games', icon: null, event_count: 0 } as Tile & { event_count: number }];
     render(ConnectorAccounts, {});
     const chip = await screen.findByRole('button', { name: /Games \(trash\)/ });
     expect(screen.queryByText('t9')).toBeNull();
@@ -172,8 +172,8 @@ describe('Settings: accounts of a connector described by its manifest', () => {
   };
 
   it('lists the streams of the source, ticked when a counter is fed', async () => {
-    (accounts[0] as Record<string, unknown>).links = [link({ tracker_id: 't9', settings: { what: 'playtime' } })];
-    app.trackers = [{ id: 't9', name: 'Games', icon: '🎮', archived_at: null } as Tracker];
+    (accounts[0] as Record<string, unknown>).links = [link({ tile_id: 't9', settings: { what: 'playtime' } })];
+    app.tiles = [{ id: 't9', name: 'Games', icon: '🎮', archived_at: null } as Tile];
     const user = userEvent.setup();
     render(ConnectorAccounts, {});
     await open(user);
@@ -189,13 +189,13 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     await open(user);
     await user.click(screen.getByRole('checkbox', { name: /Steam playtime/ }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    const [made] = api.listTrackers().filter((x) => x.name === 'Steam playtime');
+    const [made] = api.listTiles().filter((x) => x.name === 'Steam playtime');
     expect(made.icon).toBe('⏱️');
     expect(api.listFields(made.id).map((f) => [f.name, f.unit])).toEqual([['Minutes', 'min']]);
     expect(sent[0]).toMatchObject({
       method: 'POST',
       path: '/api/v1/connectors/steam/links',
-      body: { account_id: 'a1', tracker_id: made.id, settings: { what: 'playtime' } },
+      body: { account_id: 'a1', tile_id: made.id, settings: { what: 'playtime' } },
     });
   });
 
@@ -206,7 +206,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     await open(user);
     await user.click(ticks()[0]);
     await waitFor(() => expect(sent).toHaveLength(1));
-    const [made] = api.listTrackers().filter((x) => x.name === 'Steam achievements');
+    const [made] = api.listTiles().filter((x) => x.name === 'Steam achievements');
     expect(api.listFields(made.id)).toHaveLength(0);
     expect(sent[0].body).toMatchObject({ settings: { what: 'achievements' } });
   });
@@ -223,12 +223,12 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     await waitFor(() => expect(toasts.list.some((x) => x.text === 'nope')).toBe(true));
     await user.click(ticks()[0]);
     await waitFor(() => expect(toasts.list.filter((x) => x.text === 'nope')).toHaveLength(2));
-    expect(api.listTrackers().filter((x) => x.name === 'Steam achievements')).toHaveLength(1);
+    expect(api.listTiles().filter((x) => x.name === 'Steam achievements')).toHaveLength(1);
   });
 
   it('unticking stops feeding the counter, after a confirmation, and keeps it', async () => {
-    (accounts[0] as Record<string, unknown>).links = [link({ tracker_id: 't9', settings: { what: 'achievements' } })];
-    app.trackers = [{ id: 't9', name: 'Games', icon: null, archived_at: null } as Tracker];
+    (accounts[0] as Record<string, unknown>).links = [link({ tile_id: 't9', settings: { what: 'achievements' } })];
+    app.tiles = [{ id: 't9', name: 'Games', icon: null, archived_at: null } as Tile];
     const user = userEvent.setup();
     vi.stubGlobal('confirm', () => false);
     render(ConnectorAccounts, {});
@@ -241,7 +241,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     await user.click(screen.getByRole('checkbox', { name: /Steam achievements/ }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ method: 'DELETE', path: '/api/v1/connectors/steam/links/l1' });
-    expect(app.trackers.map((x) => x.id)).toContain('t9');
+    expect(app.tiles.map((x) => x.id)).toContain('t9');
   });
 
   it('lists the accounts, reads one now and removes one', async () => {
@@ -291,7 +291,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
 describe('ConnectorForm placeholders', () => {
   it('words a placeholder from its i18n key, and keeps a literal one as it is', async () => {
     const user = userEvent.setup();
-    render(ConnectorLinks, { props: { connector: 'steam', tracker } });
+    render(ConnectorLinks, { props: { connector: 'steam', tile } });
     await user.click(await screen.findByRole('button', { name: /Link an account/ }));
     expect(screen.getByPlaceholderText('Leave empty for every game')).toBeInTheDocument();
   });

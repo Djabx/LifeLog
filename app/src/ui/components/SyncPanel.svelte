@@ -15,7 +15,7 @@
     id: string;
     name: string;
     scope: 'webhook' | 'events:write' | 'export:read';
-    tracker_id: string | null;
+    tile_id: string | null;
     created_at: string;
     last_used_at: string | null;
   }
@@ -62,10 +62,10 @@
   async function createToken(e: SubmitEvent) {
     e.preventDefault();
     await run(async () => {
-      await syncNow(); // the tracker must exist on the server side
+      await syncNow(); // the tile must exist on the server side
       const r = await api<{ secret: string; webhook_url: string | null }>('/api/v1/tokens', {
         method: 'POST',
-        json: { name: newName, scope: newScope, tracker_id: null },
+        json: { name: newName, scope: newScope, tile_id: null },
       });
       created = r;
       newName = '';
@@ -89,7 +89,7 @@
     });
   }
 
-  const trackerName = (id: string | null) => app.trackers.find((x) => x.id === id)?.name ?? id ?? '';
+  const tileName = (id: string | null) => app.tiles.find((x) => x.id === id)?.name ?? id ?? '';
   const scopeLabel = (s: TokenInfo['scope']) =>
     t(
       s === 'webhook'
@@ -222,10 +222,10 @@
           {@const health = hookHealth(h)}
           <li class="row" style="padding:8px 0">
             <span class="grow">
-              <strong>{h.name}</strong> · {t(formatKey(h.format))} · {trackerName(h.tracker_id)}<br />
+              <strong>{h.name}</strong> · {t(formatKey(h.format))} · {tileName(h.tile_id)}<br />
               <span class="small muted">{t(`out.health.${health}`)}</span>
             </span>
-            <button class="btn small" onclick={() => go(`t/${h.tracker_id}/edit?fold=webhook`)}>
+            <button class="btn small" onclick={() => go(`t/${h.tile_id}/edit?fold=webhook`)}>
               ✏️ {t('out.open')}
             </button>
           </li>
@@ -242,9 +242,7 @@
         {#each tokens as tk (tk.id)}
           <li class="row" style="padding:8px 0">
             <span class="grow">
-              <strong>{tk.name}</strong> · {scopeLabel(tk.scope)}{tk.tracker_id
-                ? ` · ${trackerName(tk.tracker_id)}`
-                : ''}<br />
+              <strong>{tk.name}</strong> · {scopeLabel(tk.scope)}{tk.tile_id ? ` · ${tileName(tk.tile_id)}` : ''}<br />
               <span class="small muted">
                 {tk.last_used_at
                   ? t('sync.token.lastUsed', { when: fmtDateTime(tk.last_used_at) })

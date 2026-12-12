@@ -30,8 +30,8 @@ async function sync(from: Awaited<ReturnType<typeof device>>, to: Awaited<Return
 async function arrange() {
   const a = await device();
   const b = await device();
-  const t = a.api.saveTracker({ ...base, name: 'Course' }, []);
-  const e = a.api.saveEvent({ tracker_id: t.id });
+  const t = a.api.saveTile({ ...base, name: 'Course' }, []);
+  const e = a.api.saveEvent({ tile_id: t.id });
   const att = await a.api.addAttachment(e.id, { name: 'run.gpx', mime: 'application/gpx+xml', bytes: bytes(1, 2, 3) });
   await sync(a, b);
   return { a, b, t, e, att };
@@ -75,8 +75,8 @@ describe('attachments in the sync', () => {
     const { a, b, att } = await arrange();
     const row = a.api.changesSince('').attachment![0];
     const sum = await b.api.merge({
-      tracker: [],
-      tracker_field: [],
+      tile: [],
+      tile_field: [],
       event: [],
       attachment: [
         { ...row, id: 'x1', event_id: 'nope' },
@@ -91,11 +91,11 @@ describe('attachments in the sync', () => {
     // A newer version of the row replaces it.
     const next = { ...row, name: 'renamed.gpx', updated_at: '9999999999999-0000-z' };
     expect(
-      (await b.api.merge({ tracker: [], tracker_field: [], event: [], attachment: [next] })).byTable.attachment,
+      (await b.api.merge({ tile: [], tile_field: [], event: [], attachment: [next] })).byTable.attachment,
     ).toMatchObject({ updated: 1 });
     expect(b.api.listAttachments(String(row.event_id))[0].name).toBe('renamed.gpx');
     // Rows with nothing but nonsense are ignored without a throw.
-    await b.api.merge({ tracker: [], tracker_field: [], event: [], attachment: [null as never] });
+    await b.api.merge({ tile: [], tile_field: [], event: [], attachment: [null as never] });
     expect(att.id).toBeTruthy();
   });
 
@@ -109,8 +109,8 @@ describe('attachments in the sync', () => {
     expect(b.api.listAttachments(e.id)).toEqual([]);
     // And the row does not come back from a device that still has it.
     const stale = {
-      tracker: [],
-      tracker_field: [],
+      tile: [],
+      tile_field: [],
       event: [],
       attachment: [{ ...att, updated_at: '9999999999999-0000-z' }],
     };
@@ -144,7 +144,7 @@ describe('attachments in the sync', () => {
     expect([...(await a.api.readBlob(sha))!]).toEqual([1, 2, 3]);
     a.api.markUploaded(sha);
     expect(a.api.pendingUploads()).toEqual([]);
-    const other = a.api.saveEvent({ tracker_id: t.id });
+    const other = a.api.saveEvent({ tile_id: t.id });
     await a.api.addAttachment(other.id, { name: 'copy.gpx', mime: '', bytes: bytes(1, 2, 3) });
     expect(a.api.pendingUploads()).toEqual([]);
     expect(e.id).toBeTruthy();
@@ -163,7 +163,7 @@ describe('attachments in the sync', () => {
     const sql = await memorySql();
     // A database as the previous version left it.
     sql.exec(
-      `CREATE TABLE purge (id TEXT PRIMARY KEY, tbl TEXT NOT NULL CHECK (tbl IN ('tracker','tracker_field','event')), updated_at TEXT NOT NULL, device_id TEXT NOT NULL)`,
+      `CREATE TABLE purge (id TEXT PRIMARY KEY, tbl TEXT NOT NULL CHECK (tbl IN ('tile','tile_field','event')), updated_at TEXT NOT NULL, device_id TEXT NOT NULL)`,
     );
     sql.exec(
       `CREATE TABLE attachment (id TEXT PRIMARY KEY, event_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, thumb TEXT, created_at TEXT NOT NULL)`,

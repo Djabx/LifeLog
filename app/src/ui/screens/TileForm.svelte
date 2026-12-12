@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createFolds } from '../../lib/folds.svelte';
-  import { app, clock, trackerEvents, viewOf } from '../../lib/state.svelte';
+  import { app, clock, tileEvents, viewOf } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
   import { tagNames } from '../../lib/domain/groups';
   import { tagsOf } from '../../lib/domain/tags';
@@ -12,14 +12,14 @@
   import EmojiPicker from '../components/EmojiPicker.svelte';
   import Fold from '../components/Fold.svelte';
   import DisplayPicker from '../components/DisplayPicker.svelte';
-  import TrackerCard from '../components/TrackerCard.svelte';
+  import TileCard from '../components/TileCard.svelte';
   import { displayFlags, formatDisplay, parseDisplay, type Display } from '../../lib/domain/display';
   import { displayLabel } from '../../lib/figure';
   import UnitInput from '../components/UnitInput.svelte';
   import CalendarLink from '@connectors/calendar/app/CalendarLink.svelte';
-  import TrackerWebhooks from '../components/TrackerWebhooks.svelte';
-  import TrackerOutHooks from '../components/TrackerOutHooks.svelte';
-  import TrackerForges from '../components/TrackerForges.svelte';
+  import TileWebhooks from '../components/TileWebhooks.svelte';
+  import TileOutHooks from '../components/TileOutHooks.svelte';
+  import TileForges from '../components/TileForges.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { readSource } from '@connectors/calendar/app/ics';
@@ -28,14 +28,14 @@
   import ConnectorLinks from '../components/ConnectorLinks.svelte';
   import { lookOf } from '../../lib/sources.svelte';
   import { toast } from '../../lib/state.svelte';
-  import type { DisplayMode, GoalKind, Period, Polarity, TileSize, Tracker, TrackerField } from '../../lib/types';
+  import type { DisplayMode, GoalKind, Period, Polarity, TileSize, Tile, TileField } from '../../lib/types';
   import { TILE_SIZES, tileSize } from '../../lib/domain/tile';
   import { achievementsEnabled } from '../../lib/domain/achievements';
 
   let { id = null, template = null }: { id?: string | null; template?: string | null } = $props();
 
   // svelte-ignore state_referenced_locally
-  const existing = id ? (app.trackers.find((x) => x.id === id) ?? app.archived.find((x) => x.id === id) ?? null) : null;
+  const existing = id ? (app.tiles.find((x) => x.id === id) ?? app.archived.find((x) => x.id === id) ?? null) : null;
   // svelte-ignore state_referenced_locally
   const tpl = template ? TEMPLATES.find((x) => x.id === template) : undefined;
 
@@ -51,7 +51,7 @@
   );
   /** Periods with a start and an end (sleep, fasting), rather than instant events. */
   let span = $state<boolean>(!!(existing?.span ?? tpl?.span));
-  /** The goal of a span tracker is a length, entered in hours and stored in minutes. */
+  /** The goal of a span tile is a length, entered in hours and stored in minutes. */
   // svelte-ignore state_referenced_locally
   let goalHours = $state<number>(span ? (existing?.goal_count ?? tpl?.goal?.count ?? 420) / 60 : 7);
   let goalKind = $state<GoalKind | ''>(existing?.goal_kind ?? tpl?.goal?.kind ?? '');
@@ -60,13 +60,11 @@
   // svelte-ignore state_referenced_locally
   let fields = $state(
     existing
-      ? app.fields
-          .filter((f) => f.tracker_id === existing.id)
-          .map((f) => ({ id: f.id, name: f.name, unit: f.unit ?? '' }))
+      ? app.fields.filter((f) => f.tile_id === existing.id).map((f) => ({ id: f.id, name: f.name, unit: f.unit ?? '' }))
       : // New measures get their id now, so that the tile can already show one of them.
         (tpl?.fields ?? []).map((f) => ({ id: uuidv7(), name: t(f.name), unit: f.unit })),
   );
-  /** Trophies: null = by type (disabled for a neutral tracker). */
+  /** Trophies: null = by type (disabled for a neutral tile). */
   let trophies = $state<number | null>(existing?.achievements ?? tpl?.achievements ?? null);
   const trophiesOn = $derived(achievementsEnabled({ achievements: trophies, polarity }));
   /** Tile size: null = automatic. */
@@ -74,10 +72,10 @@
 
   // svelte-ignore state_referenced_locally
   let hideLog = $state(existing?.hide_log === 1);
-  // ---------- the tracker as it would be saved, for the preview and the display choice ----------
+  // ---------- the tile as it would be saved, for the preview and the display choice ----------
   const goalTotal = $derived(goalKind ? (span ? Math.round(goalHours * 60) : goalCount) : null);
   // svelte-ignore state_referenced_locally
-  const draft: Tracker = $derived({
+  const draft: Tile = $derived({
     ...(existing ?? {
       id: 'new',
       sort_order: 0,
@@ -101,12 +99,12 @@
     display: formatDisplay(display),
     hide_log: hideLog ? 1 : null,
   });
-  const draftFields: TrackerField[] = $derived(
+  const draftFields: TileField[] = $derived(
     fields
       .filter((f) => f.name.trim())
       .map((f, i) => ({
         id: f.id,
-        tracker_id: draft.id,
+        tile_id: draft.id,
         name: f.name.trim(),
         unit: f.unit || null,
         sort_order: i,
@@ -116,7 +114,7 @@
         device_id: '',
       })),
   );
-  const entries = trackerEvents(() => existing?.id);
+  const entries = tileEvents(() => existing?.id);
   const preview = $derived(viewOf(draft, clock.now, draftFields, undefined, entries.events));
   /** The choice, while it still makes sense (a removed goal or measure falls back to Auto). */
   const chosen = $derived(display && formatDisplay(preview.display) === formatDisplay(display) ? display : null);
@@ -158,11 +156,11 @@
     }),
   );
 
-  /** Calendars feeding this tracker: linked on the server, or seen on imported events. */
+  /** Calendars feeding this tile: linked on the server, or seen on imported events. */
   let linkedFeeds = $state<string[]>([]);
   let calLink = $state<ReturnType<typeof CalendarLink>>();
-  /** This tracker's own trash: its events deleted one by one. */
-  const trashed = $derived(existing ? app.deletedEvents.filter((e) => e.tracker_id === existing.id) : []);
+  /** This tile's own trash: its events deleted one by one. */
+  const trashed = $derived(existing ? app.deletedEvents.filter((e) => e.tile_id === existing.id) : []);
   async function emptyOwnTrash() {
     if (!existing || !confirm(t('form.trash.emptyConfirm', { n: trashed.length, name: existing.name }))) return;
     await db.write('emptyTrash', existing.id);
@@ -179,7 +177,7 @@
   });
 
   let forgeNames = $state<string[]>([]);
-  /** What the imports and readers brought to this tracker: entries and last arrival, per kind of source. */
+  /** What the imports and readers brought to this tile: entries and last arrival, per kind of source. */
   const brought = $derived.by(() => {
     const by: Record<string, { n: number; last: string }> = {};
     if (existing)
@@ -200,7 +198,7 @@
   const healthCount = $derived(brought.health?.n ?? 0);
   /** The sources that bring entries from outside and have a button here (declared in their manifest). */
   const BROUGHT = sourceButtons().map((m) => ({ key: m.id, icon: m.icon, label: m.origin as 'health.origin' }));
-  /** External data: the calendars and forge accounts that feed the tracker. */
+  /** External data: the calendars and forge accounts that feed the tile. */
   const sumSources = $derived.by(() => {
     const cal = sumCalendar === t('calendar.sum.none') ? '' : t('sources.sum.calendar', { names: sumCalendar });
     const forges = forgeNames.length ? t('sources.sum.commits', { names: forgeNames.join(', ') }) : '';
@@ -214,7 +212,7 @@
   );
   const togglePanel = (p: NonNullable<typeof panel>) => (panel = panel === p ? null : p);
   const calLinked = $derived(sumCalendar !== t('calendar.sum.none'));
-  /** Every source button, in the order they show: what the tracker reads (calendars, forges) and what it was brought. */
+  /** Every source button, in the order they show: what the tile reads (calendars, forges) and what it was brought. */
   const SOURCES = $derived([
     { key: 'calendar', icon: '📆', label: t('sources.calendar'), on: calLinked || !!brought.calendar },
     { key: 'forges', icon: '🧑‍💻', label: t('sources.commits'), on: forgeNames.length > 0 || !!brought.forges },
@@ -273,7 +271,7 @@
     busy = true;
     try {
       const tr = await db.write(
-        'saveTracker',
+        'saveTile',
         {
           id: existing?.id,
           name,
@@ -319,10 +317,10 @@
   async function remove() {
     if (!existing || !confirm(t('form.deleteConfirm', { name: existing.name }))) return;
     const { id, name } = existing;
-    await db.write('deleteTracker', id);
+    await db.write('deleteTile', id);
     toast(
       t('form.deleted', { name }),
-      { icon: '🗑️', action: { label: t('common.undo'), run: () => void db.write('restoreTracker', id) } },
+      { icon: '🗑️', action: { label: t('common.undo'), run: () => void db.write('restoreTile', id) } },
       8000,
     );
     replace('');
@@ -373,7 +371,7 @@
     <form onsubmit={save}>
       <div class="preview {autoTile}" class:fixed={size} inert aria-hidden="true">
         <span class="label">{t('form.preview')}</span>
-        <div class="tile {size ?? autoTile}"><TrackerCard view={preview} now={clock.now} onlog={() => {}} /></div>
+        <div class="tile {size ?? autoTile}"><TileCard view={preview} now={clock.now} onlog={() => {}} /></div>
       </div>
 
       <div class="folds">
@@ -384,7 +382,7 @@
           </label>
           <div class="field">
             <span>{t('form.tags')}</span>
-            <TagInput bind:value={tags} suggestions={tagNames(app.trackers)} />
+            <TagInput bind:value={tags} suggestions={tagNames(app.tiles)} />
             <span class="small muted">{t('form.tagsHelp')}</span>
           </div>
           <label class="toggle pin">
@@ -612,14 +610,14 @@
                 {#if b.key === 'calendar'}
                   <CalendarLink
                     bind:this={calLink}
-                    tracker={existing}
+                    tile={existing}
                     onfeeds={(names) => (linkedFeeds = names)}
                     onlinked={linked}
                   />
                 {:else if b.key === 'forges'}
-                  <TrackerForges tracker={existing} onnames={(names) => (forgeNames = names)} onlinked={linked} />
+                  <TileForges tile={existing} onnames={(names) => (forgeNames = names)} onlinked={linked} />
                 {:else if GENERIC.includes(b.key)}
-                  <ConnectorLinks connector={b.key} tracker={existing} onlinked={linked} />
+                  <ConnectorLinks connector={b.key} tile={existing} onlinked={linked} />
                 {:else if !brought[b.key]}
                   <p class="small muted">{t(`sources.${b.key}.none` as 'sources.health.none')}</p>
                 {/if}
@@ -633,10 +631,10 @@
         <Fold id="t-webhook" icon="🔗" color="#8e4ec6" title={t('hook.fold')} summary={sumHooks} {...fold('webhook')}>
           {#if existing}
             <h4 class="sub">📥 {t('hook.in')}</h4>
-            <TrackerWebhooks tracker={existing} {span} onnames={(names) => (hookNames = names)} />
+            <TileWebhooks tile={existing} {span} onnames={(names) => (hookNames = names)} />
             {#if sync.mode === 'server' && sync.user}
               <h4 class="sub">📤 {t('hook.out')}</h4>
-              <TrackerOutHooks tracker={existing} {span} onnames={(names) => (outNames = names)} />
+              <TileOutHooks tile={existing} {span} onnames={(names) => (outNames = names)} />
             {/if}
           {:else}
             <p class="small muted">{t('hook.saveFirst')}</p>
@@ -691,7 +689,7 @@
           >
             <p class="small muted">{t('form.trash.help')}</p>
             <div class="card trash">
-              <TrashEvents events={trashed} withTracker={false} />
+              <TrashEvents events={trashed} withTile={false} />
               <div class="trash-empty">
                 <button type="button" class="btn small danger" onclick={emptyOwnTrash}>
                   🔥 {t('settings.trash.empty')}
@@ -720,7 +718,7 @@
         <p class="small muted">{existing.archived_at ? t('form.unarchiveHelp') : t('form.archiveHelp')}</p>
       </div>
       <div class="action">
-        <button class="btn danger" onclick={remove}>🗑️ {t('form.deleteTracker')}</button>
+        <button class="btn danger" onclick={remove}>🗑️ {t('form.deleteTile')}</button>
         <p class="small muted">{t('form.deleteHelp')}</p>
       </div>
     </div>

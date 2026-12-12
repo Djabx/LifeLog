@@ -72,7 +72,7 @@ describe('ics', () => {
 
   it('imports a file again without duplicates, and keeps what the user wrote', async () => {
     const s = new Store(await memorySql());
-    const t = s.saveTracker({
+    const t = s.saveTile({
       name: 'Spectacles',
       icon: '🎭',
       color: null,
@@ -97,7 +97,7 @@ describe('ics', () => {
     });
     // The user rates « Muse » and writes a note: an edit in LifeLog keeps the calendar's link.
     const muse = s.listEvents(t.id).find((e) => e.note === 'Muse')!;
-    s.saveEvent({ id: muse.id, tracker_id: t.id, occurred_at: muse.occurred_at, note: 'Génial', measures: { f: 9 } });
+    s.saveEvent({ id: muse.id, tile_id: t.id, occurred_at: muse.occurred_at, note: 'Génial', measures: { f: 9 } });
     expect(s.getEvent(muse.id)!.source).toBe(muse.source);
 
     // Le Roi Lion moves, Muse is renamed.

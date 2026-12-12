@@ -92,7 +92,7 @@ impl Scanner {
     }
 }
 
-/// One entry before it reaches a tracker. `values` are keyed by slot id, in the order of the slots.
+/// One entry before it reaches a tile. `values` are keyed by slot id, in the order of the slots.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
     /// Stable text identifying the sample (the id is derived from it).

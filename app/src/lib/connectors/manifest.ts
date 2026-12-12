@@ -124,11 +124,11 @@ export interface Form {
   submit?: FormSubmit;
 }
 
-/** One kind of entries a source reads, and the tracker that holds them. */
+/** One kind of entries a source reads, and the tile that holds them. */
 export interface Stream {
   /** Stable id inside the connector. */
   key: string;
-  /** i18n key of the tracker's name; `fields[].name` are i18n keys too. */
+  /** i18n key of the tile's name; `fields[].name` are i18n keys too. */
   name: string;
   icon: string;
   group?: string | null;
@@ -161,11 +161,11 @@ export interface Manifest {
   source: { key: string; match: Match };
   /** i18n key of the line saying how the last reading went, filled with the figures the reader returned. */
   stats?: string;
-  /** Shown as a source button in a tracker's form when the tracker holds entries from it. */
-  tracker_button?: boolean;
-  /** What the source reads, one stream per kind of entries, with the tracker made for it (see `lib/connectors/streams.ts`). */
+  /** Shown as a source button in a tile's form when the tile holds entries from it. */
+  tile_button?: boolean;
+  /** What the source reads, one stream per kind of entries, with the tile made for it (see `lib/connectors/streams.ts`). */
   streams?: Stream[];
-  /** The tag given to the trackers holding this source's entries (null: none). */
+  /** The tag given to the tiles holding this source's entries (null: none). */
   tag: string | null;
   /** Two sources of one group seeing the same outing are merged; the higher rank keeps the entry. */
   dedupe: { group: string; rank: number } | null;
@@ -195,16 +195,16 @@ export function matches(m: Match, source: Record<string, unknown>): boolean {
 
 /**
  * Which connector wins when a source matches several (a malformed one): the order the entries were
- * recognised in before manifests, and the order of the source buttons in a tracker's form.
+ * recognised in before manifests, and the order of the source buttons in a tile's form.
  */
 export const PRIORITY = ['forge', 'health', 'strava', 'trace', 'lichess', 'steam', 'calendar'];
 const rank = (id: string) => PRIORITY.indexOf(id);
 const byPriority = (a: Manifest, b: Manifest) => rank(a.id) - rank(b.id);
 
-/** The sources that get a button in a tracker's form (next to the calendar and forge ones), in order. */
+/** The sources that get a button in a tile's form (next to the calendar and forge ones), in order. */
 export const sourceButtons = (): Manifest[] =>
   Object.values(MANIFESTS)
-    .filter((m) => m.tracker_button && m.origin)
+    .filter((m) => m.tile_button && m.origin)
     .sort(byPriority);
 
 /** The connectors whose accounts the server keeps for them from the manifest alone (see `accounts.rs`): one account form, one `settings` form per link. */

@@ -1,7 +1,7 @@
 //! Accounts of the connectors that are described by their manifest alone.
 //!
 //! A manifest (`connectors/<id>/manifest.json`) says what identifies an account and what is
-//! secret (`form`), and what can be chosen for each tracker the account feeds (`settings`). This
+//! secret (`form`), and what can be chosen for each tile the account feeds (`settings`). This
 //! module does the rest for every such connector: it checks what a request sends against those
 //! fields, keeps the secrets sealed with the server key, serves the routes
 //! (`/api/v1/connectors/{id}/accounts` and `/links`), reads each account on a schedule and keeps
@@ -45,7 +45,7 @@ pub struct Account {
     pub stats: Option<Value>,
 }
 
-/// An account feeding a tracker, with the `settings` of the manifest.
+/// An account feeding a tile, with the `settings` of the manifest.
 #[derive(Debug, Clone, Serialize)]
 pub struct Link {
     pub id: String,
@@ -53,7 +53,7 @@ pub struct Link {
     pub user_id: String,
     pub account_id: String,
     pub connector: String,
-    pub tracker_id: String,
+    pub tile_id: String,
     pub settings: Map<String, Value>,
     #[serde(skip)]
     pub state: Value,
@@ -79,7 +79,7 @@ pub trait Reader: Send + Sync + 'static {
         secrets: &Map<String, Value>,
     ) -> impl Future<Output = Result<Checked>> + Send;
 
-    /// Reads an account into the trackers it feeds. Returns the figures to show.
+    /// Reads an account into the tiles it feeds. Returns the figures to show.
     fn read(
         state: &AppState,
         account: &Account,
@@ -368,7 +368,7 @@ pub async fn links(
     ))
 }
 
-/// POST /api/v1/connectors/{id}/links — `{ account_id, tracker_id, settings }`: an account feeds a tracker.
+/// POST /api/v1/connectors/{id}/links — `{ account_id, tile_id, settings }`: an account feeds a tile.
 pub async fn add_link(
     State(state): State<AppState>,
     jar: CookieJar,
@@ -379,15 +379,15 @@ pub async fn add_link(
     let uid = require_user(&state, &jar).await?;
     let text = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let acc = owned(&state, &uid, &connector, &text("account_id")).await?;
-    let tracker = text("tracker_id");
-    if !state.db.tracker_exists(&uid, &tracker).await? {
-        return Err(Coded::new("tracker.unknown", "unknown tracker (sync first)").into());
+    let tile = text("tile_id");
+    if !state.db.tile_exists(&uid, &tile).await? {
+        return Err(Coded::new("tile.unknown", "unknown tile (sync first)").into());
     }
     let settings = clean_settings(&connector, b.get("settings").unwrap_or(&Value::Null))
         .map_err(AppError::BadRequest)?;
     let link = state
         .db
-        .insert_connector_link(&uid, &acc.id, &connector, &tracker, &settings)
+        .insert_connector_link(&uid, &acc.id, &connector, &tile, &settings)
         .await?;
     state.engine.forget(&connector, &acc.id);
     spawn_read(&state, &acc);
@@ -446,7 +446,7 @@ pub async fn remove_link(
 // ---------- storage ----------
 
 const ACCOUNT: &str = "id, user_id, connector, name, settings, secret, state, created_at, last_sync_at, last_error, stats";
-const LINK: &str = "id, user_id, account_id, connector, tracker_id, settings, state, created_at";
+const LINK: &str = "id, user_id, account_id, connector, tile_id, settings, state, created_at";
 
 fn json_of(s: Option<String>) -> Value {
     s.and_then(|s| serde_json::from_str(&s).ok())
@@ -481,7 +481,7 @@ fn link_from(r: &sqlx::any::AnyRow) -> Result<Link> {
         user_id: r.try_get("user_id")?,
         account_id: r.try_get("account_id")?,
         connector: r.try_get("connector")?,
-        tracker_id: r.try_get("tracker_id")?,
+        tile_id: r.try_get("tile_id")?,
         settings: json_of(r.try_get("settings")?)
             .as_object()
             .cloned()
@@ -642,16 +642,16 @@ impl Db {
         user_id: &str,
         account_id: &str,
         connector: &str,
-        tracker_id: &str,
+        tile_id: &str,
         settings: &Map<String, Value>,
     ) -> Result<Link> {
         let id = uuid::Uuid::now_v7().to_string();
-        sqlx::query("INSERT INTO connector_link (id, user_id, account_id, connector, tracker_id, settings, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)")
+        sqlx::query("INSERT INTO connector_link (id, user_id, account_id, connector, tile_id, settings, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)")
             .bind(&id)
             .bind(user_id)
             .bind(account_id)
             .bind(connector)
-            .bind(tracker_id)
+            .bind(tile_id)
             .bind(Value::Object(settings.clone()).to_string())
             .bind(now())
             .execute(&self.pool)

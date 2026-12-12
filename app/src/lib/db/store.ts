@@ -1,4 +1,4 @@
-import type { DemoTracker } from '../demo';
+import type { DemoTile } from '../demo';
 import {
   ADDED_COLUMNS,
   ATTACHMENT_ADDED,
@@ -15,7 +15,7 @@ import {
   type SyncTable,
 } from './schema';
 import { TILE_SIZES } from '../domain/tile';
-import { buildView, summaryOf, type TrackerView } from '../domain/view';
+import { buildView, summaryOf, type TileView } from '../domain/view';
 import { displayFlags, validDisplay } from '../domain/display';
 import { unitFactor } from '../domain/units';
 import { MAX_TAG_LENGTH, normalizeTags, tagColumns, tagsOf } from '../domain/tags';
@@ -41,9 +41,9 @@ import type {
   LifeEvent,
   MergeSummary,
   Row,
-  Tracker,
-  TrackerField,
-  TrackerInput,
+  Tile,
+  TileField,
+  TileInput,
 } from '../types';
 
 export const APP_VERSION = '0.32.0'; // x-release-please-version
@@ -53,21 +53,21 @@ export interface JsonExport {
   format: 'lifelog';
   schema_version: number;
   exported_at: string;
-  trackers: Row[];
-  tracker_fields: Row[];
+  tiles: Row[];
+  tile_fields: Row[];
   events: Array<Omit<Row, 'measures'> & { measures: Record<string, number> | null }>;
 }
 
 const nowIso = () => new Date().toISOString();
 
 /**
- * Old marker of permanently deleted trackers (rows emptied but kept).
+ * Old marker of permanently deleted tiles (rows emptied but kept).
  * Those rows are now erased for good at startup.
  */
 const LEGACY_PURGED_NAME = '∅';
 
-/** Deleted event (trash), with the tracker it belongs to. */
-export type DeletedEvent = LifeEvent & { tracker_name: string; tracker_icon: string | null };
+/** Deleted event (trash), with the tile it belongs to. */
+export type DeletedEvent = LifeEvent & { tile_name: string; tile_icon: string | null };
 
 /** How long things stay in the trash before being deleted permanently and automatically. */
 export const TRASH_DAYS = 30;
@@ -84,7 +84,7 @@ const MAX_LOOK_ICON = 16;
 const clip = (s: string, max: number) => [...s].slice(0, max).join('');
 
 /** What the screens keep of each event in memory: the sync stamps stay in the database. */
-const LIST_COLUMNS = 'id, tracker_id, occurred_at, tz_offset, measures, note, ended_at, source, created_at';
+const LIST_COLUMNS = 'id, tile_id, occurred_at, tz_offset, measures, note, ended_at, source, created_at';
 
 function toEvent(r: Row): LifeEvent {
   // Edits the row in place: it is ours, and copying tens of thousands of them doubles the garbage.
@@ -183,21 +183,21 @@ export class Store {
     ]);
   }
 
-  // ---------- trackers ----------
+  // ---------- tiles ----------
 
-  listTrackers(opts: { includeArchived?: boolean } = {}): Tracker[] {
+  listTiles(opts: { includeArchived?: boolean } = {}): Tile[] {
     const where = opts.includeArchived ? 'deleted_at IS NULL' : 'deleted_at IS NULL AND archived_at IS NULL';
-    return this.sql.all<Tracker>(`SELECT * FROM tracker WHERE ${where} ORDER BY sort_order, created_at`);
+    return this.sql.all<Tile>(`SELECT * FROM tile WHERE ${where} ORDER BY sort_order, created_at`);
   }
 
-  getTracker(id: string): Tracker | null {
-    const [t] = this.sql.all<Tracker>('SELECT * FROM tracker WHERE id = ? AND deleted_at IS NULL', [id]);
+  getTile(id: string): Tile | null {
+    const [t] = this.sql.all<Tile>('SELECT * FROM tile WHERE id = ? AND deleted_at IS NULL', [id]);
     return t ?? null;
   }
 
-  /** The tracker, or a throw when it is missing or in the trash. */
-  private liveTracker(id: string): Tracker {
-    const t = this.getTracker(id);
+  /** The tile, or a throw when it is missing or in the trash. */
+  private liveTile(id: string): Tile {
+    const t = this.getTile(id);
     if (!t) throw new Error('Compteur introuvable');
     return t;
   }
@@ -207,22 +207,20 @@ export class Store {
     return { ...row, ...patch, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row;
   }
 
-  listFields(trackerId?: string): TrackerField[] {
-    return trackerId
-      ? this.sql.all<TrackerField>(
-          'SELECT * FROM tracker_field WHERE tracker_id = ? AND deleted_at IS NULL ORDER BY sort_order, created_at',
-          [trackerId],
+  listFields(tileId?: string): TileField[] {
+    return tileId
+      ? this.sql.all<TileField>(
+          'SELECT * FROM tile_field WHERE tile_id = ? AND deleted_at IS NULL ORDER BY sort_order, created_at',
+          [tileId],
         )
-      : this.sql.all<TrackerField>(
-          'SELECT * FROM tracker_field WHERE deleted_at IS NULL ORDER BY sort_order, created_at',
-        );
+      : this.sql.all<TileField>('SELECT * FROM tile_field WHERE deleted_at IS NULL ORDER BY sort_order, created_at');
   }
 
   /**
-   * The tags a saved tracker ends up with: `tagList` when given; else `grp` (a single tag, as the importers
-   * pass it) unless the tracker already starts with it, in which case its tags are kept; else unchanged.
+   * The tags a saved tile ends up with: `tagList` when given; else `grp` (a single tag, as the importers
+   * pass it) unless the tile already starts with it, in which case its tags are kept; else unchanged.
    */
-  private tagsFromInput(input: TrackerInput, existing: Tracker | null): string[] {
+  private tagsFromInput(input: TileInput, existing: Tile | null): string[] {
     const current = existing ? tagsOf(existing) : [];
     if (input.tagList !== undefined) return input.tagList ?? [];
     if (input.grp === undefined) return current;
@@ -230,13 +228,13 @@ export class Store {
     return grp === (current[0] ?? null) ? current : grp ? [grp] : [];
   }
 
-  /** Creates or modifies a tracker and its measure fields. */
-  saveTracker(input: TrackerInput, fields: FieldInput[] = []): Tracker {
+  /** Creates or modifies a tile and its measure fields. */
+  saveTile(input: TileInput, fields: FieldInput[] = []): Tile {
     const stamp = this.hlc.now();
-    const existing = input.id ? this.getTracker(input.id) : null;
+    const existing = input.id ? this.getTile(input.id) : null;
     const id = existing?.id ?? input.id ?? uuidv7();
     const goal = input.goal_kind && input.goal_count && input.goal_period;
-    const t: Tracker = {
+    const t: Tile = {
       id,
       name: input.name.trim(),
       icon: input.icon || null,
@@ -264,15 +262,15 @@ export class Store {
     };
     if (!t.name) throw new Error('Nom obligatoire');
     this.tx(() => {
-      this.upsert('tracker', t as unknown as Row);
+      this.upsert('tile', t as unknown as Row);
       const current = this.listFields(id);
       const keep = new Set<string>();
       fields.forEach((f, i) => {
         if (!f.name.trim()) return;
         const prev = f.id ? current.find((c) => c.id === f.id) : undefined;
-        const row: TrackerField = {
+        const row: TileField = {
           id: prev?.id ?? f.id ?? uuidv7(),
-          tracker_id: id,
+          tile_id: id,
           name: f.name.trim(),
           unit: f.unit?.trim() || null,
           sort_order: i,
@@ -283,12 +281,12 @@ export class Store {
         };
         keep.add(row.id);
         if (!prev || prev.name !== row.name || prev.unit !== row.unit || prev.sort_order !== row.sort_order) {
-          this.upsert('tracker_field', row as unknown as Row);
+          this.upsert('tile_field', row as unknown as Row);
         }
       });
       for (const c of current) {
         if (!keep.has(c.id)) {
-          this.upsert('tracker_field', this.stamp(c, { deleted_at: nowIso() }));
+          this.upsert('tile_field', this.stamp(c, { deleted_at: nowIso() }));
         }
       }
     });
@@ -296,41 +294,41 @@ export class Store {
   }
 
   setArchived(id: string, archived: boolean): void {
-    const t = this.getTracker(id);
+    const t = this.getTile(id);
     if (!t) return;
-    this.upsert('tracker', this.stamp(t, { archived_at: archived ? nowIso() : null }));
+    this.upsert('tile', this.stamp(t, { archived_at: archived ? nowIso() : null }));
   }
 
-  /** Archives or unarchives several trackers in one transaction. */
+  /** Archives or unarchives several tiles in one transaction. */
   setArchivedMany(ids: string[], archived: boolean): void {
     this.tx(() => {
       for (const id of ids) this.setArchived(id, archived);
     });
   }
 
-  /** Moves several trackers to the trash in one transaction (one commit instead of one per entry). */
-  deleteTrackers(ids: string[]): void {
+  /** Moves several tiles to the trash in one transaction (one commit instead of one per entry). */
+  deleteTiles(ids: string[]): void {
     this.tx(() => {
-      for (const id of ids) this.deleteTracker(id);
+      for (const id of ids) this.deleteTile(id);
     });
   }
 
-  /** Brings several trackers back from the trash in one transaction. */
-  restoreTrackers(ids: string[]): void {
+  /** Brings several tiles back from the trash in one transaction. */
+  restoreTiles(ids: string[]): void {
     this.tx(() => {
-      for (const id of ids) this.restoreTracker(id);
+      for (const id of ids) this.restoreTile(id);
     });
   }
 
-  /** Pins or unpins several trackers at once. Returns the ids that changed, to undo it. */
+  /** Pins or unpins several tiles at once. Returns the ids that changed, to undo it. */
   setPinned(ids: string[], pinned: boolean): string[] {
     const changed: string[] = [];
     this.tx(() => {
       for (const id of ids) {
-        const t = this.getTracker(id);
+        const t = this.getTile(id);
         if (!t || (t.pinned === 1) === pinned) continue;
         changed.push(id);
-        this.upsert('tracker', this.stamp(t, { pinned: pinned ? 1 : null }));
+        this.upsert('tile', this.stamp(t, { pinned: pinned ? 1 : null }));
       }
     });
     return changed;
@@ -338,26 +336,26 @@ export class Store {
 
   /** Changes what the tile shows big (null: automatic), from the tile itself. */
   setDisplay(id: string, display: string | null): void {
-    const t = this.getTracker(id);
+    const t = this.getTile(id);
     if (!t) return;
     const d = validDisplay(display);
-    this.upsert('tracker', this.stamp(t, { ...displayFlags(d, t.display_mode), display: d }));
+    this.upsert('tile', this.stamp(t, { ...displayFlags(d, t.display_mode), display: d }));
   }
 
-  /** Adds and removes tags on several trackers at once. Returns what each changed tracker had before, to undo it. */
+  /** Adds and removes tags on several tiles at once. Returns what each changed tile had before, to undo it. */
   setTags(ids: string[], change: { add?: string[]; remove?: string[] }): { id: string; tags: string[] }[] {
     const add = normalizeTags(change.add ?? []);
     const drop = new Set((change.remove ?? []).map((r) => r.trim().toLowerCase()));
     const before: { id: string; tags: string[] }[] = [];
     this.tx(() => {
       for (const id of ids) {
-        const t = this.getTracker(id);
+        const t = this.getTile(id);
         if (!t) continue;
         const old = tagsOf(t);
         const next = normalizeTags([...old.filter((x) => !drop.has(x.toLowerCase())), ...add]);
         if (next.join('\u0000') === old.join('\u0000')) continue;
         before.push({ id, tags: old });
-        this.upsert('tracker', this.stamp(t, tagColumns(next)));
+        this.upsert('tile', this.stamp(t, tagColumns(next)));
       }
     });
     return before;
@@ -367,13 +365,13 @@ export class Store {
   restoreTags(before: { id: string; tags: string[] }[]): void {
     this.tx(() => {
       for (const b of before) {
-        const t = this.getTracker(b.id);
-        if (t) this.upsert('tracker', this.stamp(t, tagColumns(b.tags)));
+        const t = this.getTile(b.id);
+        if (t) this.upsert('tile', this.stamp(t, tagColumns(b.tags)));
       }
     });
   }
 
-  /** Renames a tag on every tracker that has it (renaming onto an existing tag merges them). Returns the trackers changed. */
+  /** Renames a tag on every tile that has it (renaming onto an existing tag merges them). Returns the tiles changed. */
   renameTag(from: string, to: string): number {
     const target = to.trim().slice(0, MAX_TAG_LENGTH);
     if (!target) return 0;
@@ -382,7 +380,7 @@ export class Store {
     );
   }
 
-  /** Removes a tag from every tracker that has it (the trackers themselves stay). Returns the trackers changed. */
+  /** Removes a tag from every tile that has it (the tiles themselves stay). Returns the tiles changed. */
   deleteTag(name: string): number {
     return this.rewriteTag(name, (tags) => tags.filter((x) => x.toLowerCase() !== name.trim().toLowerCase()));
   }
@@ -391,10 +389,10 @@ export class Store {
     const key = name.trim().toLowerCase();
     let n = 0;
     this.tx(() => {
-      for (const t of this.listTrackers({ includeArchived: true })) {
+      for (const t of this.listTiles({ includeArchived: true })) {
         const tags = tagsOf(t);
         if (!tags.some((x) => x.toLowerCase() === key)) continue;
-        this.upsert('tracker', this.stamp(t, tagColumns(fn(tags))));
+        this.upsert('tile', this.stamp(t, tagColumns(fn(tags))));
         n++;
       }
     });
@@ -402,21 +400,21 @@ export class Store {
   }
 
   /**
-   * One tag per data source: every tracker holding entries from a source gets that source's tag,
-   * next to the ones it has, so a tracker fed by Strava and Apple Health carries both. `tags` maps
-   * a source to the tag's text. Returns the number of trackers that gained a tag.
+   * One tag per data source: every tile holding entries from a source gets that source's tag,
+   * next to the ones it has, so a tile fed by Strava and Apple Health carries both. `tags` maps
+   * a source to the tag's text. Returns the number of tiles that gained a tag.
    */
   tagSources(tags: Partial<Record<'health' | 'strava' | 'lichess', string>>): number {
     const gains = new Map<string, string[]>();
     for (const [source, tag] of Object.entries(tags)) {
       if (!tag) continue;
-      const rows = this.sql.all<{ tracker_id: string }>(
-        `SELECT DISTINCT e.tracker_id FROM event e JOIN tracker t ON t.id = e.tracker_id
+      const rows = this.sql.all<{ tile_id: string }>(
+        `SELECT DISTINCT e.tile_id FROM event e JOIN tile t ON t.id = e.tile_id
          WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL AND (e.source_kind = ? OR e.source_also LIKE ?)`,
         [source, `%"${source}"%`],
       );
-      for (const { tracker_id: id } of rows) {
-        const t = this.getTracker(id);
+      for (const { tile_id: id } of rows) {
+        const t = this.getTile(id);
         if (t && !tagsOf(t).some((x) => x.toLowerCase() === tag.toLowerCase()))
           gains.set(id, [...(gains.get(id) ?? []), tag]);
       }
@@ -429,57 +427,57 @@ export class Store {
 
   /** Whether entries are also typed by hand (the +1 button), next to external data. */
   setManual(id: string, manual: boolean): void {
-    const t = this.getTracker(id);
+    const t = this.getTile(id);
     if (!t || (t.manual !== 0) === manual) return;
-    this.upsert('tracker', this.stamp(t, { manual: manual ? null : 0 }));
+    this.upsert('tile', this.stamp(t, { manual: manual ? null : 0 }));
   }
 
-  /** Soft deletion of the tracker and its events. */
-  deleteTracker(id: string): void {
-    const t = this.getTracker(id);
+  /** Soft deletion of the tile and its events. */
+  deleteTile(id: string): void {
+    const t = this.getTile(id);
     if (!t) return;
     const at = nowIso();
     this.tx(() => {
-      this.upsert('tracker', this.stamp(t, { deleted_at: at }));
+      this.upsert('tile', this.stamp(t, { deleted_at: at }));
       for (const f of this.listFields(id)) {
-        this.upsert('tracker_field', this.stamp(f, { deleted_at: at }));
+        this.upsert('tile_field', this.stamp(f, { deleted_at: at }));
       }
-      for (const e of this.sql.all<Row>('SELECT * FROM event WHERE tracker_id = ? AND deleted_at IS NULL', [id])) {
+      for (const e of this.sql.all<Row>('SELECT * FROM event WHERE tile_id = ? AND deleted_at IS NULL', [id])) {
         this.upsert('event', this.stamp(e, { deleted_at: at }));
       }
     });
   }
 
-  reorderTrackers(ids: string[]): void {
+  reorderTiles(ids: string[]): void {
     this.tx(() => {
       ids.forEach((id, i) => {
-        const t = this.getTracker(id);
+        const t = this.getTile(id);
         if (t && t.sort_order !== i) {
-          this.upsert('tracker', this.stamp(t, { sort_order: i }));
+          this.upsert('tile', this.stamp(t, { sort_order: i }));
         }
       });
     });
   }
 
   private nextSortOrder(): number {
-    const [r] = this.sql.all<{ m: number | null }>('SELECT max(sort_order) AS m FROM tracker WHERE deleted_at IS NULL');
+    const [r] = this.sql.all<{ m: number | null }>('SELECT max(sort_order) AS m FROM tile WHERE deleted_at IS NULL');
     return (r?.m ?? -1) + 1;
   }
 
   // ---------- events ----------
 
-  /** Non-deleted events of a tracker, newest first. */
-  listEvents(trackerId: string, opts: { limit?: number } = {}): LifeEvent[] {
+  /** Non-deleted events of a tile, newest first. */
+  listEvents(tileId: string, opts: { limit?: number } = {}): LifeEvent[] {
     const rows = this.sql.all<Row>(
-      `SELECT * FROM event WHERE tracker_id = ? AND deleted_at IS NULL ORDER BY occurred_at DESC${opts.limit ? ' LIMIT ' + Math.floor(opts.limit) : ''}`,
-      [trackerId],
+      `SELECT * FROM event WHERE tile_id = ? AND deleted_at IS NULL ORDER BY occurred_at DESC${opts.limit ? ' LIMIT ' + Math.floor(opts.limit) : ''}`,
+      [tileId],
     );
     return this.fold(rows.map(toEvent));
   }
 
   /**
    * Entries that are the same fact as another one (`event.same_as`), as they read: the secondary
-   * entries (live, in the tracker of a live primary) are left out and their measures complete the
+   * entries (live, in the tile of a live primary) are left out and their measures complete the
    * primary one. The primary wins; a secondary only fills what it lacks, oldest secondary first. Only direct, flat links
    * count: if two devices link in opposite ways (a cycle or a chain), every entry of it stays visible.
    */
@@ -488,7 +486,7 @@ export class Store {
     const extra = new Map<string, Record<string, number>[]>();
     const rows = this.sql.all<Row>(
       `SELECT s.id, s.same_as AS root, s.measures FROM event s
-       JOIN event r ON r.id = s.same_as AND r.deleted_at IS NULL AND r.same_as IS NULL AND r.tracker_id = s.tracker_id
+       JOIN event r ON r.id = s.same_as AND r.deleted_at IS NULL AND r.same_as IS NULL AND r.tile_id = s.tile_id
        WHERE s.same_as IS NOT NULL AND s.deleted_at IS NULL ORDER BY s.occurred_at`,
     );
     for (const r of rows) {
@@ -525,52 +523,52 @@ export class Store {
       this.sql
         .all<Row>(`SELECT ${LIST_COLUMNS} FROM event WHERE deleted_at IS NULL ORDER BY occurred_at`)
         .map(toEvent)
-        .filter((e) => !keep || keep.has(e.tracker_id)),
+        .filter((e) => !keep || keep.has(e.tile_id)),
     );
   }
 
   /**
-   * Every non-deleted event of a tracker, in no particular order, with only what a tile reads:
+   * Every non-deleted event of a tile, in no particular order, with only what a tile reads:
    * no origin, and a note only on the entries a tile can show (planned, or a period still running).
    */
-  private tileEventsOf(trackerId: string, nowIso: string): LifeEvent[] {
+  private tileEventsOf(tileId: string, nowIso: string): LifeEvent[] {
     const rows = this.sql
       .all<Row>(
-        `SELECT id, tracker_id, occurred_at, tz_offset, measures, ended_at, created_at,
+        `SELECT id, tile_id, occurred_at, tz_offset, measures, ended_at, created_at,
                 CASE WHEN occurred_at > ? OR ended_at IS NULL THEN note END AS note
-         FROM event WHERE tracker_id = ? AND deleted_at IS NULL`,
-        [nowIso, trackerId],
+         FROM event WHERE tile_id = ? AND deleted_at IS NULL`,
+        [nowIso, tileId],
       )
       .map(toEvent);
     return this.fold(rows);
   }
 
   /**
-   * The home screen's tiles: one summary per tracker, computed here from its entries, one tracker
+   * The home screen's tiles: one summary per tile, computed here from its entries, one tile
    * at a time, so the page never has to hold the entries themselves (see `summaryOf`).
    */
-  summaries(now: number): TrackerView[] {
-    const fields = new Map<string, TrackerField[]>();
+  summaries(now: number): TileView[] {
+    const fields = new Map<string, TileField[]>();
     for (const f of this.listFields()) {
-      const list = fields.get(f.tracker_id);
+      const list = fields.get(f.tile_id);
       if (list) list.push(f);
-      else fields.set(f.tracker_id, [f]);
+      else fields.set(f.tile_id, [f]);
     }
     const tz = localOffset(new Date(now));
     const nowIso = new Date(now).toISOString();
-    return this.listTrackers().map((tr) =>
+    return this.listTiles().map((tr) =>
       summaryOf(buildView(tr, fields.get(tr.id) ?? [], this.tileEventsOf(tr.id, nowIso), now, tz)),
     );
   }
 
   /**
-   * One entry per tracker and origin (calendar, forge account, Apple Health type): enough to
-   * name where a tracker's entries come from without reading them all.
+   * One entry per tile and origin (calendar, forge account, Apple Health type): enough to
+   * name where a tile's entries come from without reading them all.
    */
-  originSamples(): { tracker_id: string; source: string }[] {
-    return this.sql.all<{ tracker_id: string; source: string }>(
-      `SELECT tracker_id, source FROM event WHERE deleted_at IS NULL AND source IS NOT NULL
-       GROUP BY tracker_id, CASE WHEN json_valid(source)
+  originSamples(): { tile_id: string; source: string }[] {
+    return this.sql.all<{ tile_id: string; source: string }>(
+      `SELECT tile_id, source FROM event WHERE deleted_at IS NULL AND source IS NOT NULL
+       GROUP BY tile_id, CASE WHEN json_valid(source)
          THEN COALESCE(json_extract(source, '$.forge'), json_extract(source, '$.feed'), json_extract(source, '$.cal'), json_extract(source, '$.health'), '')
          ELSE '' END`,
     );
@@ -580,13 +578,13 @@ export class Store {
    * What the file imports brought (Apple Health, Strava export, GPX/TCX/FIT files): the number of
    * entries and the last time one was added, per kind. Computed in SQL, without reading the entries.
    */
-  importSummary(): { kind: string; count: number; last: string | null; trackers: string[] }[] {
+  importSummary(): { kind: string; count: number; last: string | null; tiles: string[] }[] {
     // The sources that only exist as file imports; entries of one outing seen by two of them count for both.
     const kinds = Object.values(MANIFESTS)
       .filter((m) => m.kinds.length === 1 && m.kinds[0] === 'import')
       .map((m) => m.id)
       .sort();
-    const rows: { kind: string; count: number; last: string | null; trackers: string[] }[] = [];
+    const rows: { kind: string; count: number; last: string | null; tiles: string[] }[] = [];
     for (const kind of kinds) {
       const where = `deleted_at IS NULL AND (source_kind = ? OR source_also LIKE ?)`;
       const args = [kind, `%"${kind}"%`];
@@ -595,10 +593,10 @@ export class Store {
         args,
       );
       if (!r.count) continue;
-      const trackers = this.sql
-        .all<{ tracker_id: string }>(`SELECT DISTINCT tracker_id FROM event WHERE ${where}`, args)
-        .map((x) => x.tracker_id);
-      rows.push({ kind, count: r.count, last: r.last, trackers });
+      const tiles = this.sql
+        .all<{ tile_id: string }>(`SELECT DISTINCT tile_id FROM event WHERE ${where}`, args)
+        .map((x) => x.tile_id);
+      rows.push({ kind, count: r.count, last: r.last, tiles });
     }
     return rows;
   }
@@ -634,7 +632,7 @@ export class Store {
       throw new Error('La fin doit suivre le début');
     const e: LifeEvent = {
       id: existing?.id ?? input.id ?? uuidv7(occurred.getTime() <= Date.now() ? Date.now() : occurred.getTime()),
-      tracker_id: input.tracker_id,
+      tile_id: input.tile_id,
       occurred_at: occurred.toISOString(),
       tz_offset: input.tz_offset ?? localOffset(occurred),
       measures,
@@ -650,39 +648,39 @@ export class Store {
     return e;
   }
 
-  /** Saves the demo trackers and their events in one go (see `demo.ts`). */
-  loadDemo(demo: DemoTracker[]): Tracker[] {
-    const saved: Tracker[] = [];
+  /** Saves the demo tiles and their events in one go (see `demo.ts`). */
+  loadDemo(demo: DemoTile[]): Tile[] {
+    const saved: Tile[] = [];
     this.tx(() => {
       for (const d of demo) {
-        const tracker = this.saveTracker(d.tracker, d.fields);
-        const fields = this.listFields(tracker.id);
+        const tile = this.saveTile(d.tile, d.fields);
+        const fields = this.listFields(tile.id);
         for (const e of d.events) {
           const measures = e.values ? Object.fromEntries(e.values.map((v, i) => [fields[i].id, v])) : null;
           this.saveEvent({
-            tracker_id: tracker.id,
+            tile_id: tile.id,
             occurred_at: e.occurred_at,
             ended_at: e.ended_at,
             note: e.note,
             measures,
           });
         }
-        saved.push(tracker);
+        saved.push(tile);
       }
     });
     return saved;
   }
 
   /**
-   * Brings the events of a calendar file into a tracker (see `connectors/calendar/app/ics.ts`). The calendar owns
-   * the date, the end (span trackers) and the note while nobody edited it; measures and a
+   * Brings the events of a calendar file into a tile (see `connectors/calendar/app/ics.ts`). The calendar owns
+   * the date, the end (span tiles) and the note while nobody edited it; measures and a
    * note written in LifeLog stay. A cancelled future event goes to the trash, and an event
    * in the trash stays there. Events missing from the file are left alone: a file may hold
    * only part of a calendar.
    */
-  importCalendar(trackerId: string, cal: string, items: CalendarItem[], now = Date.now()): CalendarImportSummary {
-    const tracker = this.liveTracker(trackerId);
-    const span = !!tracker.span;
+  importCalendar(tileId: string, cal: string, items: CalendarItem[], now = Date.now()): CalendarImportSummary {
+    const tile = this.liveTile(tileId);
+    const span = !!tile.span;
     const sum: CalendarImportSummary = { added: 0, updated: 0, removed: 0, upcoming: 0, past: 0 };
     const seen = new Set<string>();
     this.tx(() => {
@@ -712,7 +710,7 @@ export class Store {
         if (!row) {
           this.upsert('event', {
             id: it.id,
-            tracker_id: trackerId,
+            tile_id: tileId,
             occurred_at: it.start,
             tz_offset: it.tz_offset,
             measures: null,
@@ -750,25 +748,25 @@ export class Store {
   }
 
   /**
-   * Brings entries read from an Apple Health export into a tracker. An entry is recognised by
+   * Brings entries read from an Apple Health export into a tile. An entry is recognised by
    * its id (derived from the sample, see `health/plan.ts`): importing the same file again adds
    * nothing, a newer export adds only what is new, and a sample the file now reads
    * differently updates its entry. Entries in the trash or erased for good stay out. With
    * `dryRun` nothing is written: the summary says what would happen.
    */
-  importHealth(trackerId: string, items: HealthItem[], dryRun = false): HealthImportSummary {
-    const tracker = this.liveTracker(trackerId);
+  importHealth(tileId: string, items: HealthItem[], dryRun = false): HealthImportSummary {
+    const tile = this.liveTile(tileId);
     const sum: HealthImportSummary = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
     const seen = new Set<string>();
-    // Samples already in this tracker, by origin, read once (a lookup per item would scan the
-    // whole tracker each time: minutes for a big export).
+    // Samples already in this tile, by origin, read once (a lookup per item would scan the
+    // whole tile each time: minutes for a big export).
     let byOrigin: Map<string, string> | null = null;
     const origins = () => {
       if (!byOrigin) {
         byOrigin = new Map();
         for (const r of this.sql.all<{ id: string; k: string; u: string }>(
-          `SELECT id, json_extract(source, '$.health') AS k, json_extract(source, '$.uid') AS u FROM event WHERE tracker_id = ? AND source IS NOT NULL`,
-          [trackerId],
+          `SELECT id, json_extract(source, '$.health') AS k, json_extract(source, '$.uid') AS u FROM event WHERE tile_id = ? AND source IS NOT NULL`,
+          [tileId],
         )) {
           if (r.k != null && r.u != null) byOrigin.set(`${r.k}\n${r.u}`, r.id);
         }
@@ -796,7 +794,7 @@ export class Store {
           if (!dryRun) {
             this.upsert('event', {
               id: it.id,
-              tracker_id: trackerId,
+              tile_id: tileId,
               occurred_at: it.start,
               tz_offset: it.tz_offset,
               measures,
@@ -838,16 +836,16 @@ export class Store {
   }
 
   /**
-   * Brings entries made from GPX / TCX / FIT files into a tracker. An entry is recognised by its id
+   * Brings entries made from GPX / TCX / FIT files into a tile. An entry is recognised by its id
    * (from the file's content), so importing a file again adds nothing. Each item says what
    * happened to it, so the caller can attach the file to the entries that exist.
    */
   importTraces(
-    trackerId: string,
+    tileId: string,
     items: TraceItem[],
     dryRun = false,
   ): { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] {
-    const tracker = this.liveTracker(trackerId);
+    const tile = this.liveTile(tileId);
     const out: { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] = [];
     this.tx(() => {
       for (const it of items) {
@@ -863,7 +861,7 @@ export class Store {
           if (!dryRun) {
             this.upsert('event', {
               id: it.id,
-              tracker_id: trackerId,
+              tile_id: tileId,
               occurred_at: it.start,
               tz_offset: it.tz_offset,
               measures,
@@ -899,18 +897,18 @@ export class Store {
   }
 
   /**
-   * Brings Lichess games or puzzles into a tracker, `items` already mapped to the tracker's fields
+   * Brings Lichess games or puzzles into a tile, `items` already mapped to the tile's fields
    * (`measures`) with their note. Only adds: an entry already there (also in the trash, or erased for
    * good) stays as it is, so reading the same history again changes nothing.
    */
   importLichess(
-    trackerId: string,
+    tileId: string,
     items: (Pick<LichessItem, 'id' | 'lichess' | 'uid' | 'user' | 'start' | 'tz_offset'> & {
       measures: Record<string, number> | null;
       note: string | null;
     })[],
   ): { added: number; unchanged: number; skipped: number } {
-    this.liveTracker(trackerId);
+    this.liveTile(tileId);
     const out = { added: 0, unchanged: 0, skipped: 0 };
     this.tx(() => {
       for (const it of items) {
@@ -926,7 +924,7 @@ export class Store {
         out.added++;
         this.upsert('event', {
           id: it.id,
-          tracker_id: trackerId,
+          tile_id: tileId,
           occurred_at: it.start,
           tz_offset: it.tz_offset,
           measures: it.measures ? JSON.stringify(it.measures) : null,
@@ -943,10 +941,10 @@ export class Store {
     return out;
   }
 
-  // ---------- merging trackers ----------
+  // ---------- merging tiles ----------
 
-  private liveEvents(trackerId: string): Row[] {
-    return this.sql.all<Row>('SELECT * FROM event WHERE tracker_id = ? AND deleted_at IS NULL', [trackerId]);
+  private liveEvents(tileId: string): Row[] {
+    return this.sql.all<Row>('SELECT * FROM event WHERE tile_id = ? AND deleted_at IS NULL', [tileId]);
   }
 
   /** Two entries are the same when they start and end together. */
@@ -963,18 +961,18 @@ export class Store {
         if (seen.has(k)) duplicates++;
         else seen.add(k);
       }
-      return { id, name: this.getTracker(id)?.name ?? '', entries: rows.length, duplicates };
+      return { id, name: this.getTile(id)?.name ?? '', entries: rows.length, duplicates };
     });
   }
 
   /**
-   * Makes `targetId` hold the entries of the other trackers, which go to the trash (and come back
+   * Makes `targetId` hold the entries of the other tiles, which go to the trash (and come back
    * with `undoMerge`). Values follow `sources[].fields`; an entry the target already has at the same
    * moment stays behind, in the source's trash. Import rules that fed a source feed the target from
    * now on, so the next import lands there.
    */
-  mergeTrackers(targetId: string, sources: MergeSource[]): MergeResult {
-    const target = this.liveTracker(targetId);
+  mergeTiles(targetId: string, sources: MergeSource[]): MergeResult {
+    const target = this.liveTile(targetId);
     const ids = sources.map((s) => s.id).filter((id) => id !== targetId);
     const undoEvents: Row[] = [];
     const addedFields: string[] = [];
@@ -995,7 +993,7 @@ export class Store {
             order += 1;
             const nf = {
               id: uuidv7(),
-              tracker_id: targetId,
+              tile_id: targetId,
               name: f.name,
               unit: f.unit,
               sort_order: order,
@@ -1004,7 +1002,7 @@ export class Store {
               deleted_at: null,
               device_id: this.deviceId,
             };
-            this.upsert('tracker_field', nf as unknown as Row);
+            this.upsert('tile_field', nf as unknown as Row);
             addedFields.push(nf.id);
             dest[f.id] = nf.id;
           } else {
@@ -1035,12 +1033,12 @@ export class Store {
               if (to) (next ??= {})[to] = Math.round(v * (factors[fid] ?? 1) * 1e6) / 1e6;
             }
           }
-          this.upsert('event', this.stamp(e, { tracker_id: targetId, measures: next ? JSON.stringify(next) : null }));
+          this.upsert('event', this.stamp(e, { tile_id: targetId, measures: next ? JSON.stringify(next) : null }));
           moved++;
         }
       }
       this.rewriteHealthRules(targetId, mapping);
-      this.deleteTrackers(ids);
+      this.deleteTiles(ids);
     });
     return {
       moved,
@@ -1049,11 +1047,11 @@ export class Store {
     };
   }
 
-  /** Apple Health rules that pointed at a merged tracker now point at the target. */
+  /** Apple Health rules that pointed at a merged tile now point at the target. */
   private rewriteHealthRules(targetId: string, mapping: Map<string, Record<string, string | null>>): void {
     const raw = this.getMeta('health.rules');
     if (!raw) return;
-    let rules: Record<string, { tracker: string | null; fields?: Record<string, string | null> }>;
+    let rules: Record<string, { tile: string | null; fields?: Record<string, string | null> }>;
     try {
       rules = JSON.parse(raw);
     } catch {
@@ -1061,9 +1059,9 @@ export class Store {
     }
     let changed = false;
     for (const r of Object.values(rules)) {
-      const dest = r.tracker ? mapping.get(r.tracker) : undefined;
-      if (!dest || !r.tracker) continue;
-      r.tracker = targetId;
+      const dest = r.tile ? mapping.get(r.tile) : undefined;
+      if (!dest || !r.tile) continue;
+      r.tile = targetId;
       r.fields = Object.fromEntries(
         Object.entries(r.fields ?? {}).map(([slot, fid]) => [slot, fid ? (dest[fid] ?? null) : null]),
       );
@@ -1072,42 +1070,42 @@ export class Store {
     if (changed) this.setMeta('health.rules', JSON.stringify(rules));
   }
 
-  /** Puts the entries, the trackers and the import rules back as they were before the merge. */
+  /** Puts the entries, the tiles and the import rules back as they were before the merge. */
   undoMerge(undo: MergeResult['undo']): void {
     this.tx(() => {
       for (const e of undo.events as Row[]) {
         this.upsert('event', this.stamp(e));
       }
       for (const id of undo.addedFields) {
-        const [f] = this.sql.all<Row>('SELECT * FROM tracker_field WHERE id = ?', [id]);
-        if (f) this.upsert('tracker_field', this.stamp(f, { deleted_at: nowIso() }));
+        const [f] = this.sql.all<Row>('SELECT * FROM tile_field WHERE id = ?', [id]);
+        if (f) this.upsert('tile_field', this.stamp(f, { deleted_at: nowIso() }));
       }
-      this.restoreTrackers(undo.sources);
+      this.restoreTiles(undo.sources);
       if (undo.rules !== null) this.setMeta('health.rules', undo.rules);
     });
   }
 
-  /** Trash: deleted trackers, newest first. */
-  listDeletedTrackers(): (Tracker & { event_count: number })[] {
-    return this.sql.all<Tracker & { event_count: number }>(
-      `SELECT t.*, (SELECT COUNT(*) FROM event e WHERE e.tracker_id = t.id AND e.deleted_at = t.deleted_at) AS event_count
-       FROM tracker t WHERE t.deleted_at IS NOT NULL AND t.name <> ? ORDER BY t.deleted_at DESC`,
+  /** Trash: deleted tiles, newest first. */
+  listDeletedTiles(): (Tile & { event_count: number })[] {
+    return this.sql.all<Tile & { event_count: number }>(
+      `SELECT t.*, (SELECT COUNT(*) FROM event e WHERE e.tile_id = t.id AND e.deleted_at = t.deleted_at) AS event_count
+       FROM tile t WHERE t.deleted_at IS NOT NULL AND t.name <> ? ORDER BY t.deleted_at DESC`,
       [LEGACY_PURGED_NAME],
     );
   }
 
-  /** Trash: events deleted one by one (their tracker still exists). */
+  /** Trash: events deleted one by one (their tile still exists). */
   listDeletedEvents(): DeletedEvent[] {
     return this.sql
       .all<Row>(
-        `SELECT e.*, t.name AS tracker_name, t.icon AS tracker_icon FROM event e JOIN tracker t ON t.id = e.tracker_id
+        `SELECT e.*, t.name AS tile_name, t.icon AS tile_icon FROM event e JOIN tile t ON t.id = e.tile_id
          WHERE e.deleted_at IS NOT NULL AND t.deleted_at IS NULL ORDER BY e.deleted_at DESC, e.updated_at DESC`,
       )
       .map((r) => toEvent(r) as DeletedEvent);
   }
 
   /**
-   * Physically erases a row (and, for a tracker, its fields and events).
+   * Physically erases a row (and, for a tile, its fields and events).
    * Only its id is recorded in `purge`, to propagate the erasure.
    */
   private erase(tbl: (typeof PURGE_TABLES)[number], id: string): void {
@@ -1121,19 +1119,19 @@ export class Store {
   }
 
   private applyPurge(tbl: string, id: string): void {
-    if (tbl === 'tracker') {
-      this.sql.run('DELETE FROM event WHERE tracker_id = ?', [id]);
-      this.sql.run('DELETE FROM tracker_field WHERE tracker_id = ?', [id]);
-      this.sql.run('DELETE FROM tracker WHERE id = ?', [id]);
-    } else if (tbl === 'tracker_field' || tbl === 'event' || tbl === 'attachment') {
+    if (tbl === 'tile') {
+      this.sql.run('DELETE FROM event WHERE tile_id = ?', [id]);
+      this.sql.run('DELETE FROM tile_field WHERE tile_id = ?', [id]);
+      this.sql.run('DELETE FROM tile WHERE id = ?', [id]);
+    } else if (tbl === 'tile_field' || tbl === 'event' || tbl === 'attachment') {
       this.sql.run(`DELETE FROM ${tbl} WHERE id = ?`, [id]);
     }
   }
 
-  /** Permanently deletes a tracker from the trash, with its fields and events. */
-  purgeTracker(id: string): void {
-    const [t] = this.sql.all<Row>('SELECT id FROM tracker WHERE id = ? AND deleted_at IS NOT NULL', [id]);
-    if (t) this.erase('tracker', id);
+  /** Permanently deletes a tile from the trash, with its fields and events. */
+  purgeTile(id: string): void {
+    const [t] = this.sql.all<Row>('SELECT id FROM tile WHERE id = ? AND deleted_at IS NOT NULL', [id]);
+    if (t) this.erase('tile', id);
   }
 
   /** Permanently deletes an event from the trash. */
@@ -1144,7 +1142,7 @@ export class Store {
 
   /**
    * Permanently deletes what has stayed in the trash for more than `days` days:
-   * trackers, events and measure fields removed from a tracker.
+   * tiles, events and measure fields removed from a tile.
    */
   purgeExpiredTrash(days = TRASH_DAYS, now = Date.now()): number {
     return this.purgeTrash(new Date(now - days * 86_400_000).toISOString());
@@ -1152,48 +1150,48 @@ export class Store {
 
   /**
    * Empties the trash at once: everything deleted is erased for good.
-   * With `trackerId`, only that tracker's trash (its events and removed fields).
+   * With `tileId`, only that tile's trash (its events and removed fields).
    */
-  emptyTrash(trackerId?: string): number {
-    return this.purgeTrash(null, trackerId);
+  emptyTrash(tileId?: string): number {
+    return this.purgeTrash(null, tileId);
   }
 
   /** Erases what has been in the trash since before `limit` (everything, if `limit` is null). */
-  private purgeTrash(limit: string | null, trackerId?: string): number {
-    const before = (limit === null ? '' : ' AND deleted_at < ?') + (trackerId ? ' AND tracker_id = ?' : '');
-    const args = [...(limit === null ? [] : [limit]), ...(trackerId ? [trackerId] : [])];
+  private purgeTrash(limit: string | null, tileId?: string): number {
+    const before = (limit === null ? '' : ' AND deleted_at < ?') + (tileId ? ' AND tile_id = ?' : '');
+    const args = [...(limit === null ? [] : [limit]), ...(tileId ? [tileId] : [])];
     let n = 0;
     this.tx(() => {
-      const trackers = trackerId
+      const tiles = tileId
         ? []
-        : this.sql.all<{ id: string }>(`SELECT id FROM tracker WHERE (deleted_at IS NOT NULL${before}) OR name = ?`, [
+        : this.sql.all<{ id: string }>(`SELECT id FROM tile WHERE (deleted_at IS NOT NULL${before}) OR name = ?`, [
             ...args,
             LEGACY_PURGED_NAME,
           ]);
-      for (const { id } of trackers) this.erase('tracker', id);
-      for (const tbl of ['event', 'tracker_field'] as const) {
+      for (const { id } of tiles) this.erase('tile', id);
+      for (const tbl of ['event', 'tile_field'] as const) {
         const rows = this.sql.all<{ id: string }>(`SELECT id FROM ${tbl} WHERE deleted_at IS NOT NULL${before}`, args);
         for (const { id } of rows) this.erase(tbl, id);
         n += rows.length;
       }
-      n += trackers.length;
+      n += tiles.length;
     });
     return n;
   }
 
   /**
-   * Restores a deleted tracker, with the fields and events deleted at the same time
+   * Restores a deleted tile, with the fields and events deleted at the same time
    * (same deleted_at). Events deleted one by one earlier stay deleted.
    * The rows get a new timestamp: the restore wins the merge and syncs.
    */
-  restoreTracker(id: string): void {
-    const [t] = this.sql.all<Row>('SELECT * FROM tracker WHERE id = ? AND deleted_at IS NOT NULL', [id]);
+  restoreTile(id: string): void {
+    const [t] = this.sql.all<Row>('SELECT * FROM tile WHERE id = ? AND deleted_at IS NOT NULL', [id]);
     if (!t) return;
     const at = t.deleted_at;
     this.tx(() => {
-      this.upsert('tracker', this.stamp(t, { deleted_at: null }));
-      for (const table of ['tracker_field', 'event'] as const) {
-        for (const r of this.sql.all<Row>(`SELECT * FROM ${table} WHERE tracker_id = ? AND deleted_at = ?`, [id, at])) {
+      this.upsert('tile', this.stamp(t, { deleted_at: null }));
+      for (const table of ['tile_field', 'event'] as const) {
+        for (const r of this.sql.all<Row>(`SELECT * FROM ${table} WHERE tile_id = ? AND deleted_at = ?`, [id, at])) {
           this.upsert(table, this.stamp(r, { deleted_at: null }));
         }
       }
@@ -1206,10 +1204,10 @@ export class Store {
     this.upsert('event', this.stamp(r, { deleted_at: nowIso() }));
   }
 
-  /** Restores a deleted event (if its tracker is not itself in the trash). */
+  /** Restores a deleted event (if its tile is not itself in the trash). */
   restoreEvent(id: string): void {
     const [r] = this.sql.all<Row>(
-      `SELECT e.* FROM event e JOIN tracker t ON t.id = e.tracker_id
+      `SELECT e.* FROM event e JOIN tile t ON t.id = e.tile_id
        WHERE e.id = ? AND e.deleted_at IS NOT NULL AND t.deleted_at IS NULL`,
       [id],
     );
@@ -1228,7 +1226,7 @@ export class Store {
   /**
    * Says that `otherId` is the same fact as `primaryId` (two sources saw the same run, say): the
    * other entry is shown through the primary one, whose measures it completes. Both must live in
-   * the same tracker. Trees stay flat: whatever pointed at `otherId` now points at the primary.
+   * the same tile. Trees stay flat: whatever pointed at `otherId` now points at the primary.
    */
   linkEvents(primaryId: string, otherId: string): void {
     const root = this.primaryOf(primaryId);
@@ -1236,7 +1234,7 @@ export class Store {
     const [p] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND deleted_at IS NULL', [root]);
     const [o] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND deleted_at IS NULL', [otherId]);
     if (!p || !o) throw new Error('Entry not found');
-    if (p.tracker_id !== o.tracker_id) throw new Error('Both entries must be in the same counter');
+    if (p.tile_id !== o.tile_id) throw new Error('Both entries must be in the same counter');
     for (const c of this.sql.all<Row>('SELECT * FROM event WHERE same_as = ?', [otherId]))
       this.upsert('event', this.stamp(c, { same_as: root }));
     this.upsert('event', this.stamp(o, { same_as: root }));
@@ -1255,7 +1253,7 @@ export class Store {
       .map(toEvent);
   }
 
-  /** Live entries of the same tracker close in time to `id` that could be the same fact. */
+  /** Live entries of the same tile close in time to `id` that could be the same fact. */
   linkCandidates(id: string, withinMs = 6 * 3600_000): LifeEvent[] {
     const e = this.getEvent(id);
     if (!e || e.deleted_at || e.same_as) return [];
@@ -1264,9 +1262,9 @@ export class Store {
     const to = new Date(at + withinMs).toISOString();
     return this.sql
       .all<Row>(
-        `SELECT * FROM event WHERE tracker_id = ? AND id <> ? AND deleted_at IS NULL AND same_as IS NULL
+        `SELECT * FROM event WHERE tile_id = ? AND id <> ? AND deleted_at IS NULL AND same_as IS NULL
          AND occurred_at BETWEEN ? AND ? ORDER BY occurred_at`,
-        [e.tracker_id, id, from, to],
+        [e.tile_id, id, from, to],
       )
       .map(toEvent);
   }
@@ -1348,7 +1346,7 @@ export class Store {
           );
           if (cur && cur.updated_at >= String(row.updated_at)) {
             s.ignored++;
-            if (t === 'tracker' && cur.deleted_at && !row.deleted_at) summary.stillDeleted++;
+            if (t === 'tile' && cur.deleted_at && !row.deleted_at) summary.stillDeleted++;
             continue;
           }
           try {
@@ -1441,7 +1439,7 @@ export class Store {
     const s = { inserted: 0, updated: 0, ignored: 0 };
     for (const raw of rows) {
       const row = sanitizeAttachment(raw);
-      if (!row || this.isPurged({ id: row.id, tracker_id: row.event_id })) {
+      if (!row || this.isPurged({ id: row.id, tile_id: row.event_id })) {
         s.ignored++;
         continue;
       }
@@ -1467,9 +1465,9 @@ export class Store {
     return s;
   }
 
-  /** Has the row, or its tracker, been erased permanently? */
+  /** Has the row, or its tile, been erased permanently? */
   private isPurged(row: Row): boolean {
-    const ids = [row.id, row.tracker_id].filter((v): v is string => typeof v === 'string');
+    const ids = [row.id, row.tile_id].filter((v): v is string => typeof v === 'string');
     return this.sql.all(`SELECT 1 FROM purge WHERE id IN (${ids.map(() => '?').join(', ')})`, ids).length > 0;
   }
 
@@ -1517,9 +1515,9 @@ export class Store {
       rows.filter((r) => r.deleted_at == null && keep.has(String(r[key])));
     return {
       ...all,
-      tracker: live(all.tracker, 'id'),
-      tracker_field: live(all.tracker_field, 'tracker_id'),
-      event: live(all.event, 'tracker_id'),
+      tile: live(all.tile, 'id'),
+      tile_field: live(all.tile_field, 'tile_id'),
+      event: live(all.event, 'tile_id'),
     };
   }
 
@@ -1529,13 +1527,13 @@ export class Store {
       format: 'lifelog',
       schema_version: SCHEMA_VERSION,
       exported_at: nowIso(),
-      trackers: s.tracker,
-      tracker_fields: s.tracker_field,
+      tiles: s.tile,
+      tile_fields: s.tile_field,
       events: s.event.map((e) => ({ ...e, measures: e.measures ? JSON.parse(String(e.measures)) : null })),
     };
   }
 
-  /** Fills an empty database (export file) with the data, or only with the given trackers' (live rows). */
+  /** Fills an empty database (export file) with the data, or only with the given tiles' (live rows). */
   writeExport(target: Sql, only?: string[]): void {
     target.exec(DATA_SCHEMA);
     const meta = new Store.Meta(target);
@@ -1584,7 +1582,7 @@ export class Store {
         f.created_at,
       ]);
     }
-    // A source's name belongs to the whole account, not to some trackers: a partial export leaves it out.
+    // A source's name belongs to the whole account, not to some tiles: a partial export leaves it out.
     if (!only) {
       for (const l of this.sql.all<Row>('SELECT id, name, icon FROM source_look ORDER BY id'))
         target.run('INSERT INTO source_look VALUES (?, ?, ?)', [l.id, l.name ?? null, l.icon ?? null]);
@@ -1608,7 +1606,7 @@ export function readSqliteExport(src: Sql): ChangeSet {
   const tables = new Set(
     src.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name),
   );
-  if (!tables.has('tracker') || !tables.has('event')) throw new Error("Ce fichier n'est pas un export LifeLog.");
+  if (!tables.has('tile') || !tables.has('event')) throw new Error("Ce fichier n'est pas un export LifeLog.");
   if (tables.has('meta')) {
     const [v] = src.all<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
     if (v && Number(v.value) > SCHEMA_VERSION)
@@ -1628,8 +1626,8 @@ export function readJsonExport(data: unknown): ChangeSet {
   if ((d.schema_version ?? 0) > SCHEMA_VERSION)
     throw new Error("Ce fichier vient d'une version plus récente de LifeLog.");
   return {
-    tracker: d.trackers ?? [],
-    tracker_field: d.tracker_fields ?? [],
+    tile: d.tiles ?? [],
+    tile_field: d.tile_fields ?? [],
     event: (d.events ?? []).map((e) => ({ ...e, measures: e.measures ? JSON.stringify(e.measures) : null })) as Row[],
   };
 }
@@ -1688,27 +1686,25 @@ function sanitize(table: SyncTable, raw: Row): Row | null {
   if (typeof row.id !== 'string' || !row.id) return null;
   if (typeof row.updated_at !== 'string' || !row.updated_at) return null;
   if (typeof row.device_id !== 'string') return null;
-  if (table === 'tracker' && row.sort_order === null) row.sort_order = 0;
-  if (table === 'tracker' && row.achievements !== null && row.achievements !== 0 && row.achievements !== 1)
+  if (table === 'tile' && row.sort_order === null) row.sort_order = 0;
+  if (table === 'tile' && row.achievements !== null && row.achievements !== 0 && row.achievements !== 1)
     row.achievements = null;
-  if (table === 'tracker' && row.size !== null && !(TILE_SIZES as readonly unknown[]).includes(row.size))
-    row.size = null;
-  if (table === 'tracker' && row.span !== null && row.span !== 0 && row.span !== 1) row.span = null;
+  if (table === 'tile' && row.size !== null && !(TILE_SIZES as readonly unknown[]).includes(row.size)) row.size = null;
+  if (table === 'tile' && row.span !== null && row.span !== 0 && row.span !== 1) row.span = null;
   if (
     table === 'event' &&
     row.ended_at !== null &&
     (typeof row.ended_at !== 'string' || Number.isNaN(Date.parse(row.ended_at)))
   )
     row.ended_at = null;
-  if (table === 'tracker' && row.show_next !== null && row.show_next !== 0 && row.show_next !== 1) row.show_next = null;
-  if (table === 'tracker') row.display = validDisplay(row.display);
-  if (table === 'tracker' && row.grp !== null && (typeof row.grp !== 'string' || !row.grp.trim())) row.grp = null;
-  if (table === 'tracker' && row.tags !== null && (typeof row.tags !== 'string' || !isTagList(row.tags)))
-    row.tags = null;
-  if (table === 'tracker' && row.pinned !== null && row.pinned !== 1) row.pinned = null;
-  if (table === 'tracker' && row.hide_log !== null && row.hide_log !== 1) row.hide_log = null;
-  if (table === 'tracker' && row.manual !== null && row.manual !== 0 && row.manual !== 1) row.manual = null;
-  if (table === 'tracker_field' && row.sort_order === null) row.sort_order = 0;
+  if (table === 'tile' && row.show_next !== null && row.show_next !== 0 && row.show_next !== 1) row.show_next = null;
+  if (table === 'tile') row.display = validDisplay(row.display);
+  if (table === 'tile' && row.grp !== null && (typeof row.grp !== 'string' || !row.grp.trim())) row.grp = null;
+  if (table === 'tile' && row.tags !== null && (typeof row.tags !== 'string' || !isTagList(row.tags))) row.tags = null;
+  if (table === 'tile' && row.pinned !== null && row.pinned !== 1) row.pinned = null;
+  if (table === 'tile' && row.hide_log !== null && row.hide_log !== 1) row.hide_log = null;
+  if (table === 'tile' && row.manual !== null && row.manual !== 0 && row.manual !== 1) row.manual = null;
+  if (table === 'tile_field' && row.sort_order === null) row.sort_order = 0;
   if (table === 'event' && row.measures !== null) {
     try {
       const m = JSON.parse(String(row.measures));

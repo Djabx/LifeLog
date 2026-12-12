@@ -1,14 +1,14 @@
-//! The Lichess account of a user: games and puzzles become entries of two trackers.
+//! The Lichess account of a user: games and puzzles become entries of two tiles.
 //!
 //! The server reads the account every [`INTERVAL`]: public games need no token, puzzles need a
 //! personal token with the read-only `puzzle:read` scope, sealed with the server key like the
-//! forge tokens. An entry's id comes from the tracker and the game (or the puzzle and the moment
+//! forge tokens. An entry's id comes from the tile and the game (or the puzzle and the moment
 //! it was played), with the same recipe as the app's own reading (`app/src/lib/io/lichess.ts`),
 //! so reading again, or from a browser too, never makes duplicates. An entry put in the trash,
 //! or erased for good, is not brought back.
 //!
-//! The first measure of each tracker is the win (games) or success (puzzles) rate: 100 for a
-//! win, 50 for a draw, 0 for a loss. The next ones follow the order of the tracker's fields:
+//! The first measure of each tile is the win (games) or success (puzzles) rate: 100 for a
+//! win, 50 for a draw, 0 for a loss. The next ones follow the order of the tile's fields:
 //! rating change (puzzle rating), accuracy, length.
 
 pub mod routes;
@@ -39,8 +39,8 @@ pub struct Account {
     pub base_url: String,
     #[serde(skip)]
     pub secret: String,
-    pub games_tracker: Option<String>,
-    pub puzzles_tracker: Option<String>,
+    pub games_tile: Option<String>,
+    pub puzzles_tile: Option<String>,
     pub lang: String,
     #[serde(skip)]
     pub games_since: Option<i64>,
@@ -52,8 +52,8 @@ pub struct Account {
 }
 
 /// Id of the entry made from a game or a puzzle attempt (the app's `lichessEventId`).
-pub fn event_id(tracker_id: &str, kind: &str, uid: &str) -> String {
-    crate::name_uuid(&format!("lifelog-lichess\n{tracker_id}\n{kind}\n{uid}"))
+pub fn event_id(tile_id: &str, kind: &str, uid: &str) -> String {
+    crate::name_uuid(&format!("lifelog-lichess\n{tile_id}\n{kind}\n{uid}"))
 }
 
 #[derive(Debug, Default, Clone, Copy, Serialize)]
@@ -70,7 +70,7 @@ struct Item {
     kind: &'static str,
     uid: String,
     at_ms: i64,
-    /// Measures in the order of the tracker's fields.
+    /// Measures in the order of the tile's fields.
     values: Vec<Option<f64>>,
     outcome: &'static str,
     mode: Option<String>,
@@ -226,7 +226,7 @@ fn note_of(i: &Item, lang: &str) -> String {
 fn entry_row(
     state: &AppState,
     acc: &Account,
-    tracker: &str,
+    tile: &str,
     fields: &[String],
     i: &Item,
     now_s: &str,
@@ -251,8 +251,8 @@ fn entry_row(
         }
     }
     let mut row = Row::new();
-    row.insert("id".into(), json!(event_id(tracker, i.kind, &i.uid)));
-    row.insert("tracker_id".into(), json!(tracker));
+    row.insert("id".into(), json!(event_id(tile, i.kind, &i.uid)));
+    row.insert("tile_id".into(), json!(tile));
     row.insert("occurred_at".into(), json!(iso(at)));
     row.insert("tz_offset".into(), json!(offset));
     row.insert(
@@ -428,20 +428,20 @@ fn endpoint(
 async fn add(
     state: &AppState,
     acc: &Account,
-    tracker: &str,
+    tile: &str,
     items: &[Item],
     notify: bool,
 ) -> Result<(u32, u32)> {
-    let fields = state.db.lichess_fields(&acc.user_id, tracker).await?;
+    let fields = state.db.lichess_fields(&acc.user_id, tile).await?;
     let now_s = iso(Utc::now());
     let entries = items
         .iter()
         .map(|i| NewEntry {
-            id: event_id(tracker, i.kind, &i.uid),
-            row: entry_row(state, acc, tracker, &fields, i, &now_s),
+            id: event_id(tile, i.kind, &i.uid),
+            row: entry_row(state, acc, tile, &fields, i, &now_s),
         })
         .collect();
-    connector::append(state, &acc.user_id, tracker, entries, notify).await
+    connector::append(state, &acc.user_id, tile, entries, notify).await
 }
 
 /// One reading: new games, then new puzzles. Returns the figures and the cursors to keep.
@@ -456,10 +456,10 @@ async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Op
     };
     let mut stats = Stats::default();
     let (mut games_since, mut puzzles_since) = (acc.games_since, acc.puzzles_since);
-    if let Some(tr) = acc.games_tracker.as_deref() {
-        if !state.db.tracker_exists(&acc.user_id, tr).await? {
+    if let Some(tr) = acc.games_tile.as_deref() {
+        if !state.db.tile_exists(&acc.user_id, tr).await? {
             return Err(coded(
-                "lichess.games_tracker_gone",
+                "lichess.games_tile_gone",
                 "le compteur des parties n'existe plus",
             ));
         }
@@ -502,10 +502,10 @@ async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Op
         // A game still running when read gets its result on the next reading.
         games_since = newest.map(|n| n - OVERLAP_MS).or(acc.games_since);
     }
-    if let (Some(tr), Some(token)) = (acc.puzzles_tracker.as_deref(), token.as_deref()) {
-        if !state.db.tracker_exists(&acc.user_id, tr).await? {
+    if let (Some(tr), Some(token)) = (acc.puzzles_tile.as_deref(), token.as_deref()) {
+        if !state.db.tile_exists(&acc.user_id, tr).await? {
             return Err(coded(
-                "lichess.puzzles_tracker_gone",
+                "lichess.puzzles_tile_gone",
                 "le compteur des problèmes n'existe plus",
             ));
         }
@@ -596,7 +596,7 @@ impl Live for Connector {
     }
 }
 
-const COLUMNS: &str = "id, user_id, username, base_url, secret, games_tracker, puzzles_tracker, lang, games_since, puzzles_since, last_sync_at, last_error, stats";
+const COLUMNS: &str = "id, user_id, username, base_url, secret, games_tile, puzzles_tile, lang, games_since, puzzles_since, last_sync_at, last_error, stats";
 
 fn account_from(r: &sqlx::any::AnyRow) -> Result<Account> {
     Ok(Account {
@@ -605,8 +605,8 @@ fn account_from(r: &sqlx::any::AnyRow) -> Result<Account> {
         username: r.try_get("username")?,
         base_url: r.try_get("base_url")?,
         secret: r.try_get("secret")?,
-        games_tracker: r.try_get("games_tracker")?,
-        puzzles_tracker: r.try_get("puzzles_tracker")?,
+        games_tile: r.try_get("games_tile")?,
+        puzzles_tile: r.try_get("puzzles_tile")?,
         lang: r.try_get("lang")?,
         games_since: r.try_get("games_since")?,
         puzzles_since: r.try_get("puzzles_since")?,
@@ -624,8 +624,8 @@ pub struct NewAccount<'a> {
     pub base_url: &'a str,
     /// A new sealed token; None keeps the one there is.
     pub sealed: Option<&'a str>,
-    pub games_tracker: Option<&'a str>,
-    pub puzzles_tracker: Option<&'a str>,
+    pub games_tile: Option<&'a str>,
+    pub puzzles_tile: Option<&'a str>,
     pub lang: &'a str,
 }
 
@@ -670,29 +670,29 @@ impl Db {
         match self.lichess_account(user_id).await? {
             Some(old) => {
                 let restart = old.username != a.username || old.base_url != a.base_url;
-                sqlx::query("UPDATE lichess_account SET username = $1, base_url = $2, secret = $3, games_tracker = $4, puzzles_tracker = $5, lang = $6, games_since = $7, puzzles_since = $8 WHERE user_id = $9")
+                sqlx::query("UPDATE lichess_account SET username = $1, base_url = $2, secret = $3, games_tile = $4, puzzles_tile = $5, lang = $6, games_since = $7, puzzles_since = $8 WHERE user_id = $9")
                     .bind(a.username)
                     .bind(a.base_url)
                     .bind(a.sealed.unwrap_or(&old.secret))
-                    .bind(a.games_tracker)
-                    .bind(a.puzzles_tracker)
+                    .bind(a.games_tile)
+                    .bind(a.puzzles_tile)
                     .bind(a.lang)
-                    // A tracker that changed is read from the start too.
-                    .bind(if restart || old.games_tracker.as_deref() != a.games_tracker { None } else { old.games_since })
-                    .bind(if restart || old.puzzles_tracker.as_deref() != a.puzzles_tracker { None } else { old.puzzles_since })
+                    // A tile that changed is read from the start too.
+                    .bind(if restart || old.games_tile.as_deref() != a.games_tile { None } else { old.games_since })
+                    .bind(if restart || old.puzzles_tile.as_deref() != a.puzzles_tile { None } else { old.puzzles_since })
                     .bind(user_id)
                     .execute(&self.pool)
                     .await?;
             }
             None => {
-                sqlx::query("INSERT INTO lichess_account (id, user_id, username, base_url, secret, games_tracker, puzzles_tracker, lang, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)")
+                sqlx::query("INSERT INTO lichess_account (id, user_id, username, base_url, secret, games_tile, puzzles_tile, lang, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)")
                     .bind(uuid::Uuid::now_v7().to_string())
                     .bind(user_id)
                     .bind(a.username)
                     .bind(a.base_url)
                     .bind(a.sealed.unwrap_or(""))
-                    .bind(a.games_tracker)
-                    .bind(a.puzzles_tracker)
+                    .bind(a.games_tile)
+                    .bind(a.puzzles_tile)
                     .bind(a.lang)
                     .bind(now())
                     .execute(&self.pool)
@@ -746,11 +746,11 @@ impl Db {
         Ok(())
     }
 
-    /// The ids of a tracker's fields, in their order.
-    pub async fn lichess_fields(&self, user_id: &str, tracker_id: &str) -> Result<Vec<String>> {
-        Ok(sqlx::query("SELECT id FROM tracker_field WHERE user_id = $1 AND tracker_id = $2 AND deleted_at IS NULL ORDER BY sort_order, id")
+    /// The ids of a tile's fields, in their order.
+    pub async fn lichess_fields(&self, user_id: &str, tile_id: &str) -> Result<Vec<String>> {
+        Ok(sqlx::query("SELECT id FROM tile_field WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL ORDER BY sort_order, id")
             .bind(user_id)
-            .bind(tracker_id)
+            .bind(tile_id)
             .fetch_all(&self.pool)
             .await?
             .iter()
@@ -765,7 +765,7 @@ mod tests {
 
     #[test]
     fn ids_match_the_apps() {
-        // Same recipe as `lichessEventId` in the app: a name-based uuid of prefix, tracker, kind, uid.
+        // Same recipe as `lichessEventId` in the app: a name-based uuid of prefix, tile, kind, uid.
         assert_eq!(event_id("t1", "game", "abc"), event_id("t1", "game", "abc"));
         assert_ne!(event_id("t1", "game", "abc"), event_id("t2", "game", "abc"));
         assert_ne!(

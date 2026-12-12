@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Home with no tracker: the full presentation, where the data lives, then the templates. */
+  /** Home with no tile: the full presentation, where the data lives, then the templates. */
   import { t } from '../../lib/i18n/index.svelte';
   import { go } from '../../lib/router.svelte';
   import { TEMPLATES } from '../../lib/templates';

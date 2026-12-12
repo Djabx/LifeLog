@@ -2,7 +2,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { MAX_TAG_LENGTH, normalizeTags } from '../../lib/domain/tags';
 
-  /** Tags of one tracker as removable chips, with a field (suggesting the tags already in use) to add more. */
+  /** Tags of one tile as removable chips, with a field (suggesting the tags already in use) to add more. */
   let { value = $bindable(), suggestions }: { value: string[]; suggestions: string[] } = $props();
   let text = $state('');
   const free = $derived(suggestions.filter((s) => !value.some((v) => v.toLowerCase() === s.toLowerCase())));

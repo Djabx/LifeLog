@@ -131,7 +131,7 @@ async fn sends_summarises_and_imports_an_export() {
         assert_eq!(p["created"].as_array().unwrap().len(), 3, "{url}");
 
         let ch = pull(&c).await;
-        assert_eq!(ch["tracker"].as_array().unwrap().len(), 3, "{url}");
+        assert_eq!(ch["tile"].as_array().unwrap().len(), 3, "{url}");
         let events = ch["event"].as_array().unwrap();
         let run_entry = events
             .iter()
@@ -153,7 +153,7 @@ async fn sends_summarises_and_imports_an_export() {
             "{url}"
         );
 
-        // The same file again: nothing new, even with the trackers chosen by id.
+        // The same file again: nothing new, even with the tiles chosen by id.
         let (_, v) = send(&c, zip_of(XML)).await;
         let id2 = v["id"].as_str().unwrap().to_string();
         let created = p["created"].as_array().unwrap();
@@ -165,7 +165,7 @@ async fn sends_summarises_and_imports_an_export() {
             (RUN, "each", true),
         ] {
             let cr = by_key(k);
-            again[k] = json!({ "tracker_id": cr["tracker_id"], "fields": cr["fields"], "aggregation": agg, "span": span });
+            again[k] = json!({ "tile_id": cr["tile_id"], "fields": cr["fields"], "aggregation": agg, "span": span });
         }
         c.req(
             "POST",
@@ -192,7 +192,7 @@ fn run_entry_hash(e: &Value) -> String {
 }
 
 #[tokio::test]
-async fn refuses_what_is_not_an_export_other_peoples_imports_and_unknown_trackers() {
+async fn refuses_what_is_not_an_export_other_peoples_imports_and_unknown_tiles() {
     for (url, state) in backends().await {
         let c = login(&state).await;
         assert_eq!(
@@ -224,7 +224,7 @@ async fn refuses_what_is_not_an_export_other_peoples_imports_and_unknown_tracker
             StatusCode::NOT_FOUND,
             "{url}"
         );
-        let bad = json!({ "mapping": { MASS: { "tracker_id": "nope", "fields": {}, "aggregation": "each" } } });
+        let bad = json!({ "mapping": { MASS: { "tile_id": "nope", "fields": {}, "aggregation": "each" } } });
         c.req(
             "POST",
             &format!("/api/v1/import/health/{id}/run"),
@@ -248,8 +248,8 @@ async fn an_entry_in_the_trash_or_erased_for_good_is_not_brought_back() {
         let p = wait_done(&c, &id).await;
         assert_eq!(p["added"], 2, "{url}");
         let ch = pull(&c).await;
-        let tid = ch["tracker"][0]["id"].clone();
-        let fid = ch["tracker_field"][0]["id"].clone();
+        let tid = ch["tile"][0]["id"].clone();
+        let fid = ch["tile_field"][0]["id"].clone();
         let events = ch["event"].as_array().unwrap().clone();
         let mut trashed = events[0].clone();
         trashed["deleted_at"] = json!("2026-12-09T10:00:00.000Z");
@@ -270,7 +270,7 @@ async fn an_entry_in_the_trash_or_erased_for_good_is_not_brought_back() {
         );
         let (_, v) = send(&c, zip_of(XML)).await;
         let id2 = v["id"].as_str().unwrap().to_string();
-        let again = json!({ "mapping": { MASS: { "tracker_id": tid, "fields": { "value": fid }, "aggregation": "each" } } });
+        let again = json!({ "mapping": { MASS: { "tile_id": tid, "fields": { "value": fid }, "aggregation": "each" } } });
         c.req(
             "POST",
             &format!("/api/v1/import/health/{id2}/run"),

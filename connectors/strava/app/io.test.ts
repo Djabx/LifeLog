@@ -10,7 +10,7 @@ describe('Strava export', () => {
     expect(isStravaExport([{ name: 'lifelog.sqlite' }])).toBe(false);
   });
 
-  it('proposes the tracker of the same name, else a new one', () => {
+  it('proposes the tile of the same name, else a new one', () => {
     const c = defaultChoices(
       ['Run', 'Ride'],
       [
@@ -18,24 +18,24 @@ describe('Strava export', () => {
         { id: 't2', name: 'Ride', archived_at: '2026-01-01' },
       ],
     );
-    expect(c.Run).toEqual({ kind: 'tracker', id: 't1' });
+    expect(c.Run).toEqual({ kind: 'tile', id: 't1' });
     expect(c.Ride).toEqual({ kind: 'new', name: 'Ride' });
   });
 
   it('builds the body of the run', () => {
     const fields = [
-      { id: 'f1', tracker_id: 't1', name: 'Distance', unit: 'm' },
-      { id: 'f2', tracker_id: 't2', name: 'Distance', unit: 'km' },
+      { id: 'f1', tile_id: 't1', name: 'Distance', unit: 'm' },
+      { id: 'f2', tile_id: 't2', name: 'Distance', unit: 'km' },
     ];
     const m = buildMapping(
-      { Run: { kind: 'tracker', id: 't1' }, Ride: { kind: 'new', name: ' ' }, Yoga: { kind: 'skip' } },
+      { Run: { kind: 'tile', id: 't1' }, Ride: { kind: 'new', name: ' ' }, Yoga: { kind: 'skip' } },
       fields,
       (id) => id === 't1',
       slot,
       'Strava',
     );
     expect(Object.keys(m).sort()).toEqual(['Ride', 'Run']);
-    expect(m.Run.tracker_id).toBe('t1');
+    expect(m.Run.tile_id).toBe('t1');
     expect(m.Run.span).toBe(true);
     expect(m.Run.fields?.distance).toEqual({ id: 'f1', factor: 1000 });
     expect(m.Ride.create).toEqual({

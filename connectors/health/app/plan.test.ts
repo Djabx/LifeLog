@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { defaultRule, healthEventId, healthItems, matchFields, newTracker, readHealthSource, readRules } from './plan';
-import type { TrackerField } from '@app/lib/types';
+import { defaultRule, healthEventId, healthItems, matchFields, newTile, readHealthSource, readRules } from './plan';
+import type { TileField } from '@app/lib/types';
 
-const field = (id: string, name: string, unit: string | null = null): TrackerField => ({
+const field = (id: string, name: string, unit: string | null = null): TileField => ({
   id,
-  tracker_id: 't',
+  tile_id: 't',
   name,
   unit,
   sort_order: 0,
@@ -36,16 +36,16 @@ describe('matchFields', () => {
   });
 });
 
-describe('newTracker', () => {
-  it('makes a neutral tracker, entered by import, with the measures of the type', () => {
-    const n = newTracker('bp', 'Blood pressure', (id, f) => `${f}!${id}`);
-    expect(n.tracker).toMatchObject({ name: 'Blood pressure', icon: '🩺', polarity: 'neutral', span: null, manual: 0 });
+describe('newTile', () => {
+  it('makes a neutral tile, entered by import, with the measures of the type', () => {
+    const n = newTile('bp', 'Blood pressure', (id, f) => `${f}!${id}`);
+    expect(n.tile).toMatchObject({ name: 'Blood pressure', icon: '🩺', polarity: 'neutral', span: null, manual: 0 });
     expect(n.fields).toEqual([
       { name: 'Systolic!systolic', unit: 'mmHg' },
       { name: 'Diastolic!diastolic', unit: 'mmHg' },
     ]);
-    expect(newTracker('sleep', 'Sleep').tracker.span).toBe(1);
-    expect(newTracker('workout:HKWorkoutActivityTypeRunning', 'Run').fields.map((f) => f.name)).toEqual([
+    expect(newTile('sleep', 'Sleep').tile.span).toBe(1);
+    expect(newTile('workout:HKWorkoutActivityTypeRunning', 'Run').fields.map((f) => f.name)).toEqual([
       'Distance',
       'Duration',
       'Energy',
@@ -53,7 +53,7 @@ describe('newTracker', () => {
   });
   it('has a default rule', () => {
     expect(defaultRule('HKQuantityTypeIdentifierStepCount')).toEqual({
-      tracker: null,
+      tile: null,
       aggregation: 'day-sum',
       fields: {},
     });
@@ -61,7 +61,7 @@ describe('newTracker', () => {
 });
 
 describe('ids and rules', () => {
-  it('derives a stable UUID from the tracker and the sample', async () => {
+  it('derives a stable UUID from the tile and the sample', async () => {
     const a = await healthEventId('t1', 'u');
     expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(await healthEventId('t1', 'u')).toBe(a);
@@ -70,7 +70,7 @@ describe('ids and rules', () => {
   });
 
   it('reads what was remembered, and nothing from garbage', () => {
-    expect(readRules(JSON.stringify({ bp: { tracker: 't', aggregation: 'each', fields: {} } })).bp.tracker).toBe('t');
+    expect(readRules(JSON.stringify({ bp: { tile: 't', aggregation: 'each', fields: {} } })).bp.tile).toBe('t');
     expect(readRules(null)).toEqual({});
     expect(readRules('{oops')).toEqual({});
     expect(readRules('3')).toEqual({});

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { spanFigure } from './figure';
 import { buildView } from './domain/view';
-import type { LifeEvent, Tracker } from './types';
+import type { LifeEvent, Tile } from './types';
 
 const NOW = Date.parse('2026-12-07T10:00:00Z');
-const tracker = {
+const tile = {
   id: 't',
   name: 'Jours sans elle',
   polarity: 'neutral',
@@ -12,18 +12,18 @@ const tracker = {
   span: 1,
   sort_order: 0,
   created_at: '2026-01-01T00:00:00Z',
-} as unknown as Tracker;
+} as unknown as Tile;
 const period = (from: string, to: string | null): LifeEvent =>
   ({
     id: from,
-    tracker_id: 't',
+    tile_id: 't',
     occurred_at: from,
     ended_at: to,
     tz_offset: 0,
     measures: null,
     note: null,
   }) as LifeEvent;
-const view = (events: LifeEvent[]) => buildView(tracker, [], events, NOW, 0);
+const view = (events: LifeEvent[]) => buildView(tile, [], events, NOW, 0);
 
 describe('spanFigure', () => {
   it('says a period with a planned end is running, and when it should end', () => {
@@ -68,10 +68,10 @@ describe('spanFigure', () => {
 describe('success rate tile', () => {
   it('shows the average of a measure over the month, with the measure name', async () => {
     const { figureOf } = await import('./figure');
-    const f = { id: 'w', tracker_id: 't', name: 'Win', unit: '%', sort_order: 0 } as never;
+    const f = { id: 'w', tile_id: 't', name: 'Win', unit: '%', sort_order: 0 } as never;
     const ev = (at: string, v: number) =>
-      ({ id: at, tracker_id: 't', occurred_at: at, tz_offset: 0, measures: { w: v }, note: null }) as LifeEvent;
-    const tr = { ...tracker, span: null, display: 'measure:w:avg:month' } as Tracker;
+      ({ id: at, tile_id: 't', occurred_at: at, tz_offset: 0, measures: { w: v }, note: null }) as LifeEvent;
+    const tr = { ...tile, span: null, display: 'measure:w:avg:month' } as Tile;
     const v = buildView(
       tr,
       [f],

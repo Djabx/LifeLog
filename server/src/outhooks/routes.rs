@@ -12,8 +12,8 @@ use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-/// Webhooks a tracker may have.
-pub const MAX_PER_TRACKER: i64 = 10;
+/// Webhooks a tile may have.
+pub const MAX_PER_TILE: i64 = 10;
 
 async fn hooks(state: &AppState, user_id: &str, id: Option<&str>) -> Result<Vec<Hook>, AppError> {
     let only = if id.is_some() { " AND h.id = $2" } else { "" };
@@ -48,7 +48,7 @@ pub async fn list(State(state): State<AppState>, jar: CookieJar) -> Result<Json<
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct HookBody {
-    tracker_id: Option<String>,
+    tile_id: Option<String>,
     name: Option<String>,
     url: Option<String>,
     format: Option<String>,
@@ -117,24 +117,24 @@ pub async fn create(
     Json(b): Json<HookBody>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let uid = require_user(&state, &jar).await?;
-    let tracker_id = b
-        .tracker_id
+    let tile_id = b
+        .tile_id
         .ok_or_else(|| AppError::BadRequest("compteur obligatoire".into()))?;
-    if !state.db.tracker_exists(&uid, &tracker_id).await? {
+    if !state.db.tile_exists(&uid, &tile_id).await? {
         return Err(AppError::BadRequest(
             "compteur inconnu (synchronise d'abord)".into(),
         ));
     }
     let count: i64 = sqlx::query_scalar(
-        "SELECT CAST(COUNT(*) AS BIGINT) FROM out_hook WHERE user_id = $1 AND tracker_id = $2",
+        "SELECT CAST(COUNT(*) AS BIGINT) FROM out_hook WHERE user_id = $1 AND tile_id = $2",
     )
     .bind(&uid)
-    .bind(&tracker_id)
+    .bind(&tile_id)
     .fetch_one(&state.db.pool)
     .await?;
-    if count >= MAX_PER_TRACKER {
+    if count >= MAX_PER_TILE {
         return Err(AppError::BadRequest(format!(
-            "{MAX_PER_TRACKER} webhooks au plus par compteur"
+            "{MAX_PER_TILE} webhooks au plus par compteur"
         )));
     }
     let name = check_name(b.name.as_deref().unwrap_or("Webhook"))?;
@@ -152,11 +152,11 @@ pub async fn create(
     };
     let id = uuid::Uuid::now_v7().to_string();
     sqlx::query(
-        "INSERT INTO out_hook (id, user_id, tracker_id, name, url, format, events, include_note, lang, secret, enabled, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, $11)",
+        "INSERT INTO out_hook (id, user_id, tile_id, name, url, format, events, include_note, lang, secret, enabled, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, $11)",
     )
     .bind(&id)
     .bind(&uid)
-    .bind(&tracker_id)
+    .bind(&tile_id)
     .bind(&name)
     .bind(url.as_str())
     .bind(&format)

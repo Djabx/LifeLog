@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAddShortcut, hookExamples, hookUrl, isIOS, trackerHooks, type HookToken } from './webhooks';
+import { canAddShortcut, hookExamples, hookUrl, isIOS, tileHooks, type HookToken } from './webhooks';
 
 const URL_ = 'https://lifelog.example.org/hooks/lt_abc';
 const IPHONE =
@@ -9,29 +9,29 @@ const MAC =
 const ANDROID =
   'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
 
-const tok = (id: string, scope: string, tracker_id: string | null): HookToken => ({
+const tok = (id: string, scope: string, tile_id: string | null): HookToken => ({
   id,
   name: id,
   scope,
-  tracker_id,
+  tile_id,
   last_used_at: null,
 });
 
-describe('trackerHooks', () => {
-  it('keeps only the webhooks of this tracker', () => {
+describe('tileHooks', () => {
+  it('keeps only the webhooks of this tile', () => {
     const all = [
       tok('a', 'webhook', 'sleep'),
       tok('b', 'webhook', 'run'),
       tok('c', 'export:read', null),
       tok('d', 'events:write', null),
     ];
-    expect(trackerHooks(all, 'sleep').map((x) => x.id)).toEqual(['a']);
-    expect(trackerHooks(all, 'none')).toEqual([]);
+    expect(tileHooks(all, 'sleep').map((x) => x.id)).toEqual(['a']);
+    expect(tileHooks(all, 'none')).toEqual([]);
   });
 });
 
 describe('hookUrl', () => {
-  it('adds the action for span trackers', () => {
+  it('adds the action for span tiles', () => {
     expect(hookUrl(URL_)).toBe(URL_);
     expect(hookUrl(URL_, 'start')).toBe(`${URL_}?action=start`);
     expect(hookUrl(URL_, 'toggle')).toBe(`${URL_}?action=toggle`);

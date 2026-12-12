@@ -193,9 +193,9 @@ async fn forges() -> Server {
 async fn signed_in(server: &Server) -> (lifelog_server::AppState, Client) {
     let state = state_with_http(|_| {}, server.http.clone()).await;
     let c = login(&state).await;
-    let push = json!({ "changes": { "tracker": [
-        tracker("t1", "Commits", "1795600000000-0000-dev1"),
-        tracker("t2", "Other", "1795600000000-0000-dev1"),
+    let push = json!({ "changes": { "tile": [
+        tile("t1", "Commits", "1795600000000-0000-dev1"),
+        tile("t2", "Other", "1795600000000-0000-dev1"),
     ] } });
     c.req("POST", "/api/v1/changes", Some(push), None).await;
     (state, c)
@@ -225,14 +225,14 @@ async fn settled(c: &Client, id: &str) -> Value {
     panic!("the account was never read");
 }
 
-/// Live entries of a tracker, as the app pulls them: (note, occurred_at, tz_offset).
-async fn entries(c: &Client, tracker: &str) -> Vec<(String, String, i64)> {
+/// Live entries of a tile, as the app pulls them: (note, occurred_at, tz_offset).
+async fn entries(c: &Client, tile: &str) -> Vec<(String, String, i64)> {
     let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
     let mut out: Vec<_> = v["changes"]["event"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|e| e["deleted_at"].is_null() && e["tracker_id"] == tracker)
+        .filter(|e| e["deleted_at"].is_null() && e["tile_id"] == tile)
         .map(|e| {
             (
                 e["note"].as_str().unwrap_or("").to_string(),
@@ -256,9 +256,9 @@ async fn account(c: &Client, body: Value) -> Value {
     v["account"].clone()
 }
 
-/// Links an account to a tracker, and returns the link once read.
-async fn link(c: &Client, tracker: &str, account: &Value, extra: Value) -> Value {
-    let mut body = json!({ "tracker_id": tracker, "account_id": account["id"] });
+/// Links an account to a tile, and returns the link once read.
+async fn link(c: &Client, tile: &str, account: &Value, extra: Value) -> Value {
+    let mut body = json!({ "tile_id": tile, "account_id": account["id"] });
     for (k, v) in extra.as_object().unwrap() {
         body[k] = v.clone();
     }
@@ -366,7 +366,7 @@ async fn forgejo_account() {
     assert_eq!(s, StatusCode::NOT_FOUND);
     assert_eq!(entries(&c, "t1").await.len(), 2);
 
-    // Removing the account unlinks every tracker it feeds.
+    // Removing the account unlinks every tile it feeds.
     link(&c, "t1", acc, json!({})).await;
     link(&c, "t2", acc, json!({})).await;
     let acc_id = acc["id"].as_str().unwrap();
@@ -415,7 +415,7 @@ async fn removing_can_trash_what_came_from_it() {
     assert!(src["host"].as_str().unwrap().starts_with("git.example.org"));
     assert!(src["login"].is_string());
 
-    // Unlinking a tracker trashes its entries only.
+    // Unlinking a tile trashes its entries only.
     let (s, v, _) = c
         .req(
             "DELETE",
@@ -505,7 +505,7 @@ async fn several_forges_count_a_commit_once() {
         .find(|e| e.0.contains("lab"))
         .unwrap();
     assert_eq!((lab.1.as_str(), lab.2), ("2026-11-28T10:00:00.000Z", 120));
-    // Another tracker counts the same commits separately.
+    // Another tile counts the same commits separately.
     link(&c, "t2", &fj, json!({})).await;
     assert_eq!(entries(&c, "t2").await.len(), 2);
 }
@@ -589,15 +589,15 @@ async fn forge_errors() {
     let acc = account(&c, forgejo(&server)).await;
     for (body, why) in [
         (
-            json!({ "tracker_id": "nope", "account_id": acc["id"] }),
+            json!({ "tile_id": "nope", "account_id": acc["id"] }),
             "compteur inconnu",
         ),
         (
-            json!({ "tracker_id": "t1", "account_id": "nope" }),
+            json!({ "tile_id": "t1", "account_id": "nope" }),
             "compte de forge inconnu",
         ),
         (
-            json!({ "tracker_id": "t1", "account_id": acc["id"], "since": "yesterday" }),
+            json!({ "tile_id": "t1", "account_id": acc["id"], "since": "yesterday" }),
             "date",
         ),
     ] {
@@ -639,7 +639,7 @@ async fn forge_routes_need_a_session() {
         ("PATCH", "/api/v1/forge-accounts/x"),
         ("DELETE", "/api/v1/forges/x"),
     ] {
-        let body = (m == "POST" || m == "PATCH").then(|| json!({ "tracker_id": "t1", "account_id": "a", "kind": "forgejo", "url": "", "token": "", "emails": [] }));
+        let body = (m == "POST" || m == "PATCH").then(|| json!({ "tile_id": "t1", "account_id": "a", "kind": "forgejo", "url": "", "token": "", "emails": [] }));
         assert_eq!(
             c.send(m, uri, body).await.status,
             StatusCode::UNAUTHORIZED,
@@ -649,7 +649,7 @@ async fn forge_routes_need_a_session() {
 }
 
 #[tokio::test]
-async fn one_kind_of_external_data_per_tracker() {
+async fn one_kind_of_external_data_per_tile() {
     let server = forges().await;
     let (_, c) = signed_in(&server).await;
     let fj = account(&c, forgejo(&server)).await;
@@ -658,14 +658,14 @@ async fn one_kind_of_external_data_per_tracker() {
     let (s, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source }),
+        json!({ "tile_id": "t1", "source": source }),
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert!(v["error"].as_str().unwrap().contains("commits"), "{v}");
     assert_eq!(
         (v["code"].as_str(), v["args"].is_object()),
-        (Some("tracker.follows_forge"), true),
+        (Some("tile.follows_forge"), true),
         "{v}"
     );
 
@@ -673,14 +673,14 @@ async fn one_kind_of_external_data_per_tracker() {
     let (s, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t2", "source": source }),
+        json!({ "tile_id": "t2", "source": source }),
     )
     .await;
     assert_eq!(s, StatusCode::CREATED, "{v}");
     let (s, v) = post(
         &c,
         "/api/v1/forges",
-        json!({ "tracker_id": "t2", "account_id": fj["id"] }),
+        json!({ "tile_id": "t2", "account_id": fj["id"] }),
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
@@ -699,14 +699,14 @@ async fn read_after(c: &Client, id: &str, since: &Value) -> Value {
     panic!("the link was never read again");
 }
 
-/// The raw entries of a tracker, as the app pulls them (live and trashed), and the erased ids.
-async fn raw(c: &Client, tracker: &str) -> (Vec<Value>, Vec<String>) {
+/// The raw entries of a tile, as the app pulls them (live and trashed), and the erased ids.
+async fn raw(c: &Client, tile: &str) -> (Vec<Value>, Vec<String>) {
     let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
     let events = v["changes"]["event"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|e| e["tracker_id"] == tracker)
+        .filter(|e| e["tile_id"] == tile)
         .cloned()
         .collect();
     let purged = v["changes"]["purge"]

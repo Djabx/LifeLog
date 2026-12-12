@@ -4,10 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
 import type { Api } from '../../lib/db/api';
-import type { TrackerInput } from '../../lib/types';
+import type { TileInput } from '../../lib/types';
 import { events } from '../../test/db';
 
-const base: TrackerInput = {
+const base: TileInput = {
   name: 'Run',
   icon: '🏃',
   color: '#46a758',
@@ -30,22 +30,22 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
-/** A run tracker with two measures and a few weeks of history, plus one planned run. */
+/** A run tile with two measures and a few weeks of history, plus one planned run. */
 function runs(api: Api) {
-  const t = api.saveTracker({ ...base }, [
+  const t = api.saveTile({ ...base }, [
     { name: 'Distance', unit: 'km' },
     { name: 'Time', unit: 'min' },
   ]);
   const [dist, time] = api.listFields(t.id);
   for (let i = 0; i < 14; i++) {
     api.saveEvent({
-      tracker_id: t.id,
+      tile_id: t.id,
       occurred_at: ago(i * 2 * DAY + HOUR),
       measures: { [dist.id]: 5 + i, [time.id]: 30 + i },
       note: i === 0 ? 'park' : null,
     });
   }
-  api.saveEvent({ tracker_id: t.id, occurred_at: new Date(Date.now() + 2 * DAY).toISOString(), note: 'race' });
+  api.saveEvent({ tile_id: t.id, occurred_at: new Date(Date.now() + 2 * DAY).toISOString(), note: 'race' });
   return t;
 }
 
@@ -58,7 +58,7 @@ async function open(arrange: (api: Api) => { id: string }) {
   return { ...m, id };
 }
 
-describe('tracker page', () => {
+describe('tile page', () => {
   it('shows the journal: upcoming, then recent events', async () => {
     const user = userEvent.setup();
     await open(runs);
@@ -73,8 +73,8 @@ describe('tracker page', () => {
 
   it('marks every entry with its source, hand-typed ones too', async () => {
     await open((api) => {
-      const t = api.saveTracker({ ...base }, []);
-      api.saveEvent({ tracker_id: t.id, occurred_at: ago(HOUR), note: 'typed' });
+      const t = api.saveTile({ ...base }, []);
+      api.saveEvent({ tile_id: t.id, occurred_at: ago(HOUR), note: 'typed' });
       api.importHealth(t.id, [
         {
           id: 'e1',
@@ -114,16 +114,14 @@ describe('tracker page', () => {
     await waitFor(() => expect(m.app.deletedEvents).toHaveLength(0));
   });
 
-  it('keeps the +1 button on the tracker page when it is hidden on the home tile', async () => {
-    await open((api) => api.saveTracker({ ...base, hide_log: 1 }, []));
+  it('keeps the +1 button on the tile page when it is hidden on the home tile', async () => {
+    await open((api) => api.saveTile({ ...base, hide_log: 1 }, []));
     expect(screen.getByRole('button', { name: '+1' })).toBeInTheDocument();
   });
 
   it('logs from the hero, and plans', async () => {
     const user = userEvent.setup();
-    const m = await open((api) =>
-      api.saveTracker({ ...base, goal_kind: null, goal_count: null, goal_period: null }, []),
-    );
+    const m = await open((api) => api.saveTile({ ...base, goal_kind: null, goal_count: null, goal_period: null }, []));
     expect(screen.getByText('Nothing yet. Tap +1 when it happens.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '+1' }));
     await waitFor(async () => expect(await events()).toHaveLength(1));
@@ -137,7 +135,7 @@ describe('tracker page', () => {
     await waitFor(async () => expect(await events()).toHaveLength(1));
   });
 
-  it('opens the entry dialog from the hero for a tracker with measures', async () => {
+  it('opens the entry dialog from the hero for a tile with measures', async () => {
     const user = userEvent.setup();
     await open(runs);
     await user.click(screen.getByRole('button', { name: '+1' }));
@@ -178,9 +176,9 @@ describe('tracker page', () => {
     const user = userEvent.setup();
     const m = await open((api) => {
       const t = runs(api);
-      api.saveEvent({ tracker_id: t.id, occurred_at: ago(70 * DAY), note: 'old' });
-      api.saveEvent({ tracker_id: t.id, occurred_at: ago(400 * DAY), note: 'last year' });
-      api.saveEvent({ tracker_id: t.id, occurred_at: ago(-70 * DAY), note: 'far' });
+      api.saveEvent({ tile_id: t.id, occurred_at: ago(70 * DAY), note: 'old' });
+      api.saveEvent({ tile_id: t.id, occurred_at: ago(400 * DAY), note: 'last year' });
+      api.saveEvent({ tile_id: t.id, occurred_at: ago(-70 * DAY), note: 'far' });
       return t;
     });
     await user.click(screen.getByRole('button', { name: 'Statistics' }));
@@ -256,7 +254,7 @@ describe('tracker page', () => {
   it('shows the record of a bad habit', async () => {
     const user = userEvent.setup();
     await open((api) => {
-      const t = api.saveTracker(
+      const t = api.saveTile(
         {
           ...base,
           name: 'Cigarette',
@@ -268,8 +266,8 @@ describe('tracker page', () => {
         },
         [],
       );
-      api.saveEvent({ tracker_id: t.id, occurred_at: ago(40 * DAY) });
-      api.saveEvent({ tracker_id: t.id, occurred_at: ago(10 * DAY) });
+      api.saveEvent({ tile_id: t.id, occurred_at: ago(40 * DAY) });
+      api.saveEvent({ tile_id: t.id, occurred_at: ago(10 * DAY) });
       return t;
     });
     await user.click(screen.getByRole('button', { name: 'Statistics' }));
@@ -284,9 +282,9 @@ describe('tracker page', () => {
   it('runs a period from the hero and shows its statistics', async () => {
     const user = userEvent.setup();
     const m = await open((api) => {
-      const t = api.saveTracker({ ...base, name: 'Sleep', span: 1, goal_count: 420, goal_period: 'day' }, []);
+      const t = api.saveTile({ ...base, name: 'Sleep', span: 1, goal_count: 420, goal_period: 'day' }, []);
       for (let i = 1; i <= 3; i++)
-        api.saveEvent({ tracker_id: t.id, occurred_at: ago(i * DAY), ended_at: ago(i * DAY - 7 * HOUR) });
+        api.saveEvent({ tile_id: t.id, occurred_at: ago(i * DAY), ended_at: ago(i * DAY - 7 * HOUR) });
       return t;
     });
     expect(screen.getByText(/average length 7 h/)).toBeInTheDocument();
@@ -305,11 +303,11 @@ describe('tracker page', () => {
   it('edits a running period', async () => {
     const user = userEvent.setup();
     const m = await open((api) => {
-      const t = api.saveTracker(
+      const t = api.saveTile(
         { ...base, name: 'Fast', span: 1, goal_kind: null, goal_count: null, goal_period: null },
         [],
       );
-      api.saveEvent({ tracker_id: t.id, occurred_at: ago(3 * HOUR), ended_at: null });
+      api.saveEvent({ tile_id: t.id, occurred_at: ago(3 * HOUR), ended_at: null });
       return t;
     });
     await user.click(screen.getByText('running').closest('button')!);
@@ -324,11 +322,10 @@ describe('tracker page', () => {
   it('stops a period with measures through the dialog', async () => {
     const user = userEvent.setup();
     const m = await open((api) => {
-      const t = api.saveTracker(
-        { ...base, name: 'Work', span: 1, goal_kind: null, goal_count: null, goal_period: null },
-        [{ name: 'Tasks', unit: null }],
-      );
-      api.saveEvent({ tracker_id: t.id, occurred_at: ago(3 * HOUR), ended_at: null });
+      const t = api.saveTile({ ...base, name: 'Work', span: 1, goal_kind: null, goal_count: null, goal_period: null }, [
+        { name: 'Tasks', unit: null },
+      ]);
+      api.saveEvent({ tile_id: t.id, occurred_at: ago(3 * HOUR), ended_at: null });
       return t;
     });
     await user.click(screen.getByRole('button', { name: '⏹ Stop' }));
@@ -345,7 +342,7 @@ describe('tracker page', () => {
     await waitFor(() => expect(m.router.route.name).toBe('edit'));
   });
 
-  it('says 404 for an unknown tracker', async () => {
+  it('says 404 for an unknown tile', async () => {
     await loadApp('#/t/nope');
     expect(await screen.findByText('404')).toBeInTheDocument();
   });

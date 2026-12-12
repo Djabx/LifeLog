@@ -5,7 +5,7 @@
 
   /**
    * Adds a forge account (GitHub, GitLab, Forgejo/Gitea) with a read-only token. The server
-   * checks the token, keeps it encrypted, and the account can then feed any tracker. The fields
+   * checks the token, keeps it encrypted, and the account can then feed any tile. The fields
    * come from the `forge` manifest.
    */
   let { oncreated, oncancel }: { oncreated: (account: ForgeAccount, repos: number) => void; oncancel?: () => void } =

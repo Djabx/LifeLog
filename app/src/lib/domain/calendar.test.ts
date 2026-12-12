@@ -4,7 +4,7 @@ import type { LifeEvent } from '../types';
 
 const ev = (occurred_at: string, ended_at: string | null = null): LifeEvent => ({
   id: occurred_at,
-  tracker_id: 't',
+  tile_id: 't',
   occurred_at,
   ended_at,
   tz_offset: 60,

@@ -10,13 +10,13 @@ import {
   shortSha,
   startOfYear,
   tokenPage,
-  trackerForges,
+  tileForges,
   type ForgeLink,
 } from './forges';
 
 const acc = (over: Partial<ForgeLink>): ForgeLink => ({
   id: 'a',
-  tracker_id: 't1',
+  tile_id: 't1',
   account_id: 'x',
   kind: 'github',
   base_url: 'https://github.com',
@@ -64,7 +64,7 @@ describe('forges', () => {
     expect(tokenPage('forgejo', '')).toBeNull();
   });
 
-  it('names accounts and keeps those of a tracker', () => {
+  it('names accounts and keeps those of a tile', () => {
     expect(forgeName(acc({}), 'GitHub')).toBe('GitHub · alex');
     expect(forgeName(acc({ kind: 'forgejo', base_url: 'https://git.example.org' }), 'Forgejo')).toBe(
       'git.example.org · alex',
@@ -73,7 +73,7 @@ describe('forges', () => {
     expect(forgeName(acc({ name: ' ' }), 'GitHub')).toBe('GitHub · alex');
     expect(forgeIcon(acc({}))).toBe('🐙');
     expect(forgeIcon(acc({ icon: '🎸' }))).toBe('🎸');
-    expect(trackerForges([acc({ id: 'a' }), acc({ id: 'b', tracker_id: 't2' })], 't1').map((a) => a.id)).toEqual(['a']);
+    expect(tileForges([acc({ id: 'a' }), acc({ id: 'b', tile_id: 't2' })], 't1').map((a) => a.id)).toEqual(['a']);
   });
 
   it('turns a day into its local midnight', () => {

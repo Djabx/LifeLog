@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS meta (
   value TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS tracker (
+CREATE TABLE IF NOT EXISTS tile (
   id           TEXT PRIMARY KEY,
   name         TEXT NOT NULL,
   icon         TEXT,
@@ -41,9 +41,9 @@ CREATE TABLE IF NOT EXISTS tracker (
   device_id    TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS tracker_field (
+CREATE TABLE IF NOT EXISTS tile_field (
   id           TEXT PRIMARY KEY,
-  tracker_id   TEXT NOT NULL REFERENCES tracker(id),
+  tile_id   TEXT NOT NULL REFERENCES tile(id),
   name         TEXT NOT NULL,
   unit         TEXT,
   sort_order   REAL NOT NULL DEFAULT 0,
@@ -52,11 +52,11 @@ CREATE TABLE IF NOT EXISTS tracker_field (
   deleted_at   TEXT,
   device_id    TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS field_by_tracker ON tracker_field(tracker_id);
+CREATE INDEX IF NOT EXISTS field_by_tile ON tile_field(tile_id);
 
 CREATE TABLE IF NOT EXISTS event (
   id           TEXT PRIMARY KEY,
-  tracker_id   TEXT NOT NULL REFERENCES tracker(id),
+  tile_id   TEXT NOT NULL REFERENCES tile(id),
   occurred_at  TEXT NOT NULL,
   tz_offset    INTEGER NOT NULL,
   measures     TEXT,
@@ -72,5 +72,5 @@ CREATE TABLE IF NOT EXISTS event (
   deleted_at   TEXT,
   device_id    TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS event_by_tracker_time ON event(tracker_id, occurred_at);
+CREATE INDEX IF NOT EXISTS event_by_tile_time ON event(tile_id, occurred_at);
 CREATE INDEX IF NOT EXISTS event_by_updated ON event(updated_at);

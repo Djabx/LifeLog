@@ -10,10 +10,10 @@ import {
   resolveView,
   tagNames,
   inTag,
-  searchTrackers,
+  searchTiles,
   splitHome,
   defaultSort,
-  sortTrackers,
+  sortTiles,
 } from './groups';
 
 const trs = [{ grp: null }, { grp: 'Santé' }, { grp: 'Sport' }, { grp: 'Santé' }];
@@ -44,13 +44,13 @@ describe('groups', () => {
       { name: 'Pas', grp: 'Santé' },
       { name: 'Café', grp: null },
     ];
-    expect(searchTrackers(xs, 'FREQ')).toEqual([xs[0]]);
-    expect(searchTrackers(xs, 'sante')).toEqual([xs[0], xs[1]]);
-    expect(searchTrackers(xs, 'cafe')).toEqual([xs[2]]);
-    expect(searchTrackers(xs, 'sante pas')).toEqual([xs[1]]);
-    expect(searchTrackers(xs, 'zzz')).toEqual([]);
-    expect(searchTrackers(xs, '  ')).toHaveLength(3);
-    expect(searchTrackers(xs, 'github', (x) => (x.name === 'Café' ? 'GitHub · alex' : ''))).toEqual([xs[2]]);
+    expect(searchTiles(xs, 'FREQ')).toEqual([xs[0]]);
+    expect(searchTiles(xs, 'sante')).toEqual([xs[0], xs[1]]);
+    expect(searchTiles(xs, 'cafe')).toEqual([xs[2]]);
+    expect(searchTiles(xs, 'sante pas')).toEqual([xs[1]]);
+    expect(searchTiles(xs, 'zzz')).toEqual([]);
+    expect(searchTiles(xs, '  ')).toHaveLength(3);
+    expect(searchTiles(xs, 'github', (x) => (x.name === 'Café' ? 'GitHub · alex' : ''))).toEqual([xs[2]]);
   });
 
   it('resolves the home chip', () => {
@@ -118,21 +118,11 @@ describe('groups', () => {
   });
 
   it('sorts by name (accents, case, numbers) or latest activity, never-used last', () => {
-    const v = (name: string, lastAt: number | null) => ({ tracker: { name }, stats: { lastAt } });
+    const v = (name: string, lastAt: number | null) => ({ tile: { name }, stats: { lastAt } });
     const items = [v('zèbre', 5), v('Apple 10', null), v('apple 2', 9), v('Éclair', null)];
-    expect(sortTrackers(items, 'manual').map((x) => x.tracker.name)).toEqual([
-      'zèbre',
-      'Apple 10',
-      'apple 2',
-      'Éclair',
-    ]);
-    expect(sortTrackers(items, 'name').map((x) => x.tracker.name)).toEqual(['apple 2', 'Apple 10', 'Éclair', 'zèbre']);
-    expect(sortTrackers(items, 'recent').map((x) => x.tracker.name)).toEqual([
-      'apple 2',
-      'zèbre',
-      'Apple 10',
-      'Éclair',
-    ]);
+    expect(sortTiles(items, 'manual').map((x) => x.tile.name)).toEqual(['zèbre', 'Apple 10', 'apple 2', 'Éclair']);
+    expect(sortTiles(items, 'name').map((x) => x.tile.name)).toEqual(['apple 2', 'Apple 10', 'Éclair', 'zèbre']);
+    expect(sortTiles(items, 'recent').map((x) => x.tile.name)).toEqual(['apple 2', 'zèbre', 'Apple 10', 'Éclair']);
   });
 });
 
@@ -142,14 +132,14 @@ describe('tags', () => {
     { grp: 'B', tags: '["B"]' },
     { grp: null, tags: null },
   ];
-  it("lists every tag once and filters by any of a tracker's tags", () => {
+  it("lists every tag once and filters by any of a tile's tags", () => {
     expect(tagNames(tr)).toEqual(['A', 'B']);
     expect(inTag(tr, 'B')).toEqual([tr[0], tr[1]]);
     expect(inTag(tr, 'A')).toEqual([tr[0]]);
   });
   it('searches in every tag', () => {
     expect(
-      searchTrackers(
+      searchTiles(
         tr.map((x, i) => ({ ...x, name: `n${i}` })),
         'b',
       ).map((x) => x.name),

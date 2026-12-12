@@ -95,11 +95,11 @@ async fn setup() -> (Steam, lifelog_server::AppState, Client) {
     let mut minutes = field("fm", "play", "Minutes", "min");
     minutes["sort_order"] = json!(0);
     let push = json!({ "changes": {
-        "tracker": [
-            tracker("ach", "Achievements", "1795600000000-0000-dev1"),
-            tracker("play", "Playtime", "1795600000000-0000-dev1"),
+        "tile": [
+            tile("ach", "Achievements", "1795600000000-0000-dev1"),
+            tile("play", "Playtime", "1795600000000-0000-dev1"),
         ],
-        "tracker_field": [minutes],
+        "tile_field": [minutes],
     } });
     c.req("POST", "/api/v1/changes", Some(push), None).await;
     // Keep the server alive with the test.
@@ -138,12 +138,12 @@ async fn settled(c: &Client, since: Option<&str>) -> Value {
     panic!("the account was never read");
 }
 
-async fn link(c: &Client, account: &str, tracker: &str, settings: Value) -> Value {
+async fn link(c: &Client, account: &str, tile: &str, settings: Value) -> Value {
     let (s, v, _) = c
         .req(
             "POST",
             "/api/v1/connectors/steam/links",
-            Some(json!({ "account_id": account, "tracker_id": tracker, "settings": settings })),
+            Some(json!({ "account_id": account, "tile_id": tile, "settings": settings })),
             None,
         )
         .await;
@@ -151,13 +151,13 @@ async fn link(c: &Client, account: &str, tracker: &str, settings: Value) -> Valu
     v["link"].clone()
 }
 
-async fn events(c: &Client, tracker: &str) -> Vec<Value> {
+async fn events(c: &Client, tile: &str) -> Vec<Value> {
     let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
     let mut out: Vec<Value> = v["changes"]["event"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|e| e["deleted_at"].is_null() && e["tracker_id"] == tracker)
+        .filter(|e| e["deleted_at"].is_null() && e["tile_id"] == tile)
         .cloned()
         .collect();
     out.sort_by_key(|e| e["occurred_at"].as_str().unwrap().to_string());
@@ -365,12 +365,12 @@ async fn settings_filter_the_games_and_follow_the_manifest() {
         .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 
-    // A link needs a tracker the server knows, and an account that is the user's.
+    // A link needs a tile the server knows, and an account that is the user's.
     let (s, _, _) = c
         .req(
             "POST",
             "/api/v1/connectors/steam/links",
-            Some(json!({ "account_id": aid, "tracker_id": "ghost" })),
+            Some(json!({ "account_id": aid, "tile_id": "ghost" })),
             None,
         )
         .await;
@@ -379,7 +379,7 @@ async fn settings_filter_the_games_and_follow_the_manifest() {
         .req(
             "POST",
             "/api/v1/connectors/steam/links",
-            Some(json!({ "account_id": "nope", "tracker_id": "ach" })),
+            Some(json!({ "account_id": "nope", "tile_id": "ach" })),
             None,
         )
         .await;
@@ -522,7 +522,7 @@ async fn accounts_belong_to_their_user_and_trashed_entries_stay_out() {
         .req(
             "POST",
             "/api/v1/connectors/steam/links",
-            Some(json!({ "account_id": aid, "tracker_id": "ach" })),
+            Some(json!({ "account_id": aid, "tile_id": "ach" })),
             None,
         )
         .await;

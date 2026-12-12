@@ -1,10 +1,10 @@
 //! Import of a Strava data export (`export_*.zip`): `activities.csv` and, for each activity, a trace
 //! file under `activities/` (GPX, TCX or FIT, the FIT ones sometimes gzip-compressed).
 //!
-//! The person sends the zip, sees which kinds of activity it holds and chooses a tracker for each,
+//! The person sends the zip, sees which kinds of activity it holds and chooses a tile for each,
 //! then the server walks the activities one by one: each becomes an entry (distance, duration and
 //! elevation gain read from its trace, the Strava name as note) with the trace attached. An
-//! entry's id comes from the tracker and the Strava activity id, with the recipe the app uses for
+//! entry's id comes from the tile and the Strava activity id, with the recipe the app uses for
 //! its own trace imports, so importing again (or an updated export) adds only what is new, and
 //! an entry in the trash or erased for good is not brought back.
 //!
@@ -229,7 +229,7 @@ pub fn open_export(path: &Path) -> Result<Vec<Activity>> {
 
 // ---------- the import itself ----------
 
-/// How one value of a trace goes into a tracker's field.
+/// How one value of a trace goes into a tile's field.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Target {
     pub id: String,
@@ -248,9 +248,9 @@ pub struct Fields {
     pub ascent: Option<Target>,
 }
 
-/// A tracker to create for a type of activity.
+/// A tile to create for a type of activity.
 #[derive(Debug, Clone, Deserialize)]
-pub struct NewTracker {
+pub struct NewTile {
     pub name: String,
     pub icon: Option<String>,
     pub group: Option<String>,
@@ -261,13 +261,13 @@ pub struct NewTracker {
 /// Where the activities of one type go.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Mapping {
-    /// An existing tracker (with the fields that take each value), or…
-    pub tracker_id: Option<String>,
+    /// An existing tile (with the fields that take each value), or…
+    pub tile_id: Option<String>,
     #[serde(default)]
     pub fields: Fields,
     /// …a new one.
-    pub create: Option<NewTracker>,
-    /// The tracker keeps periods (the entry gets an end).
+    pub create: Option<NewTile>,
+    /// The tile keeps periods (the entry gets an end).
     #[serde(default)]
     pub span: bool,
 }
@@ -301,7 +301,7 @@ pub struct Progress {
     pub files_kept: usize,
     /// Not kept: the space for attached files ran out.
     pub files_dropped: usize,
-    pub trackers_created: usize,
+    pub tiles_created: usize,
     pub error: Option<String>,
 }
 
@@ -336,9 +336,9 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 /// Id of the entry made from a Strava activity: the app's recipe for traces (`traceEventId`).
-pub fn event_id(tracker_id: &str, activity_id: &str) -> String {
+pub fn event_id(tile_id: &str, activity_id: &str) -> String {
     name_uuid(&format!(
-        "lifelog-trace\n{tracker_id}\nstrava:{activity_id}"
+        "lifelog-trace\n{tile_id}\nstrava:{activity_id}"
     ))
 }
 
@@ -367,7 +367,7 @@ fn round(v: f64, digits: i32) -> f64 {
     (v * k).round() / k
 }
 
-fn tracker_rows(state: &AppState, n: &NewTracker, order: f64) -> (Row, [Row; 3], [String; 3]) {
+fn tile_rows(state: &AppState, n: &NewTile, order: f64) -> (Row, [Row; 3], [String; 3]) {
     let now_s = iso(Utc::now());
     let tid = uuid::Uuid::now_v7().to_string();
     let mut t = Row::new();
@@ -413,7 +413,7 @@ fn tracker_rows(state: &AppState, n: &NewTracker, order: f64) -> (Row, [Row; 3],
         let mut f = Row::new();
         for (k, v) in [
             ("id", json!(ids[i])),
-            ("tracker_id", json!(tid)),
+            ("tile_id", json!(tid)),
             ("name", json!(n.fields[i])),
             ("unit", json!(units[i])),
             ("sort_order", json!(i as f64)),
@@ -437,7 +437,7 @@ struct Made {
 
 fn entry(
     state: &AppState,
-    tracker: &str,
+    tile: &str,
     m: &Mapping,
     fields: &Fields,
     a: &Activity,
@@ -477,13 +477,13 @@ fn entry(
         end.clone().unwrap_or_default(),
         measures.clone().unwrap_or_default()
     );
-    let id = event_id(tracker, &a.id);
+    let id = event_id(tile, &a.id);
     let note = (!a.name.is_empty()).then(|| a.name.clone());
     let source = json!({ "trace": trace.format.as_str(), "uid": format!("strava:{}", a.id), "from": "strava", "h": hash }).to_string();
     let mut row = Row::new();
     for (k, v) in [
         ("id", json!(id)),
-        ("tracker_id", json!(tracker)),
+        ("tile_id", json!(tile)),
         ("occurred_at", json!(iso(started))),
         ("tz_offset", json!(offset)),
         ("measures", json!(measures)),
@@ -540,13 +540,13 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
         let j = lock(job);
         (j.user_id.clone(), j.path.clone(), j.activities.clone())
     };
-    // Trackers to create, once.
+    // Tiles to create, once.
     let mut targets: HashMap<String, (String, Fields, bool)> = HashMap::new();
     let mut setup = ChangeSet::default();
-    let existing_trackers = state.db.tracker_count(&uid).await? as f64;
+    let existing_tiles = state.db.tile_count(&uid).await? as f64;
     for (i, (kind, m)) in req.mapping.iter().enumerate() {
         if let Some(n) = &m.create {
-            let (t, fs, ids) = tracker_rows(state, n, existing_trackers + i as f64);
+            let (t, fs, ids) = tile_rows(state, n, existing_tiles + i as f64);
             let tid = t["id"].as_str().unwrap_or_default().to_string();
             let target = |i: usize| {
                 Some(Target {
@@ -566,22 +566,22 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
                     m.span,
                 ),
             );
-            setup.tracker.push(t);
-            setup.tracker_field.extend(fs);
-        } else if let Some(t) = &m.tracker_id {
-            if !state.db.tracker_exists(&uid, t).await? {
-                bail!("unknown tracker for {kind}");
+            setup.tile.push(t);
+            setup.tile_field.extend(fs);
+        } else if let Some(t) = &m.tile_id {
+            if !state.db.tile_exists(&uid, t).await? {
+                bail!("unknown tile for {kind}");
             }
             targets.insert(kind.clone(), (t.clone(), m.fields.clone(), m.span));
         }
     }
-    let created = setup.tracker.len();
+    let created = setup.tile.len();
     if !setup.is_empty() {
         state.db.apply_with(&uid, &setup, false).await?;
     }
     set(job, |p| {
         p.state = "running".into();
-        p.trackers_created = created;
+        p.tiles_created = created;
         p.total = acts.len();
     });
     let purged = state.db.purged_event_ids(&uid).await?;
@@ -593,7 +593,7 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
         let mut made: Vec<(String, Made)> = Vec::new();
         let (mut no_file, mut bad, mut names) = (0usize, 0usize, Vec::new());
         for a in chunk {
-            let Some((tracker, fields, span)) = targets.get(&a.kind) else {
+            let Some((tile, fields, span)) = targets.get(&a.kind) else {
                 continue; // a type left out of the mapping
             };
             let Some(file) = &a.file else {
@@ -615,12 +615,12 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
             };
             let s = traces::stats(&trace.points);
             let m = Mapping {
-                tracker_id: Some(tracker.clone()),
+                tile_id: Some(tile.clone()),
                 fields: fields.clone(),
                 create: None,
                 span: *span,
             };
-            let Some(e) = entry(state, tracker, &m, fields, a, &trace, &s) else {
+            let Some(e) = entry(state, tile, &m, fields, a, &trace, &s) else {
                 bad += 1;
                 if names.len() < NAMED {
                     names.push(a.id.clone());
@@ -724,11 +724,11 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
 }
 
 impl crate::db::Db {
-    /// How many trackers the user has (for the order of the ones an import creates).
-    pub async fn tracker_count(&self, user_id: &str) -> Result<i64> {
+    /// How many tiles the user has (for the order of the ones an import creates).
+    pub async fn tile_count(&self, user_id: &str) -> Result<i64> {
         use sqlx::Row as _;
         Ok(
-            sqlx::query("SELECT CAST(COUNT(*) AS BIGINT) AS n FROM tracker WHERE user_id = $1")
+            sqlx::query("SELECT CAST(COUNT(*) AS BIGINT) AS n FROM tile WHERE user_id = $1")
                 .bind(user_id)
                 .fetch_one(&self.pool)
                 .await?

@@ -2,13 +2,13 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { autoDisplay, displayOptions, lockedOptions, type Display, type Unlock } from '../../lib/domain/display';
   import { displayLabel, figureOf } from '../../lib/figure';
-  import type { TrackerView } from '../../lib/state.svelte';
+  import type { TileView } from '../../lib/state.svelte';
   import type { Period } from '../../lib/types';
 
   /**
-   * What a tile shows big: one live preview per choice that makes sense for this tracker,
+   * What a tile shows big: one live preview per choice that makes sense for this tile,
    * computed from its real data, with « Auto » first. A measure, once picked, also asks
-   * whether to show its last value or its total over a period. The choices this tracker is not
+   * whether to show its last value or its total over a period. The choices this tile is not
    * offered yet come after, greyed out, with what would offer them: a tap opens that setting.
    */
   let {
@@ -19,19 +19,19 @@
     onunlock,
     canPlan = false,
   }: {
-    /** The tracker as it would be saved: its own events, the fields being edited. */
-    view: TrackerView;
+    /** The tile as it would be saved: its own events, the fields being edited. */
+    view: TileView;
     /** The choice: null for Auto. */
     value: Display | null;
     now: number;
     onpick: (d: Display | null) => void;
     /** Opens what a greyed-out choice needs. None: the greyed-out choices only say it. */
     onunlock?: (u: Unlock) => void;
-    /** A planned event can be added from here (the tile's sheet, not the form of a new tracker). */
+    /** A planned event can be added from here (the tile's sheet, not the form of a new tile). */
     canPlan?: boolean;
   } = $props();
 
-  const tr = $derived(view.tracker);
+  const tr = $derived(view.tile);
   const auto = $derived(autoDisplay(tr, view.fields, view.events.length, view.upcoming.length > 0));
   const options = $derived(displayOptions(tr, view.fields, view.upcoming.length > 0, value));
   const locked = $derived(lockedOptions(tr, view.fields, view.upcoming.length > 0));

@@ -10,23 +10,23 @@ describe('demo data', () => {
     expect(demoData(NOW, 1)).not.toEqual(demoData(NOW, 2));
   });
 
-  it('builds trackers from the templates, with months of history', () => {
+  it('builds tiles from the templates, with months of history', () => {
     const demo = demoData(NOW);
-    expect(demo.map((d) => d.tracker.icon)).toEqual(['🧘', '🚬', '🏃', '😴', '☕', '🎸', '⚖️']);
-    expect(demo.every((d) => d.tracker.name.endsWith(' (demo)'))).toBe(true);
-    expect(demo.every((d) => d.tracker.grp === 'Demo')).toBe(true);
+    expect(demo.map((d) => d.tile.icon)).toEqual(['🧘', '🚬', '🏃', '😴', '☕', '🎸', '⚖️']);
+    expect(demo.every((d) => d.tile.name.endsWith(' (demo)'))).toBe(true);
+    expect(demo.every((d) => d.tile.grp === 'Demo')).toBe(true);
     for (const d of demo) {
       expect(d.events.length).toBeGreaterThan(4);
       // One value per field.
       for (const e of d.events) expect(e.values?.length ?? 0).toBe(e.values ? d.fields.length : 0);
     }
-    const sleep = demo.find((d) => d.tracker.span === 1)!;
+    const sleep = demo.find((d) => d.tile.span === 1)!;
     expect(sleep.events.every((e) => e.ended_at && Date.parse(e.ended_at) > Date.parse(e.occurred_at))).toBe(true);
   });
 
   it('is in the past, except one planned concert', () => {
     const future = demoData(NOW).flatMap((d) =>
-      d.events.filter((e) => Date.parse(e.occurred_at) > NOW).map(() => d.tracker.icon),
+      d.events.filter((e) => Date.parse(e.occurred_at) > NOW).map(() => d.tile.icon),
     );
     expect(future).toEqual(['🎸']);
   });
@@ -36,7 +36,7 @@ describe('demo data', () => {
     const last = Math.max(...meditation.events.map((e) => Date.parse(e.occurred_at)));
     expect(NOW - last).toBeGreaterThan(2 * DAY);
     expect(NOW - last).toBeLessThan(4 * DAY);
-    expect(meditation.tracker.display).toBe('since');
+    expect(meditation.tile.display).toBe('since');
     const recent = cigarettes.events.filter((e) => NOW - Date.parse(e.occurred_at) < 69 * DAY);
     expect(recent).toHaveLength(1);
   });

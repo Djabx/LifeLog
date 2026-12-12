@@ -3,7 +3,7 @@
   import { db } from '../../lib/db/client';
   import { attachAll, readFile } from '../../lib/attach';
   import { fmtDateTime, fmtNumber, humanDuration, t, tOr } from '../../lib/i18n/index.svelte';
-  import { newTracker } from '@connectors/health/app/plan';
+  import { newTile } from '@connectors/health/app/plan';
   import { gunzip } from '../../lib/io/fit';
   import {
     matchTraceFields,
@@ -26,13 +26,13 @@
   let unreadable = $state<string[]>([]);
   let loading = $state(true);
   let busy = $state(false);
-  /** An existing tracker, or '' for a new one. */
+  /** An existing tile, or '' for a new one. */
   let target = $state('');
   let newName = $state(t('trace.newName'));
   const bytesOf = new Map<string, File>();
 
-  /** For an existing tracker: which of its fields take which value. */
-  const mapping = $derived(matchTraceFields(target ? app.fields.filter((f) => f.tracker_id === target) : []));
+  /** For an existing tile: which of its fields take which value. */
+  const mapping = $derived(matchTraceFields(target ? app.fields.filter((f) => f.tile_id === target) : []));
   const mapped = $derived(TRACE_SLOTS.map((s) => ({ s, field: app.fields.find((f) => f.id === mapping[s.id]?.id) })));
   const sorted = $derived([...infos].sort((a, b) => a.start - b.start));
   const NAME = /course|run|sortie|rando|v[ée]lo|marche|trace|trail|bike|hike/i;
@@ -56,7 +56,7 @@
       }
       infos = ok;
       unreadable = bad;
-      target = app.trackers.find((x) => NAME.test(x.name))?.id ?? '';
+      target = app.tiles.find((x) => NAME.test(x.name))?.id ?? '';
       loading = false;
     })();
   });
@@ -66,26 +66,26 @@
   async function run() {
     busy = true;
     try {
-      let trackerId = target;
+      let tileId = target;
       let fields: Record<TraceSlot, FieldTarget | null>;
-      if (!trackerId) {
-        const spec = newTracker('workout:HKWorkoutActivityTypeRunning', newName.trim() || t('trace.newName'));
-        spec.tracker.icon = '🗺️';
+      if (!tileId) {
+        const spec = newTile('workout:HKWorkoutActivityTypeRunning', newName.trim() || t('trace.newName'));
+        spec.tile.icon = '🗺️';
         const saved = await db.write(
-          'saveTracker',
-          spec.tracker,
+          'saveTile',
+          spec.tile,
           TRACE_SLOTS.map((s) => ({ name: slotName(s.id, s.name), unit: s.unit })),
         );
-        trackerId = saved.id;
+        tileId = saved.id;
         const created = await db.call('listFields', saved.id);
         const one = (i: number) => (created[i] ? { id: created[i].id, factor: 1 } : null);
         fields = { distance: one(0), duration: one(1), ascent: one(2) };
       } else {
         fields = mapping;
       }
-      const span = !!(await db.call('getTracker', trackerId))?.span;
-      const items = await traceItems(trackerId, sorted, fields, span);
-      const result = await db.write('importTraces', trackerId, items);
+      const span = !!(await db.call('getTile', tileId))?.span;
+      const items = await traceItems(tileId, sorted, fields, span);
+      const result = await db.write('importTraces', tileId, items);
       const byId = new Map(sorted.map((f, i) => [items[i].id, f]));
       for (const r of result) {
         // An entry already there keeps the files it has (the person may have removed one).
@@ -127,7 +127,7 @@
         <span>{t('trace.target')}</span>
         <select bind:value={target}>
           <option value="">{t('trace.new')}</option>
-          {#each app.trackers as tr (tr.id)}<option value={tr.id}>{tr.icon ?? ''} {tr.name}</option>{/each}
+          {#each app.tiles as tr (tr.id)}<option value={tr.id}>{tr.icon ?? ''} {tr.name}</option>{/each}
         </select>
       </label>
       {#if target}

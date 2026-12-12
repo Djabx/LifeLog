@@ -3,7 +3,7 @@
  * distance, duration and climb as measures. The entry's id comes from the file's content, so
  * importing the same file again changes nothing.
  */
-import type { TrackerField } from '../types';
+import type { TileField } from '../types';
 import { nameUuid, sha256Hex } from '../db/ids';
 import { gunzip, isGzip } from './fit';
 import { parseTrack, traceFormat, trackStats } from './track';
@@ -55,11 +55,11 @@ export interface FieldTarget {
 }
 
 /**
- * Which field of a tracker takes each value: by name, and only when its unit is one the value can
+ * Which field of a tile takes each value: by name, and only when its unit is one the value can
  * be converted to (a field in an unknown unit is left alone rather than filled with a wrong number).
  */
 export function matchTraceFields(
-  fields: Pick<TrackerField, 'id' | 'name' | 'unit'>[],
+  fields: Pick<TileField, 'id' | 'name' | 'unit'>[],
 ): Record<TraceSlot, FieldTarget | null> {
   const free = [...fields];
   const out = { distance: null, duration: null, ascent: null } as Record<TraceSlot, FieldTarget | null>;
@@ -142,14 +142,14 @@ export async function readTraceFile(name: string, raw: Uint8Array, lastModified:
 }
 
 /** Same recipe as the other imports (a name-based uuid), other prefix. */
-export async function traceEventId(trackerId: string, uid: string): Promise<string> {
-  return nameUuid('lifelog-trace', trackerId, uid);
+export async function traceEventId(tileId: string, uid: string): Promise<string> {
+  return nameUuid('lifelog-trace', tileId, uid);
 }
 
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
 
 export async function traceItems(
-  trackerId: string,
+  tileId: string,
   files: TraceFileInfo[],
   fields: Record<TraceSlot, FieldTarget | null>,
   span: boolean,
@@ -169,7 +169,7 @@ export async function traceItems(
       }
       const end = span && f.end != null ? new Date(f.end).toISOString() : null;
       return {
-        id: await traceEventId(trackerId, f.uid),
+        id: await traceEventId(tileId, f.uid),
         trace: f.trace,
         uid: f.uid,
         start: new Date(f.start).toISOString(),

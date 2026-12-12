@@ -4,7 +4,7 @@
     {
       "name": "achievement",
       "args": {
-        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "tile": "0190c0de-0000-7000-8000-000000000001",
         "kind": "achievement",
         "uid": "620:ACH_WIN_PORTAL"
       },
@@ -13,7 +13,7 @@
     {
       "name": "playtime",
       "args": {
-        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "tile": "0190c0de-0000-7000-8000-000000000001",
         "kind": "playtime",
         "uid": "620:1795000000"
       },

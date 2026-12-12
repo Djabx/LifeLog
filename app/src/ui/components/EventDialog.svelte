@@ -3,7 +3,7 @@
   import { clockDuration, fmtDateTime, t, untilLabel } from '../../lib/i18n/index.svelte';
   import { isSpan } from '../../lib/domain/span';
   import { unitLabel } from '../../lib/templates';
-  import type { LifeEvent, Tracker, TrackerField } from '../../lib/types';
+  import type { LifeEvent, Tile, TileField } from '../../lib/types';
   import { toast } from '../../lib/state.svelte';
   import { PLANNED_SLACK, needsCompletion } from '../../lib/domain/planned';
   import DateTimeInput from './DateTimeInput.svelte';
@@ -17,7 +17,7 @@
   import { attachAll, type PendingFile } from '../../lib/attach';
 
   let {
-    tracker,
+    tile,
     fields,
     event = null,
     mode = 'done',
@@ -25,14 +25,14 @@
     usualStart = null,
     onclose,
   }: {
-    tracker: Tracker;
-    fields: TrackerField[];
+    tile: Tile;
+    fields: TileField[];
     event?: LifeEvent | null;
     /** For a new event: already happened, or planned for later. `stop`: end a running period now. */
     mode?: 'done' | 'plan' | 'stop';
-    /** Span trackers: usual length of a period, to suggest an end (ms). */
+    /** Span tiles: usual length of a period, to suggest an end (ms). */
     typical?: number;
-    /** Span trackers: usual start time, in minutes after midnight (bedtime), to suggest a start. */
+    /** Span tiles: usual start time, in minutes after midnight (bedtime), to suggest a start. */
     usualStart?: number | null;
     onclose: () => void;
   } = $props();
@@ -61,10 +61,10 @@
   }
 
   // svelte-ignore state_referenced_locally
-  const spans = isSpan(tracker);
+  const spans = isSpan(tile);
   /**
-   * Span trackers: the last (or, planned, the next) usual start, so that « earlier… » on a
-   * sleep tracker suggests last night rather than the last hours.
+   * Span tiles: the last (or, planned, the next) usual start, so that « earlier… » on a
+   * sleep tile suggests last night rather than the last hours.
    */
   function usual(future: boolean): number | null {
     if (usualStart === null) return null;
@@ -85,7 +85,7 @@
           ? (usual(false) ?? Date.now() - typical)
           : Date.now(),
   );
-  /** Span trackers: end of the period. */
+  /** Span tiles: end of the period. */
   // svelte-ignore state_referenced_locally
   let end = $state(
     event?.ended_at
@@ -96,7 +96,7 @@
           ? Date.parse(event.occurred_at) + typical
           : Math.min(when + typical, mode === 'plan' ? Infinity : Date.now()),
   );
-  /** Span trackers: the period is still running (no end yet). */
+  /** Span tiles: the period is still running (no end yet). */
   // svelte-ignore state_referenced_locally
   let ongoing = $state(
     spans && !!event && !event.ended_at && mode !== 'stop' && Date.parse(event.occurred_at) <= Date.now(),
@@ -162,7 +162,7 @@
       const date = new Date(when);
       const saved = await db.write('saveEvent', {
         id: event?.id,
-        tracker_id: tracker.id,
+        tile_id: tile.id,
         occurred_at: date.toISOString(),
         tz_offset: -date.getTimezoneOffset(),
         measures,
@@ -173,10 +173,10 @@
       if (!event)
         toast(
           planned
-            ? t('up.planned', { name: tracker.name, when: untilLabel(when, Date.now()) })
-            : t('dash.logged', { name: tracker.name }),
+            ? t('up.planned', { name: tile.name, when: untilLabel(when, Date.now()) })
+            : t('dash.logged', { name: tile.name }),
           {
-            icon: planned ? '📅' : (tracker.icon ?? undefined),
+            icon: planned ? '📅' : (tile.icon ?? undefined),
           },
         );
       close();
@@ -207,8 +207,8 @@
 <dialog bind:this={dialog} {onclose} aria-labelledby="event-title">
   <form class="dialog-body" onsubmit={save}>
     <h2 id="event-title" style="margin-top:0">
-      {#if completing}✍️ {t('todo.title')}{:else}{tracker.icon ?? ''}
-        {event ? t('event.title') : planned ? t('up.planTitle') : t('event.newTitle')}{/if} · {tracker.name}
+      {#if completing}✍️ {t('todo.title')}{:else}{tile.icon ?? ''}
+        {event ? t('event.title') : planned ? t('up.planTitle') : t('event.newTitle')}{/if} · {tile.name}
     </h2>
     {#if commit}
       <p class="banner small from">

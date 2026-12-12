@@ -1,6 +1,6 @@
 <script lang="ts">
   import { lastError } from '../../lib/server-errors';
-  import { iconOf, isTrashed, kindLabel, nameOf, trackerName } from '../../lib/account-names';
+  import { iconOf, isTrashed, kindLabel, nameOf, tileName } from '../../lib/account-names';
   import { t } from '../../lib/i18n/index.svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { api } from '../../lib/sync/client';
@@ -31,7 +31,7 @@
   import StreamTicks from './StreamTicks.svelte';
   import ReadEvery from './ReadEvery.svelte';
   import CalendarTicks from './CalendarTicks.svelte';
-  import { makeTracker } from '../../lib/connectors/streams';
+  import { makeTile } from '../../lib/connectors/streams';
   import { db } from '../../lib/db/client';
   import { syncNow } from '../../lib/sync/client';
   import type { Stream } from '../../lib/connectors/manifest';
@@ -39,7 +39,7 @@
 
   /**
    * The external accounts of the user (general settings): each is set once, with its token,
-   * and can then feed several trackers. Each tracker says which ones it uses.
+   * and can then feed several tiles. Each tile says which ones it uses.
    */
   let accounts = $state<ForgeAccount[]>([]);
   let links = $state<ForgeLink[]>([]);
@@ -47,7 +47,7 @@
   let feeds = $state<
     {
       id: string;
-      tracker_id: string;
+      tile_id: string;
       account_id: string | null;
       name: string;
       last_error: string | null;
@@ -115,9 +115,8 @@
     void load();
   }
 
-  /** The trackers an account feeds, each named once. */
-  const trackersOf = (used: { tracker_id: string }[]) =>
-    [...new Set(used.map((l) => trackerName(l.tracker_id)))].join(', ');
+  /** The tiles an account feeds, each named once. */
+  const tilesOf = (used: { tile_id: string }[]) => [...new Set(used.map((l) => tileName(l.tile_id)))].join(', ');
 
   /** The commits stream of the forge manifest: ticking it makes a counter and feeds it with this account. */
   const commits = MANIFESTS.forge.streams!;
@@ -125,13 +124,13 @@
   async function tickForge(a: ForgeAccount, st: Stream) {
     forgeBusy = a.id;
     try {
-      const made = await makeTracker(st, {
-        saveTracker: (input, fields) => db.write('saveTracker', input, fields),
+      const made = await makeTile(st, {
+        saveTile: (input, fields) => db.write('saveTile', input, fields),
         listFields: (id) => db.write('listFields', id),
       });
       // The server only links a counter it knows.
       await syncNow();
-      await api('/api/v1/forges', { method: 'POST', json: { tracker_id: made.id, account_id: a.id } });
+      await api('/api/v1/forges', { method: 'POST', json: { tile_id: made.id, account_id: a.id } });
       toast(t('connector.linked'), { icon: FORGE_ICONS[a.kind] });
       await load();
     } catch (e) {
@@ -177,7 +176,7 @@
         icon={iconOf(a)}
         name={nameOf(a)}
         sub={readSub(used)}
-        feeds={used.map((l) => ({ id: l.tracker_id, name: trackerName(l.tracker_id), error: lastError(l.last_error) }))}
+        feeds={used.map((l) => ({ id: l.tile_id, name: tileName(l.tile_id), error: lastError(l.last_error) }))}
         defaultName={forgeDefaultName(a, kindLabel(a.kind))}
         defaultIcon={FORGE_ICONS[a.kind]}
       >
@@ -185,14 +184,14 @@
           <ReadEvery kind="forge" />
           <StreamTicks
             streams={commits}
-            feeding={{ commits: used[0]?.tracker_id }}
+            feeding={{ commits: used[0]?.tile_id }}
             busy={forgeBusy === a.id ? 'commits' : null}
             ontick={(st) => tickForge(a, st)}
             onuntick={() => untickForge(used[0])}
           />
-          {#each used.filter((l) => !isTrashed(l.tracker_id)) as l (l.id)}
-            <button class="btn small" onclick={() => go(`t/${l.tracker_id}/edit?fold=forges`)}>
-              ✏️ {trackerName(l.tracker_id)}
+          {#each used.filter((l) => !isTrashed(l.tile_id)) as l (l.id)}
+            <button class="btn small" onclick={() => go(`t/${l.tile_id}/edit?fold=forges`)}>
+              ✏️ {tileName(l.tile_id)}
             </button>
           {/each}
           <button
@@ -201,7 +200,7 @@
               remove(
                 `/api/v1/forge-accounts/${a.id}`,
                 used.length
-                  ? t('accounts.removeConfirmUsed', { name: nameOf(a), trackers: trackersOf(used) })
+                  ? t('accounts.removeConfirmUsed', { name: nameOf(a), tiles: tilesOf(used) })
                   : t('accounts.removeConfirm', { name: nameOf(a) }),
                 nameOf(a),
               )}
@@ -219,8 +218,8 @@
         name={lookOf(`caldav:${a.id}`)?.label || calName(a)}
         sub={readSub(used)}
         feeds={used.map((f) => ({
-          id: f.tracker_id,
-          name: `${trackerName(f.tracker_id)} · ${f.name}`,
+          id: f.tile_id,
+          name: `${tileName(f.tile_id)} · ${f.name}`,
           error: lastError(f.last_error),
         }))}
         defaultName={calName(a)}
@@ -229,9 +228,9 @@
         {#snippet settings()}
           <ReadEvery kind="calendar" />
           <CalendarTicks account={a.id} {feeds} onchanged={load} />
-          {#each used.filter((f) => !isTrashed(f.tracker_id)) as f (f.id)}
-            <button class="btn small" onclick={() => go(`t/${f.tracker_id}/edit?fold=calendar`)}>
-              ✏️ {trackerName(f.tracker_id)}
+          {#each used.filter((f) => !isTrashed(f.tile_id)) as f (f.id)}
+            <button class="btn small" onclick={() => go(`t/${f.tile_id}/edit?fold=calendar`)}>
+              ✏️ {tileName(f.tile_id)}
             </button>
           {/each}
           <button
@@ -240,7 +239,7 @@
               remove(
                 `/api/v1/caldav-accounts/${a.id}`,
                 used.length
-                  ? t('accounts.removeConfirmCaldavUsed', { name: calName(a), trackers: trackersOf(used) })
+                  ? t('accounts.removeConfirmCaldavUsed', { name: calName(a), tiles: tilesOf(used) })
                   : t('accounts.removeConfirmCaldav', { name: calName(a) }),
                 calName(a),
               )}

@@ -29,16 +29,16 @@ async function openImport() {
 }
 
 describe('GPX import in Settings', () => {
-  it('imports several files at once into a new tracker, each with its file attached', async () => {
+  it('imports several files at once into a new tile, each with its file attached', async () => {
     const { user, m, input } = await openImport();
     await user.upload(input, [gpx('Monday', 1), gpx('Tuesday', 2)]);
     expect(await screen.findByText('Monday')).toBeInTheDocument();
     expect(screen.getByText('Tuesday')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Import 2 track(s)' }));
-    await waitFor(() => expect(m.app.trackers.map((t) => t.name)).toEqual(['GPS outings']));
+    await waitFor(() => expect(m.app.tiles.map((t) => t.name)).toEqual(['GPS outings']));
     const api = await rawApi();
     await waitFor(() => expect(api.attachmentUsage().used).toBeGreaterThan(0));
-    const events = api.listEvents(m.app.trackers[0].id);
+    const events = api.listEvents(m.app.tiles[0].id);
     expect(events).toHaveLength(2);
     expect(Object.keys(events[0].measures ?? {})).toHaveLength(3);
     expect(await screen.findByText(/2 added/)).toBeInTheDocument();
@@ -48,40 +48,40 @@ describe('GPX import in Settings', () => {
     const { user, m, input } = await openImport();
     await user.upload(input, gpx('Monday', 1));
     await user.click(await screen.findByRole('button', { name: 'Import 1 track(s)' }));
-    await waitFor(() => expect(m.app.trackers).toHaveLength(1));
+    await waitFor(() => expect(m.app.tiles).toHaveLength(1));
     await screen.findByText(/1 added/);
-    // Second time: pick the existing tracker.
+    // Second time: pick the existing tile.
     await user.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, gpx('Monday', 1));
-    await user.selectOptions(await screen.findByLabelText('Which tracker?'), m.app.trackers[0].id);
+    await user.selectOptions(await screen.findByLabelText('Which tile?'), m.app.tiles[0].id);
     await user.click(screen.getByRole('button', { name: 'Import 1 track(s)' }));
     expect(await screen.findByText(/1 already there/)).toBeInTheDocument();
-    expect((await rawApi()).listEvents(m.app.trackers[0].id)).toHaveLength(1);
+    expect((await rawApi()).listEvents(m.app.tiles[0].id)).toHaveLength(1);
   });
 
   it('leaves a file the person removed from an entry removed when the same file is imported again', async () => {
     const { user, m, input } = await openImport();
     await user.upload(input, gpx('Monday', 1));
     await user.click(await screen.findByRole('button', { name: 'Import 1 track(s)' }));
-    await waitFor(() => expect(m.app.trackers).toHaveLength(1));
+    await waitFor(() => expect(m.app.tiles).toHaveLength(1));
     const api = await rawApi();
-    await waitFor(() => expect(api.listEvents(m.app.trackers[0].id)).toHaveLength(1));
-    const [ev] = api.listEvents(m.app.trackers[0].id);
+    await waitFor(() => expect(api.listEvents(m.app.tiles[0].id)).toHaveLength(1));
+    const [ev] = api.listEvents(m.app.tiles[0].id);
     await waitFor(() => expect(api.listAttachments(ev.id)).toHaveLength(1));
     // The person removes the file from the entry, then imports the same file again: it stays removed.
     await api.removeAttachment(api.listAttachments(ev.id)[0].id);
     await user.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, gpx('Monday', 1));
-    await user.selectOptions(await screen.findByLabelText('Which tracker?'), m.app.trackers[0].id);
+    await user.selectOptions(await screen.findByLabelText('Which tile?'), m.app.tiles[0].id);
     await user.click(screen.getByRole('button', { name: 'Import 1 track(s)' }));
     expect(await screen.findByText(/1 already there/)).toBeInTheDocument();
     expect(api.listAttachments(ev.id)).toHaveLength(0);
   });
 
-  it('shows which fields of an existing tracker take which value', async () => {
+  it('shows which fields of an existing tile take which value', async () => {
     const user = userEvent.setup();
     const m = await loadApp(
       '#/settings',
       (api) =>
-        void api.saveTracker(
+        void api.saveTile(
           {
             name: 'Run',
             icon: null,
@@ -103,8 +103,8 @@ describe('GPX import in Settings', () => {
     expect(await screen.findByText('Distance → Distance')).toBeInTheDocument();
     expect(screen.getByText('Duration → not kept (no suitable measure)')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Import 1 track(s)' }));
-    await waitFor(async () => expect((await rawApi()).listEvents(m.app.trackers[0].id)).toHaveLength(1));
-    const [ev] = (await rawApi()).listEvents(m.app.trackers[0].id);
+    await waitFor(async () => expect((await rawApi()).listEvents(m.app.tiles[0].id)).toHaveLength(1));
+    const [ev] = (await rawApi()).listEvents(m.app.tiles[0].id);
     // 20 minutes of a 1.1 km track, stored in metres.
     expect(Object.values(ev.measures ?? {})[0]).toBeGreaterThan(1000);
   });
@@ -134,16 +134,16 @@ describe('GPX import in Settings', () => {
     await user.upload(input, new File([await gzip(sample())], '123456.fit.gz'));
     expect(await screen.findByText('123456.fit')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Import 1 track(s)' }));
-    await waitFor(() => expect(m.app.trackers).toHaveLength(1));
+    await waitFor(() => expect(m.app.tiles).toHaveLength(1));
     const api = await rawApi();
-    await waitFor(() => expect(api.listEvents(m.app.trackers[0].id)).toHaveLength(1));
-    const [ev] = api.listEvents(m.app.trackers[0].id);
+    await waitFor(() => expect(api.listEvents(m.app.tiles[0].id)).toHaveLength(1));
+    const [ev] = api.listEvents(m.app.tiles[0].id);
     await waitFor(() => expect(api.listAttachments(ev.id)).toHaveLength(1));
     const [att] = api.listAttachments(ev.id);
     expect(att).toMatchObject({ name: '123456.fit', kind: 'trace' });
     expect(att.size).toBe(sample().byteLength);
 
-    goTo(`#/t/${m.app.trackers[0].id}`);
+    goTo(`#/t/${m.app.tiles[0].id}`);
     await waitFor(() => expect(document.querySelector('button.ev')).not.toBeNull());
     await user.click(document.querySelector('button.ev')!);
     await user.click(await screen.findByRole('button', { name: /^View track/ }));

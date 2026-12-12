@@ -8,14 +8,14 @@ import {
   guessFormat,
   hookHealth,
   shortUrl,
-  trackerOutHooks,
+  tileOutHooks,
   validUrl,
   type OutHook,
 } from './outhooks';
 
 const hook = (over: Partial<OutHook> = {}): OutHook => ({
   id: 'h',
-  tracker_id: 't',
+  tile_id: 't',
   name: 'n8n',
   url: 'https://n8n.example.org/webhook/x',
   format: 'json',
@@ -30,13 +30,11 @@ const hook = (over: Partial<OutHook> = {}): OutHook => ({
 });
 
 describe('outgoing webhooks', () => {
-  it('keeps the webhooks of one tracker', () => {
-    expect(trackerOutHooks([hook({ id: 'a' }), hook({ id: 'b', tracker_id: 'other' })], 't').map((h) => h.id)).toEqual([
-      'a',
-    ]);
+  it('keeps the webhooks of one tile', () => {
+    expect(tileOutHooks([hook({ id: 'a' }), hook({ id: 'b', tile_id: 'other' })], 't').map((h) => h.id)).toEqual(['a']);
   });
 
-  it('offers start and end on period trackers', () => {
+  it('offers start and end on period tiles', () => {
     expect(eventsFor(false)).toEqual(['entry.created', 'entry.updated', 'entry.deleted']);
     expect(eventsFor(true)).toEqual([
       'span.started',

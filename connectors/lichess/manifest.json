@@ -16,7 +16,7 @@
   },
   "ids": {
     "namespace": "lifelog-lichess",
-    "parts": ["tracker", "kind", "uid"],
+    "parts": ["tile", "kind", "uid"],
     "epoch": false
   },
   "source": {
@@ -28,7 +28,7 @@
       }
     }
   },
-  "tracker_button": true,
+  "tile_button": true,
   "streams": [
     {
       "key": "games",

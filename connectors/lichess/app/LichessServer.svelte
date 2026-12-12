@@ -4,7 +4,7 @@
   import { db } from '@app/lib/db/client';
   import { api, syncNow } from '@app/lib/sync/client';
   import { fmtDateTime, i18n, t } from '@app/lib/i18n/index.svelte';
-  import { trackerFor, type Backend } from './account';
+  import { tileFor, type Backend } from './account';
   import { go } from '@app/lib/router.svelte';
   import { lookOf } from '@app/lib/sources.svelte';
   import SourceRow from '@app/ui/components/SourceRow.svelte';
@@ -14,7 +14,7 @@
 
   /**
    * The Lichess account when there is a server: the server reads it (games and puzzles) every
-   * 30 minutes and keeps the token encrypted, so nothing is lost with a phone. The trackers are
+   * 30 minutes and keeps the token encrypted, so nothing is lost with a phone. The tiles are
    * made here, the server fills them.
    */
   let {
@@ -26,8 +26,8 @@
   interface Account {
     username: string;
     has_token: boolean;
-    games_tracker: string | null;
-    puzzles_tracker: string | null;
+    games_tile: string | null;
+    puzzles_tile: string | null;
     last_sync_at: string | null;
     last_error: string | null;
     stats: { games: number; puzzles: number; added: number } | null;
@@ -45,9 +45,9 @@
   let busy = $state(false);
 
   const backend: Backend = {
-    getTracker: (id) => db.call('getTracker', id),
+    getTile: (id) => db.call('getTile', id),
     listFields: (id) => db.call('listFields', id),
-    saveTracker: (input, fields) => db.write('saveTracker', input, fields),
+    saveTile: (input, fields) => db.write('saveTile', input, fields),
     importLichess: (id, items) => db.write('importLichess', id, items),
   };
 
@@ -68,35 +68,35 @@
     values = {
       ...formDefaults(form),
       username: account?.username ?? '',
-      ...(account ? { games: !!account.games_tracker, puzzles: !!account.puzzles_tracker } : {}),
+      ...(account ? { games: !!account.games_tile, puzzles: !!account.puzzles_tile } : {}),
     };
     open = true;
   }
 
-  /** The tracker already there, or a new one. The server needs the tracker to be synced first. */
+  /** The tile already there, or a new one. The server needs the tile to be synced first. */
   async function target(
     kind: 'game' | 'puzzle',
     wanted: boolean,
     current: string | null | undefined,
   ): Promise<string | null> {
     if (!wanted) return null;
-    return (await trackerFor(kind, current ?? null, backend)).id;
+    return (await tileFor(kind, current ?? null, backend)).id;
   }
 
   async function save() {
     busy = true;
     try {
-      const g = await target('game', values.games === true, account?.games_tracker);
-      const p = await target('puzzle', values.puzzles === true, account?.puzzles_tracker);
-      // The trackers just made reach the server with the next synchronisation.
+      const g = await target('game', values.games === true, account?.games_tile);
+      const p = await target('puzzle', values.puzzles === true, account?.puzzles_tile);
+      // The tiles just made reach the server with the next synchronisation.
       await syncNow();
       const res = await api<{ account: Account }>('/api/v1/lichess', {
         method: 'PUT',
         json: {
           username: String(values.username).trim(),
           token: String(values.token).trim(),
-          games_tracker: g,
-          puzzles_tracker: p,
+          games_tile: g,
+          puzzles_tile: p,
           lang: i18n.lang,
         },
       });
@@ -138,7 +138,7 @@
     toast(t('lichess.forgotten'));
   }
 
-  const trackerOf = (id: string | null) => app.trackers.find((x) => x.id === id);
+  const tileOf = (id: string | null) => app.tiles.find((x) => x.id === id);
 </script>
 
 <!-- A row of the accounts list (it renders inside the list of ExternalAccounts). -->
@@ -160,8 +160,8 @@
             added: account.stats.added,
           })
         : '')}
-    feeds={[account.games_tracker, account.puzzles_tracker]
-      .map(trackerOf)
+    feeds={[account.games_tile, account.puzzles_tile]
+      .map(tileOf)
       .filter((x) => !!x)
       .map((x) => ({ id: x.id, name: x.name, error: null }))}
     defaultName={t('lichess.server.connected', { name: account.username })}

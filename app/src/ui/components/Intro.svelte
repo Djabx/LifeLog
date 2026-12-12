@@ -8,7 +8,7 @@
 <div class="intro">
   <p>{t('about.idea')}</p>
   <ul>
-    <li>{t('about.idea.trackers')}</li>
+    <li>{t('about.idea.tiles')}</li>
     <li>{t('about.idea.since')}</li>
     <li>{t('about.idea.trophies')}</li>
   </ul>

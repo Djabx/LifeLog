@@ -4,12 +4,12 @@ import type { ForgeAccount, ForgeKind } from './forges';
 import { t } from './i18n/index.svelte';
 import { app } from './state.svelte';
 
-/** A tracker's name, also when it is in the trash (never its raw id unless it is unknown). */
-export const trackerName = (id: string) =>
-  (app.trackers.find((x) => x.id === id) ?? app.deleted.find((x) => x.id === id))?.name ?? id;
+/** A tile's name, also when it is in the trash (never its raw id unless it is unknown). */
+export const tileName = (id: string) =>
+  (app.tiles.find((x) => x.id === id) ?? app.deleted.find((x) => x.id === id))?.name ?? id;
 
-/** True when the tracker is in the trash (its page does not exist, it is restored from Settings). */
-export const isTrashed = (id: string) => !app.trackers.some((x) => x.id === id) && app.deleted.some((x) => x.id === id);
+/** True when the tile is in the trash (its page does not exist, it is restored from Settings). */
+export const isTrashed = (id: string) => !app.tiles.some((x) => x.id === id) && app.deleted.some((x) => x.id === id);
 
 /** « GitHub », « Forgejo »… in the current language. */
 export const kindLabel = (k: ForgeKind) => t(`forge.kind.${k}`);

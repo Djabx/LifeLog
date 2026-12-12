@@ -5,10 +5,10 @@ import userEvent from '@testing-library/user-event';
 import { goTo, loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
 import type { Api } from '../../lib/db/api';
-import type { TrackerInput } from '../../lib/types';
+import type { TileInput } from '../../lib/types';
 import { events } from '../../test/db';
 
-const base: TrackerInput = {
+const base: TileInput = {
   name: 'Sleep',
   icon: '😴',
   color: null,
@@ -43,9 +43,9 @@ describe('entry dialog for periods', () => {
   it('suggests last night from the usual bedtime, and refuses an end before the start', async () => {
     const user = userEvent.setup();
     const m = await detail((api) => {
-      const t = api.saveTracker({ ...base }, []);
+      const t = api.saveTile({ ...base }, []);
       for (let i = 1; i <= 3; i++)
-        api.saveEvent({ tracker_id: t.id, occurred_at: ago(i * DAY + 10 * HOUR), ended_at: ago(i * DAY + 3 * HOUR) });
+        api.saveEvent({ tile_id: t.id, occurred_at: ago(i * DAY + 10 * HOUR), ended_at: ago(i * DAY + 3 * HOUR) });
       return t;
     });
     await user.click(screen.getByRole('button', { name: '📅 Plan' }));
@@ -72,7 +72,7 @@ describe('entry dialog for periods', () => {
 
   it('logs a running period', async () => {
     const user = userEvent.setup();
-    const m = await detail((api) => api.saveTracker({ ...base }, [{ name: 'Quality', unit: null }]));
+    const m = await detail((api) => api.saveTile({ ...base }, [{ name: 'Quality', unit: null }]));
     await user.click(screen.getByRole('button', { name: '📅 Plan' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: /Done/ }));
@@ -86,7 +86,7 @@ describe('entry dialog for periods', () => {
   it('shows a calendar event read-only, and edits its note', async () => {
     const user = userEvent.setup();
     const m = await detail((api) => {
-      const t = api.saveTracker({ ...base, name: 'Shows', span: null }, []);
+      const t = api.saveTile({ ...base, name: 'Shows', span: null }, []);
       api.importCalendar(t.id, 'Gigs', [
         {
           id: '0190a0c0-0000-7000-8000-000000000001',
@@ -112,7 +112,7 @@ describe('entry dialog for periods', () => {
 
   it('shows a save error', async () => {
     const user = userEvent.setup();
-    const m = await detail((api) => api.saveTracker({ ...base, span: null }, [{ name: 'Km', unit: 'km' }]));
+    const m = await detail((api) => api.saveTile({ ...base, span: null }, [{ name: 'Km', unit: 'km' }]));
     await user.click(screen.getByRole('button', { name: '+1' }));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByRole('textbox', { name: /Km/ }), '3');
@@ -124,8 +124,8 @@ describe('entry dialog for periods', () => {
   it('picks a period from the bars of the statistics', async () => {
     const user = userEvent.setup();
     await detail((api) => {
-      const t = api.saveTracker({ ...base }, []);
-      api.saveEvent({ tracker_id: t.id, occurred_at: ago(DAY + 8 * HOUR), ended_at: ago(DAY) });
+      const t = api.saveTile({ ...base }, []);
+      api.saveEvent({ tile_id: t.id, occurred_at: ago(DAY + 8 * HOUR), ended_at: ago(DAY) });
       return t;
     });
     await user.click(screen.getByRole('button', { name: 'Statistics' }));
@@ -138,23 +138,23 @@ describe('entry dialog for periods', () => {
 describe('tiles', () => {
   it('shows a small goal as tally marks', async () => {
     await loadApp('#/', (api) => {
-      const t = api.saveTracker(
+      const t = api.saveTile(
         { ...base, name: 'Water', span: null, goal_kind: 'min', goal_count: 8, goal_period: 'day', display: 'goal' },
         [],
       );
-      for (let i = 0; i < 3; i++) api.saveEvent({ tracker_id: t.id });
+      for (let i = 0; i < 3; i++) api.saveEvent({ tile_id: t.id });
     });
     expect(await screen.findByLabelText('3 / 8 today')).toBeInTheDocument();
   });
 
   it('shows the last measure with its curve', async () => {
     await loadApp('#/', (api) => {
-      const t = api.saveTracker({ ...base, name: 'Weight', span: null, polarity: 'neutral' }, [
+      const t = api.saveTile({ ...base, name: 'Weight', span: null, polarity: 'neutral' }, [
         { name: 'Weight', unit: 'kg' },
       ]);
       const [f] = api.listFields(t.id);
       for (let i = 0; i < 4; i++)
-        api.saveEvent({ tracker_id: t.id, occurred_at: ago((4 - i) * DAY), measures: { [f.id]: 80 - i } });
+        api.saveEvent({ tile_id: t.id, occurred_at: ago((4 - i) * DAY), measures: { [f.id]: 80 - i } });
     });
     expect((await screen.findAllByText('77 kg')).length).toBeGreaterThan(0);
     expect(document.querySelector('svg.spark path')).not.toBeNull();

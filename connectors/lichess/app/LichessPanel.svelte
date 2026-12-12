@@ -25,12 +25,12 @@
   let progress = $state(0);
 
   const dirty = $derived(name.trim() !== account.username || token.trim() !== account.token);
-  const trackerOf = (k: Kind) => app.trackers.find((x) => x.id === (k === 'game' ? account.games : account.puzzles));
+  const tileOf = (k: Kind) => app.tiles.find((x) => x.id === (k === 'game' ? account.games : account.puzzles));
 
   const backend: Backend = {
-    getTracker: (id) => db.call('getTracker', id),
+    getTile: (id) => db.call('getTile', id),
     listFields: (id) => db.call('listFields', id),
-    saveTracker: (input, fields) => db.write('saveTracker', input, fields),
+    saveTile: (input, fields) => db.write('saveTile', input, fields),
     importLichess: (id, items) => db.write('importLichess', id, items),
   };
 
@@ -112,7 +112,7 @@
   {#if dirty}<div class="row"><button class="btn" onclick={save}>{t('lichess.save')}</button></div>{/if}
 
   {#each ['game', 'puzzle'] as const as kind (kind)}
-    {@const tr = trackerOf(kind)}
+    {@const tr = tileOf(kind)}
     {@const blocked = !name.trim() || (kind === 'puzzle' && !token.trim())}
     <h3>{kind === 'game' ? '♟️' : '🧩'} {t(kind === 'game' ? 'lichess.games.title' : 'lichess.puzzles.title')}</h3>
     <div class="row">

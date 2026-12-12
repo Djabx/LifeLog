@@ -11,7 +11,7 @@ export type Aggregation = 'each' | 'day-sum' | 'day-avg';
 
 export interface Slot {
   id: string;
-  /** Default name of the measure when a tracker is created. */
+  /** Default name of the measure when a tile is created. */
   name: string;
   unit: string | null;
 }

@@ -1,4 +1,4 @@
-//! What follows a tracker when it is merged into another one.
+//! What follows a tile when it is merged into another one.
 //!
 //! Merging counters happens in the app (the entries move, the sources go to the trash). The links
 //! that feed them live here: connector links, forge links, linked calendars and the Lichess
@@ -27,7 +27,7 @@ pub struct MergedLinks {
     pub duplicates: usize,
     /// Links left on the trashed counter: a counter follows forges or calendars, never both.
     pub skipped: usize,
-    /// What was moved, to put it back (`POST /trackers/unmerge-links`).
+    /// What was moved, to put it back (`POST /tiles/unmerge-links`).
     pub moves: Vec<Move>,
 }
 
@@ -36,7 +36,7 @@ pub struct MergedLinks {
 pub struct Move {
     /// `connector_link`, `forge_link`, `calendar_feed` or `lichess_account`.
     pub table: String,
-    /// The column that holds the counter (`tracker_id`, or one of the two of a Lichess account).
+    /// The column that holds the counter (`tile_id`, or one of the two of a Lichess account).
     pub col: String,
     pub id: String,
     /// The counter it fed before.
@@ -46,8 +46,8 @@ pub struct Move {
 /// The tables whose rows a move can touch, and the column that holds the counter.
 fn column_of(table: &str) -> Option<&'static [&'static str]> {
     match table {
-        "connector_link" | "forge_link" | "calendar_feed" => Some(&["tracker_id"]),
-        "lichess_account" => Some(&["games_tracker", "puzzles_tracker"]),
+        "connector_link" | "forge_link" | "calendar_feed" => Some(&["tile_id"]),
+        "lichess_account" => Some(&["games_tile", "puzzles_tile"]),
         _ => None,
     }
 }
@@ -61,7 +61,7 @@ pub struct Body {
 impl Db {
     /// Puts links back where a merge took them from. A link that is not on the kept counter any
     /// more (moved again meanwhile) is left alone. Returns how many went back.
-    pub async fn unmerge_tracker_links(
+    pub async fn unmerge_tile_links(
         &self,
         user_id: &str,
         target: &str,
@@ -71,7 +71,7 @@ impl Db {
         let mut tx = self.pool.begin().await?;
         // The counters it goes back to must be the user's own (trashed ones included).
         for m in moves {
-            let own = sqlx::query("SELECT id FROM tracker WHERE user_id = $1 AND id = $2")
+            let own = sqlx::query("SELECT id FROM tile WHERE user_id = $1 AND id = $2")
                 .bind(user_id)
                 .bind(&m.from)
                 .fetch_optional(&mut *tx)
@@ -99,7 +99,7 @@ impl Db {
 
     /// Makes the links of `sources` feed `target`. A link whose twin (same account, same
     /// settings) is already on `target` stays where it is. Idempotent.
-    pub async fn merge_tracker_links(
+    pub async fn merge_tile_links(
         &self,
         user_id: &str,
         target: &str,
@@ -111,7 +111,7 @@ impl Db {
         let mut kind: Option<&str> = None;
         for (table, k) in [("calendar_feed", "calendar"), ("forge_link", "forge")] {
             let found = sqlx::query(sqlx::AssertSqlSafe(format!(
-                "SELECT id FROM {table} WHERE user_id = $1 AND tracker_id = $2 LIMIT 1"
+                "SELECT id FROM {table} WHERE user_id = $1 AND tile_id = $2 LIMIT 1"
             )))
             .bind(user_id)
             .bind(target)
@@ -138,7 +138,7 @@ impl Db {
                 ),
             ] {
                 let sql = format!(
-                    "SELECT id, {} AS k FROM {table} WHERE user_id = $1 AND tracker_id = $2",
+                    "SELECT id, {} AS k FROM {table} WHERE user_id = $1 AND tile_id = $2",
                     same.iter()
                         .map(|c| format!("CAST({c} AS TEXT)"))
                         .collect::<Vec<_>>()
@@ -174,7 +174,7 @@ impl Db {
                         kind = Some(b);
                     }
                     sqlx::query(sqlx::AssertSqlSafe(format!(
-                        "UPDATE {table} SET tracker_id = $1 WHERE user_id = $2 AND id = $3"
+                        "UPDATE {table} SET tile_id = $1 WHERE user_id = $2 AND id = $3"
                     )))
                     .bind(target)
                     .bind(user_id)
@@ -185,13 +185,13 @@ impl Db {
                     out.moved += 1;
                     out.moves.push(Move {
                         table: table.into(),
-                        col: "tracker_id".into(),
+                        col: "tile_id".into(),
                         id,
                         from: src.clone(),
                     });
                 }
             }
-            for col in ["games_tracker", "puzzles_tracker"] {
+            for col in ["games_tile", "puzzles_tile"] {
                 let ids = sqlx::query(sqlx::AssertSqlSafe(format!(
                     "SELECT id FROM lichess_account WHERE user_id = $1 AND {col} = $2"
                 )))
@@ -235,7 +235,7 @@ fn normal(k: &str) -> String {
         .join("\u{1f}")
 }
 
-/// POST /api/v1/trackers/merge-links — `{ target, sources }`: the links of the merged counters
+/// POST /api/v1/tiles/merge-links — `{ target, sources }`: the links of the merged counters
 /// feed the kept one from now on.
 pub async fn merge(
     State(state): State<AppState>,
@@ -243,13 +243,13 @@ pub async fn merge(
     Json(b): Json<Body>,
 ) -> Result<Json<MergedLinks>, AppError> {
     let uid = require_user(&state, &jar).await?;
-    if !state.db.tracker_exists(&uid, &b.target).await? {
-        return Err(Coded::new("tracker.unknown", "unknown tracker (sync first)").into());
+    if !state.db.tile_exists(&uid, &b.target).await? {
+        return Err(Coded::new("tile.unknown", "unknown tile (sync first)").into());
     }
     Ok(Json(
         state
             .db
-            .merge_tracker_links(&uid, &b.target, &b.sources)
+            .merge_tile_links(&uid, &b.target, &b.sources)
             .await?,
     ))
 }
@@ -260,7 +260,7 @@ pub struct UnmergeBody {
     pub moves: Vec<Move>,
 }
 
-/// POST /api/v1/trackers/unmerge-links — `{ target, moves }`: puts back what a merge moved.
+/// POST /api/v1/tiles/unmerge-links — `{ target, moves }`: puts back what a merge moved.
 pub async fn unmerge(
     State(state): State<AppState>,
     jar: CookieJar,
@@ -269,7 +269,7 @@ pub async fn unmerge(
     let uid = require_user(&state, &jar).await?;
     let back = state
         .db
-        .unmerge_tracker_links(&uid, &b.target, &b.moves)
+        .unmerge_tile_links(&uid, &b.target, &b.moves)
         .await?;
     Ok(Json(serde_json::json!({ "back": back })))
 }

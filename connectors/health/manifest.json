@@ -12,7 +12,7 @@
   "mode": "import",
   "ids": {
     "namespace": "lifelog-health",
-    "parts": ["tracker", "uid"],
+    "parts": ["tile", "uid"],
     "epoch": false
   },
   "source": {
@@ -21,7 +21,7 @@
       "has": ["health"]
     }
   },
-  "tracker_button": true,
+  "tile_button": true,
   "tag": "health",
   "dedupe": {
     "group": "outing",

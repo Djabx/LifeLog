@@ -20,9 +20,9 @@ const fetchOf = (rows: unknown[]) => vi.fn(async () => new Response(body(rows)))
 async function setup() {
   const store = new Store(await memorySql());
   const db: Backend = {
-    getTracker: async (id) => store.getTracker(id),
+    getTile: async (id) => store.getTile(id),
     listFields: async (id) => store.listFields(id),
-    saveTracker: async (input, fields) => store.saveTracker(input as never, fields),
+    saveTile: async (input, fields) => store.saveTile(input as never, fields),
     importLichess: async (id, items) => store.importLichess(id, items),
   };
   return { store, db };
@@ -51,7 +51,7 @@ describe('noteOf', () => {
 });
 
 describe('syncLichess', () => {
-  it('makes the tracker with a month win rate on its first measure, and adds the games', async () => {
+  it('makes the tile with a month win rate on its first measure, and adds the games', async () => {
     const { store, db } = await setup();
     const f = fetchOf([
       game('g1', D, 'white'),
@@ -60,17 +60,17 @@ describe('syncLichess', () => {
     ]);
     const { result, account } = await syncLichess('game', acct, db, { fetch: f as never });
     expect(result).toMatchObject({ kind: 'game', read: 3, added: 3 });
-    const tracker = store.getTracker(account.games!)!;
-    const fields = store.listFields(tracker.id);
+    const tile = store.getTile(account.games!)!;
+    const fields = store.listFields(tile.id);
     expect(fields.map((x) => x.name)).toEqual(['Win', 'Rating change', 'Accuracy', 'Length']);
-    expect(parseDisplay(tracker.display)).toEqual({
+    expect(parseDisplay(tile.display)).toEqual({
       kind: 'measure',
       field: fields[0].id,
       agg: 'avg',
       period: 'month',
     });
-    expect(tracker.manual).toBe(0);
-    const events = store.listEvents(tracker.id);
+    expect(tile.manual).toBe(0);
+    const events = store.listEvents(tile.id);
     expect(events.map((e) => e.measures![fields[0].id]).sort((a, b) => a - b)).toEqual([0, 50, 100]);
     expect(events.find((e) => e.measures![fields[1].id] === 3)).toBeTruthy();
     expect(account.gamesSince).toBe(D + 7_200_000 - 86_400_000);
@@ -90,7 +90,7 @@ describe('syncLichess', () => {
     expect((full.mock.calls[0] as unknown as [string])[0]).not.toContain('since=');
   });
 
-  it('leaves alone an entry sent to the trash, and makes the tracker again when it was deleted', async () => {
+  it('leaves alone an entry sent to the trash, and makes the tile again when it was deleted', async () => {
     const { store, db } = await setup();
     const rows = [game('g1', D, 'white')];
     const first = await syncLichess('game', acct, db, { fetch: fetchOf(rows) as never });
@@ -99,13 +99,13 @@ describe('syncLichess', () => {
       added: 0,
       skipped: 1,
     });
-    store.deleteTracker(first.account.games!);
+    store.deleteTile(first.account.games!);
     const again = await syncLichess('game', first.account, db, { fetch: fetchOf(rows) as never });
     expect(again.account.games).not.toBe(first.account.games);
     expect(again.result.added).toBe(1);
   });
 
-  it('reads puzzles with the token into their own tracker', async () => {
+  it('reads puzzles with the token into their own tile', async () => {
     const { store, db } = await setup();
     const f = fetchOf([
       { date: D, win: true, puzzle: { id: 'p1', rating: 1800 } },

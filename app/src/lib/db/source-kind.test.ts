@@ -4,7 +4,7 @@ import { connectorsOf } from '../connectors/manifest';
 import { fixtures } from '../connectors/fixtures';
 import { memorySql } from '../../test/sqlite';
 
-const tracker = {
+const tile = {
   name: 'T',
   icon: null,
   color: null,
@@ -18,10 +18,10 @@ const tracker = {
 async function withSources(sources: (string | null)[]) {
   const sql = await memorySql();
   const s = new Store(sql);
-  const t = s.saveTracker(tracker, []);
+  const t = s.saveTile(tile, []);
   for (const [i, source] of sources.entries()) {
     sql.run(
-      'INSERT INTO event (id, tracker_id, occurred_at, tz_offset, source, created_at, updated_at, device_id) VALUES (?, ?, ?, 0, ?, ?, ?, ?)',
+      'INSERT INTO event (id, tile_id, occurred_at, tz_offset, source, created_at, updated_at, device_id) VALUES (?, ?, ?, 0, ?, ?, ?, ?)',
       [
         `e${String(i).padStart(2, '0')}`,
         t.id,
@@ -78,7 +78,7 @@ describe('event.source_kind', () => {
   it('is added to a database made before it existed, and rebuilt when the rules change', async () => {
     const sql = await memorySql();
     const first = new Store(sql);
-    first.saveTracker(tracker, []);
+    first.saveTile(tile, []);
     // A device from before: no column, no index, no memory of the rules.
     sql.exec('DROP INDEX event_by_source_kind');
     sql.exec('DROP INDEX event_by_source_also');
@@ -118,6 +118,6 @@ describe('event.source_kind', () => {
     const sum = Object.fromEntries(s.importSummary().map((x) => [x.kind, x.count]));
     expect(sum).toEqual({ health: 2, strava: 1, trace: 1 });
     expect(s.tagSources({ health: 'Santé', lichess: 'Lichess' })).toBe(1);
-    expect(s.getTracker(t.id)?.tags).toContain('Santé');
+    expect(s.getTile(t.id)?.tags).toContain('Santé');
   });
 });

@@ -84,7 +84,7 @@ fn mapping(existing: &str, field: &str) -> Value {
         "keep_files": true,
         "mapping": {
             "Course à pied": { "create": { "name": "Course à pied", "icon": "🏃", "group": "Strava", "fields": ["Distance", "Durée", "Dénivelé"] } },
-            "Vélo": { "tracker_id": existing, "fields": { "distance": { "id": field, "factor": 1000.0 } } },
+            "Vélo": { "tile_id": existing, "fields": { "distance": { "id": field, "factor": 1000.0 } } },
             "Yoga": { "create": { "name": "Yoga", "icon": null, "group": "Strava", "fields": ["Distance", "Durée", "Dénivelé"] } }
         }
     })
@@ -95,8 +95,8 @@ async fn sends_summarises_and_imports_an_export() {
     for (url, state) in backends().await {
         let c = login(&state).await;
         let data = json!({ "changes": {
-            "tracker": [tracker("tv", "Vélo", "1795600000000-0000-dev1")],
-            "tracker_field": [field("fv", "tv", "Distance", "m")],
+            "tile": [tile("tv", "Vélo", "1795600000000-0000-dev1")],
+            "tile_field": [field("fv", "tv", "Distance", "m")],
         }});
         assert_eq!(
             c.req("POST", "/api/v1/changes", Some(data), None).await.0,
@@ -150,7 +150,7 @@ async fn sends_summarises_and_imports_an_export() {
             (Some(3), Some(1), Some(1)),
             "{url} {p}"
         );
-        assert_eq!(p["trackers_created"], 2, "{url}");
+        assert_eq!(p["tiles_created"], 2, "{url}");
         assert_eq!(p["files_kept"], 3, "{url}");
         assert_eq!(p["unreadable_names"], json!(["105"]), "{url}");
 
@@ -188,16 +188,16 @@ async fn sends_summarises_and_imports_an_export() {
             ),
             (Some("gpx"), Some("strava:101"), Some("strava"))
         );
-        // The existing tracker got metres (factor 1000), and only the distance.
-        let bike = events.iter().find(|e| e["tracker_id"] == "tv").unwrap();
+        // The existing tile got metres (factor 1000), and only the distance.
+        let bike = events.iter().find(|e| e["tile_id"] == "tv").unwrap();
         let m: Value = serde_json::from_str(bike["measures"].as_str().unwrap()).unwrap();
         assert_eq!(
             m.as_object().unwrap().keys().collect::<Vec<_>>(),
             vec!["fv"]
         );
         assert!(m["fv"].as_f64().unwrap() > 300.0, "{m}");
-        // The trackers it created hold three fields each, in a group.
-        let created: Vec<&Value> = ch["tracker"]
+        // The tiles it created hold three fields each, in a group.
+        let created: Vec<&Value> = ch["tile"]
             .as_array()
             .unwrap()
             .iter()
@@ -209,11 +209,7 @@ async fn sends_summarises_and_imports_an_export() {
             created.iter().all(|t| t["tags"] == r#"["Strava"]"#),
             "{url}"
         );
-        assert_eq!(
-            ch["tracker_field"].as_array().unwrap().len(),
-            1 + 6,
-            "{url}"
-        );
+        assert_eq!(ch["tile_field"].as_array().unwrap().len(), 1 + 6, "{url}");
         // Each entry has its inflated trace attached, and the file is served back.
         let atts = ch["attachment"].as_array().unwrap();
         assert_eq!(atts.len(), 3, "{url}");
@@ -242,22 +238,22 @@ async fn sends_summarises_and_imports_an_export() {
             .unwrap()
             .to_string();
         let mut map = mapping("tv", "fv");
-        // Same trackers this time (the entries are recognised by tracker and activity), with the fields they were given.
+        // Same tiles this time (the entries are recognised by tile and activity), with the fields they were given.
         let course = created
             .iter()
             .find(|t| t["name"] == "Course à pied")
             .unwrap()["id"]
             .clone();
         let fid = |name: &str| {
-            ch["tracker_field"]
+            ch["tile_field"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .find(|f| f["tracker_id"] == course && f["name"] == name)
+                .find(|f| f["tile_id"] == course && f["name"] == name)
                 .unwrap()["id"]
                 .clone()
         };
-        map["mapping"]["Course à pied"] = json!({ "tracker_id": course, "fields": {
+        map["mapping"]["Course à pied"] = json!({ "tile_id": course, "fields": {
             "distance": { "id": fid("Distance") }, "duration": { "id": fid("Durée") }, "ascent": { "id": fid("Dénivelé") } } });
         let (s, _, _) = c
             .req(
@@ -404,7 +400,7 @@ async fn an_entry_put_in_the_trash_or_erased_for_good_is_not_brought_back() {
         .await;
         assert_eq!(wait_done(&c, &id).await["added"], 2, "{url}");
         let ch = pull(&c).await;
-        let tid = ch["tracker"][0]["id"].clone();
+        let tid = ch["tile"][0]["id"].clone();
         let events = ch["event"].as_array().unwrap().clone();
         let mut trashed = events[0].clone();
         trashed["deleted_at"] = json!("2026-12-09T10:00:00.000Z");
@@ -419,7 +415,7 @@ async fn an_entry_put_in_the_trash_or_erased_for_good_is_not_brought_back() {
         );
 
         let id2 = one(&c).await;
-        let m = json!({ "mapping": { "Course à pied": { "tracker_id": tid, "fields": {} } }});
+        let m = json!({ "mapping": { "Course à pied": { "tile_id": tid, "fields": {} } }});
         c.req(
             "POST",
             &format!("/api/v1/import/strava/{id2}/run"),
@@ -437,7 +433,7 @@ async fn an_entry_put_in_the_trash_or_erased_for_good_is_not_brought_back() {
 }
 
 #[tokio::test]
-async fn a_second_run_is_refused_and_an_unknown_tracker_fails_the_import() {
+async fn a_second_run_is_refused_and_an_unknown_tile_fails_the_import() {
     for (url, state) in backends().await {
         let c = login(&state).await;
         let up = |c: &Client| {
@@ -454,7 +450,7 @@ async fn a_second_run_is_refused_and_an_unknown_tracker_fails_the_import() {
             }
         };
         let id = up(&c).await;
-        let m = json!({ "mapping": { "Course à pied": { "tracker_id": "nope", "fields": {} } }});
+        let m = json!({ "mapping": { "Course à pied": { "tile_id": "nope", "fields": {} } }});
         let run = format!("/api/v1/import/strava/{id}/run");
         assert_eq!(
             c.req("POST", &run, Some(m.clone()), None).await.0,
@@ -540,7 +536,7 @@ async fn an_apple_health_entry_for_the_same_outing_is_merged_into_the_strava_one
         .await;
         wait_done(&c, &id).await;
         let ch = pull(&c).await;
-        let tid = ch["tracker"][0]["id"].as_str().unwrap().to_string();
+        let tid = ch["tile"][0]["id"].as_str().unwrap().to_string();
         let kcal = "00000000-0000-0000-0000-00000000kcal";
         let strava = ch["event"]
             .as_array()
@@ -551,7 +547,7 @@ async fn an_apple_health_entry_for_the_same_outing_is_merged_into_the_strava_one
             .clone();
         // Apple Health knew the same outing, with the energy.
         let health = json!({
-            "id": "11111111-1111-1111-1111-111111111111", "tracker_id": tid,
+            "id": "11111111-1111-1111-1111-111111111111", "tile_id": tid,
             "occurred_at": strava["occurred_at"], "tz_offset": 0, "measures": format!("{{\"{kcal}\":500}}"),
             "note": null, "ended_at": null, "source": "{\"health\":\"w1\",\"h\":\"\"}",
             "created_at": "2026-12-01T09:00:00.000Z", "updated_at": "9999999999999-0000-dev1", "deleted_at": null, "device_id": "dev1"
@@ -576,7 +572,7 @@ async fn an_apple_health_entry_for_the_same_outing_is_merged_into_the_strava_one
         );
         // The next import (nothing new in it) brings the two together.
         let id2 = send(&c).await;
-        let m = json!({ "mapping": { "Course à pied": { "tracker_id": tid, "fields": {} } }});
+        let m = json!({ "mapping": { "Course à pied": { "tile_id": tid, "fields": {} } }});
         c.req(
             "POST",
             &format!("/api/v1/import/strava/{id2}/run"),

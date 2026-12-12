@@ -3,7 +3,7 @@
   import { toast } from '../../lib/state.svelte';
   import { api, syncNow } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
-  import type { Tracker } from '../../lib/types';
+  import type { Tile } from '../../lib/types';
   import {
     defaultEvents,
     delivered,
@@ -14,7 +14,7 @@
     hookHealth,
     OUT_FORMATS,
     shortUrl,
-    trackerOutHooks,
+    tileOutHooks,
     validUrl,
     type Delivery,
     type OutEvent,
@@ -23,10 +23,10 @@
   } from '../../lib/outhooks';
 
   /**
-   * Outgoing webhooks of one tracker (server mode): on each entry, the server calls an
+   * Outgoing webhooks of one tile (server mode): on each entry, the server calls an
    * address (n8n, Home Assistant, Discord, ntfy…), signs the call and retries on failure.
    */
-  let { tracker, span, onnames }: { tracker: Tracker; span: boolean; onnames?: (names: string[]) => void } = $props();
+  let { tile, span, onnames }: { tile: Tile; span: boolean; onnames?: (names: string[]) => void } = $props();
 
   const server = $derived(sync.mode === 'server' && !!sync.user);
   let hooks = $state<OutHook[]>([]);
@@ -46,7 +46,7 @@
   async function load() {
     try {
       const all = (await api<{ hooks: OutHook[] }>('/api/v1/outhooks')).hooks;
-      hooks = trackerOutHooks(all, tracker.id);
+      hooks = tileOutHooks(all, tile.id);
       onnames?.(hooks.map((h) => h.name));
     } catch {
       /* offline */
@@ -99,10 +99,10 @@
         format,
         events,
         include_note: includeNote,
-        tracker_id: tracker.id,
+        tile_id: tile.id,
         lang: i18n.lang,
       };
-      if (editing === 'new') await syncNow(); // the tracker must exist on the server
+      if (editing === 'new') await syncNow(); // the tile must exist on the server
       const r = await api<{ secret: string | null }>(
         editing === 'new' ? '/api/v1/outhooks' : `/api/v1/outhooks/${editing}`,
         {

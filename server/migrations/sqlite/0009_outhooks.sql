@@ -1,10 +1,10 @@
--- Outgoing webhooks: addresses the server calls when an entry of a tracker changes
+-- Outgoing webhooks: addresses the server calls when an entry of a tile changes
 -- (server only, never synced or exported). `secret` signs the JSON format, encrypted
 -- with the server key. Chat formats have none.
 CREATE TABLE IF NOT EXISTS out_hook (
   id              TEXT PRIMARY KEY,
   user_id         TEXT NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
-  tracker_id      TEXT NOT NULL,
+  tile_id      TEXT NOT NULL,
   name            TEXT NOT NULL,
   url             TEXT NOT NULL,
   format          TEXT NOT NULL CHECK (format IN ('json','discord','slack','ntfy')),
@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS out_hook (
   last_status     INTEGER,
   failing_since   TEXT
 );
-CREATE INDEX IF NOT EXISTS out_hook_by_tracker ON out_hook(user_id, tracker_id);
+CREATE INDEX IF NOT EXISTS out_hook_by_tile ON out_hook(user_id, tile_id);
 
 -- One row per attempt. A pending one has no `at` yet and is due at `next_at`.
 -- `payload` is kept only while the call is pending: a note never stays here once sent.

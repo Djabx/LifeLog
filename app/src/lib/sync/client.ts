@@ -94,17 +94,17 @@ let again = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 function splitChunks(c: ChangeSet): ChangeSet[] {
-  type Key = 'purge' | 'tracker' | 'tracker_field' | 'event' | 'attachment' | 'source_look';
+  type Key = 'purge' | 'tile' | 'tile_field' | 'event' | 'attachment' | 'source_look';
   const rows: [Key, Row][] = [];
   // Attachments last, after the entries they belong to.
-  for (const t of ['purge', 'tracker', 'tracker_field', 'event', 'attachment', 'source_look'] as const)
+  for (const t of ['purge', 'tile', 'tile_field', 'event', 'attachment', 'source_look'] as const)
     for (const r of c[t] ?? []) rows.push([t, r]);
   const out: ChangeSet[] = [];
   for (let i = 0; i < rows.length; i += PUSH_CHUNK) {
     const chunk: Required<ChangeSet> = {
       purge: [],
-      tracker: [],
-      tracker_field: [],
+      tile: [],
+      tile_field: [],
       event: [],
       attachment: [],
       source_look: [],
@@ -207,13 +207,13 @@ export interface MergedLinks {
 export async function mergeLinks(target: string, sources: string[]): Promise<MergedLinks | null> {
   if (sync.mode !== 'server' || !sync.user) return null;
   await syncNow();
-  return api<MergedLinks>('/api/v1/trackers/merge-links', { method: 'POST', json: { target, sources } });
+  return api<MergedLinks>('/api/v1/tiles/merge-links', { method: 'POST', json: { target, sources } });
 }
 
 /** Puts the links a merge moved back where they were (the merge was undone). */
 export async function unmergeLinks(target: string, moves: MergedLinks['moves']): Promise<void> {
   if (!moves.length || sync.mode !== 'server' || !sync.user) return;
-  await api('/api/v1/trackers/unmerge-links', { method: 'POST', json: { target, moves } });
+  await api('/api/v1/tiles/unmerge-links', { method: 'POST', json: { target, moves } });
 }
 
 /** Starts a sync (only one at a time; reruns if requested meanwhile). */

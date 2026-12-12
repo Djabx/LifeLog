@@ -184,7 +184,7 @@ pub async fn login(state: &AppState) -> Client {
     }
 }
 
-pub fn tracker(id: &str, name: &str, hlc: &str) -> Value {
+pub fn tile(id: &str, name: &str, hlc: &str) -> Value {
     json!({
         "id": id, "name": name, "icon": "🏃", "color": null, "polarity": "good", "display_mode": "frequency",
         "goal_kind": "min", "goal_count": 3, "goal_period": "week", "sort_order": 0, "archived_at": null,
@@ -192,16 +192,16 @@ pub fn tracker(id: &str, name: &str, hlc: &str) -> Value {
     })
 }
 
-pub fn field(id: &str, tracker_id: &str, name: &str, unit: &str) -> Value {
+pub fn field(id: &str, tile_id: &str, name: &str, unit: &str) -> Value {
     json!({
-        "id": id, "tracker_id": tracker_id, "name": name, "unit": unit, "sort_order": 0,
+        "id": id, "tile_id": tile_id, "name": name, "unit": unit, "sort_order": 0,
         "created_at": "2026-11-25T08:00:00.000Z", "updated_at": "1795600000000-0000-dev1", "deleted_at": null, "device_id": "dev1"
     })
 }
 
-pub fn event(id: &str, tracker_id: &str, hlc: &str) -> Value {
+pub fn event(id: &str, tile_id: &str, hlc: &str) -> Value {
     json!({
-        "id": id, "tracker_id": tracker_id, "occurred_at": "2026-11-25T08:30:00.000Z", "tz_offset": 60,
+        "id": id, "tile_id": tile_id, "occurred_at": "2026-11-25T08:30:00.000Z", "tz_offset": 60,
         "measures": null, "note": "test", "created_at": "2026-11-25T08:30:00.000Z", "updated_at": hlc,
         "deleted_at": null, "device_id": "dev1"
     })

@@ -81,10 +81,10 @@
       "type": "string",
       "description": "i18n key of the line telling how the last reading went; its values ({games}, {added}…) are the figures the reader returned."
     },
-    "tracker_button": { "type": "boolean" },
+    "tile_button": { "type": "boolean" },
     "streams": {
       "type": "array",
-      "description": "What the source reads, one stream per kind of entries, each with the tracker made for it. Ticking a stream in the source's settings makes the tracker and links it; \"link a source\" on a tracker picks a stream. `settings` are the link settings that feed the stream (the manifest's `settings` form).",
+      "description": "What the source reads, one stream per kind of entries, each with the tile made for it. Ticking a stream in the source's settings makes the tile and links it; \"link a source\" on a tile picks a stream. `settings` are the link settings that feed the stream (the manifest's `settings` form).",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -98,12 +98,12 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "i18n key of the tracker's name."
+            "description": "i18n key of the tile's name."
           },
           "icon": { "type": "string", "minLength": 1 },
           "group": {
             "type": ["string", "null"],
-            "description": "Group the tracker joins when it is made."
+            "description": "Group the tile joins when it is made."
           },
           "settings": {
             "type": "object",

@@ -30,8 +30,8 @@ async fn sync_push_pull_merge() {
         );
 
         let changes = json!({ "changes": {
-            "tracker": [tracker("t1", "Course", "1795600000000-0000-dev1")],
-            "tracker_field": [field("f1", "t1", "Distance", "km")],
+            "tile": [tile("t1", "Course", "1795600000000-0000-dev1")],
+            "tile_field": [field("f1", "t1", "Distance", "km")],
             "event": [event("e1", "t1", "1795600000001-0000-dev1"), event("e2", "t1", "1795600000002-0000-dev1"), {"id": "bad"}],
         }});
         let (s, v, _) = c
@@ -47,12 +47,13 @@ async fn sync_push_pull_merge() {
         assert_eq!(v["summary"]["ignored"], 5, "{url}");
 
         // An older version does not replace, a newer one does.
-        let older = json!({ "changes": { "tracker": [tracker("t1", "Vieux", "1795500000000-0000-dev2")] } });
+        let older =
+            json!({ "changes": { "tile": [tile("t1", "Vieux", "1795500000000-0000-dev2")] } });
         let (_, v, _) = c.req("POST", "/api/v1/changes", Some(older), None).await;
         assert_eq!(v["summary"]["ignored"], 1);
-        let mut newer_t = tracker("t1", "Course à pied", "1795700000000-0000-dev2");
+        let mut newer_t = tile("t1", "Course à pied", "1795700000000-0000-dev2");
         newer_t["achievements"] = json!(0);
-        let newer = json!({ "changes": { "tracker": [newer_t] } });
+        let newer = json!({ "changes": { "tile": [newer_t] } });
         let (_, v, _) = c.req("POST", "/api/v1/changes", Some(newer), None).await;
         assert_eq!(v["summary"]["updated"], 1);
 
@@ -69,7 +70,7 @@ async fn sync_push_pull_merge() {
                 )
                 .await;
             assert_eq!(s, StatusCode::OK);
-            for t in ["tracker", "tracker_field", "event"] {
+            for t in ["tile", "tile_field", "event"] {
                 for r in v["changes"][t].as_array().unwrap() {
                     seen.push(r["id"].as_str().unwrap().to_string());
                     assert!(r.get("user_id").is_none() && r.get("server_seq").is_none());
@@ -83,20 +84,16 @@ async fn sync_push_pull_merge() {
         seen.sort();
         assert_eq!(seen, vec!["e1", "e2", "f1", "t1"], "{url}");
         let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
-        assert_eq!(v["changes"]["tracker"][0]["name"], "Course à pied");
-        assert_eq!(v["changes"]["tracker"][0]["goal_count"], 3);
-        assert_eq!(v["changes"]["tracker"][0]["achievements"], 0, "{url}");
+        assert_eq!(v["changes"]["tile"][0]["name"], "Course à pied");
+        assert_eq!(v["changes"]["tile"][0]["goal_count"], 3);
+        assert_eq!(v["changes"]["tile"][0]["achievements"], 0, "{url}");
 
         // Isolation between users.
         let other = login(&state).await;
         let (_, v, _) = other
             .req("GET", "/api/v1/changes?since=0", None, None)
             .await;
-        assert_eq!(
-            v["changes"]["tracker"].as_array().unwrap().len(),
-            0,
-            "{url}"
-        );
+        assert_eq!(v["changes"]["tile"].as_array().unwrap().len(), 0, "{url}");
     }
 }
 
@@ -138,11 +135,11 @@ async fn source_looks_sync_and_are_not_erasable() {
 }
 
 #[tokio::test]
-async fn purging_a_tracker_erases_its_connector_links() {
+async fn purging_a_tile_erases_its_connector_links() {
     for (url, state) in backends().await {
         let c = login(&state).await;
         let data = json!({ "changes": {
-            "tracker": [tracker("t1", "Games", "1795600000000-0000-dev1"), tracker("t2", "Course", "1795600000000-0000-dev1")],
+            "tile": [tile("t1", "Games", "1795600000000-0000-dev1"), tile("t2", "Course", "1795600000000-0000-dev1")],
         }});
         c.req("POST", "/api/v1/changes", Some(data), None).await;
         let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
@@ -161,7 +158,7 @@ async fn purging_a_tracker_erases_its_connector_links() {
                 .unwrap();
         }
         let purge = json!({ "changes": { "purge": [
-            {"id": "t1", "tbl": "tracker", "updated_at": "1795600000010-0000-dev1", "device_id": "dev1"},
+            {"id": "t1", "tbl": "tile", "updated_at": "1795600000010-0000-dev1", "device_id": "dev1"},
         ]}});
         c.req("POST", "/api/v1/changes", Some(purge), None).await;
         let left: Vec<String> = state
@@ -170,7 +167,7 @@ async fn purging_a_tracker_erases_its_connector_links() {
             .await
             .unwrap()
             .into_iter()
-            .map(|l| l.tracker_id)
+            .map(|l| l.tile_id)
             .collect();
         assert_eq!(left, vec!["t2".to_string()], "{url}");
     }
@@ -181,8 +178,7 @@ async fn the_orphan_connector_links_migration_keeps_the_live_ones() {
     let sql = include_str!("../migrations/sqlite/0024_connector_link_orphans.sql");
     let state = state_with(|_| {}).await;
     let c = login(&state).await;
-    let data =
-        json!({ "changes": { "tracker": [tracker("t1", "Games", "1795600000000-0000-dev1")] }});
+    let data = json!({ "changes": { "tile": [tile("t1", "Games", "1795600000000-0000-dev1")] }});
     c.req("POST", "/api/v1/changes", Some(data), None).await;
     let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
     let uid = me["user"]["id"].as_str().unwrap().to_string();
@@ -206,7 +202,7 @@ async fn the_orphan_connector_links_migration_keeps_the_live_ones() {
         .await
         .unwrap()
         .into_iter()
-        .map(|l| l.tracker_id)
+        .map(|l| l.tile_id)
         .collect();
     assert_eq!(left, vec!["t1".to_string()]);
 }
@@ -216,8 +212,8 @@ async fn purge_erases_rows_for_good() {
     for (url, state) in backends().await {
         let c = login(&state).await;
         let data = json!({ "changes": {
-            "tracker": [tracker("t1", "Cigarette", "1795600000000-0000-dev1"), tracker("t2", "Course", "1795600000000-0000-dev1")],
-            "tracker_field": [field("f1", "t1", "Nombre", "")],
+            "tile": [tile("t1", "Cigarette", "1795600000000-0000-dev1"), tile("t2", "Course", "1795600000000-0000-dev1")],
+            "tile_field": [field("f1", "t1", "Nombre", "")],
             "event": [event("e1", "t1", "1795600000001-0000-dev1"), event("e2", "t2", "1795600000001-0000-dev1"), event("e3", "t2", "1795600000002-0000-dev1")],
         }});
         c.req("POST", "/api/v1/changes", Some(data.clone()), None)
@@ -225,9 +221,9 @@ async fn purge_erases_rows_for_good() {
         let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
         let cursor = v["cursor"].as_i64().unwrap();
 
-        // Tracker t1 (with field and event) and event e3 erased.
+        // Tile t1 (with field and event) and event e3 erased.
         let purge = json!({ "changes": { "purge": [
-            {"id": "t1", "tbl": "tracker", "updated_at": "1795600000010-0000-dev1", "device_id": "dev1"},
+            {"id": "t1", "tbl": "tile", "updated_at": "1795600000010-0000-dev1", "device_id": "dev1"},
             {"id": "e3", "tbl": "event", "updated_at": "1795600000011-0000-dev1", "device_id": "dev1"},
             {"id": "x", "tbl": "app_user", "updated_at": "1795600000011-0000-dev1", "device_id": "dev1"},
         ]}});
@@ -239,12 +235,7 @@ async fn purge_erases_rows_for_good() {
         // No row left in the database, apart from the erased id.
         let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
         let uid = me["user"]["id"].as_str().unwrap().to_string();
-        for (table, n) in [
-            ("tracker", 1),
-            ("tracker_field", 0),
-            ("event", 1),
-            ("purge", 2),
-        ] {
+        for (table, n) in [("tile", 1), ("tile_field", 0), ("event", 1), ("purge", 2)] {
             let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT COUNT(*) FROM {table} WHERE user_id = $1"
             )))
@@ -275,14 +266,14 @@ async fn purge_erases_rows_for_good() {
 
         // A late device that sends back the old rows, even newer ones, does not bring them back.
         let stale = json!({ "changes": {
-            "tracker": [tracker("t1", "Cigarette", "1795700000000-0000-dev2")],
-            "tracker_field": [field("f1", "t1", "Nombre", "")],
+            "tile": [tile("t1", "Cigarette", "1795700000000-0000-dev2")],
+            "tile_field": [field("f1", "t1", "Nombre", "")],
             "event": [event("e1", "t1", "1795700000001-0000-dev2"), event("e3", "t2", "1795700000002-0000-dev2")],
         }});
         let (_, v, _) = c.req("POST", "/api/v1/changes", Some(stale), None).await;
         assert_eq!(v["summary"]["ignored"], 4, "{url}");
         let (_, v, _) = c.req("GET", "/api/v1/export?format=json", None, None).await;
-        assert_eq!(v["trackers"].as_array().unwrap().len(), 1, "{url}");
+        assert_eq!(v["tiles"].as_array().unwrap().len(), 1, "{url}");
         assert_eq!(v["events"].as_array().unwrap().len(), 1, "{url}");
         assert!(v.get("purge").is_none(), "{url}");
     }
@@ -293,8 +284,8 @@ async fn tokens_webhooks_export_import() {
     for (url, state) in backends().await {
         let c = login(&state).await;
         let push = json!({ "changes": {
-            "tracker": [tracker("t1", "Tension", "1795600000000-0000-dev1")],
-            "tracker_field": [field("sys", "t1", "Systolique", "mm[Hg]"), field("dia", "t1", "Diastolique", "mm[Hg]")],
+            "tile": [tile("t1", "Tension", "1795600000000-0000-dev1")],
+            "tile_field": [field("sys", "t1", "Systolique", "mm[Hg]"), field("dia", "t1", "Diastolique", "mm[Hg]")],
         }});
         c.req("POST", "/api/v1/changes", Some(push), None).await;
 
@@ -302,7 +293,7 @@ async fn tokens_webhooks_export_import() {
             .req(
                 "POST",
                 "/api/v1/tokens",
-                Some(json!({"name": "Raccourci", "scope": "webhook", "tracker_id": "t1"})),
+                Some(json!({"name": "Raccourci", "scope": "webhook", "tile_id": "t1"})),
                 None,
             )
             .await;
@@ -419,14 +410,14 @@ async fn tokens_webhooks_export_import() {
 async fn webhooks_start_and_stop_periods() {
     for (url, state) in backends().await {
         let c = login(&state).await;
-        let mut sleep = tracker("sleep", "Sommeil", "1795600000000-0000-dev1");
+        let mut sleep = tile("sleep", "Sommeil", "1795600000000-0000-dev1");
         sleep["span"] = json!(1);
         let mut planned = event("planned", "sleep", "1795600000000-0000-dev1");
         planned["occurred_at"] = json!("2099-01-01T22:00:00.000Z");
         planned["ended_at"] = Value::Null;
         let push = json!({ "changes": {
-            "tracker": [sleep, tracker("run", "Course", "1795600000000-0000-dev1")],
-            "tracker_field": [field("q", "sleep", "Qualité", "")],
+            "tile": [sleep, tile("run", "Course", "1795600000000-0000-dev1")],
+            "tile_field": [field("q", "sleep", "Qualité", "")],
             "event": [planned],
         }});
         c.req("POST", "/api/v1/changes", Some(push), None).await;
@@ -434,7 +425,7 @@ async fn webhooks_start_and_stop_periods() {
             .req(
                 "POST",
                 "/api/v1/tokens",
-                Some(json!({"name": "Nuit", "scope": "webhook", "tracker_id": "sleep"})),
+                Some(json!({"name": "Nuit", "scope": "webhook", "tile_id": "sleep"})),
                 None,
             )
             .await;
@@ -547,7 +538,7 @@ async fn webhooks_start_and_stop_periods() {
             .await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{url}");
 
-        // Actions are for span trackers only; plain events there are unchanged.
+        // Actions are for span tiles only; plain events there are unchanged.
         let (_, v, _) = c
             .req(
                 "POST",
@@ -560,7 +551,7 @@ async fn webhooks_start_and_stop_periods() {
         let (s, _, _) = anon
             .req(
                 "POST",
-                "/api/v1/trackers/run/events",
+                "/api/v1/tiles/run/events",
                 Some(json!({"action": "start"})),
                 Some(&api),
             )
@@ -569,33 +560,28 @@ async fn webhooks_start_and_stop_periods() {
         let (s, _, _) = anon
             .req(
                 "POST",
-                "/api/v1/trackers/run/events?action=bogus",
+                "/api/v1/tiles/run/events?action=bogus",
                 None,
                 Some(&api),
             )
             .await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{url}");
         let (s, _, _) = anon
-            .req("POST", "/api/v1/trackers/run/events", None, Some(&api))
+            .req("POST", "/api/v1/tiles/run/events", None, Some(&api))
             .await;
         assert_eq!(s, StatusCode::CREATED, "{url}");
         // Session users can start and stop too.
         let (s, _, _) = c
             .req(
                 "POST",
-                "/api/v1/trackers/sleep/events?action=start",
+                "/api/v1/tiles/sleep/events?action=start",
                 None,
                 None,
             )
             .await;
         assert_eq!(s, StatusCode::CREATED, "{url}");
         let (s, _, _) = c
-            .req(
-                "POST",
-                "/api/v1/trackers/sleep/events?action=stop",
-                None,
-                None,
-            )
+            .req("POST", "/api/v1/tiles/sleep/events?action=stop", None, None)
             .await;
         assert_eq!(s, StatusCode::OK, "{url}");
 
@@ -605,7 +591,7 @@ async fn webhooks_start_and_stop_periods() {
             .as_array()
             .unwrap()
             .iter()
-            .filter(|e| e["tracker_id"] == "sleep" && e["ended_at"].is_null())
+            .filter(|e| e["tile_id"] == "sleep" && e["ended_at"].is_null())
             .map(|e| e["id"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(open, vec!["planned".to_string()], "{url}");
@@ -613,16 +599,17 @@ async fn webhooks_start_and_stop_periods() {
 }
 
 #[tokio::test]
-async fn webhooks_follow_their_tracker() {
+async fn webhooks_follow_their_tile() {
     for (url, state) in backends().await {
         let c = login(&state).await;
-        let push = json!({ "changes": { "tracker": [tracker("t1", "Cigarette", "1795600000000-0000-dev1")] }});
+        let push =
+            json!({ "changes": { "tile": [tile("t1", "Cigarette", "1795600000000-0000-dev1")] }});
         c.req("POST", "/api/v1/changes", Some(push), None).await;
         let (_, v, _) = c
             .req(
                 "POST",
                 "/api/v1/tokens",
-                Some(json!({"name": "NFC", "scope": "webhook", "tracker_id": "t1"})),
+                Some(json!({"name": "NFC", "scope": "webhook", "tile_id": "t1"})),
                 None,
             )
             .await;
@@ -638,12 +625,12 @@ async fn webhooks_follow_their_tracker() {
         );
 
         // In the trash: calls are refused, and nothing is added.
-        let mut trashed = tracker("t1", "Cigarette", "1795600000001-0000-dev1");
+        let mut trashed = tile("t1", "Cigarette", "1795600000001-0000-dev1");
         trashed["deleted_at"] = json!("2026-11-29T08:00:00.000Z");
         c.req(
             "POST",
             "/api/v1/changes",
-            Some(json!({ "changes": { "tracker": [trashed] }})),
+            Some(json!({ "changes": { "tile": [trashed] }})),
             None,
         )
         .await;
@@ -654,11 +641,11 @@ async fn webhooks_follow_their_tracker() {
         );
 
         // Restored: the same webhook works again.
-        let restored = tracker("t1", "Cigarette", "1795600000002-0000-dev1");
+        let restored = tile("t1", "Cigarette", "1795600000002-0000-dev1");
         c.req(
             "POST",
             "/api/v1/changes",
-            Some(json!({ "changes": { "tracker": [restored] }})),
+            Some(json!({ "changes": { "tile": [restored] }})),
             None,
         )
         .await;
@@ -670,7 +657,7 @@ async fn webhooks_follow_their_tracker() {
 
         // Deleted for good: the webhook goes with it.
         let purge = json!({ "changes": { "purge": [
-            {"id": "t1", "tbl": "tracker", "updated_at": "1795600000003-0000-dev1", "device_id": "dev1"},
+            {"id": "t1", "tbl": "tile", "updated_at": "1795600000003-0000-dev1", "device_id": "dev1"},
         ]}});
         c.req("POST", "/api/v1/changes", Some(purge), None).await;
         assert_eq!(
@@ -804,9 +791,7 @@ async fn calendar_events_follow_the_calendar() {
             .db
             .apply(
                 uid,
-                &rows(
-                    json!({ "tracker": [tracker("t1", "Spectacles", "1795600000000-0000-dev1")] }),
-                ),
+                &rows(json!({ "tile": [tile("t1", "Spectacles", "1795600000000-0000-dev1")] })),
             )
             .await
             .unwrap();
@@ -922,8 +907,8 @@ async fn calendar_routes() {
         let (s, v, _) = c.req("GET", "/api/v1/calendars", None, None).await;
         assert_eq!(s, StatusCode::OK, "{url}");
         assert_eq!(v["calendars"], json!([]), "{url}");
-        // Unknown tracker, then a local address: refused before anything is stored.
-        let body = |t: &str, link: &str| json!({ "tracker_id": t, "source": { "kind": "link", "url": link } });
+        // Unknown tile, then a local address: refused before anything is stored.
+        let body = |t: &str, link: &str| json!({ "tile_id": t, "source": { "kind": "link", "url": link } });
         let (s, _, _) = c
             .req(
                 "POST",
@@ -933,7 +918,8 @@ async fn calendar_routes() {
             )
             .await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{url}");
-        let push = json!({ "changes": { "tracker": [tracker("t1", "Spectacles", "1795600000000-0000-dev1")] } });
+        let push =
+            json!({ "changes": { "tile": [tile("t1", "Spectacles", "1795600000000-0000-dev1")] } });
         c.req("POST", "/api/v1/changes", Some(push), None).await;
         let (s, v, _) = c
             .req(

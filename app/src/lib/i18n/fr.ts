@@ -283,7 +283,7 @@ export const fr = {
   'form.addField': 'Ajouter une mesure',
   'form.archive': 'Archiver',
   'form.unarchive': 'Désarchiver',
-  'form.deleteTracker': 'Mettre à la corbeille',
+  'form.deleteTile': 'Mettre à la corbeille',
   'form.deleteConfirm':
     "Mettre « {name} » à la corbeille ? Il disparaît de l'app et de tes statistiques. Tu pourras le restaurer depuis les Réglages pendant 30 jours.",
   'form.deleted': '« {name} » est dans la corbeille',
@@ -583,7 +583,7 @@ export const fr = {
   'settings.trash.purge': 'Supprimer définitivement',
   'settings.trash.purgeConfirm':
     "Supprimer définitivement « {name} » et ses {n} événement(s) ? C'est irréversible, y compris sur tes autres appareils synchronisés.",
-  'settings.trash.trackers': 'Compteurs',
+  'settings.trash.tiles': 'Compteurs',
   'settings.trash.events': 'Événements',
   'settings.trash.eventMeta': 'supprimé le {date} · effacé définitivement le {purge}',
   'settings.trash.eventRestored': 'Événement restauré',
@@ -627,7 +627,7 @@ export const fr = {
   'about.more': 'En savoir plus',
   'about.idea':
     "LifeLog transforme les petits événements du quotidien en statistiques et en succès, comme dans un jeu vidéo. Bonnes ou mauvaises habitudes : tu notes, l'app compte.",
-  'about.idea.trackers':
+  'about.idea.tiles':
     "Tu crées des compteurs (cigarette, course, verre d'eau, tension…) et tu notes chaque fois d'un geste, avec des mesures si tu veux.",
   'about.idea.since':
     'Tu vois le temps écoulé depuis la dernière fois (« 6 mois sans cigarette »), ou combien de fois par jour, semaine, mois, année.',
@@ -848,7 +848,7 @@ export const fr = {
   'accounts.addedCaldav': 'Compte {name} ajouté : {calendars} calendriers',
   'accounts.removeConfirmCaldav': 'Supprimer {name} ? Le mot de passe est oublié.',
   'accounts.removeConfirmCaldavUsed':
-    'Supprimer {name} ? Le mot de passe est oublié et ces compteurs ne suivront plus ses calendriers : {trackers}.',
+    'Supprimer {name} ? Le mot de passe est oublié et ces compteurs ne suivront plus ses calendriers : {tiles}.',
   'accounts.added': 'Compte {name} ajouté : {repos} dépôts visibles',
   'connector.needServer': 'Cette source est lue par le serveur : connecte-toi à un serveur pour l’utiliser.',
   'connector.noAccount': 'Ajoute d’abord un compte {name}, dans les réglages.',
@@ -876,7 +876,7 @@ export const fr = {
   'accounts.remove': 'Supprimer',
   'accounts.removeConfirm': 'Supprimer {name} ? Le jeton est oublié.',
   'accounts.removeConfirmUsed':
-    'Supprimer {name} ? Le jeton est oublié et ces compteurs ne le suivront plus : {trackers}.',
+    'Supprimer {name} ? Le jeton est oublié et ces compteurs ne le suivront plus : {tiles}.',
   'accounts.removed': 'Compte supprimé',
   'forge.pickAccount': 'Compte',
   'forge.newAccount': 'Nouveau compte',
@@ -954,10 +954,10 @@ export const fr = {
   'serr.why.connect': 'connexion impossible',
   'serr.why.redirect': 'trop de redirections',
   'serr.why.network': 'erreur réseau',
-  'serr.tracker.unknown': "Compteur inconnu (synchronise d'abord)",
-  'serr.tracker.gone': "Le compteur n'existe plus",
-  'serr.tracker.follows_calendar': "Ce compteur suit déjà un calendrier : délie-le d'abord",
-  'serr.tracker.follows_forge': "Ce compteur suit déjà des commits : délie d'abord ses comptes",
+  'serr.tile.unknown': "Compteur inconnu (synchronise d'abord)",
+  'serr.tile.gone': "Le compteur n'existe plus",
+  'serr.tile.follows_calendar': "Ce compteur suit déjà un calendrier : délie-le d'abord",
+  'serr.tile.follows_forge': "Ce compteur suit déjà des commits : délie d'abord ses comptes",
   'serr.connector.busy': 'Une lecture est déjà en cours',
   'serr.secrets.unavailable': 'Clé secrète du serveur indisponible (voir les logs)',
   'serr.forge.unknown_kind': 'Forge inconnue',

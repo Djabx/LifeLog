@@ -1,5 +1,5 @@
 //! CalDAV accounts (iCloud, Nextcloud…), set once in the general settings: each calendar of
-//! the account can then feed a tracker. The password is kept encrypted with the server key.
+//! the account can then feed a tile. The password is kept encrypted with the server key.
 
 use super::{fetch, Source};
 use crate::db::{now, Db};

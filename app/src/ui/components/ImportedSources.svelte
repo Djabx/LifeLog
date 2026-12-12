@@ -10,7 +10,7 @@
    * hand: unlike the live accounts, nothing is read again by itself, so each line says when the last
    * import was.
    */
-  let rows = $state<{ kind: string; count: number; last: string | null; trackers: string[] }[]>([]);
+  let rows = $state<{ kind: string; count: number; last: string | null; tiles: string[] }[]>([]);
   $effect(() => {
     void app.rev;
     void db
@@ -25,8 +25,8 @@
   ] as const;
   const of = (kind: string) => rows.find((r) => r.kind === kind);
   const feedsOf = (kind: string) =>
-    (of(kind)?.trackers ?? []).flatMap((id) => {
-      const tr = app.trackers.find((x) => x.id === id);
+    (of(kind)?.tiles ?? []).flatMap((id) => {
+      const tr = app.tiles.find((x) => x.id === id);
       return tr ? [{ id, name: tr.name }] : [];
     });
 </script>

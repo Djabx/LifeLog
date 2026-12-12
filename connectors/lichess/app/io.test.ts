@@ -64,7 +64,7 @@ describe('gameItem', () => {
     expect((await gameItem('t', game({ variant: 'chess960', clock: undefined }), 'alex'))!.note.mode).toBe('chess960');
   });
 
-  it('gives the same id for the same game and another one per tracker', async () => {
+  it('gives the same id for the same game and another one per tile', async () => {
     const a = await gameItem('t1', game(), 'alex');
     expect((await gameItem('t1', game(), 'alex'))!.id).toBe(a!.id);
     expect((await gameItem('t2', game(), 'alex'))!.id).not.toBe(a!.id);

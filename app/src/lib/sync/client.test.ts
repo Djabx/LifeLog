@@ -20,7 +20,7 @@ async function load() {
   return { ...client, sync, db, app };
 }
 
-const tracker = {
+const tile = {
   name: 'Run',
   icon: '🏃',
   color: null,
@@ -34,8 +34,8 @@ const tracker = {
 /** Rows created on another device. */
 async function remoteRows(n = 1) {
   const other = new Store(await memorySql());
-  const t = other.saveTracker({ ...tracker, name: 'Remote' });
-  for (let i = 0; i < n; i++) other.saveEvent({ tracker_id: t.id });
+  const t = other.saveTile({ ...tile, name: 'Remote' });
+  for (let i = 0; i < n; i++) other.saveEvent({ tile_id: t.id });
   return other.snapshot();
 }
 
@@ -202,10 +202,10 @@ describe('syncNow', () => {
 
   it('pushes local changes once, then pulls', async () => {
     const m = await signedIn();
-    await m.db.write('saveTracker', { ...tracker }, []);
+    await m.db.write('saveTile', { ...tile }, []);
     await m.syncNow();
     expect(server.pushes).toHaveLength(1);
-    expect(server.pushes[0].tracker).toHaveLength(1);
+    expect(server.pushes[0].tile).toHaveLength(1);
     expect(m.sync.status).toBe('idle');
     expect(m.sync.lastSyncAt).not.toBeNull();
 
@@ -221,11 +221,11 @@ describe('syncNow', () => {
   it('pushes in chunks of 2000 rows', async () => {
     const m = await signedIn();
     const api = await rawApi();
-    const t = api.saveTracker({ ...tracker }, []);
-    for (let i = 0; i < 2100; i++) api.saveEvent({ tracker_id: t.id });
+    const t = api.saveTile({ ...tile }, []);
+    for (let i = 0; i < 2100; i++) api.saveEvent({ tile_id: t.id });
     await m.syncNow();
     expect(
-      server.pushes.map((c) => c.tracker.length + c.event.length + c.tracker_field.length + (c.purge?.length ?? 0)),
+      server.pushes.map((c) => c.tile.length + c.event.length + c.tile_field.length + (c.purge?.length ?? 0)),
     ).toEqual([2000, 101]);
   });
 
@@ -247,8 +247,8 @@ describe('syncNow', () => {
     const m = await signedIn();
     // Both devices hold a trashed entry.
     const other = new Store(await memorySql());
-    const t = other.saveTracker({ ...tracker, name: 'Shared' });
-    const e = other.saveEvent({ tracker_id: t.id });
+    const t = other.saveTile({ ...tile, name: 'Shared' });
+    const e = other.saveEvent({ tile_id: t.id });
     other.deleteEvent(e.id);
     server.seed(other.snapshot());
     await m.syncNow();
@@ -292,7 +292,7 @@ describe('syncNow', () => {
   it('starts over when another account signs in', async () => {
     const m = await signedIn();
     await m.db.call('setSyncState', { cursor: 42, pushedHlc: 'zzz', lastSyncAt: null, userId: 'someone-else' });
-    await m.db.write('saveTracker', { ...tracker }, []);
+    await m.db.write('saveTile', { ...tile }, []);
     await m.syncNow();
     expect(server.calls).toContain('GET /api/v1/changes?since=0&limit=1000');
     expect(server.pushes).toHaveLength(1);
@@ -432,8 +432,8 @@ describe('attached files', () => {
   });
 
   async function arrange(m: Awaited<ReturnType<typeof load>>, files: ReturnType<typeof file>[]) {
-    const t = await m.db.write('saveTracker', { ...tracker }, []);
-    const e = await m.db.write('saveEvent', { tracker_id: t.id });
+    const t = await m.db.write('saveTile', { ...tile }, []);
+    const e = await m.db.write('saveEvent', { tile_id: t.id });
     const rows = [];
     for (const f of files) rows.push(await m.db.write('addAttachment', e.id, f));
     return { t, e, rows };

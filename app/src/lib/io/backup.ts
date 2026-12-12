@@ -15,7 +15,7 @@ export function isBackup(entries: ZipEntry[]): boolean {
 
 /**
  * Database and attached files in one archive: what to keep, or to move to another device.
- * `only`: the ids of the trackers to keep (everything when omitted).
+ * `only`: the ids of the tiles to keep (everything when omitted).
  */
 export async function exportBackup(only?: string[]): Promise<Blob> {
   const zip = new ZipWriter();

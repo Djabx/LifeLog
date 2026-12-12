@@ -4,8 +4,8 @@
   import { t, i18n } from './lib/i18n/index.svelte';
   import { achievementLabel } from './lib/labels';
   import Dashboard from './ui/screens/Dashboard.svelte';
-  import TrackerDetail from './ui/screens/TrackerDetail.svelte';
-  import TrackerForm from './ui/screens/TrackerForm.svelte';
+  import TileDetail from './ui/screens/TileDetail.svelte';
+  import TileForm from './ui/screens/TileForm.svelte';
   import Settings from './ui/screens/Settings.svelte';
   import About from './ui/screens/About.svelte';
   import Login from './ui/screens/Login.svelte';
@@ -41,12 +41,12 @@
   <About />
 {:else if sync.mode === 'server' && !sync.user}
   <Login />
-{:else if router.route.name === 'tracker'}
-  {#key router.route.id}<TrackerDetail id={router.route.id} />{/key}
+{:else if router.route.name === 'tile'}
+  {#key router.route.id}<TileDetail id={router.route.id} />{/key}
 {:else if router.route.name === 'edit'}
-  {#key router.route.id}<TrackerForm id={router.route.id} />{/key}
+  {#key router.route.id}<TileForm id={router.route.id} />{/key}
 {:else if router.route.name === 'new'}
-  {#key router.route.template}<TrackerForm template={router.route.template ?? null} />{/key}
+  {#key router.route.template}<TileForm template={router.route.template ?? null} />{/key}
 {:else if router.route.name === 'settings'}
   <Settings />
 {:else}

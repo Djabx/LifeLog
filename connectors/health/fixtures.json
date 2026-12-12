@@ -4,7 +4,7 @@
     {
       "name": "sample",
       "args": {
-        "tracker": "0190c0de-0000-7000-8000-000000000001",
+        "tile": "0190c0de-0000-7000-8000-000000000001",
         "uid": "HKQuantityTypeIdentifierBodyMass|2026-12-01T08:00:00Z|Withings"
       },
       "expected": "91b10f48-9625-8865-9518-d147e12a0ed0"

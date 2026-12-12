@@ -3,9 +3,9 @@ import { screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { loadApp, goTo } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
-import type { TrackerInput } from '../../lib/types';
+import type { TileInput } from '../../lib/types';
 
-const base: TrackerInput = {
+const base: TileInput = {
   name: 'Run',
   icon: '🏃',
   color: '#46a758',
@@ -28,11 +28,11 @@ describe('the same fact seen twice', () => {
     const user = userEvent.setup();
     let id = '';
     await loadApp('#/', (api) => {
-      const t = api.saveTracker({ ...base }, []);
+      const t = api.saveTile({ ...base }, []);
       const at = new Date(Date.now() - 3_600_000);
-      api.saveEvent({ tracker_id: t.id, occurred_at: at.toISOString(), note: 'from my watch' });
+      api.saveEvent({ tile_id: t.id, occurred_at: at.toISOString(), note: 'from my watch' });
       api.saveEvent({
-        tracker_id: t.id,
+        tile_id: t.id,
         occurred_at: new Date(at.getTime() + 120_000).toISOString(),
         note: 'from the app',
       });

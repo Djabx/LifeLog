@@ -2,11 +2,11 @@
 export const SCHEMA_VERSION = 1;
 
 /** Tables that are synced and exported, in insertion order (foreign keys). */
-export const SYNC_TABLES = ['tracker', 'tracker_field', 'event'] as const;
+export const SYNC_TABLES = ['tile', 'tile_field', 'event'] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
 export const COLUMNS: Record<SyncTable, readonly string[]> = {
-  tracker: [
+  tile: [
     'id',
     'name',
     'icon',
@@ -33,20 +33,10 @@ export const COLUMNS: Record<SyncTable, readonly string[]> = {
     'deleted_at',
     'device_id',
   ],
-  tracker_field: [
-    'id',
-    'tracker_id',
-    'name',
-    'unit',
-    'sort_order',
-    'created_at',
-    'updated_at',
-    'deleted_at',
-    'device_id',
-  ],
+  tile_field: ['id', 'tile_id', 'name', 'unit', 'sort_order', 'created_at', 'updated_at', 'deleted_at', 'device_id'],
   event: [
     'id',
-    'tracker_id',
+    'tile_id',
     'occurred_at',
     'tz_offset',
     'measures',
@@ -68,7 +58,7 @@ CREATE TABLE IF NOT EXISTS meta (
   value TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS tracker (
+CREATE TABLE IF NOT EXISTS tile (
   id           TEXT PRIMARY KEY,
   name         TEXT NOT NULL,
   icon         TEXT,
@@ -80,13 +70,13 @@ CREATE TABLE IF NOT EXISTS tracker (
   goal_period  TEXT CHECK (goal_period IN ('day','week','month')),
   sort_order   REAL NOT NULL DEFAULT 0,
   archived_at  TEXT,
-  -- Trophies: NULL = by tracker type, 0 = no, 1 = yes.
+  -- Trophies: NULL = by tile type, 0 = no, 1 = yes.
   achievements INTEGER,
   -- Tile size: NULL = automatic, otherwise small, normal, wide or tall.
   size         TEXT,
   -- Highlight the next planned event (countdown): NULL or 0 = no, 1 = yes.
   show_next    INTEGER,
-  -- Span tracker, with a start and an end (sleep, fasting): NULL or 0 = no, 1 = yes.
+  -- Span tile, with a start and an end (sleep, fasting): NULL or 0 = no, 1 = yes.
   span         INTEGER,
   -- What the tile shows big: NULL = automatic, else since, count, span, next, avg, goal,
   -- or measure:<field id>:last / measure:<field id>:sum:<day|week|month>.
@@ -106,9 +96,9 @@ CREATE TABLE IF NOT EXISTS tracker (
   device_id    TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS tracker_field (
+CREATE TABLE IF NOT EXISTS tile_field (
   id           TEXT PRIMARY KEY,
-  tracker_id   TEXT NOT NULL REFERENCES tracker(id),
+  tile_id   TEXT NOT NULL REFERENCES tile(id),
   name         TEXT NOT NULL,
   unit         TEXT,
   sort_order   REAL NOT NULL DEFAULT 0,
@@ -117,16 +107,16 @@ CREATE TABLE IF NOT EXISTS tracker_field (
   deleted_at   TEXT,
   device_id    TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS field_by_tracker ON tracker_field(tracker_id);
+CREATE INDEX IF NOT EXISTS field_by_tile ON tile_field(tile_id);
 
 CREATE TABLE IF NOT EXISTS event (
   id           TEXT PRIMARY KEY,
-  tracker_id   TEXT NOT NULL REFERENCES tracker(id),
+  tile_id   TEXT NOT NULL REFERENCES tile(id),
   occurred_at  TEXT NOT NULL,
   tz_offset    INTEGER NOT NULL,
   measures     TEXT,
   note         TEXT,
-  -- End of a span (UTC instant), for a span tracker. NULL: an instant, or a span in progress.
+  -- End of a span (UTC instant), for a span tile. NULL: an instant, or a span in progress.
   ended_at     TEXT,
   -- Calendar an event comes from (JSON: feed, cal, uid, note). NULL: entered in LifeLog.
   source       TEXT,
@@ -137,25 +127,25 @@ CREATE TABLE IF NOT EXISTS event (
   deleted_at   TEXT,
   device_id    TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS event_by_tracker_time ON event(tracker_id, occurred_at);
+CREATE INDEX IF NOT EXISTS event_by_tile_time ON event(tile_id, occurred_at);
 CREATE INDEX IF NOT EXISTS event_by_updated ON event(updated_at);
 `;
 
 /** Columns added after the schema was created: added to existing databases. */
 export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[] = [
-  { table: 'tracker', column: 'achievements', type: 'INTEGER' },
-  { table: 'tracker', column: 'size', type: 'TEXT' },
-  { table: 'tracker', column: 'show_next', type: 'INTEGER' },
-  { table: 'tracker', column: 'span', type: 'INTEGER' },
+  { table: 'tile', column: 'achievements', type: 'INTEGER' },
+  { table: 'tile', column: 'size', type: 'TEXT' },
+  { table: 'tile', column: 'show_next', type: 'INTEGER' },
+  { table: 'tile', column: 'span', type: 'INTEGER' },
   { table: 'event', column: 'ended_at', type: 'TEXT' },
-  { table: 'tracker', column: 'display', type: 'TEXT' },
+  { table: 'tile', column: 'display', type: 'TEXT' },
   { table: 'event', column: 'source', type: 'TEXT' },
   { table: 'event', column: 'same_as', type: 'TEXT' },
-  { table: 'tracker', column: 'manual', type: 'INTEGER' },
-  { table: 'tracker', column: 'grp', type: 'TEXT' },
-  { table: 'tracker', column: 'tags', type: 'TEXT' },
-  { table: 'tracker', column: 'pinned', type: 'INTEGER' },
-  { table: 'tracker', column: 'hide_log', type: 'INTEGER' },
+  { table: 'tile', column: 'manual', type: 'INTEGER' },
+  { table: 'tile', column: 'grp', type: 'TEXT' },
+  { table: 'tile', column: 'tags', type: 'TEXT' },
+  { table: 'tile', column: 'pinned', type: 'INTEGER' },
+  { table: 'tile', column: 'hide_log', type: 'INTEGER' },
 ];
 
 /**
@@ -163,12 +153,12 @@ export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[]
  * the timestamp), so that the erasure propagates and no device brings it back.
  * Synced, but never exported: an export contains only data.
  */
-export const PURGE_TABLES = ['tracker', 'tracker_field', 'event', 'attachment'] as const;
+export const PURGE_TABLES = ['tile', 'tile_field', 'event', 'attachment'] as const;
 export const PURGE_COLUMNS = ['id', 'tbl', 'updated_at', 'device_id'] as const;
 export const PURGE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS purge (
   id         TEXT PRIMARY KEY,
-  tbl        TEXT NOT NULL CHECK (tbl IN ('tracker','tracker_field','event','attachment')),
+  tbl        TEXT NOT NULL CHECK (tbl IN ('tile','tile_field','event','attachment')),
   updated_at TEXT NOT NULL,
   device_id  TEXT NOT NULL
 );

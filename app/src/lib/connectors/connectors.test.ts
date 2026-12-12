@@ -14,7 +14,7 @@ type Args = Record<string, string | number | null>;
 
 /** The id each connector computes, in the app (the commit one only exists on the server; the trace one is core). */
 const computeApp = (id: string): ((a: Args) => Promise<string>) | null =>
-  id === 'trace' ? (a) => traceEventId(a.tracker as string, a.uid as string) : (APPS[id]?.eventId ?? null);
+  id === 'trace' ? (a) => traceEventId(a.tile as string, a.uid as string) : (APPS[id]?.eventId ?? null);
 
 describe('connector manifests', () => {
   it('follows its JSON Schema (and the schema rejects what it should)', () => {
@@ -100,7 +100,7 @@ describe('connector manifests', () => {
   });
 
   it('gives a name to every source that has a button or can be merged', () => {
-    for (const m of Object.values(MANIFESTS)) if (m.tracker_button || m.dedupe) expect(m.origin, m.id).toBeTruthy();
+    for (const m of Object.values(MANIFESTS)) if (m.tile_button || m.dedupe) expect(m.origin, m.id).toBeTruthy();
   });
 
   it('lists every connector in the priority order, and the source buttons in it', () => {

@@ -1,13 +1,13 @@
-//! Forge accounts, and the trackers they feed: each commit of the user becomes an entry.
+//! Forge accounts, and the tiles they feed: each commit of the user becomes an entry.
 //!
 //! A user adds each forge account once (GitHub, GitLab, Forgejo/Gitea, with a read-only
-//! token), in the general settings. A tracker then links one or more of them, each with
+//! token), in the general settings. A tile then links one or more of them, each with
 //! its own author addresses and start date. The server reads each link every [`INTERVAL`]
 //! with a read-only token, and writes one entry per commit through the normal merge, so they
 //! reach every device on the next sync. Only commits whose author address is one of the
 //! account's count, and only on the default branch of each repository.
 //!
-//! An entry's id comes from the tracker and the commit's SHA: reading again never makes
+//! An entry's id comes from the tile and the commit's SHA: reading again never makes
 //! duplicates, and a commit pushed to two forges (a mirror) counts once. A commit entry put
 //! in the trash, or deleted for good, is not brought back.
 
@@ -36,20 +36,20 @@ pub const INTERVAL: Duration = Duration::from_secs(30 * 60);
 pub const OVERLAP: chrono::TimeDelta = chrono::TimeDelta::days(2);
 
 /// Id of the entry made from a commit.
-pub fn event_id(tracker_id: &str, sha: &str) -> String {
-    event_id_at(tracker_id, sha, 0)
+pub fn event_id(tile_id: &str, sha: &str) -> String {
+    event_id_at(tile_id, sha, 0)
 }
 
 /// [`event_id`] for a source at this epoch: a source that forgets what it once brought
 /// moves to the next epoch, so what the user erased for good can be added again.
-pub fn event_id_at(tracker_id: &str, sha: &str, epoch: i64) -> String {
+pub fn event_id_at(tile_id: &str, sha: &str, epoch: i64) -> String {
     let at = if epoch > 0 {
         format!("\n{epoch}")
     } else {
         String::new()
     };
     crate::name_uuid(&format!(
-        "lifelog-commit\n{tracker_id}\n{}{at}",
+        "lifelog-commit\n{tile_id}\n{}{at}",
         sha.to_lowercase()
     ))
 }
@@ -70,11 +70,11 @@ pub struct ForgeAccount {
     pub created_at: String,
 }
 
-/// A forge account feeding a tracker, as the app sees it (with its account's name).
+/// A forge account feeding a tile, as the app sees it (with its account's name).
 #[derive(Debug, Clone, Serialize)]
 pub struct Link {
     pub id: String,
-    pub tracker_id: String,
+    pub tile_id: String,
     pub account_id: String,
     pub kind: String,
     pub base_url: String,
@@ -140,7 +140,7 @@ fn host_of(base_url: &str) -> String {
 
 /// The entry of a commit, as freshly read.
 fn commit_row(state: &AppState, acc: &Link, c: &Commit, id: &str, now_s: &str) -> Row {
-    let tracker_id = acc.tracker_id.as_str();
+    let tile_id = acc.tile_id.as_str();
     let at = c.at.to_utc();
     // GitHub gives every date in UTC: then the server's zone says the local time.
     let offset = if c.at.offset().local_minus_utc() != 0 {
@@ -163,7 +163,7 @@ fn commit_row(state: &AppState, acc: &Link, c: &Commit, id: &str, now_s: &str) -
     };
     let mut row = Row::new();
     row.insert("id".into(), json!(id));
-    row.insert("tracker_id".into(), json!(tracker_id));
+    row.insert("tile_id".into(), json!(tile_id));
     row.insert("occurred_at".into(), json!(iso(at)));
     row.insert("tz_offset".into(), json!(offset));
     row.insert("measures".into(), Value::Null);
@@ -206,7 +206,7 @@ pub fn plan(
         if existing.contains_key(&sha) || !seen.insert(sha.clone()) {
             continue;
         }
-        let id = event_id_at(&acc.tracker_id, &sha, acc.epoch);
+        let id = event_id_at(&acc.tile_id, &sha, acc.epoch);
         if purged.contains(&id) {
             erased += 1;
             continue;
@@ -236,7 +236,7 @@ fn reset_plan(
             continue;
         }
         let Some(old) = existing.get(&sha) else {
-            let id = event_id_at(&acc.tracker_id, &sha, acc.epoch);
+            let id = event_id_at(&acc.tile_id, &sha, acc.epoch);
             out.event.push(commit_row(state, acc, c, &id, &now_s));
             stats.added += 1;
             continue;
@@ -283,15 +283,11 @@ fn reset_plan(
     (out, stats)
 }
 
-/// Reads the new commits of a link's account and adds them to its tracker.
+/// Reads the new commits of a link's account and adds them to its tile.
 /// With `reset`, reads the whole history again and rebuilds the account's entries.
 async fn read(state: &AppState, acc: &Link, started: DateTime<Utc>, reset: bool) -> Result<Stats> {
-    if !state
-        .db
-        .tracker_exists(&acc.user_id, &acc.tracker_id)
-        .await?
-    {
-        return Err(coded("tracker.gone", "le compteur n'existe plus"));
+    if !state.db.tile_exists(&acc.user_id, &acc.tile_id).await? {
+        return Err(coded("tile.gone", "le compteur n'existe plus"));
     }
     let token = state.secrets()?.open(&acc.secret)?;
     let kind = acc.kind()?;
@@ -324,12 +320,7 @@ async fn read(state: &AppState, acc: &Link, started: DateTime<Utc>, reset: bool)
     // Only a reading of the whole history can tell how many commits are remembered as erased:
     // a short one keeps the last figure.
     let full = reset || parse_utc(acc.resume_at.as_deref()).is_none();
-    let existing = by_sha(
-        state
-            .db
-            .calendar_events(&acc.user_id, &acc.tracker_id)
-            .await?,
-    );
+    let existing = by_sha(state.db.calendar_events(&acc.user_id, &acc.tile_id).await?);
     let changes = if reset {
         let (changes, s) = reset_plan(state, acc, &mine, &existing);
         stats.added = s.added;
@@ -372,17 +363,17 @@ pub(crate) fn source_of(row: &Row) -> Option<Value> {
 }
 
 impl AppState {
-    /// Moves to the trash the live entries whose `source` matches (all the trackers, or one).
+    /// Moves to the trash the live entries whose `source` matches (all the tiles, or one).
     /// No webhook is called. Returns how many went.
     pub async fn trash_sourced(
         &self,
         user_id: &str,
-        tracker_id: Option<&str>,
+        tile_id: Option<&str>,
         from: impl Fn(&Value) -> bool,
     ) -> Result<usize> {
         let now_s = iso(Utc::now());
         let mut out = ChangeSet::default();
-        for mut row in self.db.sourced_events(user_id, tracker_id).await? {
+        for mut row in self.db.sourced_events(user_id, tile_id).await? {
             if source_of(&row).is_some_and(|s| from(&s)) {
                 row.insert("deleted_at".into(), json!(now_s));
                 row.insert("updated_at".into(), json!(self.hlc.now()));
@@ -488,7 +479,7 @@ fn link_from(r: &sqlx::any::AnyRow) -> Result<Link> {
         id: r.try_get("id")?,
         user_id: r.try_get("user_id")?,
         epoch: r.try_get("epoch")?,
-        tracker_id: r.try_get("tracker_id")?,
+        tile_id: r.try_get("tile_id")?,
         account_id: r.try_get("account_id")?,
         kind: r.try_get("kind")?,
         base_url: r.try_get("base_url")?,
@@ -509,7 +500,7 @@ fn link_from(r: &sqlx::any::AnyRow) -> Result<Link> {
 }
 
 const ACCOUNT_COLUMNS: &str = "id, kind, base_url, login, emails, name, icon, created_at";
-const LINK_SELECT: &str = "SELECT l.id, l.user_id, l.tracker_id, l.account_id, a.kind, a.base_url, a.login, a.name, a.icon, a.secret, CAST(COALESCE(l.epoch, 0) AS BIGINT) AS epoch, l.emails, l.since, l.resume_at, l.created_at, l.last_sync_at, l.last_error, l.stats FROM forge_link l JOIN forge_account a ON a.id = l.account_id";
+const LINK_SELECT: &str = "SELECT l.id, l.user_id, l.tile_id, l.account_id, a.kind, a.base_url, a.login, a.name, a.icon, a.secret, CAST(COALESCE(l.epoch, 0) AS BIGINT) AS epoch, l.emails, l.since, l.resume_at, l.created_at, l.last_sync_at, l.last_error, l.stats FROM forge_link l JOIN forge_account a ON a.id = l.account_id";
 
 pub struct NewAccount<'a> {
     pub kind: Kind,
@@ -635,16 +626,16 @@ impl Db {
     pub async fn insert_forge_link(
         &self,
         user_id: &str,
-        tracker_id: &str,
+        tile_id: &str,
         account_id: &str,
         emails: &[String],
         since: Option<&str>,
     ) -> Result<Link> {
         let id = uuid::Uuid::now_v7().to_string();
-        sqlx::query("INSERT INTO forge_link (id, user_id, tracker_id, account_id, emails, since, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)")
+        sqlx::query("INSERT INTO forge_link (id, user_id, tile_id, account_id, emails, since, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)")
             .bind(&id)
             .bind(user_id)
-            .bind(tracker_id)
+            .bind(tile_id)
             .bind(account_id)
             .bind(serde_json::to_string(emails)?)
             .bind(since)
@@ -754,19 +745,15 @@ impl Db {
         Ok(())
     }
 
-    /// The kind of external data already feeding a tracker, if any: `calendar` or `forge`.
-    /// A tracker takes one kind only (several accounts or calendars of it are fine).
-    pub async fn source_kind(
-        &self,
-        user_id: &str,
-        tracker_id: &str,
-    ) -> Result<Option<&'static str>> {
+    /// The kind of external data already feeding a tile, if any: `calendar` or `forge`.
+    /// A tile takes one kind only (several accounts or calendars of it are fine).
+    pub async fn source_kind(&self, user_id: &str, tile_id: &str) -> Result<Option<&'static str>> {
         for (table, kind) in [("calendar_feed", "calendar"), ("forge_link", "forge")] {
             let found = sqlx::query(sqlx::AssertSqlSafe(format!(
-                "SELECT id FROM {table} WHERE user_id = $1 AND tracker_id = $2 LIMIT 1"
+                "SELECT id FROM {table} WHERE user_id = $1 AND tile_id = $2 LIMIT 1"
             )))
             .bind(user_id)
-            .bind(tracker_id)
+            .bind(tile_id)
             .fetch_optional(&self.pool)
             .await?;
             if found.is_some() {
@@ -776,21 +763,17 @@ impl Db {
         Ok(None)
     }
 
-    /// Ids of a tracker's entries, trashed ones included, and of the entries deleted for good.
-    /// Live entries that came from outside (a forge or a calendar), of one tracker or of all.
-    pub async fn sourced_events(
-        &self,
-        user_id: &str,
-        tracker_id: Option<&str>,
-    ) -> Result<Vec<Row>> {
+    /// Ids of a tile's entries, trashed ones included, and of the entries deleted for good.
+    /// Live entries that came from outside (a forge or a calendar), of one tile or of all.
+    pub async fn sourced_events(&self, user_id: &str, tile_id: Option<&str>) -> Result<Vec<Row>> {
         let mut sql =
             "SELECT * FROM event WHERE user_id = $1 AND source IS NOT NULL AND deleted_at IS NULL"
                 .to_string();
-        if tracker_id.is_some() {
-            sql.push_str(" AND tracker_id = $2");
+        if tile_id.is_some() {
+            sql.push_str(" AND tile_id = $2");
         }
         let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user_id);
-        if let Some(t) = tracker_id {
+        if let Some(t) = tile_id {
             q = q.bind(t);
         }
         let rows = q.fetch_all(&self.pool).await?;

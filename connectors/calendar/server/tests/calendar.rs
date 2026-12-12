@@ -102,8 +102,7 @@ async fn calendars() -> Server {
 async fn signed_in(server: &Server) -> (lifelog_server::AppState, Client) {
     let state = state_with_http(|_| {}, server.http.clone()).await;
     let c = login(&state).await;
-    let push =
-        json!({ "changes": { "tracker": [tracker("t1", "Shows", "1795600000000-0000-dev1")] } });
+    let push = json!({ "changes": { "tile": [tile("t1", "Shows", "1795600000000-0000-dev1")] } });
     c.req("POST", "/api/v1/changes", Some(push), None).await;
     (state, c)
 }
@@ -113,7 +112,7 @@ async fn post(c: &Client, uri: &str, body: Value) -> (StatusCode, Value) {
     (s, v)
 }
 
-/// Notes of the tracker's events, as the app pulls them.
+/// Notes of the tile's events, as the app pulls them.
 async fn notes(c: &Client) -> Vec<String> {
     let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
     let mut out: Vec<String> = v["changes"]["event"]
@@ -158,7 +157,7 @@ async fn published_link() {
     let (s, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source, "name": "  Gigs  ", "settings": { "include_past": true } }),
+        json!({ "tile_id": "t1", "source": source, "name": "  Gigs  ", "settings": { "include_past": true } }),
     )
     .await;
     assert_eq!(s, StatusCode::CREATED, "{v}");
@@ -188,7 +187,7 @@ async fn a_calendar_has_a_name_and_an_icon() {
     let (_, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source, "name": "Gigs" }),
+        json!({ "tile_id": "t1", "source": source, "name": "Gigs" }),
     )
     .await;
     let feed = &v["calendar"];
@@ -226,7 +225,7 @@ async fn the_settings_of_a_linked_calendar_can_be_changed() {
     let (_, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source }),
+        json!({ "tile_id": "t1", "source": source }),
     )
     .await;
     let feed = &v["calendar"];
@@ -278,7 +277,7 @@ async fn an_older_app_can_still_send_the_filter_at_the_top_level() {
     let (_, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source, "include_past": false, "title_filter": "show" }),
+        json!({ "tile_id": "t1", "source": source, "include_past": false, "title_filter": "show" }),
     )
     .await;
     assert_eq!(v["calendar"]["settings"]["include_past"], false);
@@ -286,7 +285,7 @@ async fn an_older_app_can_still_send_the_filter_at_the_top_level() {
     let (s, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source, "settings": [1] }),
+        json!({ "tile_id": "t1", "source": source, "settings": [1] }),
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
@@ -300,7 +299,7 @@ async fn a_reimport_rebuilds_what_the_calendar_brought() {
     let (_, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source, "name": "Gigs" }),
+        json!({ "tile_id": "t1", "source": source, "name": "Gigs" }),
     )
     .await;
     let feed = v["calendar"]["id"].as_str().unwrap().to_string();
@@ -362,7 +361,7 @@ async fn erased_events_are_remembered_until_a_reimport() {
     let (_, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source, "name": "Gigs" }),
+        json!({ "tile_id": "t1", "source": source, "name": "Gigs" }),
     )
     .await;
     let feed = v["calendar"]["id"].as_str().unwrap().to_string();
@@ -515,7 +514,7 @@ async fn caldav_account() {
     let (s, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source, "name": "Work", "settings": { "include_past": false } }),
+        json!({ "tile_id": "t1", "source": source, "name": "Work", "settings": { "include_past": false } }),
     )
     .await;
     assert_eq!(s, StatusCode::CREATED, "{v}");
@@ -529,7 +528,7 @@ async fn caldav_account() {
     let (s, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": gone }),
+        json!({ "tile_id": "t1", "source": gone }),
     )
     .await;
     assert_eq!(s, StatusCode::CREATED);
@@ -551,7 +550,7 @@ async fn caldav_account() {
         let (s, _) = post(
             &c,
             "/api/v1/calendars",
-            json!({ "tracker_id": "t1", "source": source }),
+            json!({ "tile_id": "t1", "source": source }),
         )
         .await;
         assert_eq!(s, StatusCode::BAD_REQUEST);
@@ -604,7 +603,7 @@ async fn caldav_feeds_get_an_account() {
                 uid,
                 &sealed,
                 &NewFeed {
-                    tracker_id: "t1",
+                    tile_id: "t1",
                     source: &source,
                     hint: &source.hint(),
                     name,
@@ -680,7 +679,7 @@ async fn the_engine_reads_linked_calendars_one_at_a_time() {
     let (_, v) = post(
         &c,
         "/api/v1/calendars",
-        json!({ "tracker_id": "t1", "source": source, "settings": { "include_past": true } }),
+        json!({ "tile_id": "t1", "source": source, "settings": { "include_past": true } }),
     )
     .await;
     let id = v["calendar"]["id"].as_str().unwrap().to_string();

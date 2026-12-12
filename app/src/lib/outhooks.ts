@@ -1,4 +1,4 @@
-/** Outgoing webhooks of a tracker: LifeLog calls an address on each entry (server mode). */
+/** Outgoing webhooks of a tile: LifeLog calls an address on each entry (server mode). */
 
 import type { Key } from './i18n/fr';
 
@@ -11,7 +11,7 @@ export type OutEvent = 'entry.created' | 'entry.updated' | 'entry.deleted' | 'sp
 
 export interface OutHook {
   id: string;
-  tracker_id: string;
+  tile_id: string;
   name: string;
   url: string;
   format: OutFormat;
@@ -38,12 +38,12 @@ export interface Delivery {
   attempt: number;
 }
 
-/** The outgoing webhooks of one tracker. */
-export function trackerOutHooks(all: OutHook[], trackerId: string): OutHook[] {
-  return all.filter((h) => h.tracker_id === trackerId);
+/** The outgoing webhooks of one tile. */
+export function tileOutHooks(all: OutHook[], tileId: string): OutHook[] {
+  return all.filter((h) => h.tile_id === tileId);
 }
 
-/** Events offered for a tracker: spans add their start and end. */
+/** Events offered for a tile: spans add their start and end. */
 export function eventsFor(span: boolean): OutEvent[] {
   const base: OutEvent[] = ['entry.created', 'entry.updated', 'entry.deleted'];
   return span ? ['span.started', 'span.stopped', ...base] : base;

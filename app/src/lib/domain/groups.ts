@@ -1,23 +1,23 @@
-import type { Tracker } from '../types';
+import type { Tile } from '../types';
 import { tagsOf } from './tags';
 
-/** The tag names in use, in the order they first appear among the trackers. */
-export function tagNames(trackers: readonly Pick<Tracker, 'grp' | 'tags'>[]): string[] {
+/** The tag names in use, in the order they first appear among the tiles. */
+export function tagNames(tiles: readonly Pick<Tile, 'grp' | 'tags'>[]): string[] {
   const seen: string[] = [];
-  for (const tr of trackers) for (const tag of tagsOf(tr)) if (!seen.includes(tag)) seen.push(tag);
+  for (const tr of tiles) for (const tag of tagsOf(tr)) if (!seen.includes(tag)) seen.push(tag);
   return seen;
 }
 
-/** Home filter: null = every tracker, otherwise only the trackers carrying that tag. */
-export function inTag<T extends Pick<Tracker, 'grp' | 'tags'>>(trackers: readonly T[], tag: string | null): T[] {
-  return tag === null ? [...trackers] : trackers.filter((tr) => tagsOf(tr).includes(tag));
+/** Home filter: null = every tile, otherwise only the tiles carrying that tag. */
+export function inTag<T extends Pick<Tile, 'grp' | 'tags'>>(tiles: readonly T[], tag: string | null): T[] {
+  return tag === null ? [...tiles] : tiles.filter((tr) => tagsOf(tr).includes(tag));
 }
 
 export type HomeMode = 'tiles' | 'list';
 
 /** A tag fed only by external data (nothing to press) reads better as a list; the rest stays tiles. */
-export function defaultMode(trackers: readonly Pick<Tracker, 'manual'>[]): HomeMode {
-  return trackers.length > 0 && trackers.every((tr) => tr.manual === 0) ? 'list' : 'tiles';
+export function defaultMode(tiles: readonly Pick<Tile, 'manual'>[]): HomeMode {
+  return tiles.length > 0 && tiles.every((tr) => tr.manual === 0) ? 'list' : 'tiles';
 }
 
 export type SortMode = 'manual' | 'name' | 'recent';
@@ -30,13 +30,13 @@ export function defaultSort(mode: HomeMode): SortMode {
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
-/** Sorts what a chip shows. `manual` keeps the given order; `recent` puts the latest activity first, never-used trackers last (by name). */
-export function sortTrackers<T extends { tracker: Pick<Tracker, 'name'>; stats: { lastAt: number | null } }>(
+/** Sorts what a chip shows. `manual` keeps the given order; `recent` puts the latest activity first, never-used tiles last (by name). */
+export function sortTiles<T extends { tile: Pick<Tile, 'name'>; stats: { lastAt: number | null } }>(
   items: readonly T[],
   sort: SortMode,
 ): T[] {
   if (sort === 'manual') return [...items];
-  const byName = (a: T, b: T) => collator.compare(a.tracker.name, b.tracker.name);
+  const byName = (a: T, b: T) => collator.compare(a.tile.name, b.tile.name);
   if (sort === 'name') return [...items].sort(byName);
   return [...items].sort((a, b) => (b.stats.lastAt ?? -Infinity) - (a.stats.lastAt ?? -Infinity) || byName(a, b));
 }
@@ -64,31 +64,28 @@ export function resolveView(
   return hasPinned && stored === null ? { kind: 'favorites' } : { kind: 'all' };
 }
 
-/** The « No tag » chip (trackers found only under All) only appears when it has something to show and there are real tags to tell it apart from. */
-export function showsUntagged(trackers: readonly Pick<Tracker, 'grp' | 'tags' | 'pinned'>[]): boolean {
-  return tagNames(trackers).length > 0 && trackers.some(isUntagged);
+/** The « No tag » chip (tiles found only under All) only appears when it has something to show and there are real tags to tell it apart from. */
+export function showsUntagged(tiles: readonly Pick<Tile, 'grp' | 'tags' | 'pinned'>[]): boolean {
+  return tagNames(tiles).length > 0 && tiles.some(isUntagged);
 }
 
 /** Only in All: no tag, and not a favorite (a favorite counts as filed, since it is found under Favorites). */
-export function isUntagged(tr: Pick<Tracker, 'grp' | 'tags' | 'pinned'>): boolean {
+export function isUntagged(tr: Pick<Tile, 'grp' | 'tags' | 'pinned'>): boolean {
   return tagsOf(tr).length === 0 && tr.pinned !== 1;
 }
 
-/** The trackers a chip shows. */
-export function inView<T extends Pick<Tracker, 'grp' | 'tags' | 'pinned'>>(
-  trackers: readonly T[],
-  view: HomeView,
-): T[] {
-  if (view.kind === 'favorites') return trackers.filter((tr) => tr.pinned === 1);
-  if (view.kind === 'untagged') return trackers.filter(isUntagged);
-  return view.kind === 'all' ? [...trackers] : inTag(trackers, view.name);
+/** The tiles a chip shows. */
+export function inView<T extends Pick<Tile, 'grp' | 'tags' | 'pinned'>>(tiles: readonly T[], view: HomeView): T[] {
+  if (view.kind === 'favorites') return tiles.filter((tr) => tr.pinned === 1);
+  if (view.kind === 'untagged') return tiles.filter(isUntagged);
+  return view.kind === 'all' ? [...tiles] : inTag(tiles, view.name);
 }
 
 /** Default layout of a chip: All becomes a list once favorites hold the tiles you use; the rest follows `defaultMode`. */
-export function defaultViewMode(view: HomeView, trackers: readonly Pick<Tracker, 'manual' | 'pinned'>[]): HomeMode {
+export function defaultViewMode(view: HomeView, tiles: readonly Pick<Tile, 'manual' | 'pinned'>[]): HomeMode {
   if (view.kind === 'favorites') return 'tiles';
-  if (view.kind === 'all') return trackers.some((tr) => tr.pinned === 1) ? 'list' : defaultMode(trackers);
-  return defaultMode(trackers);
+  if (view.kind === 'all') return tiles.some((tr) => tr.pinned === 1) ? 'list' : defaultMode(tiles);
+  return defaultMode(tiles);
 }
 
 /** Tiles or compact rows, following the chip's mode. */
@@ -98,8 +95,8 @@ export function splitHome<T>(items: readonly T[], mode: HomeMode): { tiles: T[];
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** Trackers whose name, tags (or `extra` text, such as the origin of their entries) contains every word of the query, ignoring case and accents. */
-export function searchTrackers<T extends Pick<Tracker, 'name' | 'grp' | 'tags'>>(
+/** Tiles whose name, tags (or `extra` text, such as the origin of their entries) contains every word of the query, ignoring case and accents. */
+export function searchTiles<T extends Pick<Tile, 'name' | 'grp' | 'tags'>>(
   items: readonly T[],
   query: string,
   extra: (x: T) => string = () => '',

@@ -8,7 +8,7 @@ Decisions taken and questions still open are in [section 10](#10-decisions-and-o
 
 ## 1. Vision
 
-LifeLog turns everyday life events into statistics and achievements, like in a video game. You declare **trackers** ("cigarette", "running", "trip to the toilet"), log **events** in one gesture, and the app shows:
+LifeLog turns everyday life events into statistics and achievements, like in a video game. You declare **tiles** ("cigarette", "running", "trip to the toilet"), log **events** in one gesture, and the app shows:
 
 - the time elapsed since the last occurrence ("6 months without a cigarette");
 - the number of occurrences over a period, streaks, records;
@@ -39,23 +39,23 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 
 ### 3.1 MVP (v1)
 
-**Trackers**
-- Create, edit, archive a tracker: name, icon (emoji), colour, **polarity** (good / bad / neutral).
+**Tiles**
+- Create, edit, archive a tile: name, icon (emoji), colour, **polarity** (good / bad / neutral).
 - Pick the **main display mode**:
   - *abstinence*: "time since last time" (cigarette);
   - *frequency*: "how many times" per day / week / month (running).
-- Optional **measures**, one or more per tracker, each with its name and unit: running = distance (km) + duration (min), blood pressure = systolic + diastolic (mmHg), sleep = duration (h).
+- Optional **measures**, one or more per tile, each with its name and unit: running = distance (km) + duration (min), blood pressure = systolic + diastolic (mmHg), sleep = duration (h).
 
 **Events**
-- Log an event in one gesture (button on the tracker's card). Timestamp = now.
+- Log an event in one gesture (button on the tile's card). Timestamp = now.
 - Change the time afterwards ("I forgot to log it this morning"), add a note or the measures.
 - Delete an event: it goes to the trash (Settings), restorable for 30 days, then erased for good.
 
 **Dashboard**
-- One card per tracker, with the main statistic shown large and updated live ("182 d 4 h without 🚬").
+- One card per tile, with the main statistic shown large and updated live ("182 d 4 h without 🚬").
 - Human-friendly durations: "6 months", "3 weeks and 2 days".
 
-**Per-tracker statistics**
+**Per-tile statistics**
 - History (list and heatmap-style calendar).
 - Current streak and record: longest abstinence, longest run of consecutive days with at least one event.
 - Totals per day, week, month.
@@ -63,17 +63,17 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 **Achievements**
 - Predefined milestones depending on the mode:
   - abstinence: 1 d, 3 d, 1 wk, 2 wk, 1 month, 3 months, 6 months, 1 year, 2, 3, 5, 10 years, then every 5 years;
-  - frequency, "good" trackers only: 1, 10, 50, 100, 500, 1000 occurrences; streaks of 7, 30, 100 days;
+  - frequency, "good" tiles only: 1, 10, 50, 100, 500, 1000 occurrences; streaks of 7, 30, 100 days;
   - goal kept: whatever the type.
-- An occurrence of a "bad" tracker never earns a trophy: what gets rewarded is the time held without it.
-- Trophies can be switched on or off per tracker (column `tracker.achievements`: NULL = depends on the type, 0 = no, 1 = yes). Default: on, except for a "neutral" tracker (measurements such as blood pressure).
-- Tile size on the home screen, chosen per tracker (column `tracker.size`: NULL = automatic, otherwise `small`, `normal`, `wide`, `tall`). Automatic: wide for abstinence and for trackers with measures (last value and curve), tall for a goal of 15 or less (tally marks), normal otherwise. 6-column grid on phones (12 on large screens): small = 2, normal or tall = 3, wide = the whole row (6 on large screens).
-- Planned events: an event dated in the future only counts once its date has passed. It is created in one go (the ▾ menu of the +1, or the Plan button on the tracker page). Its measures are optional while it is planned. Once past, if measures are missing (it was created before its date), it is "to complete": you record its values, postpone, or remove it (didn't happen).
-- Optional countdown per tracker (column `tracker.show_next`: NULL or 0 = no, 1 = yes). The tile and the tracker page then put the next planned event forward ("in 1 month", date and note), or "Nothing planned". For concerts or appointments, the future matters more than the past.
-- What the tile shows large, chosen per tracker (column `tracker.display`): NULL = automatic, otherwise `since` (since when), `count` (number of times), `span` (how long, for a period tracker), `next` (how long until), `avg` (average), `goal` (goal), `measure:<field id>:last` (last value of a measure) or `measure:<field id>:sum:<day|week|month>` (total of a measure over the period). Only the choices that make sense for the tracker are offered, each with a preview computed from its real data. Automatic: the duration for a period tracker, time since for abstinence, the measures, the goal, the countdown when there are only planned events, otherwise the number of times. A choice that no longer applies (goal or measure removed) falls back to automatic. Choosing "since when" or "number of times" also sets `display_mode` (the trophies), and "how long until" sets `show_next`, for earlier versions of the app.
-- Calendars linked to a tracker (shows, concerts): a calendar's events become the tracker's events, planned if they are upcoming. Three sources: a public link (`webcal://`, e.g. iCloud's "Public Calendar") or a CalDAV account (iCloud with an app-specific password, Nextcloud…), re-read by the server every 30 minutes, or an `.ics` file imported on the device (no server). See 8.3.
-- Outgoing webhooks (server mode): on each entry of a tracker, the server calls addresses set in its settings (n8n, Home Assistant, Discord, Slack, Mattermost, ntfy). Signed JSON or a readable message, retried for a day. See 5.6.
-- Period trackers, with a start and an end: sleep, fasting, work (column `tracker.span`: NULL or 0 = no, 1 = yes; column `event.ended_at`, NULL while the period is running). The tile has a Start button, then Stop, and shows a live timer. Start and end can also be entered afterwards. A period counts for the day it ends (a night counts for the morning). Statistics in durations ("7 h 25", never seconds nor days): last, average, longest, average start and end times, the latest periods as bars on a shared time axis. The goal applies to the total time (`goal_count` in minutes).
+- An occurrence of a "bad" tile never earns a trophy: what gets rewarded is the time held without it.
+- Trophies can be switched on or off per tile (column `tile.achievements`: NULL = depends on the type, 0 = no, 1 = yes). Default: on, except for a "neutral" tile (measurements such as blood pressure).
+- Tile size on the home screen, chosen per tile (column `tile.size`: NULL = automatic, otherwise `small`, `normal`, `wide`, `tall`). Automatic: wide for abstinence and for tiles with measures (last value and curve), tall for a goal of 15 or less (tally marks), normal otherwise. 6-column grid on phones (12 on large screens): small = 2, normal or tall = 3, wide = the whole row (6 on large screens).
+- Planned events: an event dated in the future only counts once its date has passed. It is created in one go (the ▾ menu of the +1, or the Plan button on the tile page). Its measures are optional while it is planned. Once past, if measures are missing (it was created before its date), it is "to complete": you record its values, postpone, or remove it (didn't happen).
+- Optional countdown per tile (column `tile.show_next`: NULL or 0 = no, 1 = yes). The tile and the tile page then put the next planned event forward ("in 1 month", date and note), or "Nothing planned". For concerts or appointments, the future matters more than the past.
+- What the tile shows large, chosen per tile (column `tile.display`): NULL = automatic, otherwise `since` (since when), `count` (number of times), `span` (how long, for a period tile), `next` (how long until), `avg` (average), `goal` (goal), `measure:<field id>:last` (last value of a measure) or `measure:<field id>:sum:<day|week|month>` (total of a measure over the period). Only the choices that make sense for the tile are offered, each with a preview computed from its real data. Automatic: the duration for a period tile, time since for abstinence, the measures, the goal, the countdown when there are only planned events, otherwise the number of times. A choice that no longer applies (goal or measure removed) falls back to automatic. Choosing "since when" or "number of times" also sets `display_mode` (the trophies), and "how long until" sets `show_next`, for earlier versions of the app.
+- Calendars linked to a tile (shows, concerts): a calendar's events become the tile's events, planned if they are upcoming. Three sources: a public link (`webcal://`, e.g. iCloud's "Public Calendar") or a CalDAV account (iCloud with an app-specific password, Nextcloud…), re-read by the server every 30 minutes, or an `.ics` file imported on the device (no server). See 8.3.
+- Outgoing webhooks (server mode): on each entry of a tile, the server calls addresses set in its settings (n8n, Home Assistant, Discord, Slack, Mattermost, ntfy). Signed JSON or a readable message, retried for a day. See 5.6.
+- Period tiles, with a start and an end: sleep, fasting, work (column `tile.span`: NULL or 0 = no, 1 = yes; column `event.ended_at`, NULL while the period is running). The tile has a Start button, then Stop, and shows a live timer. Start and end can also be entered afterwards. A period counts for the day it ends (a night counts for the morning). Statistics in durations ("7 h 25", never seconds nor days): last, average, longest, average start and end times, the latest periods as bars on a shared time axis. The goal applies to the total time (`goal_count` in minutes).
 - Achievements are **computed** from events, never stored as the truth (see 4.3).
 - An in-app notification when an achievement is unlocked while the app is open.
 
@@ -83,7 +83,7 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 - Works 100% offline after the first visit. Installable on the home screen.
 
 **Goals**
-- Optional, on any tracker, good or bad: "at most 5 cigarettes a week", "at least 3 runs a week".
+- Optional, on any tile, good or bad: "at most 5 cigarettes a week", "at least 3 runs a week".
 - Progress shown for the current period, and related achievements ("4 weeks in a row within the goal").
 
 **Interface**
@@ -95,10 +95,10 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 
 ### 3.2 Later (not in v1)
 
-- Custom achievement milestones per tracker.
+- Custom achievement milestones per tile.
 - Reminders and push notifications (needs the server for Web Push).
 - Shortcuts: app icon quick actions, widget, Share Target.
-- Tracker tags / categories.
+- Tile tags / categories.
 - Import from other apps (generic CSV).
 - Third-party data sources, inbound only: Strava, GPX/FIT files (see [section 8](#8-future-integrations)).
 
@@ -115,7 +115,7 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 - **UUIDv7 identifiers** generated by the client. They are unique without coordination and sortable by time, which makes merging exports and syncing trivial.
 - **Instants in UTC** (ISO 8601, milliseconds) + **local UTC offset** at the time of the event, so that "Tuesday 11 pm in Tokyo" stays Tuesday in the statistics.
 - **Soft delete** (`deleted_at`): moving to the trash is a change like any other, and it propagates through sync and import.
-- **Permanent erasure** (trash emptied by hand or after 30 days): rows are really deleted, on the device as on the server. Only the random identifier of the erased row remains, in the `purge` table (with the source table and the timestamp), to propagate the erasure and refuse to let a lagging device bring it back. Erasing a tracker takes its fields and events with it. Exports don't contain `purge`.
+- **Permanent erasure** (trash emptied by hand or after 30 days): rows are really deleted, on the device as on the server. Only the random identifier of the erased row remains, in the `purge` table (with the source table and the timestamp), to propagate the erasure and refuse to let a lagging device bring it back. Erasing a tile takes its fields and events with it. Exports don't contain `purge`.
 - **Every syncable row** carries `updated_at` (hybrid logical clock, see 5.2) and `device_id`.
 - The **same schema** is used in the client, in the export file, and (types aside) on the server.
 
@@ -130,13 +130,13 @@ CREATE TABLE meta (
 -- expected keys: schema_version, app_version, device_id,
 --                exported_at (export files), created_at
 
-CREATE TABLE tracker (
+CREATE TABLE tile (
   id           TEXT PRIMARY KEY,          -- UUIDv7
   name         TEXT NOT NULL,
   icon         TEXT,                      -- emoji
   color        TEXT,                      -- #RRGGBB
   grp          TEXT,                      -- legacy single group, mirrors the first tag
-  tags         TEXT,                      -- JSON array of tag names (several per tracker); NULL = read grp
+  tags         TEXT,                      -- JSON array of tag names (several per tile); NULL = read grp
   polarity     TEXT NOT NULL CHECK (polarity IN ('good','bad','neutral')),
   display_mode TEXT NOT NULL CHECK (display_mode IN ('abstinence','frequency')),
   goal_kind    TEXT CHECK (goal_kind IN ('max','min')),  -- NULL = no goal
@@ -152,24 +152,24 @@ CREATE TABLE tracker (
 
 CREATE TABLE event (
   id           TEXT PRIMARY KEY,          -- UUIDv7
-  tracker_id   TEXT NOT NULL REFERENCES tracker(id),
+  tile_id   TEXT NOT NULL REFERENCES tile(id),
   occurred_at  TEXT NOT NULL,             -- UTC instant
   tz_offset    INTEGER NOT NULL,          -- minutes, e.g. +60 for Paris in winter
   measures     TEXT,                      -- JSON { "<field_id>": 5.2, … }, NULL if no measure
   note         TEXT,
-  ended_at     TEXT,                      -- end of a period (period tracker), NULL for an instant or while running
+  ended_at     TEXT,                      -- end of a period (period tile), NULL for an instant or while running
   source       TEXT,                      -- JSON { feed, cal, uid, note } if the event comes from a calendar (8.3), NULL otherwise
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,             -- HLC
   deleted_at   TEXT,
   device_id    TEXT NOT NULL
 );
-CREATE INDEX event_by_tracker_time ON event(tracker_id, occurred_at);
+CREATE INDEX event_by_tile_time ON event(tile_id, occurred_at);
 
--- Measures defined for a tracker (0, 1 or more)
-CREATE TABLE tracker_field (
+-- Measures defined for a tile (0, 1 or more)
+CREATE TABLE tile_field (
   id           TEXT PRIMARY KEY,          -- UUIDv7, key used in event.measures
-  tracker_id   TEXT NOT NULL REFERENCES tracker(id),
+  tile_id   TEXT NOT NULL REFERENCES tile(id),
   name         TEXT NOT NULL,             -- "Distance", "Systolic"
   unit         TEXT,                      -- UCUM code: km, min, mm[Hg], h, g, L
   sort_order   REAL NOT NULL DEFAULT 0,
@@ -200,7 +200,7 @@ Storing an achievement creates a second source of truth. If an event's time is c
 
 **Measures.** An event's values are stored as JSON in `event.measures`, keyed by the field's `id`. An event thus stays a single row, which keeps sync and merging simple. Queries go through `json_extract` (SQLite) or `jsonb` (PostgreSQL). Derived values (pace = duration / distance) are computed, not stored. Units follow the **UCUM** codes, the standard used by FHIR and Open mHealth (see section 10).
 
-The expected volumes (a few thousand events per tracker per year) allow computing everything on the fly in SQL or in memory. A cache will be added if measurements justify it.
+The expected volumes (a few thousand events per tile per year) allow computing everything on the fly in SQL or in memory. A cache will be added if measurements justify it.
 
 ### 4.4 Server schema (PostgreSQL and SQLite)
 
@@ -249,7 +249,7 @@ CREATE TABLE api_token (
   name         TEXT NOT NULL,
   token_hash   TEXT NOT NULL UNIQUE, -- only the hash is stored
   scope        TEXT NOT NULL,        -- webhook, events:write or export:read
-  tracker_id   TEXT,                 -- token limited to one tracker (webhook)
+  tile_id   TEXT,                 -- token limited to one tile (webhook)
   created_at   TEXT NOT NULL,
   last_used_at TEXT
 );
@@ -264,11 +264,11 @@ The server's SQLite backend uses the same schema (`REAL` and `INTEGER` instead o
 **Main format: SQLite file** `lifelog-YYYY-MM-DD.lifelog.sqlite`.
 
 - It is rebuilt from scratch on every export, from the same schema in the app and on the server: it is *not* a copy of either database. Local tables (`sync_state`), accounts, tokens and credentials never go in, and no free page of the real database can leak erased rows.
-- The tables that carry the data are `meta`, `tracker`, `tracker_field` and `event`. They are what an import reads.
-- A **readable layer** sits next to them, for SQL and third-party tools: `tracker_tag` (one row per tag), `event_measure` (one row per value, with its field and unit), `attachment` (the rows, not the files: those are in the `.zip` archive), `source_look`, and the view `v_event` (tracker name, local time, duration of a period). It is built by a single SQL file, `exports/derived.sql`, which the app and the server both run, and it is ignored on import. Nothing in the trash goes into it.
+- The tables that carry the data are `meta`, `tile`, `tile_field` and `event`. They are what an import reads.
+- A **readable layer** sits next to them, for SQL and third-party tools: `tile_tag` (one row per tag), `event_measure` (one row per value, with its field and unit), `attachment` (the rows, not the files: those are in the `.zip` archive), `source_look`, and the view `v_event` (tile name, local time, duration of a period). It is built by a single SQL file, `exports/derived.sql`, which the app and the server both run, and it is ignored on import. Nothing in the trash goes into it.
 - It opens with `sqlite3`, DB Browser, Datasette, Python, etc.
 - `meta.schema_version` lets an old file be migrated on import.
-- **Partial export**: the app can export only chosen trackers (Organize > Export). The file is built from their live rows and files only: no trash, no deletion markers, no source names.
+- **Partial export**: the app can export only chosen tiles (Organize > Export). The file is built from their live rows and files only: no trash, no deletion markers, no source names.
 - **Adding a format**: an entry in `EXPORT_FORMATS` (app, `lib/io/export.ts`) and a variant of `Format` (server, `export.rs`).
 
 **Secondary format: JSON**, for readability and scripts:
@@ -278,8 +278,8 @@ The server's SQLite backend uses the same schema (`REAL` and `INTEGER` instead o
   "format": "lifelog",
   "schema_version": 1,
   "exported_at": "2026-11-25T07:40:00.000Z",
-  "trackers": [ { "id": "…", "name": "Cigarette", "…": "…" } ],
-  "events":   [ { "id": "…", "tracker_id": "…", "occurred_at": "…", "…": "…" } ]
+  "tiles": [ { "id": "…", "name": "Cigarette", "…": "…" } ],
+  "events":   [ { "id": "…", "tile_id": "…", "occurred_at": "…", "…": "…" } ]
 }
 ```
 
@@ -295,7 +295,7 @@ The model is **last-writer-wins per row**, ordered by a **hybrid logical clock**
 
 Why this is enough here:
 - Events are essentially **append-only**. Two devices each adding an event never conflict (different UUIDs).
-- Real conflicts (renaming the same tracker on two offline devices) are rare, and "most recent wins" is the expected behaviour.
+- Real conflicts (renaming the same tile on two offline devices) are rare, and "most recent wins" is the expected behaviour.
 
 **Decided**: no CRDT nor field-by-field merging. It would be more complex for almost no gain given the usage.
 
@@ -304,8 +304,8 @@ Why this is enough here:
 Import = **merge** with rule 5.2, row by row, in one transaction:
 
 1. Read `meta.schema_version`, migrate in memory if the file is older, refuse it if it is newer than the app.
-2. For each `tracker`, then each `event`: insert if absent, replace if `updated_at` is greater.
-3. Show a summary: "12 trackers, 3,402 events, 15 new, 2 updated".
+2. For each `tile`, then each `event`: insert if absent, replace if `updated_at` is greater.
+3. Show a summary: "12 tiles, 3,402 events, 15 new, 2 updated".
 
 Properties: **idempotent** (importing the same file twice changes nothing) and **commutative** (the order of imports doesn't matter). The same code imports a file into the PWA and sends it to the server.
 
@@ -320,8 +320,8 @@ JSON HTTP API, versioned under `/api/v1`. Authentication described in 5.5.
 | `POST` | `/api/v1/changes` | Sends a batch of changed rows. The server applies rule 5.2 and returns the new `cursor` |
 | `POST` | `/api/v1/import` | Sends a `.lifelog.sqlite` or JSON file (multipart). Same merge as `changes` |
 | `GET` | `/api/v1/export?format=sqlite\|json` | Downloads all the account's data |
-| `POST` | `/api/v1/trackers/{id}/events` | Adds an event (optional body: `occurred_at`, `ended_at` for a period, `measures`, `note`, `action`: `start`, `stop` or `toggle` for span trackers, also as `?action=`). For scripts. |
-| `GET` `POST` | `/api/v1/calendars` | Linked calendars (without their secrets); link a calendar to a tracker, read right away (8.3) |
+| `POST` | `/api/v1/tiles/{id}/events` | Adds an event (optional body: `occurred_at`, `ended_at` for a period, `measures`, `note`, `action`: `start`, `stop` or `toggle` for span tiles, also as `?action=`). For scripts. |
+| `GET` `POST` | `/api/v1/calendars` | Linked calendars (without their secrets); link a calendar to a tile, read right away (8.3) |
 | `GET` `POST` | `/api/v1/caldav-accounts` | CalDAV accounts of the user (without their passwords); add one once it answers, with its calendars |
 | `GET` `DELETE` | `/api/v1/caldav-accounts/{id}/calendars`, `/api/v1/caldav-accounts/{id}` | Calendars of an account, to pick one; forget it and unlink its calendars (the events stay, or go to the trash with `?entries=trash`) |
 | `POST` | `/api/v1/calendars/preview` | Preview of a calendar before linking it |
@@ -330,15 +330,15 @@ JSON HTTP API, versioned under `/api/v1`. Authentication described in 5.5.
 | `GET` | `/api/v1/blobs` | What the user stores and may store: `{ used, max, max_file }` in bytes (`max` 0 = unlimited) |
 | `PUT` `GET` | `/api/v1/blobs/{sha256}` | Store the content of an attached file (the body must hash to the name; 25 MB max; `413` too big, `507` room full); read it, with `Range` (5.7) |
 | `POST` | `/api/v1/import/strava` | Send a Strava export zip (raw body, 64 MB max); answers `{ id, summary }` with the activity types found. One waiting import per user; a restart forgets it (upload again, imports are idempotent) |
-| `POST` | `/api/v1/import/strava/{id}/run` | Start it: `{ mapping: { <type>: { tracker_id, fields } or { create } }, keep_files }`; `202`, `409` if already started. Entry ids are deterministic, so re-importing never duplicates, and trashed or erased entries stay gone |
+| `POST` | `/api/v1/import/strava/{id}/run` | Start it: `{ mapping: { <type>: { tile_id, fields } or { create } }, keep_files }`; `202`, `409` if already started. Entry ids are deterministic, so re-importing never duplicates, and trashed or erased entries stay gone |
 | `GET` | `/api/v1/import/strava/{id}` | Progress: state (`analyzed`, `running`, `done`, `failed`), counts, files kept or dropped (room full) |
 | `POST` | `/api/v1/import/health` | Send an Apple Health export (`export.zip` or `export.xml`, streamed to disk, 4 GB max); answers `{ id, scan }`: the types found (key, count, first/last date, sources, unit). One waiting import per user |
-| `POST` | `/api/v1/import/health/{id}/run` | Start it: `{ mapping: { <type key>: { tracker_id, fields: { <slot>: <field id> } } or { create }, aggregation: each / day-sum / day-avg, span }, filter: { from, to, sources } }`; `202`, `409` if already started. Entry ids and the rules (one entry per sample, a day of steps added up, the night's sleep joined…) are those the app used, so a re-import never duplicates and trashed or erased entries stay gone |
-| `GET` | `/api/v1/import/health/{id}` | Progress: state, counts, samples left out, and the trackers and fields it created |
+| `POST` | `/api/v1/import/health/{id}/run` | Start it: `{ mapping: { <type key>: { tile_id, fields: { <slot>: <field id> } } or { create }, aggregation: each / day-sum / day-avg, span }, filter: { from, to, sources } }`; `202`, `409` if already started. Entry ids and the rules (one entry per sample, a day of steps added up, the night's sleep joined…) are those the app used, so a re-import never duplicates and trashed or erased entries stay gone |
+| `GET` | `/api/v1/import/health/{id}` | Progress: state, counts, samples left out, and the tiles and fields it created |
 | `GET` `POST` | `/api/v1/outhooks` | Outgoing webhooks (without their secrets); add one (5.6) |
 | `PATCH` `DELETE` | `/api/v1/outhooks/{id}` | Change (pause with `enabled: false`), delete with its history |
 | `POST` `GET` | `/api/v1/outhooks/{id}/test`, `/api/v1/outhooks/{id}/deliveries` | Call now with a sample; the latest attempts |
-| `POST` | `/hooks/{token}` | **Incoming webhook**: adds an event to the tracker bound to the token. No header required, for tools that can only send a plain POST. Same body as above; `?action=start\|stop\|toggle` starts or ends a period. |
+| `POST` | `/hooks/{token}` | **Incoming webhook**: adds an event to the tile bound to the token. No header required, for tools that can only send a plain POST. Same body as above; `?action=start\|stop\|toggle` starts or ends a period. |
 
 Client cycle:
 1. **Push**: send the rows whose `updated_at` is later than the last successful push.
@@ -349,14 +349,14 @@ The server has no business logic (no achievement computation). It stores, merges
 **Webhook security.** The token in the URL works like Slack or Discord webhooks (a "capability URL"): whoever knows the URL can add an event, and nothing else. The safeguards:
 - **Unguessable**: 256 random bits (CSPRNG), `lt_` prefix so it can be spotted in a code repository or a log.
 - **Stored hashed** (SHA-256): a database leak doesn't give away the tokens.
-- **Minimal scope**: a webhook token can only add an event to **one** tracker. No reading, no export, no editing.
+- **Minimal scope**: a webhook token can only add an event to **one** tile. No reading, no export, no editing.
 - **Revocable** from the interface, with the last-used date shown.
 - **HTTPS required** (handled by the reverse proxy) and per-token rate limiting.
 - **Header variant**: `Authorization: Bearer lt_…` on `/hooks`, for tools that allow it. The token then doesn't show up in the reverse proxy's access logs (Caddy logs the full URL by default).
 
-The worst case for a leaked URL is therefore spurious events on one tracker. Delete them, revoke the token and create another one.
+The worst case for a leaked URL is therefore spurious events on one tile. Delete them, revoke the token and create another one.
 
-**Pushing events from outside.** An API token limited to one tracker gives a webhook URL, for example `https://lifelog.example.com/hooks/lt_9f3a…`. Uses: an iOS or Android "I smoked" shortcut on the home screen, a Home Assistant automation, an NFC button, a `curl` in a script. The created event goes through the same merge as sync, and reaches devices on the next pull.
+**Pushing events from outside.** An API token limited to one tile gives a webhook URL, for example `https://lifelog.example.com/hooks/lt_9f3a…`. Uses: an iOS or Android "I smoked" shortcut on the home screen, a Home Assistant automation, an NFC button, a `curl` in a script. The created event goes through the same merge as sync, and reaches devices on the next pull.
 
 **Source looks.** The name and icon a user gives to a source of entries (`hand`, `health`, `strava`, `lichess`, `forge:<account id>`, `cal:<calendar id>`) are rows of `source_look` (`id` = the source key, `name`, `icon`, `updated_at`, `device_id`), synchronised in `changes.source_look` with the same last-write-wins rule, with or without a server. They are never erased (a look is overwritten, empty means the default), at most 60 characters of name and 16 of icon, and not carried by the `.sqlite` and `.json` exports. They overlay the name and icon the server knows for an account or a calendar. The `PATCH` routes that used to set a look on a calendar or a forge account are no longer used by the app.
 
@@ -392,14 +392,14 @@ How it works:
 
 ### 5.6 Outgoing webhooks (server mode)
 
-A tracker can have up to ten addresses that the server calls when one of its entries changes. Only the server sends them: an offline device couldn't, and each device would send the same call.
+A tile can have up to ten addresses that the server calls when one of its entries changes. Only the server sends them: an offline device couldn't, and each device would send the same call.
 
-- **When**: `entry.created`, `entry.updated`, `entry.deleted` (to the trash, or erased for good while live), and for period trackers `span.started` (a period without an end) and `span.stopped` (a running period gets its end). A whole period recorded at once is an `entry.created`. Chosen per webhook.
+- **When**: `entry.created`, `entry.updated`, `entry.deleted` (to the trash, or erased for good while live), and for period tiles `span.started` (a period without an end) and `span.stopped` (a running period gets its end). A whole period recorded at once is an `entry.created`. Chosen per webhook.
 - **Once**: every write goes through the merge, which queues the calls in the same transaction (`out_delivery`). The same row pushed by a second device is ignored by the merge, so it is never sent twice. Changes older than 7 days (a device syncing for the first time), imports and the first reading of a linked calendar call nothing.
-- **Body** (format `json`): `{ "type", "timestamp", "data": { "tracker": { id, name, icon }, "entry": { id, occurred_at, ended_at, tz_offset, duration_minutes, measures: [{ name, unit, value }], note } } }`. The note only when the webhook asks for it; an `entry.deleted` carries neither measures nor note. Signed per [Standard Webhooks](https://www.standardwebhooks.com/): headers `webhook-id` (the same on every retry), `webhook-timestamp`, `webhook-signature` (`v1,` + base64 HMAC-SHA256 of `id.timestamp.body` with the `whsec_…` secret, shown once, stored encrypted like the calendar secrets).
-- **Readable formats**: `discord` (`content`, no mentions), `slack` (`text`, also Mattermost), `ntfy` (text body, the tracker as `title`). One line like "🏃 Course · nouvelle saisie · 30/11 18:05", then the measures and the note, in the language of the app that created the webhook.
+- **Body** (format `json`): `{ "type", "timestamp", "data": { "tile": { id, name, icon }, "entry": { id, occurred_at, ended_at, tz_offset, duration_minutes, measures: [{ name, unit, value }], note } } }`. The note only when the webhook asks for it; an `entry.deleted` carries neither measures nor note. Signed per [Standard Webhooks](https://www.standardwebhooks.com/): headers `webhook-id` (the same on every retry), `webhook-timestamp`, `webhook-signature` (`v1,` + base64 HMAC-SHA256 of `id.timestamp.body` with the `whsec_…` secret, shown once, stored encrypted like the calendar secrets).
+- **Readable formats**: `discord` (`content`, no mentions), `slack` (`text`, also Mattermost), `ntfy` (text body, the tile as `title`). One line like "🏃 Course · nouvelle saisie · 30/11 18:05", then the measures and the note, in the language of the app that created the webhook.
 - **Retries**: a call that doesn't answer 2xx within 10 s is tried again after 1 min, 5 min, 30 min, 2 h, 12 h and 12 h, then the webhook turns off (the app shows it; it can be turned back on). Pausing drops what was waiting. No redirects are followed.
-- **Privacy**: a call's content is kept only while it waits; the history (50 attempts per webhook) keeps the date, the kind, the status and the duration. Erasing an entry for good drops its waiting calls; erasing a tracker erases its webhooks.
+- **Privacy**: a call's content is kept only while it waits; the history (50 attempts per webhook) keeps the date, the kind, the status and the duration. Erasing an entry for good drops its waiting calls; erasing a tile erases its webhooks.
 - **Local network**: allowed by default (Home Assistant next to the server). `webhooks.local_targets = false` (`LIFELOG_WEBHOOKS_LOCAL_TARGETS`) refuses addresses that resolve to a private, loopback or link-local address, checked at each call.
 
 ### 5.7 Attached files (server mode)
@@ -407,7 +407,7 @@ A tracker can have up to ten addresses that the server calls when one of its ent
 Files attached to entries (photos, GPX/FIT traces) are two things. The **row** (`attachment`: id, entry, kind, name, mime, size, SHA-256, a preview of at most 40 KB for photos) is synchronised like any other row, in `changes.attachment`; erasing it for good is a `purge` of `tbl = "attachment"`. The **content** goes through `PUT /api/v1/blobs/{sha256}`, in the attachments directory, one file per distinct content and user (`<dir>/<user>/<sha256>`), so two users never share a file and the same file attached twice is stored once.
 
 - **Room**: 25 MB per file; per user `attachments.max_per_user` (`LIFELOG_ATTACHMENTS_MAX_PER_USER`, default `1GB`, `0` = unlimited), counted from the contents received (table `blob`). Over it, the upload gets `507`.
-- **Erasing for good** really erases: purging an entry or a tracker drops the rows of its files, and a content that no row refers to any more is deleted from disk.
+- **Erasing for good** really erases: purging an entry or a tile drops the rows of its files, and a content that no row refers to any more is deleted from disk.
 - **Safe to serve**: contents are sent as `application/octet-stream` with `nosniff` and `Content-Security-Policy: sandbox`; the app shows them itself.
 - The `.sqlite` and `.json` server exports do not carry attachments (the app's `.zip` export does).
 
@@ -549,11 +549,11 @@ Not in v1. Two families, depending on whether they need a server.
 
 The PWA reads these files locally, with no third-party account and offline. Drop a file, or share it to the PWA (Share Target on Android).
 
-- **GPX, FIT, TCX** (watches and sports apps): each file becomes an event with date, distance, duration and elevation gain, with the file attached so the route can be drawn (plain SVG, no map, nothing leaves the device). Several files at once, into an existing tracker or a new one; gzip-compressed files (Strava's `.fit.gz`) are inflated first. The entry id is derived from the tracker and the file's SHA-256, so importing a file again adds nothing (`event.source` = `{ trace, uid, h }`).
-- **Lichess** (games and puzzles). With a server, the server reads the account (`PUT /api/v1/lichess`: username, optional token, the two trackers; table `lichess_account`, one per user) every 30 minutes (an account whose reading fails is read every 2nd, 4th, then 8th round at most until one works, or at once when asked to sync; all live connectors share this loop, `server/src/connector.rs`), with the token sealed with the server key like the forge tokens and never returned; the app only makes the trackers and shows the status in Settings → Account and sync → External accounts. Without a server, the app reads it from the browser instead, so it works in standalone mode too (the Lichess API answers cross-origin requests). Games come from `GET /api/games/user/{name}` (public, no token needed), puzzles from `GET /api/puzzle/activity` with a personal token limited to `puzzle:read`. In the browser, the username, the token and the « read up to » moments are kept in local storage only: never synced, never exported. One tracker per kind (created on the first reading), one entry per game or per puzzle attempt, with a `Win` / `Success` measure (100 / 50 for a draw / 0) that a tile can average over the month (`display = measure:<field>:avg:<period>`) and the statistics average over the chosen range. The entry id is derived from the game id, or the puzzle id and the time played (`lifelog-lichess`, tracker, kind, uid; `event.source` = `{ lichess, uid, user }`), so reading again adds nothing (the server and the browser use the same recipe, so they never double up); entries in the trash or erased for good are not brought back.
-- **Steam** (achievements and time played), the first connector that is described by its manifest alone. Accounts and links are generic (`server/src/accounts.rs`, tables `connector_account` and `connector_link`, migration 0023): `POST /api/v1/connectors/steam/accounts` takes the fields of the manifest's `form` (`steamid`, `key`), checks them against it (types, required, secrets apart), asks Steam who it is (a profile name is turned into the SteamID64) and keeps the key sealed with the server key, never returned (the account only says which secrets are `stored`); `GET` lists the accounts with their links, `DELETE .../accounts/{id}` removes one and its links, `POST .../accounts/{id}/sync` reads it now. A link ties an account to a tracker (`POST /api/v1/connectors/steam/links` `{ account_id, tracker_id, settings }`, `PATCH .../links/{id}/settings`, `DELETE`), with the manifest's `settings`: `what` (`achievements` or `playtime`) and `title_filter` (only the games whose name contains it). The server reads every account every hour (interval from the manifest) with the official Web API (`GetOwnedGames`, `GetPlayerAchievements`), so the profile and its game details must be public (else the account says `steam.private`). Achievements: one entry per unlocked achievement at its unlock time, noted "Game — Achievement" (a game is asked again only after it was played; 150 games at most per reading). Time played: Steam only gives the total per game, so each reading adds one entry per game played since the last one, at its last-played time, with the difference in minutes as the first measure of the tracker (the first reading brings the totals). Entry ids: `lifelog-steam`, tracker, kind, uid (`<appid>:<apiname>` or `<appid>:<last played>`); `event.source` = `{ steam, uid, game }`; reading again adds nothing, and entries in the trash or erased for good are not brought back. `steam_api` in the config changes the API address (tests, mirrors).
-- **Apple Health** (`export.zip` from the Health app, or its `export.xml`): read as a stream on the device (the XML can weigh gigabytes), in two passes. A first pass only counts what the file holds (types, period, sources). The person then picks the types to import and, for each, the tracker it feeds (an existing one, or a new one created at import) and which measure takes which value; a preview says what would be added before anything is written. Nothing is converted except units (lb to kg, mi to km, °F to °C, kJ to kcal…): a value is stored as Apple wrote it, a rating scale is not remapped. Workouts become entries (distance, duration, energy), sleep phases become one period per night (the Watch wins over the phone for the same night), systolic and diastolic samples taken together become one entry with two measures, and types that flood the file (steps, heart rate) can be grouped per day (total, or average). The entry id is derived from the sample (`lifelog-health`, tracker, type, time, source), so importing a newer export adds only what is new, and a sample the file reads differently corrects its entry (`event.source` = `{ health, uid, h }`, `h` fingerprints the values). Entries in the trash or erased for good are not brought back. The choices are remembered in `meta.health.rules` for the next import. GPS routes (`workout-routes/*.gpx`) are left for the GPX import above.
-- **CSV** (history from another app, spreadsheet export): the user says which column is the date, which tracker to feed, and which column goes into which measure. The mapping is remembered for later imports.
+- **GPX, FIT, TCX** (watches and sports apps): each file becomes an event with date, distance, duration and elevation gain, with the file attached so the route can be drawn (plain SVG, no map, nothing leaves the device). Several files at once, into an existing tile or a new one; gzip-compressed files (Strava's `.fit.gz`) are inflated first. The entry id is derived from the tile and the file's SHA-256, so importing a file again adds nothing (`event.source` = `{ trace, uid, h }`).
+- **Lichess** (games and puzzles). With a server, the server reads the account (`PUT /api/v1/lichess`: username, optional token, the two tiles; table `lichess_account`, one per user) every 30 minutes (an account whose reading fails is read every 2nd, 4th, then 8th round at most until one works, or at once when asked to sync; all live connectors share this loop, `server/src/connector.rs`), with the token sealed with the server key like the forge tokens and never returned; the app only makes the tiles and shows the status in Settings → Account and sync → External accounts. Without a server, the app reads it from the browser instead, so it works in standalone mode too (the Lichess API answers cross-origin requests). Games come from `GET /api/games/user/{name}` (public, no token needed), puzzles from `GET /api/puzzle/activity` with a personal token limited to `puzzle:read`. In the browser, the username, the token and the « read up to » moments are kept in local storage only: never synced, never exported. One tile per kind (created on the first reading), one entry per game or per puzzle attempt, with a `Win` / `Success` measure (100 / 50 for a draw / 0) that a tile can average over the month (`display = measure:<field>:avg:<period>`) and the statistics average over the chosen range. The entry id is derived from the game id, or the puzzle id and the time played (`lifelog-lichess`, tile, kind, uid; `event.source` = `{ lichess, uid, user }`), so reading again adds nothing (the server and the browser use the same recipe, so they never double up); entries in the trash or erased for good are not brought back.
+- **Steam** (achievements and time played), the first connector that is described by its manifest alone. Accounts and links are generic (`server/src/accounts.rs`, tables `connector_account` and `connector_link`, migration 0023): `POST /api/v1/connectors/steam/accounts` takes the fields of the manifest's `form` (`steamid`, `key`), checks them against it (types, required, secrets apart), asks Steam who it is (a profile name is turned into the SteamID64) and keeps the key sealed with the server key, never returned (the account only says which secrets are `stored`); `GET` lists the accounts with their links, `DELETE .../accounts/{id}` removes one and its links, `POST .../accounts/{id}/sync` reads it now. A link ties an account to a tile (`POST /api/v1/connectors/steam/links` `{ account_id, tile_id, settings }`, `PATCH .../links/{id}/settings`, `DELETE`), with the manifest's `settings`: `what` (`achievements` or `playtime`) and `title_filter` (only the games whose name contains it). The server reads every account every hour (interval from the manifest) with the official Web API (`GetOwnedGames`, `GetPlayerAchievements`), so the profile and its game details must be public (else the account says `steam.private`). Achievements: one entry per unlocked achievement at its unlock time, noted "Game — Achievement" (a game is asked again only after it was played; 150 games at most per reading). Time played: Steam only gives the total per game, so each reading adds one entry per game played since the last one, at its last-played time, with the difference in minutes as the first measure of the tile (the first reading brings the totals). Entry ids: `lifelog-steam`, tile, kind, uid (`<appid>:<apiname>` or `<appid>:<last played>`); `event.source` = `{ steam, uid, game }`; reading again adds nothing, and entries in the trash or erased for good are not brought back. `steam_api` in the config changes the API address (tests, mirrors).
+- **Apple Health** (`export.zip` from the Health app, or its `export.xml`): read as a stream on the device (the XML can weigh gigabytes), in two passes. A first pass only counts what the file holds (types, period, sources). The person then picks the types to import and, for each, the tile it feeds (an existing one, or a new one created at import) and which measure takes which value; a preview says what would be added before anything is written. Nothing is converted except units (lb to kg, mi to km, °F to °C, kJ to kcal…): a value is stored as Apple wrote it, a rating scale is not remapped. Workouts become entries (distance, duration, energy), sleep phases become one period per night (the Watch wins over the phone for the same night), systolic and diastolic samples taken together become one entry with two measures, and types that flood the file (steps, heart rate) can be grouped per day (total, or average). The entry id is derived from the sample (`lifelog-health`, tile, type, time, source), so importing a newer export adds only what is new, and a sample the file reads differently corrects its entry (`event.source` = `{ health, uid, h }`, `h` fingerprints the values). Entries in the trash or erased for good are not brought back. The choices are remembered in `meta.health.rules` for the next import. GPS routes (`workout-routes/*.gpx`) are left for the GPX import above.
+- **CSV** (history from another app, spreadsheet export): the user says which column is the date, which tile to feed, and which column goes into which measure. The mapping is remembered for later imports.
 
 ### 8.2 Strava (server required)
 
@@ -562,33 +562,33 @@ Strava offers an OAuth 2 API. A direct integration requires:
 - **each host creating their own Strava application** (free, at strava.com/settings/api). A new app is limited to a single athlete until Strava reviews it, which is enough for personal use;
 - ideally a **public URL** to receive Strava webhooks (new activity). Otherwise, the server polls the API (limits: 100 requests / 15 min, 1,000 / day).
 
-Principle: a LifeLog tracker is mapped to a Strava activity type (e.g. "Running" → `Run`). Each new activity creates an event, with an identifier derived from the Strava ID so that reimporting doesn't create duplicates. Events then reach the devices through normal sync.
+Principle: a LifeLog tile is mapped to a Strava activity type (e.g. "Running" → `Run`). Each new activity creates an event, with an identifier derived from the Strava ID so that reimporting doesn't create duplicates. Events then reach the devices through normal sync.
 
 Other services (Garmin Connect, Google Fit / Health Connect) would follow the same server-side "connector" model. Health Connect, like Apple Health, is only reachable from a native app, not from a PWA: Apple Health goes through its file export (8.1).
 
 ### 8.3 Calendars (file without a server, link or CalDAV with a server)
 
-A calendar feeds a tracker: each calendar event becomes a LifeLog event, planned until its date has passed. Note: "Title · Location". For a period tracker, the calendar event's end becomes `ended_at`.
+A calendar feeds a tile: each calendar event becomes a LifeLog event, planned until its date has passed. Note: "Title · Location". For a period tile, the calendar event's end becomes `ended_at`.
 
-- **Stable identifier**: the LifeLog event's id is derived from the tracker and the calendar's `UID` (and `RECURRENCE-ID`) (truncated SHA-256, UUID version 8), with the same recipe in the app and the server. Re-reading the calendar, reimporting the file or switching from the file to the link never creates duplicates.
+- **Stable identifier**: the LifeLog event's id is derived from the tile and the calendar's `UID` (and `RECURRENCE-ID`) (truncated SHA-256, UUID version 8), with the same recipe in the app and the server. Re-reading the calendar, reimporting the file or switching from the file to the link never creates duplicates.
 - **What the calendar owns**: the date, the end and the note, as long as nobody changed it in LifeLog (`event.source.note` keeps the calendar's note to tell). Measures and a note written in LifeLog stay. A calendar event's date can't be edited in the app.
 - **Changes**: a moved event is updated. A cancelled future event (`STATUS:CANCELLED`) or one removed from the calendar goes to the trash; a past event stays (it happened). An event moved to the trash in LifeLog stays there. A file never removes anything (it may only hold part of the calendar).
 - **Limits**: a recurring event (`RRULE`) counts as its first occurrence, plus any occurrences listed separately. An "all-day" event starts at midnight (in the calendar's time zone, otherwise `LIFELOG_TIMEZONE`).
 
 **Why the server.** A browser can't read an iCloud calendar (no CORS headers), and it has to be re-read even when the app is closed. The server re-reads each linked calendar every 30 minutes (a calendar whose reading fails is read every 2nd, 4th, then 8th round at most until one works, or at once when asked to sync) and writes through the usual merge: events reach devices on the next sync.
 
-**Secrets.** The link (which grants access to the calendar) and the CalDAV credentials are encrypted (XChaCha20-Poly1305) with a key kept outside the database (`LIFELOG_SECRET_KEY_FILE`, created on first start; by default next to a SQLite database). The app only sees a hint ("p52-caldav.icloud.com/…"). Network errors never contain the URL. The server only reads public `https://` (or `webcal://`) addresses: no `http`, no local address, so that a link can't be used to probe the server's network. Erasing a tracker for good erases its linked calendars (table `calendar_feed`, never synced nor exported).
+**Secrets.** The link (which grants access to the calendar) and the CalDAV credentials are encrypted (XChaCha20-Poly1305) with a key kept outside the database (`LIFELOG_SECRET_KEY_FILE`, created on first start; by default next to a SQLite database). The app only sees a hint ("p52-caldav.icloud.com/…"). Network errors never contain the URL. The server only reads public `https://` (or `webcal://`) addresses: no `http`, no local address, so that a link can't be used to probe the server's network. Erasing a tile for good erases its linked calendars (table `calendar_feed`, never synced nor exported).
 
-**CalDAV accounts.** A CalDAV account is added once, in the general settings (Settings › Account › External accounts) or while linking a calendar: the server lists its calendars to check it, then keeps it (table `caldav_account`, password encrypted, never synced nor exported). Each of its calendars can then feed a tracker; the same server and user name again only update the password. Removing the account unlinks its calendars; the app then asks whether their events stay or go to the trash. Calendars linked before accounts existed get theirs when the server starts.
+**CalDAV accounts.** A CalDAV account is added once, in the general settings (Settings › Account › External accounts) or while linking a calendar: the server lists its calendars to check it, then keeps it (table `caldav_account`, password encrypted, never synced nor exported). Each of its calendars can then feed a tile; the same server and user name again only update the password. Removing the account unlinks its calendars; the app then asks whether their events stay or go to the trash. Calendars linked before accounts existed get theirs when the server starts.
 
 **iCloud.** Link: Calendar app › Calendars › ⓘ › Public Calendar › Share Link (only the creator of a shared calendar can make it public). CalDAV: server `https://caldav.icloud.com/`, Apple ID and app-specific password; also works for a calendar shared with you. Apple doesn't allow limiting that password to one calendar: it opens the whole iCloud account to the server.
 
-**Origin of an entry.** Every entry brought from outside says where it comes from in `event.source`: a commit carries its forge account (`forge` id, `kind`, `host`, `login`, so the label survives the account), a calendar event its linked calendar (`feed`, `cal`). Unlinking a tracker, removing a forge or CalDAV account, or unlinking a calendar keeps the entries by default; `DELETE …?entries=trash` also moves to the trash (recoverable, no webhook) the entries that came from it, and the app asks. In a tracker with several origins (by hand, GitHub, GitLab, a calendar…), the statistics tab (charts, figures, goal and calendar) shows one chip per origin to switch it on or off. Each source can be given a name and an icon (`forge_account.name`/`icon`, `calendar_feed.icon`, set with `PATCH /api/v1/forge-accounts/{id}` and `PATCH /api/v1/calendars/{id}`): the app looks them up by the entry's origin key (`forge:<account>`, `cal:<calendar>`) to label the journal badge, the entry's dialog and the statistics chips, and keeps them on the device. **Purge and reimport** (`POST /api/v1/forges/{id}/reimport`, `POST /api/v1/calendars/{id}/reimport`) reads the whole history again with the entries put back as freshly imported (the trashed ones restored, edits lost) and erases for good, through the purge table, the source's entries that the source no longer has; entries typed by hand are left alone. The purge table remembers the ids of entries erased for good, so a source never brings them back; each forge link and calendar feed has an `epoch` (part of the entry id recipe, `\n<epoch>` appended from 1), and a reimport moves it to the next one: the entries the source adds from then on get new ids, so the erased ones can come back. A commit is recognised by its hash in `source.sha` (a mirror counts once, whatever the epoch), a calendar event by its ids at every epoch up to the current one. The readings count the entries they skipped for that reason (`stats.erased`, shown on the source card; for a forge only a reading of the whole history can count them).
+**Origin of an entry.** Every entry brought from outside says where it comes from in `event.source`: a commit carries its forge account (`forge` id, `kind`, `host`, `login`, so the label survives the account), a calendar event its linked calendar (`feed`, `cal`). Unlinking a tile, removing a forge or CalDAV account, or unlinking a calendar keeps the entries by default; `DELETE …?entries=trash` also moves to the trash (recoverable, no webhook) the entries that came from it, and the app asks. In a tile with several origins (by hand, GitHub, GitLab, a calendar…), the statistics tab (charts, figures, goal and calendar) shows one chip per origin to switch it on or off. Each source can be given a name and an icon (`forge_account.name`/`icon`, `calendar_feed.icon`, set with `PATCH /api/v1/forge-accounts/{id}` and `PATCH /api/v1/calendars/{id}`): the app looks them up by the entry's origin key (`forge:<account>`, `cal:<calendar>`) to label the journal badge, the entry's dialog and the statistics chips, and keeps them on the device. **Purge and reimport** (`POST /api/v1/forges/{id}/reimport`, `POST /api/v1/calendars/{id}/reimport`) reads the whole history again with the entries put back as freshly imported (the trashed ones restored, edits lost) and erases for good, through the purge table, the source's entries that the source no longer has; entries typed by hand are left alone. The purge table remembers the ids of entries erased for good, so a source never brings them back; each forge link and calendar feed has an `epoch` (part of the entry id recipe, `\n<epoch>` appended from 1), and a reimport moves it to the next one: the entries the source adds from then on get new ids, so the erased ones can come back. A commit is recognised by its hash in `source.sha` (a mirror counts once, whatever the epoch), a calendar event by its ids at every epoch up to the current one. The readings count the entries they skipped for that reason (`stats.erased`, shown on the source card; for a forge only a reading of the whole history can count them).
 
 ## 9. Delivery plan
 
 1. **Skeleton**: monorepo, `flake.nix` (devShell and checks), FR/EN i18n, GitHub Pages deployment, installable Vite + Svelte PWA, SQLite WASM in a worker, migrations.
-2. **Offline core**: trackers, events, dashboard, durations, goals.
+2. **Offline core**: tiles, events, dashboard, durations, goals.
 3. **Stats and achievements**: streaks, records, milestones, heatmap.
 4. **SQLite and JSON export / import**, with merge tests (idempotence, commutativity).
 5. **Rust server**: multi-user, sync API, PostgreSQL and SQLite backends, passkeys and multi-provider OIDC, API tokens and webhooks, Nix package, NixOS module and Docker image.
@@ -607,10 +607,10 @@ Decided (review of 2026-11-25):
 - No Redis in v1, considered later for a session cache.
 - Svelte, and no support for browsers without OPFS (no objection).
 - French and English interface from v1.
-- Goals (max or min per period) from v1, on good and bad trackers alike.
+- Goals (max or min per period) from v1, on good and bad tiles alike.
 - Integrations: data sources only, nothing towards social networks.
 - API tokens and incoming webhooks to push events.
-- **Several measures per tracker** (running: distance + duration, blood pressure: systolic + diastolic), stored as JSON in the event, UCUM units.
+- **Several measures per tile** (running: distance + duration, blood pressure: systolic + diastolic), stored as JSON in the event, UCUM units.
 - **CSV**: simple export in v1, import with column mapping later (section 8.1).
 - MIT license.
 

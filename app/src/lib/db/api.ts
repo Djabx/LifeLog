@@ -3,11 +3,11 @@ import { Attachments, type Attachment } from './attachments';
 import { MemoryBlobs, type BlobStore } from './blobs';
 import { Store, readJsonExport, readSqliteExport } from './store';
 import { toCsv } from '../io/csv';
-import type { ChangeSet, EventInput, FieldInput, TrackerInput } from '../types';
+import type { ChangeSet, EventInput, FieldInput, TileInput } from '../types';
 import type { HealthItem } from '@connectors/health/app/plan';
 import type { TraceItem } from '../io/trace-import';
 import type { CalendarItem } from '@connectors/calendar/app/ics';
-import type { DemoTracker } from '../demo';
+import type { DemoTile } from '../demo';
 import type { MergeSource, MergeUndo } from '../domain/merge';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -48,14 +48,14 @@ export function createApi(
   };
   return {
     info: () => ({ deviceId: store.deviceId, persistent, problem }),
-    listTrackers: (includeArchived = false) => store.listTrackers({ includeArchived }),
-    getTracker: (id: string) => store.getTracker(id),
-    listFields: (trackerId?: string) => store.listFields(trackerId),
-    saveTracker: (input: TrackerInput, fields: FieldInput[]) => store.saveTracker(input, fields),
+    listTiles: (includeArchived = false) => store.listTiles({ includeArchived }),
+    getTile: (id: string) => store.getTile(id),
+    listFields: (tileId?: string) => store.listFields(tileId),
+    saveTile: (input: TileInput, fields: FieldInput[]) => store.saveTile(input, fields),
     setArchived: (id: string, archived: boolean) => store.setArchived(id, archived),
     setArchivedMany: (ids: string[], archived: boolean) => store.setArchivedMany(ids, archived),
-    deleteTrackers: (ids: string[]) => store.deleteTrackers(ids),
-    restoreTrackers: (ids: string[]) => store.restoreTrackers(ids),
+    deleteTiles: (ids: string[]) => store.deleteTiles(ids),
+    restoreTiles: (ids: string[]) => store.restoreTiles(ids),
     setDisplay: (id: string, display: string | null) => store.setDisplay(id, display),
     setPinned: (ids: string[], pinned: boolean) => store.setPinned(ids, pinned),
     tagSources: (tags: Parameters<Store['tagSources']>[0]) => store.tagSources(tags),
@@ -64,15 +64,15 @@ export function createApi(
     renameTag: (from: string, to: string) => store.renameTag(from, to),
     deleteTag: (name: string) => store.deleteTag(name),
     previewMerge: (target: string, sources: string[]) => store.previewMerge(target, sources),
-    mergeTrackers: (target: string, sources: MergeSource[]) => store.mergeTrackers(target, sources),
+    mergeTiles: (target: string, sources: MergeSource[]) => store.mergeTiles(target, sources),
     undoMerge: (undo: MergeUndo) => store.undoMerge(undo),
     setManual: (id: string, manual: boolean) => store.setManual(id, manual),
-    deleteTracker: (id: string) => store.deleteTracker(id),
-    listDeletedTrackers: () => store.listDeletedTrackers(),
-    restoreTracker: (id: string) => store.restoreTracker(id),
-    purgeTracker: (id: string) => erasing(() => store.purgeTracker(id)),
-    reorderTrackers: (ids: string[]) => store.reorderTrackers(ids),
-    listEvents: (trackerId: string, limit?: number) => store.listEvents(trackerId, { limit }),
+    deleteTile: (id: string) => store.deleteTile(id),
+    listDeletedTiles: () => store.listDeletedTiles(),
+    restoreTile: (id: string) => store.restoreTile(id),
+    purgeTile: (id: string) => erasing(() => store.purgeTile(id)),
+    reorderTiles: (ids: string[]) => store.reorderTiles(ids),
+    listEvents: (tileId: string, limit?: number) => store.listEvents(tileId, { limit }),
     listAllEvents: () => store.listAllEvents(),
     summaries: (now: number) => store.summaries(now),
     originSamples: () => store.originSamples(),
@@ -86,19 +86,15 @@ export function createApi(
     unlinkEvent: (id: string) => store.unlinkEvent(id),
     linkedEvents: (id: string) => store.linkedEvents(id),
     linkCandidates: (id: string) => store.linkCandidates(id),
-    loadDemo: (demo: DemoTracker[]) => store.loadDemo(demo),
-    importCalendar: (trackerId: string, cal: string, items: CalendarItem[]) =>
-      store.importCalendar(trackerId, cal, items),
-    importTraces: (trackerId: string, items: TraceItem[], dryRun?: boolean) =>
-      store.importTraces(trackerId, items, dryRun),
-    importLichess: (trackerId: string, items: Parameters<Store['importLichess']>[1]) =>
-      store.importLichess(trackerId, items),
-    importHealth: (trackerId: string, items: HealthItem[], dryRun?: boolean) =>
-      store.importHealth(trackerId, items, dryRun),
+    loadDemo: (demo: DemoTile[]) => store.loadDemo(demo),
+    importCalendar: (tileId: string, cal: string, items: CalendarItem[]) => store.importCalendar(tileId, cal, items),
+    importTraces: (tileId: string, items: TraceItem[], dryRun?: boolean) => store.importTraces(tileId, items, dryRun),
+    importLichess: (tileId: string, items: Parameters<Store['importLichess']>[1]) => store.importLichess(tileId, items),
+    importHealth: (tileId: string, items: HealthItem[], dryRun?: boolean) => store.importHealth(tileId, items, dryRun),
     listDeletedEvents: () => store.listDeletedEvents(),
     restoreEvent: (id: string) => store.restoreEvent(id),
     purgeEvent: (id: string) => erasing(() => store.purgeEvent(id)),
-    emptyTrash: (trackerId?: string) => erasing(() => store.emptyTrash(trackerId)),
+    emptyTrash: (tileId?: string) => erasing(() => store.emptyTrash(tileId)),
     getMeta: (key: string) => store.getMeta(key),
     setMeta: (key: string, value: string) => store.setMeta(key, value),
 
@@ -129,7 +125,7 @@ export function createApi(
     exportJson: (only?: string[]) => store.exportJson(only),
     exportCsv: (only?: string[]) =>
       toCsv(
-        store.listTrackers({ includeArchived: true }).filter((tr) => !only || only.includes(tr.id)),
+        store.listTiles({ includeArchived: true }).filter((tr) => !only || only.includes(tr.id)),
         store.listFields(),
         store.listAllEvents(only),
       ),

@@ -1,13 +1,13 @@
 import { t } from '../i18n/index.svelte';
 import type { Key } from '../i18n/fr';
 import { formatDisplay } from '../domain/display';
-import type { FieldInput, TrackerField, TrackerInput } from '../types';
+import type { FieldInput, TileField, TileInput } from '../types';
 import type { Manifest, Stream } from './manifest';
 
-/** The few things making a tracker needs from the database, so tests can stand in for it. */
+/** The few things making a tile needs from the database, so tests can stand in for it. */
 export interface Maker {
-  saveTracker(input: TrackerInput & { id?: string }, fields: (FieldInput & { id?: string })[]): Promise<{ id: string }>;
-  listFields(id: string): Promise<TrackerField[]>;
+  saveTile(input: TileInput & { id?: string }, fields: (FieldInput & { id?: string })[]): Promise<{ id: string }>;
+  listFields(id: string): Promise<TileField[]>;
 }
 
 /** The stream of a connector by its key. */
@@ -31,9 +31,9 @@ export function streamOfLink(m: Manifest, settings: Record<string, unknown>): St
   return (m.streams ?? []).find((s) => s.settings && Object.entries(s.settings).every(([k, v]) => settings[k] === v));
 }
 
-/** The tracker a stream makes: named from its i18n key, with its measures and, when it says so, what its tile shows. */
-export async function makeTracker(stream: Stream, db: Maker): Promise<{ id: string; fields: TrackerField[] }> {
-  const base: TrackerInput = {
+/** The tile a stream makes: named from its i18n key, with its measures and, when it says so, what its tile shows. */
+export async function makeTile(stream: Stream, db: Maker): Promise<{ id: string; fields: TileField[] }> {
+  const base: TileInput = {
     name: t(stream.name as Key),
     icon: stream.icon,
     color: null,
@@ -50,7 +50,7 @@ export async function makeTracker(stream: Stream, db: Maker): Promise<{ id: stri
     manual: 0,
     grp: stream.group ?? null,
   };
-  const made = await db.saveTracker(
+  const made = await db.saveTile(
     base,
     stream.fields.map((f) => ({ name: t(f.name as Key), unit: f.unit ?? null })),
   );
@@ -63,7 +63,7 @@ export async function makeTracker(stream: Stream, db: Maker): Promise<{ id: stri
       agg: stream.display.agg,
       period: stream.display.period,
     });
-    await db.saveTracker(
+    await db.saveTile(
       { ...base, grp: undefined, id: made.id, display },
       fields.map((f) => ({ id: f.id, name: f.name, unit: f.unit })),
     );

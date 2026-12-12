@@ -1,4 +1,4 @@
-import type { LifeEvent, Tracker, TrackerField } from '../types';
+import type { LifeEvent, Tile, TileField } from '../types';
 
 function cell(v: string | number | null | undefined): string {
   if (v === null || v === undefined) return '';
@@ -16,21 +16,21 @@ export function localIso(e: Pick<LifeEvent, 'occurred_at' | 'tz_offset'>): strin
 }
 
 /** « Read-only » CSV export: one row per event, one column per measure. Spans have an end and a duration (minutes). */
-export function toCsv(trackers: Tracker[], fields: TrackerField[], events: LifeEvent[]): string {
-  const byId = new Map(trackers.map((t) => [t.id, t]));
-  const cols = fields.filter((f) => byId.has(f.tracker_id));
+export function toCsv(tiles: Tile[], fields: TileField[], events: LifeEvent[]): string {
+  const byId = new Map(tiles.map((t) => [t.id, t]));
+  const cols = fields.filter((f) => byId.has(f.tile_id));
   const header = [
-    'tracker',
+    'tile',
     'local_time',
     'utc_time',
     'local_end',
     'duration_min',
     'note',
-    ...cols.map((f) => `${byId.get(f.tracker_id)!.name} / ${f.name}${f.unit ? ` (${f.unit})` : ''}`),
+    ...cols.map((f) => `${byId.get(f.tile_id)!.name} / ${f.name}${f.unit ? ` (${f.unit})` : ''}`),
   ];
   const lines = [header.map(cell).join(',')];
   for (const e of events) {
-    const t = byId.get(e.tracker_id);
+    const t = byId.get(e.tile_id);
     if (!t) continue;
     lines.push(
       [
@@ -40,7 +40,7 @@ export function toCsv(trackers: Tracker[], fields: TrackerField[], events: LifeE
         e.ended_at ? localIso({ occurred_at: e.ended_at, tz_offset: e.tz_offset }) : null,
         e.ended_at ? Math.round((Date.parse(e.ended_at) - Date.parse(e.occurred_at)) / 60_000) : null,
         e.note,
-        ...cols.map((f) => (f.tracker_id === e.tracker_id ? e.measures?.[f.id] : null)),
+        ...cols.map((f) => (f.tile_id === e.tile_id ? e.measures?.[f.id] : null)),
       ]
         .map(cell)
         .join(','),

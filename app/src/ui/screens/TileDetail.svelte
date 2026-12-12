@@ -5,7 +5,7 @@
   import { HAND, originOf, originsOf, type Origin } from '../../lib/origin';
   import { loadSources, lookOf } from '../../lib/sources.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
-  import { app, clock, trackerEvents, viewOf } from '../../lib/state.svelte';
+  import { app, clock, tileEvents, viewOf } from '../../lib/state.svelte';
   import {
     clockDuration,
     fmtMinuteOfDay,
@@ -49,12 +49,10 @@
 
   let { id }: { id: string } = $props();
 
-  const tracker = $derived(app.trackers.find((x) => x.id === id) ?? app.archived.find((x) => x.id === id));
-  const entries = trackerEvents(() => id);
-  const view = $derived(
-    tracker && entries.loaded ? viewOf(tracker, clock.now, undefined, undefined, entries.events) : null,
-  );
-  const color = $derived(tracker?.color ?? 'var(--accent)');
+  const tile = $derived(app.tiles.find((x) => x.id === id) ?? app.archived.find((x) => x.id === id));
+  const entries = tileEvents(() => id);
+  const view = $derived(tile && entries.loaded ? viewOf(tile, clock.now, undefined, undefined, entries.events) : null);
+  const color = $derived(tile?.color ?? 'var(--accent)');
 
   const originOfEvent = (e: LifeEvent) => originOf(e, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf);
   /** One icon badge per source that saw the entry; typed by hand is a source like the others. */
@@ -87,8 +85,8 @@
 
   /** What the statistics tab shows: the same view, without the origins switched off. */
   const sv = $derived(
-    (tracker && hiddenOrigins.length
-      ? viewOf(tracker, clock.now, undefined, fromShown, entries.events)
+    (tile && hiddenOrigins.length
+      ? viewOf(tile, clock.now, undefined, fromShown, entries.events)
       : view) as NonNullable<typeof view>,
   );
 
@@ -96,9 +94,9 @@
   /** Number of windows gone back into the past (0 = up to the current period). */
   let chartOffset = $state(0);
   $effect.pre(() => {
-    if (tracker?.goal_period) chartPeriod = tracker.goal_period;
+    if (tile?.goal_period) chartPeriod = tile.goal_period;
   });
-  /** Span trackers chart hours per period; the others count events. */
+  /** Span tiles chart hours per period; the others count events. */
   const hours = (e: LifeEvent) => durationOf(e) / 3_600_000;
   /** Up to half the chart goes to the periods ahead that hold planned events. */
   const lead = $derived(
@@ -136,7 +134,7 @@
   const bars = $derived(series.map((d, i) => ({ ...d, planned: plannedSeries[i]?.count ?? 0 })));
   const seriesTotal = $derived(series.reduce((n, d) => n + d.count, 0));
   const plannedTotal = $derived(plannedSeries.reduce((n, d) => n + d.count, 0));
-  /** A goal of a span tracker is in minutes: « 7 h ». */
+  /** A goal of a span tile is in minutes: « 7 h ». */
   const goalAmount = (n: number) => (sv?.span ? clockDuration(n * 60_000) : String(n));
 
   /** What the chart shows: the number of events, one measure, or all measures. */
@@ -144,8 +142,8 @@
   const shownFields = $derived(
     !sv ? [] : chartShow === 'all' ? sv.fields : sv.fields.filter((f) => f.id === chartShow),
   );
-  /** Curve colours: the tracker's first, then the palette. */
-  const lineColors = $derived([tracker?.color ?? PALETTE[0], ...PALETTE.filter((c) => c !== tracker?.color)]);
+  /** Curve colours: the tile's first, then the palette. */
+  const lineColors = $derived([tile?.color ?? PALETTE[0], ...PALETTE.filter((c) => c !== tile?.color)]);
   const lineSeries = $derived(
     shownFields.map((f, i) => ({
       name: f.name + (f.unit ? ` (${unitLabel(f.unit)})` : ''),
@@ -202,7 +200,7 @@
   let tab = $state<'journal' | 'stats' | 'achievements'>('journal');
   /** The entry dialog opens on « planned » (the hero's Plan button). */
   let planning = $state(false);
-  /** The entry dialog ends the running period now (span trackers with measures). */
+  /** The entry dialog ends the running period now (span tiles with measures). */
   let stopping = $state(false);
   /** How many files each shown entry carries. */
   let attachCounts = $state<Record<string, number>>({});
@@ -238,13 +236,13 @@
   }
 
   async function quickLog() {
-    if (!tracker) return;
+    if (!tile) return;
     if (view?.span) {
       if (view.running && view.fields.length) {
         stopping = true;
         editing = view.running;
-      } else if (view.running) await stopSpan(tracker, view.running);
-      else await startSpan(tracker);
+      } else if (view.running) await stopSpan(tile, view.running);
+      else await startSpan(tile);
       return;
     }
     if (view?.fields.length) {
@@ -252,9 +250,9 @@
       editing = null;
       return;
     }
-    const ev = await db.write('saveEvent', { tracker_id: tracker.id });
-    toast(t('dash.logged', { name: tracker.name }), {
-      icon: tracker.icon ?? undefined,
+    const ev = await db.write('saveEvent', { tile_id: tile.id });
+    toast(t('dash.logged', { name: tile.name }), {
+      icon: tile.icon ?? undefined,
       action: { label: t('common.undo'), run: () => void db.write('deleteEvent', ev.id) },
     });
   }
@@ -268,19 +266,19 @@
   }
 </script>
 
-{#if !tracker || !view}
+{#if !tile || !view}
   <div class="page">
     <header class="topbar"><button class="icon-btn" onclick={back} aria-label={t('common.back')}>←</button></header>
-    <p class="muted">{app.ready && !tracker ? '404' : t('common.loading')}</p>
+    <p class="muted">{app.ready && !tile ? '404' : t('common.loading')}</p>
   </div>
 {:else}
   <div class="page" style:--c={color}>
     <header class="topbar">
       <button class="icon-btn" onclick={back} aria-label={t('common.back')}>←</button>
-      <h1>{tracker.icon ?? ''} {tracker.name}</h1>
+      <h1>{tile.icon ?? ''} {tile.name}</h1>
       <button
         class="icon-btn"
-        onclick={() => go(`t/${tracker.id}/edit`)}
+        onclick={() => go(`t/${tile.id}/edit`)}
         aria-label={t('common.edit')}
         title={t('common.edit')}
       >
@@ -308,7 +306,7 @@
         <div class="big" class:lapsed={fig.lapsed}>{fig.big}</div>
         {#if fig.sub}<div class="muted" class:lapsed={fig.lapsed}>{fig.sub}</div>{/if}
       {/if}
-      {#if acceptsManual(tracker)}
+      {#if acceptsManual(tile)}
         <div class="hero-actions">
           <button class="btn primary log" onclick={quickLog}>
             {#if view.span}{view.running ? '⏹' : '▶'} {view.running ? t('span.stop') : t('span.start')}{:else}{t(
@@ -478,7 +476,7 @@
       {:else}
         <section class="section">
           <div class="stats-grid">
-            {#if tracker.display_mode === 'abstinence' && sv.stats.longestGap}
+            {#if tile.display_mode === 'abstinence' && sv.stats.longestGap}
               <div class="stat">
                 <div class="label">{t('detail.record')}</div>
                 <div class="value">{humanDuration(sv.stats.longestGap.from, sv.stats.longestGap.to)}</div>
@@ -656,12 +654,12 @@
       </section>
     {/if}
 
-    <p class="small muted">{fmtDate(tracker.created_at)}</p>
+    <p class="small muted">{fmtDate(tile.created_at)}</p>
   </div>
 
   {#if editing !== undefined}
     <EventDialog
-      {tracker}
+      {tile}
       fields={view.fields}
       event={editing}
       mode={planning ? 'plan' : stopping ? 'stop' : 'done'}

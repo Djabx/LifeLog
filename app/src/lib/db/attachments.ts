@@ -181,11 +181,11 @@ export class Attachments {
   /** Every file's row, for a backup. */
   all(only?: string[]): Attachment[] {
     if (!only) return this.sql.all<Attachment>('SELECT * FROM attachment ORDER BY created_at, id');
-    // Only the files of live entries of these trackers.
+    // Only the files of live entries of these tiles.
     const marks = only.map(() => '?').join(', ');
     return this.sql.all<Attachment>(
       `SELECT * FROM attachment WHERE event_id IN
-         (SELECT id FROM event WHERE deleted_at IS NULL AND tracker_id IN (${marks})) ORDER BY created_at, id`,
+         (SELECT id FROM event WHERE deleted_at IS NULL AND tile_id IN (${marks})) ORDER BY created_at, id`,
       only,
     );
   }
@@ -275,7 +275,7 @@ export class Attachments {
 
   /**
    * Forgets the files of entries that no longer exist (erased for good, or gone with their
-   * tracker), and the stored content no file refers to any more. Run after anything that can
+   * tile), and the stored content no file refers to any more. Run after anything that can
    * erase entries, so that « delete for good » really deletes. `full` also looks for stray
    * content in the store itself (a crash between writing a file and its row): it lists every
    * file, so it is left for startup. Returns how many files were dropped.

@@ -24,8 +24,8 @@ beforeEach(() => {
       account = {
         username: b.username,
         has_token: !!b.token,
-        games_tracker: b.games_tracker,
-        puzzles_tracker: b.puzzles_tracker,
+        games_tile: b.games_tile,
+        puzzles_tile: b.puzzles_tile,
         last_sync_at: null,
         last_error: null,
         stats: null,
@@ -53,7 +53,7 @@ async function open() {
 }
 
 describe('Lichess with a server', () => {
-  it('is not offered as a section of its own, and makes the trackers the server fills', async () => {
+  it('is not offered as a section of its own, and makes the tiles the server fills', async () => {
     const { user, m } = await open();
     expect(screen.queryByRole('button', { name: /^Lichess/ })).toBeNull();
     await user.click(await screen.findByRole('button', { name: '＋ Add an account' }));
@@ -64,19 +64,19 @@ describe('Lichess with a server', () => {
     await user.click(screen.getByRole('checkbox', { name: /Read my puzzles/ }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(/Alex · read every 30 min/)).toBeInTheDocument();
-    await waitFor(() => expect(m.app.trackers.map((t) => t.name).sort()).toEqual(['Lichess games', 'Lichess puzzles']));
+    await waitFor(() => expect(m.app.tiles.map((t) => t.name).sort()).toEqual(['Lichess games', 'Lichess puzzles']));
     const put = sent.find((s) => s.method === 'PUT')!;
     expect(put.body).toMatchObject({ username: 'Alex', token: 'lip_x', lang: 'en' });
-    expect(put.body.games_tracker).toEqual(expect.any(String));
-    expect(put.body.puzzles_tracker).toEqual(expect.any(String));
+    expect(put.body.games_tile).toEqual(expect.any(String));
+    expect(put.body.puzzles_tile).toEqual(expect.any(String));
   });
 
   it('needs a token for puzzles, reads on demand, and forgets the account', async () => {
     account = {
       username: 'Alex',
       has_token: false,
-      games_tracker: null,
-      puzzles_tracker: null,
+      games_tile: null,
+      puzzles_tile: null,
       last_sync_at: '2026-12-08T10:00:00Z',
       last_error: JSON.stringify({ code: 'lichess.unknown_user', args: {}, text: 'Lichess ne connaît pas ce nom' }),
       stats: { games: 3, puzzles: 0, added: 2 },

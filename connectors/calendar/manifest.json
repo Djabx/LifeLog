@@ -11,7 +11,7 @@
   "schedule": { "interval_min": 30, "overlap": null },
   "ids": {
     "namespace": "lifelog-calendar",
-    "parts": ["tracker", "uid", "recurrence"],
+    "parts": ["tile", "uid", "recurrence"],
     "epoch": true
   },
   "source": {

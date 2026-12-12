@@ -13,7 +13,7 @@
   "steam.new.achievements": "Steam achievements",
   "steam.new.playtime": "Steam playtime",
   "steam.new.minutes": "Minutes",
-  "steam.what": "What this tracker receives",
+  "steam.what": "What this tile receives",
   "steam.what.achievements": "Achievements",
   "steam.what.playtime": "Time played",
   "steam.filter": "Only games whose name contains…",
@@ -24,5 +24,5 @@
   "serr.steam.http": "Steam answered with an error",
   "serr.steam.unknown_id": "Steam does not know this SteamID",
   "serr.steam.private": "Make your Steam profile and “Game details” public",
-  "steam.stats": "{games} games read, {links} tracker(s) linked, {added} entries added, {erased} skipped (trash)"
+  "steam.stats": "{games} games read, {links} tile(s) linked, {added} entries added, {erased} skipped (trash)"
 }

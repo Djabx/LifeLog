@@ -5,7 +5,7 @@
 import { t } from '@app/lib/i18n/index.svelte';
 import { uploadFile } from '@app/lib/io/upload';
 import type { ZipEntry } from '@app/lib/io/zip';
-import type { Tracker, TrackerField } from '@app/lib/types';
+import type { Tile, TileField } from '@app/lib/types';
 import { matchTraceFields, TRACE_SLOTS, type FieldTarget, type TraceSlot } from '@app/lib/io/trace-import';
 
 /** An export has `activities.csv` and an `activities/` folder. */
@@ -36,31 +36,31 @@ export interface Progress {
   no_file: number;
   unreadable: number;
   unreadable_names: string[];
-  trackers_created: number;
+  tiles_created: number;
   files_kept: number;
   files_dropped: number;
   error: string | null;
 }
 
-/** What is done with one type: left out, put in a tracker, or a tracker made for it. */
-export type Choice = { kind: 'skip' } | { kind: 'new'; name: string } | { kind: 'tracker'; id: string };
+/** What is done with one type: left out, put in a tile, or a tile made for it. */
+export type Choice = { kind: 'skip' } | { kind: 'new'; name: string } | { kind: 'tile'; id: string };
 
 export interface MappingEntry {
-  tracker_id?: string;
+  tile_id?: string;
   fields?: Partial<Record<TraceSlot, FieldTarget | null>>;
   create?: { name: string; icon: string | null; group: string | null; fields: [string, string, string] };
   span?: boolean;
 }
 
-/** A first choice per type: an existing tracker with the type's name, else a new one. */
+/** A first choice per type: an existing tile with the type's name, else a new one. */
 export function defaultChoices(
   types: string[],
-  trackers: Pick<Tracker, 'id' | 'name' | 'archived_at'>[],
+  tiles: Pick<Tile, 'id' | 'name' | 'archived_at'>[],
 ): Record<string, Choice> {
   const out: Record<string, Choice> = {};
   for (const type of types) {
-    const same = trackers.find((t) => !t.archived_at && t.name.trim().toLowerCase() === type.trim().toLowerCase());
-    out[type] = same ? { kind: 'tracker', id: same.id } : { kind: 'new', name: type };
+    const same = tiles.find((t) => !t.archived_at && t.name.trim().toLowerCase() === type.trim().toLowerCase());
+    out[type] = same ? { kind: 'tile', id: same.id } : { kind: 'new', name: type };
   }
   return out;
 }
@@ -68,8 +68,8 @@ export function defaultChoices(
 /** The body of `/run`. */
 export function buildMapping(
   choices: Record<string, Choice>,
-  fields: Pick<TrackerField, 'id' | 'name' | 'unit' | 'tracker_id'>[],
-  spanOf: (trackerId: string) => boolean,
+  fields: Pick<TileField, 'id' | 'name' | 'unit' | 'tile_id'>[],
+  spanOf: (tileId: string) => boolean,
   slotName: (id: TraceSlot, fallback: string) => string,
   group: string | null = null,
 ): Record<string, MappingEntry> {
@@ -81,8 +81,8 @@ export function buildMapping(
       out[type] = { create: { name: c.name.trim() || type, icon: '🗺️', group, fields: names } };
     } else {
       out[type] = {
-        tracker_id: c.id,
-        fields: matchTraceFields(fields.filter((f) => f.tracker_id === c.id)),
+        tile_id: c.id,
+        fields: matchTraceFields(fields.filter((f) => f.tile_id === c.id)),
         span: spanOf(c.id),
       };
     }

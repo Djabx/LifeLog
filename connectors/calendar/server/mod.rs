@@ -1,11 +1,11 @@
-//! Calendars linked to a tracker: their events become LifeLog events.
+//! Calendars linked to a tile: their events become LifeLog events.
 //!
 //! The server reads each linked calendar every [`INTERVAL`] (a published link, or a CalDAV
 //! account) and writes its events through the normal merge, so they reach every device on
 //! the next sync. An event keeps an id derived from the calendar's UID: reading the same
 //! calendar again (or importing its `.ics` file in the app) never makes duplicates.
 //!
-//! What the calendar owns: the date, the end (span trackers), and the note while nobody
+//! What the calendar owns: the date, the end (span tiles), and the note while nobody
 //! edited it. Measures and a note written in LifeLog stay. A future event that leaves the
 //! calendar, or is cancelled, goes to the trash; a past one stays, since it happened.
 
@@ -34,20 +34,20 @@ pub const INTERVAL: Duration = Duration::from_secs(30 * 60);
 
 /// Id of the LifeLog event made from a calendar event. Same recipe in the app
 /// (`connectors/calendar/app/ics.ts`), so a file import and a linked calendar meet on the same rows.
-pub fn event_id(tracker_id: &str, uid: &str, recurrence: Option<&str>) -> String {
-    event_id_at(tracker_id, uid, recurrence, 0)
+pub fn event_id(tile_id: &str, uid: &str, recurrence: Option<&str>) -> String {
+    event_id_at(tile_id, uid, recurrence, 0)
 }
 
 /// [`event_id`] for a feed at this epoch: a feed that forgets what it once brought moves to
 /// the next epoch, so what the user erased for good can be added again.
-pub fn event_id_at(tracker_id: &str, uid: &str, recurrence: Option<&str>, epoch: i64) -> String {
+pub fn event_id_at(tile_id: &str, uid: &str, recurrence: Option<&str>, epoch: i64) -> String {
     let at = if epoch > 0 {
         format!("\n{epoch}")
     } else {
         String::new()
     };
     crate::name_uuid(&format!(
-        "lifelog-calendar\n{tracker_id}\n{uid}\n{}{at}",
+        "lifelog-calendar\n{tile_id}\n{uid}\n{}{at}",
         recurrence.unwrap_or("")
     ))
 }
@@ -201,7 +201,7 @@ impl Source {
 #[derive(Debug, Clone, Serialize)]
 pub struct Feed {
     pub id: String,
-    pub tracker_id: String,
+    pub tile_id: String,
     pub kind: String,
     pub name: String,
     pub hint: String,
@@ -267,12 +267,12 @@ fn source_feed(row: &Row) -> Option<String> {
     src.get("feed")?.as_str().map(str::to_string)
 }
 
-/// Rows to write so that the tracker matches the calendar.
+/// Rows to write so that the tile matches the calendar.
 #[allow(clippy::too_many_arguments)]
 pub async fn plan(
     state: &AppState,
     user_id: &str,
-    tracker_id: &str,
+    tile_id: &str,
     feed_id: &str,
     cal_name: &str,
     events: &[CalEvent],
@@ -280,11 +280,11 @@ pub async fn plan(
     reset: bool,
     epoch: i64,
 ) -> Result<(ChangeSet, Stats)> {
-    let span = state.db.tracker_is_span(user_id, tracker_id).await?;
+    let span = state.db.tile_is_span(user_id, tile_id).await?;
     let purged = state.db.purged_event_ids(user_id).await?;
     let existing: HashMap<String, Row> = state
         .db
-        .calendar_events(user_id, tracker_id)
+        .calendar_events(user_id, tile_id)
         .await?
         .into_iter()
         .filter_map(|r| Some((r.get("id")?.as_str()?.to_string(), r)))
@@ -297,9 +297,9 @@ pub async fn plan(
         // The entry is the one already there at any epoch, else a new one at this epoch.
         let id = (0..=epoch)
             .rev()
-            .map(|n| event_id_at(tracker_id, &e.uid, e.recurrence.as_deref(), n))
+            .map(|n| event_id_at(tile_id, &e.uid, e.recurrence.as_deref(), n))
             .find(|i| existing.contains_key(i))
-            .unwrap_or_else(|| event_id_at(tracker_id, &e.uid, e.recurrence.as_deref(), epoch));
+            .unwrap_or_else(|| event_id_at(tile_id, &e.uid, e.recurrence.as_deref(), epoch));
         if !seen.insert(id.clone()) {
             continue;
         }
@@ -334,7 +334,7 @@ pub async fn plan(
             None => {
                 let mut row = Row::new();
                 row.insert("id".into(), json!(id));
-                row.insert("tracker_id".into(), json!(tracker_id));
+                row.insert("tile_id".into(), json!(tile_id));
                 row.insert("occurred_at".into(), json!(iso(e.start)));
                 row.insert("tz_offset".into(), json!(e.tz_offset));
                 row.insert("measures".into(), Value::Null);
@@ -426,7 +426,7 @@ pub async fn plan(
     Ok((out, stats))
 }
 
-/// Reads a linked calendar and updates its tracker.
+/// Reads a linked calendar and updates its tile.
 pub async fn sync(state: &AppState, feed: &Feed) -> Result<Stats> {
     sync_with(state, feed, false).await
 }
@@ -441,10 +441,10 @@ pub async fn sync_with(state: &AppState, feed: &Feed, reset: bool) -> Result<Sta
     let result = async {
         if !state
             .db
-            .tracker_exists(&feed.user_id, &feed.tracker_id)
+            .tile_exists(&feed.user_id, &feed.tile_id)
             .await?
         {
-            return Err(coded("tracker.gone", "le compteur n'existe plus"));
+            return Err(coded("tile.gone", "le compteur n'existe plus"));
         }
         let source = state.open_source(&feed.secret)?;
         let (_, events) = source.read(state, &feed.user_id).await?;
@@ -456,7 +456,7 @@ pub async fn sync_with(state: &AppState, feed: &Feed, reset: bool) -> Result<Sta
         let (changes, stats) = plan(
             state,
             &feed.user_id,
-            &feed.tracker_id,
+            &feed.tile_id,
             &feed.id,
             &feed.name,
             &events,
@@ -569,7 +569,7 @@ impl Feed {
 }
 
 pub struct NewFeed<'a> {
-    pub tracker_id: &'a str,
+    pub tile_id: &'a str,
     pub source: &'a Source,
     /// What the app shows of the source (see [`Source::hint`]).
     pub hint: &'a str,
@@ -581,7 +581,7 @@ fn feed_from(r: &sqlx::any::AnyRow) -> Result<Feed> {
     Ok(Feed {
         id: r.try_get("id")?,
         user_id: r.try_get("user_id")?,
-        tracker_id: r.try_get("tracker_id")?,
+        tile_id: r.try_get("tile_id")?,
         kind: r.try_get("kind")?,
         name: r.try_get("name")?,
         hint: r.try_get("hint")?,
@@ -602,15 +602,15 @@ fn feed_from(r: &sqlx::any::AnyRow) -> Result<Feed> {
     })
 }
 
-const FEED_COLUMNS: &str = "id, user_id, tracker_id, kind, name, hint, account_id, icon, CAST(COALESCE(epoch, 0) AS BIGINT) AS epoch, secret, settings, created_at, last_sync_at, last_error, stats";
+const FEED_COLUMNS: &str = "id, user_id, tile_id, kind, name, hint, account_id, icon, CAST(COALESCE(epoch, 0) AS BIGINT) AS epoch, secret, settings, created_at, last_sync_at, last_error, stats";
 
 impl Db {
     pub async fn insert_feed(&self, user_id: &str, sealed: &str, f: &NewFeed<'_>) -> Result<Feed> {
         let id = uuid::Uuid::now_v7().to_string();
-        sqlx::query("INSERT INTO calendar_feed (id, user_id, tracker_id, kind, name, hint, secret, settings, created_at, account_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)")
+        sqlx::query("INSERT INTO calendar_feed (id, user_id, tile_id, kind, name, hint, secret, settings, created_at, account_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)")
             .bind(&id)
             .bind(user_id)
-            .bind(f.tracker_id)
+            .bind(f.tile_id)
             .bind(f.source.kind())
             .bind(f.name)
             .bind(f.hint)
@@ -752,12 +752,12 @@ impl Db {
         Ok(())
     }
 
-    pub async fn tracker_is_span(&self, user_id: &str, tracker_id: &str) -> Result<bool> {
+    pub async fn tile_is_span(&self, user_id: &str, tile_id: &str) -> Result<bool> {
         Ok(sqlx::query(
-            "SELECT CAST(span AS BIGINT) AS span FROM tracker WHERE user_id = $1 AND id = $2",
+            "SELECT CAST(span AS BIGINT) AS span FROM tile WHERE user_id = $1 AND id = $2",
         )
         .bind(user_id)
-        .bind(tracker_id)
+        .bind(tile_id)
         .fetch_optional(&self.pool)
         .await?
         .and_then(|r| r.try_get::<Option<i64>, _>("span").ok().flatten())
@@ -765,13 +765,13 @@ impl Db {
             != 0)
     }
 
-    /// Events of a tracker that came from a calendar (trashed ones included).
-    pub async fn calendar_events(&self, user_id: &str, tracker_id: &str) -> Result<Vec<Row>> {
+    /// Events of a tile that came from a calendar (trashed ones included).
+    pub async fn calendar_events(&self, user_id: &str, tile_id: &str) -> Result<Vec<Row>> {
         let rows = sqlx::query(
-            "SELECT * FROM event WHERE user_id = $1 AND tracker_id = $2 AND source IS NOT NULL",
+            "SELECT * FROM event WHERE user_id = $1 AND tile_id = $2 AND source IS NOT NULL",
         )
         .bind(user_id)
-        .bind(tracker_id)
+        .bind(tile_id)
         .fetch_all(&self.pool)
         .await?;
         rows.iter().map(|r| crate::db::decode("event", r)).collect()

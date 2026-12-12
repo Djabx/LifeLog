@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { goTo, loadApp } from '../../test/app.svelte';
 import { FakeServer, json } from '../../test/server';
 import type { Api } from '../../lib/db/api';
-import type { TrackerInput } from '../../lib/types';
+import type { TileInput } from '../../lib/types';
 
 vi.mock('../../lib/sync/webauthn', () => ({
   supported: () => true,
@@ -13,7 +13,7 @@ vi.mock('../../lib/sync/webauthn', () => ({
   create: vi.fn(async () => ({ id: 'cred' })),
 }));
 
-const base: TrackerInput = {
+const base: TileInput = {
   name: 'Shows',
   icon: '🎸',
   color: null,
@@ -191,14 +191,14 @@ describe('account', () => {
     server.handlers.push(({ url, method, body }) => {
       if (url.pathname === '/api/v1/tokens' && method === 'GET') return json({ tokens });
       if (url.pathname === '/api/v1/tokens' && method === 'POST') {
-        const b = body as { name: string; scope: string; tracker_id: string | null };
+        const b = body as { name: string; scope: string; tile_id: string | null };
         tokens = [
           ...tokens,
           {
             id: `t${tokens.length}`,
             name: b.name,
             scope: b.scope,
-            tracker_id: b.tracker_id,
+            tile_id: b.tile_id,
             created_at: '2026-11-01T00:00:00Z',
             last_used_at: tokens.length ? '2026-11-02T00:00:00Z' : null,
           },
@@ -215,19 +215,19 @@ describe('account', () => {
       }
     });
     await openAccount((api) => {
-      const tr = api.saveTracker({ ...base }, []);
+      const tr = api.saveTile({ ...base }, []);
       tokens = [
         {
           id: 'h0',
           name: 'Shortcut',
           scope: 'webhook',
-          tracker_id: tr.id,
+          tile_id: tr.id,
           created_at: '2026-11-01T00:00:00Z',
           last_used_at: null,
         },
       ];
     });
-    expect(await screen.findByText(/Webhook for one tracker · Shows/)).toBeInTheDocument();
+    expect(await screen.findByText(/Webhook for one tile · Shows/)).toBeInTheDocument();
     expect(screen.getByText('Never used')).toBeInTheDocument();
 
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Script');
@@ -255,7 +255,7 @@ describe('account', () => {
   });
 
   it('shows the sync state on the home screen', async () => {
-    const m = await loadApp('#/', (api) => void api.saveTracker({ ...base }, []));
+    const m = await loadApp('#/', (api) => void api.saveTile({ ...base }, []));
     await waitFor(() => expect(m.sync.lastSyncAt).not.toBeNull());
     const badge = await screen.findByTitle(/Last sync/);
     m.sync.status = 'syncing';
@@ -275,7 +275,7 @@ describe('account', () => {
 describe('linked calendars', () => {
   interface Feed {
     id: string;
-    tracker_id: string;
+    tile_id: string;
     kind: 'link' | 'caldav';
     name: string;
     hint: string;
@@ -339,11 +339,11 @@ describe('linked calendars', () => {
       }
       if (/\/api\/v1\/caldav-accounts\/c\d+\/calendars/.test(p)) return json({ calendars: twoCalendars });
       if (p === '/api/v1/calendars' && method === 'POST') {
-        const b = body as { tracker_id: string; name: string; source: { kind: 'link' | 'caldav' } };
+        const b = body as { tile_id: string; name: string; source: { kind: 'link' | 'caldav' } };
         linked.push(b);
         feeds.push({
           id: `f${feeds.length}`,
-          tracker_id: b.tracker_id,
+          tile_id: b.tile_id,
           kind: b.source.kind,
           name: b.name,
           hint: 'hint',
@@ -376,7 +376,7 @@ describe('linked calendars', () => {
 
   async function openCalendar() {
     let id = '';
-    const m = await loadApp('#/', (api) => void (id = api.saveTracker({ ...base }, []).id));
+    const m = await loadApp('#/', (api) => void (id = api.saveTile({ ...base }, []).id));
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     goTo(`#/t/${id}/edit`);
     await userEvent.setup().click(await screen.findByRole('button', { name: /^External data/ }));
@@ -398,7 +398,7 @@ describe('linked calendars', () => {
     expect(await screen.findByText('Calendar “Gigs” linked')).toBeInTheDocument();
     expect(linked).toEqual([
       expect.objectContaining({
-        tracker_id: m.id,
+        tile_id: m.id,
         name: 'Gigs',
         source: { kind: 'link', url: 'webcal://p01.icloud.com/x' },
         settings: { include_past: true, title_filter: '' },
@@ -542,11 +542,11 @@ describe('linked calendars', () => {
       }
     });
     const m = await loadApp('#/settings', (api) => {
-      id = api.saveTracker({ ...base }, []).id;
+      id = api.saveTile({ ...base }, []).id;
       feeds = [
         {
           id: 'f0',
-          tracker_id: id,
+          tile_id: id,
           kind: 'caldav',
           account_id: 'c0',
           name: 'Home',
@@ -567,7 +567,7 @@ describe('linked calendars', () => {
     await user.click(within(row).getByRole('button', { name: 'Source settings' }));
     await user.click(within(row).getByRole('button', { name: 'Remove' }));
     expect(confirmSpy).toHaveBeenCalledWith(
-      expect.stringContaining('The password is forgotten and these trackers stop following its calendars: Shows'),
+      expect.stringContaining('The password is forgotten and these tiles stop following its calendars: Shows'),
     );
     await waitFor(() => expect(screen.queryByText('iCloud · me@icloud.com')).not.toBeInTheDocument());
 
@@ -580,7 +580,7 @@ describe('linked calendars', () => {
     await user.click(screen.getByRole('button', { name: 'Add the account' }));
     expect(await screen.findByText('Account alex · dav added: 2 calendars')).toBeInTheDocument();
     expect(await screen.findByText('alex · dav')).toBeInTheDocument();
-    expect(screen.getByText('Feeds no tracker yet')).toBeInTheDocument();
+    expect(screen.getByText('Feeds no tile yet')).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -589,7 +589,7 @@ describe('linked calendars', () => {
     feeds = [
       {
         id: 'f0',
-        tracker_id: '',
+        tile_id: '',
         kind: 'link',
         name: 'Gigs',
         hint: 'p01.icloud.com/…',
@@ -599,8 +599,8 @@ describe('linked calendars', () => {
       },
     ];
     let id = '';
-    const m = await loadApp('#/', (api) => void (id = api.saveTracker({ ...base }, []).id));
-    feeds[0].tracker_id = id;
+    const m = await loadApp('#/', (api) => void (id = api.saveTile({ ...base }, []).id));
+    feeds[0].tile_id = id;
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     goTo(`#/t/${id}/edit`);
     await user.click(await screen.findByRole('button', { name: /^External data/ }));
@@ -635,7 +635,7 @@ describe('linked calendars', () => {
     feeds = [
       {
         id: 'f0',
-        tracker_id: '',
+        tile_id: '',
         kind: 'caldav',
         name: 'Home',
         hint: 'me@icloud.com',
@@ -645,8 +645,8 @@ describe('linked calendars', () => {
       },
     ];
     let id = '';
-    const m = await loadApp('#/', (api) => void (id = api.saveTracker({ ...base }, []).id));
-    feeds[0].tracker_id = id;
+    const m = await loadApp('#/', (api) => void (id = api.saveTile({ ...base }, []).id));
+    feeds[0].tile_id = id;
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     goTo(`#/t/${id}/edit`);
     await userEvent.setup().click(await screen.findByRole('button', { name: /^External data/ }));
@@ -657,16 +657,16 @@ describe('linked calendars', () => {
   });
 });
 
-describe('tracker webhooks', () => {
+describe('tile webhooks', () => {
   interface Hook {
     id: string;
     name: string;
     scope: string;
-    tracker_id: string | null;
+    tile_id: string | null;
     last_used_at: string | null;
   }
   let hooks: Hook[];
-  let made: { name: string; scope: string; tracker_id: string }[];
+  let made: { name: string; scope: string; tile_id: string }[];
 
   beforeEach(() => {
     hooks = [];
@@ -674,7 +674,7 @@ describe('tracker webhooks', () => {
     server.handlers.push(({ url, method, body }) => {
       if (url.pathname === '/api/v1/tokens' && method === 'GET') return json({ tokens: hooks });
       if (url.pathname === '/api/v1/tokens' && method === 'POST') {
-        const b = body as { name: string; scope: string; tracker_id: string };
+        const b = body as { name: string; scope: string; tile_id: string };
         made.push(b);
         hooks = [...hooks, { id: `h${hooks.length}`, ...b, last_used_at: null }];
         return json({ secret: 's', webhook_url: 'https://h/hooks/abc' });
@@ -686,10 +686,10 @@ describe('tracker webhooks', () => {
     });
   });
 
-  async function openHooks(input: TrackerInput, existing: (id: string) => Hook[] = () => []) {
+  async function openHooks(input: TileInput, existing: (id: string) => Hook[] = () => []) {
     let id = '';
     const m = await loadApp('#/', (api) => {
-      id = api.saveTracker(input, []).id;
+      id = api.saveTile(input, []).id;
       hooks = existing(id);
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
@@ -698,13 +698,13 @@ describe('tracker webhooks', () => {
     return { ...m, id };
   }
 
-  it('lists, creates, copies and revokes the webhooks of a tracker', async () => {
+  it('lists, creates, copies and revokes the webhooks of a tile', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async () => {});
     const { id } = await openHooks({ ...base }, (id) => [
-      { id: 'h0', name: 'NFC tag', scope: 'webhook', tracker_id: id, last_used_at: '2026-11-02T10:00:00Z' },
-      { id: 'x', name: 'Other', scope: 'webhook', tracker_id: 'someone-else', last_used_at: null },
-      { id: 'y', name: 'Export', scope: 'export:read', tracker_id: null, last_used_at: null },
+      { id: 'h0', name: 'NFC tag', scope: 'webhook', tile_id: id, last_used_at: '2026-11-02T10:00:00Z' },
+      { id: 'x', name: 'Other', scope: 'webhook', tile_id: 'someone-else', last_used_at: null },
+      { id: 'y', name: 'Export', scope: 'export:read', tile_id: null, last_used_at: null },
     ]);
     expect(await screen.findByText('NFC tag', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.getByText(/Last used/)).toBeInTheDocument();
@@ -714,7 +714,7 @@ describe('tracker webhooks', () => {
     await user.click(screen.getByRole('button', { name: /Create a webhook/ }));
     expect(await screen.findByText('curl -X POST https://h/hooks/abc')).toBeInTheDocument();
     expect(screen.getByText(/-d '\{"note": "…"\}'/)).toBeInTheDocument();
-    expect(made).toEqual([{ name: 'Webhook', scope: 'webhook', tracker_id: id }]);
+    expect(made).toEqual([{ name: 'Webhook', scope: 'webhook', tile_id: id }]);
     // After user-event's own clipboard stub.
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await user.click(screen.getByRole('button', { name: /Copy the address/ }));
@@ -735,7 +735,7 @@ describe('tracker webhooks', () => {
     await waitFor(() => expect(screen.queryByText('NFC tag', { selector: 'strong' })).not.toBeInTheDocument());
   });
 
-  it('shows start, stop and toggle commands for a period tracker', async () => {
+  it('shows start, stop and toggle commands for a period tile', async () => {
     const user = userEvent.setup();
     await openHooks({ ...base, span: 1 });
     await user.click(await screen.findByRole('button', { name: /Create a webhook/ }));
@@ -748,7 +748,7 @@ describe('tracker webhooks', () => {
     const user = userEvent.setup();
     vi.stubGlobal('confirm', () => false);
     await openHooks({ ...base }, (id) => [
-      { id: 'h0', name: 'NFC tag', scope: 'webhook', tracker_id: id, last_used_at: null },
+      { id: 'h0', name: 'NFC tag', scope: 'webhook', tile_id: id, last_used_at: null },
     ]);
     await user.click(await screen.findByRole('button', { name: 'Revoke' }));
     expect(screen.getByText('NFC tag', { selector: 'strong' })).toBeInTheDocument();
@@ -763,7 +763,7 @@ describe('tracker webhooks', () => {
     server.user = null;
     server.health = null;
     let id = '';
-    await loadApp('#/', (api) => void (id = api.saveTracker({ ...base }, []).id));
+    await loadApp('#/', (api) => void (id = api.saveTile({ ...base }, []).id));
     goTo(`#/t/${id}/edit`);
     await userEvent.setup().click(await screen.findByRole('button', { name: /^Webhook/ }));
     expect(screen.getByText(/Webhooks go through the server/)).toBeInTheDocument();
@@ -771,11 +771,11 @@ describe('tracker webhooks', () => {
 });
 
 describe('outgoing webhooks', () => {
-  type Out = Record<string, unknown> & { id: string; tracker_id: string; name: string; enabled: boolean };
+  type Out = Record<string, unknown> & { id: string; tile_id: string; name: string; enabled: boolean };
   let outs: Out[];
   let sent: { method: string; path: string; body: Record<string, unknown> }[];
   const at = '2026-11-30T19:00:00Z';
-  const out = (over: Partial<Out> & { id: string; tracker_id: string; name: string }): Out => ({
+  const out = (over: Partial<Out> & { id: string; tile_id: string; name: string }): Out => ({
     url: 'https://n8n.example.org/webhook/x',
     format: 'json',
     events: ['entry.created'],
@@ -847,10 +847,10 @@ describe('outgoing webhooks', () => {
     });
   });
 
-  async function openOut(input: TrackerInput, existing: (id: string) => Out[] = () => []) {
+  async function openOut(input: TileInput, existing: (id: string) => Out[] = () => []) {
     let id = '';
     const m = await loadApp('#/', (api) => {
-      id = api.saveTracker(input, []).id;
+      id = api.saveTile(input, []).id;
       outs = existing(id);
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
@@ -862,12 +862,12 @@ describe('outgoing webhooks', () => {
   const card = (name: string) => screen.getByText(name, { selector: 'strong' }).closest('.hook') as HTMLElement;
   const form = () => within(document.querySelector('.form') as HTMLElement);
 
-  it('lists the senders of a tracker with where each stands', async () => {
+  it('lists the senders of a tile with where each stands', async () => {
     const user = userEvent.setup();
     await openOut({ ...base }, (id) => [
       out({
         id: 'o0',
-        tracker_id: id,
+        tile_id: id,
         name: 'Discord',
         format: 'discord',
         url: 'https://discord.com/api/webhooks/1/secret',
@@ -876,7 +876,7 @@ describe('outgoing webhooks', () => {
       }),
       out({
         id: 'o1',
-        tracker_id: id,
+        tile_id: id,
         name: 'n8n',
         include_note: true,
         events: ['entry.created', 'entry.updated'],
@@ -884,10 +884,10 @@ describe('outgoing webhooks', () => {
         failing_since: at,
         next_retry_at: at,
       }),
-      out({ id: 'o2', tracker_id: id, name: 'ntfy', format: 'ntfy', enabled: false, failing_since: at }),
-      out({ id: 'o3', tracker_id: id, name: 'Paused', enabled: false }),
-      out({ id: 'o4', tracker_id: id, name: 'Fresh' }),
-      out({ id: 'o5', tracker_id: 'other', name: 'Elsewhere' }),
+      out({ id: 'o2', tile_id: id, name: 'ntfy', format: 'ntfy', enabled: false, failing_since: at }),
+      out({ id: 'o3', tile_id: id, name: 'Paused', enabled: false }),
+      out({ id: 'o4', tile_id: id, name: 'Fresh' }),
+      out({ id: 'o5', tile_id: 'other', name: 'Elsewhere' }),
     ]);
     expect(await screen.findByText('Discord', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.queryByText('Elsewhere')).not.toBeInTheDocument();
@@ -947,7 +947,7 @@ describe('outgoing webhooks', () => {
       format: 'json',
       events: ['entry.created', 'entry.deleted'],
       include_note: true,
-      tracker_id: id,
+      tile_id: id,
       lang: 'en',
     });
     expect(await screen.findByText('whsec_abc')).toBeInTheDocument();
@@ -990,7 +990,7 @@ describe('outgoing webhooks', () => {
   it('edits, pauses and deletes a sender', async () => {
     const user = userEvent.setup();
     await openOut({ ...base }, (id) => [
-      out({ id: 'o0', tracker_id: id, name: 'n8n', last_attempt_at: at, last_status: 200 }),
+      out({ id: 'o0', tile_id: id, name: 'n8n', last_attempt_at: at, last_status: 200 }),
     ]);
     await screen.findByText('n8n', { selector: 'strong' });
     await user.click(within(card('n8n')).getByRole('button', { name: 'Edit' }));
@@ -1020,7 +1020,7 @@ describe('outgoing webhooks', () => {
 
   it('reports what the server refuses', async () => {
     const user = userEvent.setup();
-    await openOut({ ...base }, (id) => [out({ id: 'o0', tracker_id: id, name: 'n8n' })]);
+    await openOut({ ...base }, (id) => [out({ id: 'o0', tile_id: id, name: 'n8n' })]);
     server.handlers.unshift(({ url, method }) => {
       if (url.pathname === '/api/v1/outhooks' && method === 'POST')
         return json({ error: 'adresse locale refusée' }, 400);
@@ -1036,14 +1036,14 @@ describe('outgoing webhooks', () => {
     expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
   });
 
-  it('sums them up in the account settings, each with a way to its tracker', async () => {
+  it('sums them up in the account settings, each with a way to its tile', async () => {
     const user = userEvent.setup();
     let id = '';
     const m = await loadApp('#/settings', (api) => {
-      id = api.saveTracker({ ...base }, []).id;
+      id = api.saveTile({ ...base }, []).id;
       outs = [
-        out({ id: 'o0', tracker_id: id, name: 'Discord', format: 'discord', last_attempt_at: at, last_status: 204 }),
-        out({ id: 'o1', tracker_id: id, name: 'n8n', enabled: false, failing_since: at }),
+        out({ id: 'o0', tile_id: id, name: 'Discord', format: 'discord', last_attempt_at: at, last_status: 204 }),
+        out({ id: 'o1', tile_id: id, name: 'n8n', enabled: false, failing_since: at }),
       ];
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
@@ -1065,7 +1065,7 @@ describe('outgoing webhooks', () => {
 });
 
 describe('forge accounts', () => {
-  type Link = Record<string, unknown> & { id: string; tracker_id: string; account_id: string; syncing: boolean };
+  type Link = Record<string, unknown> & { id: string; tile_id: string; account_id: string; syncing: boolean };
   type Acc = {
     id: string;
     kind: string;
@@ -1099,7 +1099,7 @@ describe('forge accounts', () => {
     icon: null,
     created_at: '2026-12-01T06:00:00Z',
   };
-  const link = (over: Partial<Link> & { id: string; tracker_id: string; account_id: string }): Link => {
+  const link = (over: Partial<Link> & { id: string; tile_id: string; account_id: string }): Link => {
     const a = [fj, gh].find((x) => x.id === over.account_id)!;
     return {
       kind: a.kind,
@@ -1161,7 +1161,7 @@ describe('forge accounts', () => {
         const b = body as Link;
         const l = link({
           id: `f${links.length}`,
-          tracker_id: b.tracker_id,
+          tile_id: b.tile_id,
           account_id: b.account_id,
           emails: b.emails as string[],
           syncing: true,
@@ -1190,7 +1190,7 @@ describe('forge accounts', () => {
   async function openForges(arrange: (id: string) => void = () => {}) {
     let id = '';
     const m = await loadApp('#/', (api) => {
-      id = api.saveTracker({ ...base, name: 'Commits' }, []).id;
+      id = api.saveTile({ ...base, name: 'Commits' }, []).id;
       arrange(id);
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
@@ -1199,14 +1199,14 @@ describe('forge accounts', () => {
     return { ...m, id };
   }
 
-  it('adds a first account from the tracker, picks addresses and a start, and links it', async () => {
+  it('adds a first account from the tile, picks addresses and a start, and links it', async () => {
     const user = userEvent.setup();
     const m = await openForges();
     expect(await forge().findByRole('link', { name: /Create a token on github.com/ })).toHaveAttribute(
       'href',
       expect.stringContaining('personal-access-tokens'),
     );
-    expect(forge().getByText(/can feed other trackers too/)).toBeInTheDocument();
+    expect(forge().getByText(/can feed other tiles too/)).toBeInTheDocument();
     await user.click(forge().getByRole('button', { name: /GitLab/ }));
     expect(forge().getByRole('textbox', { name: 'Instance address' })).toHaveValue('https://gitlab.com');
     await user.click(forge().getByRole('button', { name: /Forgejo/ }));
@@ -1240,7 +1240,7 @@ describe('forge accounts', () => {
     expect(sent.at(-1)).toEqual({
       method: 'POST',
       path: '/api/v1/forges',
-      body: { tracker_id: m.id, account_id: 'a0', emails: ['alex@example.org', 'alex@old.example'], since: null },
+      body: { tile_id: m.id, account_id: 'a0', emails: ['alex@example.org', 'alex@old.example'], since: null },
     });
     expect(
       await screen.findByText(/3 repositories read, 12 commits of yours, 12 added/, {}, { timeout: 5000 }),
@@ -1275,7 +1275,7 @@ describe('forge accounts', () => {
         (links = [
           link({
             id: 'f0',
-            tracker_id: id,
+            tile_id: id,
             account_id: 'a1',
             last_sync_at: '2026-12-01T05:00:00Z',
             stats: { repos: 2, mine: 5, added: 1 },
@@ -1316,7 +1316,7 @@ describe('forge accounts', () => {
         (links = [
           link({
             id: 'f0',
-            tracker_id: id,
+            tile_id: id,
             account_id: 'a1',
             last_sync_at: '2026-12-01T05:00:00Z',
             stats: { repos: 2, mine: 5, added: 1, erased: 3 },
@@ -1368,12 +1368,12 @@ describe('forge accounts', () => {
       note,
     });
     const m = await loadApp('#/', (api) => {
-      id = api.saveTracker({ ...base, name: 'Commits' }, []).id;
+      id = api.saveTile({ ...base, name: 'Commits' }, []).id;
       server.seed({
         event: [
           {
             id: '0190a0c0-0000-8000-8000-000000000002',
-            tracker_id: id,
+            tile_id: id,
             occurred_at: '2026-11-30T09:00:00.000Z',
             tz_offset: 60,
             measures: null,
@@ -1406,7 +1406,7 @@ describe('forge accounts', () => {
         (links = [
           link({
             id: 'f0',
-            tracker_id: id,
+            tile_id: id,
             account_id: 'a0',
             since: null,
             last_sync_at: '2026-12-01T05:00:00Z',
@@ -1432,12 +1432,12 @@ describe('forge accounts', () => {
       note,
     });
     const m = await loadApp('#/', (api) => {
-      id = api.saveTracker({ ...base, name: 'Commits' }, []).id;
+      id = api.saveTile({ ...base, name: 'Commits' }, []).id;
       server.seed({
         event: [
           {
             id: '0190a0c0-0000-8000-8000-000000000001',
-            tracker_id: id,
+            tile_id: id,
             occurred_at: '2026-11-30T09:00:00.000Z',
             tz_offset: 60,
             measures: null,
@@ -1476,30 +1476,30 @@ describe('forge accounts', () => {
     await waitFor(() => expect(sent.some((r) => r.method === 'POST' && r.path === '/api/v1/forges')).toBe(true));
     const post = sent.find((r) => r.method === 'POST' && r.path === '/api/v1/forges')!;
     expect(post.body).toMatchObject({ account_id: 'a0' });
-    const made = m.app.trackers.find((x) => x.name === 'Commits');
+    const made = m.app.tiles.find((x) => x.name === 'Commits');
     expect(made?.manual).toBe(0);
-    expect(post.body.tracker_id).toBe(made?.id);
+    expect(post.body.tile_id).toBe(made?.id);
     await waitFor(() => expect(within(row).getByRole('checkbox', { name: /Commits/ })).toBeChecked());
     vi.stubGlobal('confirm', () => true);
     await user.click(within(row).getByRole('checkbox', { name: /Commits/ }));
     await waitFor(() => expect(sent.some((r) => r.method === 'DELETE' && r.path === '/api/v1/forges/f0')).toBe(true));
   });
 
-  it('lists the external accounts in the settings, with the trackers they feed', async () => {
+  it('lists the external accounts in the settings, with the tiles they feed', async () => {
     const user = userEvent.setup();
     let id = '';
     accs = [fj, gh];
     const m = await loadApp('#/settings', (api) => {
-      id = api.saveTracker({ ...base, name: 'Commits' }, []).id;
-      links = [link({ id: 'f0', tracker_id: id, account_id: 'a0', last_error: 'limite atteinte' })];
+      id = api.saveTile({ ...base, name: 'Commits' }, []).id;
+      links = [link({ id: 'f0', tile_id: id, account_id: 'a0', last_error: 'limite atteinte' })];
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
     expect(await screen.findByText('git.example.org · alex')).toBeInTheDocument();
-    expect(screen.getByText('Feeds no tracker yet')).toBeInTheDocument();
+    expect(screen.getByText('Feeds no tile yet')).toBeInTheDocument();
     expect(screen.getByText(/limite atteinte/)).toBeInTheDocument();
 
-    // Remove an account: its trackers are named first.
+    // Remove an account: its tiles are named first.
     const confirmSpy = vi.fn(() => false);
     vi.stubGlobal('confirm', confirmSpy);
     const row = screen.getByText('git.example.org · alex').closest('li') as HTMLElement;

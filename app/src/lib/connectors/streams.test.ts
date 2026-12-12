@@ -4,7 +4,7 @@ import { memorySql } from '../../test/sqlite';
 import { parseDisplay } from '../domain/display';
 import { GAME_SLOTS, PUZZLE_SLOTS } from '../../../../connectors/lichess/app/io';
 import { MANIFESTS, type Stream } from './manifest';
-import { makeTracker, streamByKey, streamOf, streamOfLink } from './streams';
+import { makeTile, streamByKey, streamOf, streamOfLink } from './streams';
 
 const steam = MANIFESTS.steam;
 
@@ -13,7 +13,7 @@ async function maker() {
   return {
     store,
     db: {
-      saveTracker: async (input: never, fields: never) => store.saveTracker(input, fields),
+      saveTile: async (input: never, fields: never) => store.saveTile(input, fields),
       listFields: async (id: string) => store.listFields(id),
     },
   };
@@ -35,10 +35,10 @@ describe('streams of a connector', () => {
     expect(streamOf({ ...steam, streams: undefined }, {})).toBeUndefined();
   });
 
-  it('make the tracker, with its measures and what the tile shows', async () => {
+  it('make the tile, with its measures and what the tile shows', async () => {
     const { store, db } = await maker();
-    const plain = await makeTracker(streamByKey(steam, 'playtime')!, db);
-    const tr = store.getTracker(plain.id)!;
+    const plain = await makeTile(streamByKey(steam, 'playtime')!, db);
+    const tr = store.getTile(plain.id)!;
     expect(tr).toMatchObject({ name: 'Steam playtime', icon: '⏱️', manual: 0, display: null });
     expect(plain.fields.map((f) => [f.name, f.unit])).toEqual([['Minutes', 'min']]);
 
@@ -50,8 +50,8 @@ describe('streams of a connector', () => {
       fields: [{ name: 'steam.new.minutes', unit: 'min' }],
       display: { field: 0, agg: 'avg', period: 'month' },
     };
-    const shown = await makeTracker(stream, db);
-    const made = store.getTracker(shown.id)!;
+    const shown = await makeTile(stream, db);
+    const made = store.getTile(shown.id)!;
     expect(made.grp).toBe('Games');
     expect(parseDisplay(made.display)).toMatchObject({ kind: 'measure', field: shown.fields[0].id, agg: 'avg' });
   });

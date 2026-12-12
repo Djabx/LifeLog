@@ -1,6 +1,6 @@
 /**
  * CalDAV accounts (iCloud, Nextcloud…), set once in the general settings: each of their
- * calendars can then feed a tracker (server mode). The password stays on the server.
+ * calendars can then feed a tile (server mode). The password stays on the server.
  */
 import { t } from '@app/lib/i18n/index.svelte';
 

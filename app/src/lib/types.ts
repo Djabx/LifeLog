@@ -14,7 +14,7 @@ export interface SyncMeta {
   device_id: string;
 }
 
-export interface Tracker extends SyncMeta {
+export interface Tile extends SyncMeta {
   id: string;
   name: string;
   icon: string | null;
@@ -26,7 +26,7 @@ export interface Tracker extends SyncMeta {
   goal_period: Period | null;
   sort_order: number;
   archived_at: string | null;
-  /** Trophies: null = by tracker type, 0 = no, 1 = yes. */
+  /** Trophies: null = by tile type, 0 = no, 1 = yes. */
   achievements?: number | null;
   /** Tile size: null = automatic (by type). */
   size?: TileSize | null;
@@ -40,17 +40,17 @@ export interface Tracker extends SyncMeta {
   manual?: number | null;
   /** Legacy single group: mirrors the first tag (older clients only know this one). Use `tagsOf`. */
   grp?: string | null;
-  /** Tags (several per tracker): JSON array of names. null = read `grp` (legacy). Use `tagsOf`. */
+  /** Tags (several per tile): JSON array of names. null = read `grp` (legacy). Use `tagsOf`. */
   tags?: string | null;
   /** Pinned on the home screen: shown as a tile while the rest becomes a compact list. 1 = yes. */
   pinned?: number | null;
-  /** Hide the +1 / start-stop button on the home tile and row (the tracker page keeps it). 1 = hidden. */
+  /** Hide the +1 / start-stop button on the home tile and row (the tile page keeps it). 1 = hidden. */
   hide_log?: number | null;
 }
 
-export interface TrackerField extends SyncMeta {
+export interface TileField extends SyncMeta {
   id: string;
-  tracker_id: string;
+  tile_id: string;
   name: string;
   unit: string | null;
   sort_order: number;
@@ -65,12 +65,12 @@ export type Measures = Record<string, number>;
  */
 export interface LifeEvent extends Partial<SyncMeta> {
   id: string;
-  tracker_id: string;
+  tile_id: string;
   occurred_at: string;
   tz_offset: number;
   measures: Measures | null;
   note: string | null;
-  /** End of a period (span trackers). Null: an instant event, or a period still running. */
+  /** End of a period (span tiles). Null: an instant event, or a period still running. */
   ended_at?: string | null;
   /** Calendar the event comes from (JSON, see `connectors/calendar/app/ics.ts`). Null: entered in LifeLog. */
   source?: string | null;
@@ -82,8 +82,8 @@ export interface LifeEvent extends Partial<SyncMeta> {
 export type Row = Record<string, string | number | null>;
 
 export interface ChangeSet {
-  tracker: Row[];
-  tracker_field: Row[];
+  tile: Row[];
+  tile_field: Row[];
   event: Row[];
   /** Files attached to entries (rows only: contents go through the server's blob routes). Not in exports. */
   attachment?: Row[];
@@ -97,13 +97,13 @@ export interface MergeSummary {
   inserted: number;
   updated: number;
   ignored: number;
-  /** Trackers present in the file but deleted here since: they stay in the trash. */
+  /** Tiles present in the file but deleted here since: they stay in the trash. */
   stillDeleted: number;
   byTable: Record<string, { inserted: number; updated: number; ignored: number }>;
 }
 
-export type TrackerInput = Pick<
-  Tracker,
+export type TileInput = Pick<
+  Tile,
   | 'name'
   | 'icon'
   | 'color'
@@ -127,7 +127,7 @@ export type FieldInput = { id?: string; name: string; unit: string | null };
 
 export type EventInput = {
   id?: string;
-  tracker_id: string;
+  tile_id: string;
   occurred_at?: string;
   tz_offset?: number;
   measures?: Measures | null;

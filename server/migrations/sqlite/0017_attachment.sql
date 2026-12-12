@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS blob (
 CREATE TABLE purge_new (
   user_id    TEXT NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
   id         TEXT NOT NULL,
-  tbl        TEXT NOT NULL CHECK (tbl IN ('tracker','tracker_field','event','attachment')),
+  tbl        TEXT NOT NULL CHECK (tbl IN ('tile','tile_field','event','attachment')),
   updated_at TEXT NOT NULL,
   device_id  TEXT NOT NULL,
   server_seq INTEGER NOT NULL,

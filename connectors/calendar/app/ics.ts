@@ -1,5 +1,5 @@
 /**
- * Calendar files (.ics, RFC 5545): their events become events of a tracker.
+ * Calendar files (.ics, RFC 5545): their events become events of a tile.
  *
  * Same rules as the server (`connectors/calendar/server`), which reads linked calendars: an event
  * keeps an id derived from its calendar UID, so importing a file again, or linking the same
@@ -61,8 +61,8 @@ export function calendarNote(e: Pick<CalEvent, 'summary' | 'location'>): string 
 }
 
 /** Id of the LifeLog event made from a calendar event (same recipe as the server). */
-export async function calendarEventId(trackerId: string, uid: string, recurrence: string | null): Promise<string> {
-  return nameUuid('lifelog-calendar', trackerId, uid, recurrence ?? '');
+export async function calendarEventId(tileId: string, uid: string, recurrence: string | null): Promise<string> {
+  return nameUuid('lifelog-calendar', tileId, uid, recurrence ?? '');
 }
 
 interface Prop {
@@ -239,7 +239,7 @@ export interface CalendarImportOptions {
 }
 
 export async function calendarItems(
-  trackerId: string,
+  tileId: string,
   cal: Calendar,
   opts: CalendarImportOptions = {},
 ): Promise<CalendarItem[]> {
@@ -250,7 +250,7 @@ export async function calendarItems(
     .filter((e) => opts.includePast !== false || Date.parse(e.start) > now);
   return Promise.all(
     kept.map(async (e) => ({
-      id: await calendarEventId(trackerId, e.uid, e.recurrence),
+      id: await calendarEventId(tileId, e.uid, e.recurrence),
       uid: e.uid,
       start: e.start,
       end: e.end,

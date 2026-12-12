@@ -25,7 +25,7 @@ fn attachment(id: &str, event_id: &str, content: &[u8]) -> Value {
 
 async fn arrange(c: &Client) {
     let data = json!({ "changes": {
-        "tracker": [tracker("t1", "Course", "1795600000000-0000-dev1")],
+        "tile": [tile("t1", "Course", "1795600000000-0000-dev1")],
         "event": [event("e1", "t1", "1795600000001-0000-dev1"), event("e2", "t1", "1795600000001-0000-dev1")],
     }});
     let (s, _, _) = c.req("POST", "/api/v1/changes", Some(data), None).await;
@@ -110,7 +110,7 @@ async fn me_id(c: &Client) -> String {
 }
 
 #[tokio::test]
-async fn erasing_a_tracker_erases_the_files_of_its_entries() {
+async fn erasing_a_tile_erases_the_files_of_its_entries() {
     for (url, state) in backends().await {
         let c = login(&state).await;
         arrange(&c).await;
@@ -124,7 +124,7 @@ async fn erasing_a_tracker_erases_the_files_of_its_entries() {
             &[],
         )
         .await;
-        let purge = json!({ "changes": { "purge": [{"id": "t1", "tbl": "tracker", "updated_at": "1795600000010-0000-dev1", "device_id": "dev1"}] }});
+        let purge = json!({ "changes": { "purge": [{"id": "t1", "tbl": "tile", "updated_at": "1795600000010-0000-dev1", "device_id": "dev1"}] }});
         c.req("POST", "/api/v1/changes", Some(purge), None).await;
         let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachment WHERE user_id = $1")
             .bind(me_id(&c).await)

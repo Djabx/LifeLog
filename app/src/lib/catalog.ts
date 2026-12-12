@@ -1,4 +1,4 @@
-/** Catalog of UCUM units offered in the tracker form. */
+/** Catalog of UCUM units offered in the tile form. */
 import type { Key } from './i18n/fr';
 
 export interface UnitDef {

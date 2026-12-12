@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { LifeEvent, Tracker } from '../types';
+import type { LifeEvent, Tile } from '../types';
 import { computeStats, goalStatus, periodSeries } from './stats';
 import { abstinenceCounts, achievements, yearMilestones } from './achievements';
 import { DAY, breakdown, periodKey, addMonths } from './time';
 
 const T0 = Date.parse('2026-01-01T12:00:00Z');
 
-function tracker(over: Partial<Tracker> = {}): Tracker {
+function tile(over: Partial<Tile> = {}): Tile {
   return {
     id: 't',
     name: 'x',
@@ -28,7 +28,7 @@ function tracker(over: Partial<Tracker> = {}): Tracker {
 }
 const ev = (ms: number, tz = 60): LifeEvent => ({
   id: String(ms),
-  tracker_id: 't',
+  tile_id: 't',
   occurred_at: new Date(ms).toISOString(),
   tz_offset: tz,
   measures: null,
@@ -51,7 +51,7 @@ describe('time', () => {
 
 describe('stats', () => {
   it("écart en cours, record, succès d'abstinence", () => {
-    const t = tracker();
+    const t = tile();
     const events = [ev(T0 + 1 * DAY), ev(T0 + 2 * DAY), ev(T0 + 40 * DAY)];
     const now = T0 + 50 * DAY;
     const s = computeStats(t, events, now, 60);
@@ -67,7 +67,7 @@ describe('stats', () => {
   });
 
   it('séries de jours et jour local', () => {
-    const t = tracker({ display_mode: 'frequency', polarity: 'good' });
+    const t = tile({ display_mode: 'frequency', polarity: 'good' });
     // 23:30 UTC = 00:30 in Paris: counts for the next day.
     const base = Date.parse('2026-03-01T23:30:00Z');
     const events = [ev(base), ev(base + DAY), ev(base + 2 * DAY), ev(base + 5 * DAY)];
@@ -80,7 +80,7 @@ describe('stats', () => {
 
   it('objectifs : max par semaine, série de semaines tenues', () => {
     const created = Date.parse('2026-11-02T08:00:00Z'); // lundi
-    const t = tracker({
+    const t = tile({
       created_at: new Date(created).toISOString(),
       goal_kind: 'max',
       goal_count: 2,
@@ -107,7 +107,7 @@ describe('stats', () => {
 describe('goal lapsed', () => {
   it('flags an « at least » goal missed in the last finished period', () => {
     const created = Date.parse('2026-11-20T08:00:00Z');
-    const t = tracker({
+    const t = tile({
       polarity: 'good',
       created_at: new Date(created).toISOString(),
       goal_kind: 'min',
@@ -130,7 +130,7 @@ describe('périodes affichées', () => {
     const { periodSeries } = await import('./stats');
     const ev = (iso: string) => ({
       id: iso,
-      tracker_id: 't',
+      tile_id: 't',
       occurred_at: iso,
       tz_offset: 0,
       measures: {},
@@ -168,7 +168,7 @@ describe('périodes affichées', () => {
     const { periodSeries } = await import('./stats');
     const ev = (iso: string) => ({
       id: iso,
-      tracker_id: 't',
+      tile_id: 't',
       occurred_at: iso,
       tz_offset: 0,
       measures: {},
@@ -197,7 +197,7 @@ describe('périodes affichées', () => {
     const { leadPeriods, periodSeries } = await import('./stats');
     const ev = (iso: string) => ({
       id: iso,
-      tracker_id: 't',
+      tile_id: 't',
       occurred_at: iso,
       tz_offset: 0,
       measures: {},
@@ -225,7 +225,7 @@ describe('mesures par période', () => {
     const { measureSeries, eventsInRange, fieldSummaries } = await import('./stats');
     const ev = (iso: string, sys: number, dia: number) => ({
       id: iso,
-      tracker_id: 't',
+      tile_id: 't',
       occurred_at: iso,
       tz_offset: 0,
       measures: { sys, dia },
@@ -245,7 +245,7 @@ describe('mesures par période', () => {
     const inRange = eventsInRange(events as never, 'month', '2026-10', '2026-11');
     expect(inRange).toHaveLength(1);
     const [dia] = fieldSummaries(
-      [{ id: 'dia', tracker_id: 't', name: 'Dia', unit: null, sort_order: 0 }] as never,
+      [{ id: 'dia', tile_id: 't', name: 'Dia', unit: null, sort_order: 0 }] as never,
       inRange,
     );
     expect(dia.average).toBe(76);
@@ -254,7 +254,7 @@ describe('mesures par période', () => {
 
 describe('trophées', () => {
   it("jamais pour une occurrence d'un mauvais compteur", () => {
-    const t = tracker();
+    const t = tile();
     const s = computeStats(t, [ev(T0 + 3_600_000)], T0 + 7_200_000, 60);
     const a = achievements(t, s, null);
     expect(a.some((x) => x.kind === 'count' || x.kind === 'streak')).toBe(false);
@@ -262,18 +262,18 @@ describe('trophées', () => {
   });
 
   it('désactivés par défaut pour un compteur neutre, activables', () => {
-    const t = tracker({ polarity: 'neutral', display_mode: 'frequency' });
+    const t = tile({ polarity: 'neutral', display_mode: 'frequency' });
     const s = computeStats(t, [ev(T0 + DAY)], T0 + 2 * DAY, 60);
     expect(achievements(t, s, null)).toEqual([]);
     expect(achievements({ ...t, achievements: 1 }, s, null).length).toBe(0);
-    const good = tracker({ polarity: 'good', display_mode: 'frequency' });
+    const good = tile({ polarity: 'good', display_mode: 'frequency' });
     expect(achievements(good, s, null).length).toBeGreaterThan(0);
     expect(achievements({ ...good, achievements: 0 }, s, null)).toEqual([]);
   });
 
   it('no « days without » trophy for a habit to keep up (meditating 1 per day)', () => {
     // Shown as « time since », a good habit used to unlock « 3 days without » after 3 days skipped.
-    const meditate = tracker({
+    const meditate = tile({
       polarity: 'good',
       display_mode: 'abstinence',
       goal_kind: 'min',

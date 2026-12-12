@@ -4,7 +4,7 @@
   import { showsLogButton } from '../../lib/domain/logbutton';
   import { go } from '../../lib/router.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import type { TrackerView } from '../../lib/state.svelte';
+  import type { TileView } from '../../lib/state.svelte';
   import type { LifeEvent } from '../../lib/types';
 
   let {
@@ -12,11 +12,11 @@
     now,
     onlog,
   }: {
-    view: TrackerView;
+    view: TileView;
     now: number;
-    onlog: (v: TrackerView, mode?: 'done' | 'plan' | 'stop', event?: LifeEvent) => void;
+    onlog: (v: TileView, mode?: 'done' | 'plan' | 'stop', event?: LifeEvent) => void;
   } = $props();
-  const tr = $derived(view.tracker);
+  const tr = $derived(view.tile);
   const fig = $derived(figureOf(view, view.display, now, 'small'));
   /** Fed only by external data, or the +1 button is switched off: nothing to press. */
   const readOnly = $derived(!showsLogButton(tr));
