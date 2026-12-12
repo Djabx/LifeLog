@@ -197,13 +197,6 @@ pub fn router(state: AppState) -> Router {
         .route("/forges/{id}/sync", post(forges::routes::sync_now))
         .route("/forges/{id}/reimport", post(forges::routes::reimport))
         .route(
-            "/lichess",
-            get(lichess::routes::get)
-                .put(lichess::routes::put)
-                .delete(lichess::routes::remove),
-        )
-        .route("/lichess/sync", post(lichess::routes::sync_now))
-        .route(
             "/connectors/{id}/accounts",
             get(accounts::accounts).post(accounts::add_account),
         )

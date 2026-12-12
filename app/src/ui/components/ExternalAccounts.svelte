@@ -17,7 +17,6 @@
   import ForgeAccountForm from './ForgeAccountForm.svelte';
   import { calName, caldavName, type CaldavAccount, type RemoteCalendar } from '@connectors/calendar/app/caldav';
   import CaldavAccountForm from '@connectors/calendar/app/CaldavAccountForm.svelte';
-  import LichessServer from '@connectors/lichess/app/LichessServer.svelte';
   import LichessPanel from '@connectors/lichess/app/LichessPanel.svelte';
   import { readAccount } from '@connectors/lichess/app/account';
   import { sync } from '../../lib/sync/sync.svelte';
@@ -54,8 +53,6 @@
       last_sync_at?: string | null;
     }[]
   >([]);
-  /** Whether the server reads a Lichess account (it is a row of the same list). */
-  let lichessHas = $state(false);
   /** `conn:<id>`: a connector that is described by its manifest alone (Steam…). */
   let adding = $state<'pick' | 'forge' | 'caldav' | 'lichess' | `conn:${string}` | null>(null);
   const connectors = accountConnectors();
@@ -250,9 +247,8 @@
       </SourceRow>
     {/each}
     <ConnectorAccounts reload={connectorsStamp} bind:count={connectorCount} />
-    <LichessServer start={adding === 'lichess'} ondone={() => (adding = null)} bind:has={lichessHas} />
   </ul>
-  {#if !accounts.length && !calAccounts.length && !lichessHas && !connectorCount && !adding}
+  {#if !accounts.length && !calAccounts.length && !connectorCount && !adding}
     <p class="small muted">{t('forge.overview.none')}</p>
   {/if}
 {:else if soloLichess || adding === 'lichess'}
@@ -299,13 +295,11 @@
         </button>
       {/each}
     {/if}
-    <button class="opt" onclick={() => (adding = 'lichess')}>
-      ♟️ <span>
-        <b>{t('lichess.title')}</b><small>
-          {server ? t('accounts.kind.lichess.server') : t('accounts.kind.lichess.solo')}
-        </small>
-      </span>
-    </button>
+    {#if !server}
+      <button class="opt" onclick={() => (adding = 'lichess')}>
+        ♟️ <span><b>{t('lichess.title')}</b><small>{t('accounts.kind.lichess.solo')}</small></span>
+      </button>
+    {/if}
     <button class="btn small" onclick={() => (adding = null)}>{t('common.cancel')}</button>
   </div>
 {:else if adding === null && (server || !soloLichess)}

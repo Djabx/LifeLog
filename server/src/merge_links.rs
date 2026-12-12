@@ -34,9 +34,9 @@ pub struct MergedLinks {
 /// A link that moved from a tile to the kept one.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Move {
-    /// `connector_link`, `forge_link`, `calendar_feed` or `lichess_account`.
+    /// `connector_link`, `forge_link` or `calendar_feed`.
     pub table: String,
-    /// The column that holds the tile (`tile_id`, or one of the two of a Lichess account).
+    /// The column that holds the tile.
     pub col: String,
     pub id: String,
     /// The tile it fed before.
@@ -47,7 +47,6 @@ pub struct Move {
 fn column_of(table: &str) -> Option<&'static [&'static str]> {
     match table {
         "connector_link" | "forge_link" | "calendar_feed" => Some(&["tile_id"]),
-        "lichess_account" => Some(&["games_tile", "puzzles_tile"]),
         _ => None,
     }
 }
@@ -186,33 +185,6 @@ impl Db {
                     out.moves.push(Move {
                         table: table.into(),
                         col: "tile_id".into(),
-                        id,
-                        from: src.clone(),
-                    });
-                }
-            }
-            for col in ["games_tile", "puzzles_tile"] {
-                let ids = sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "SELECT id FROM lichess_account WHERE user_id = $1 AND {col} = $2"
-                )))
-                .bind(user_id)
-                .bind(src)
-                .fetch_all(&mut *tx)
-                .await?;
-                for r in ids {
-                    let id: String = r.get("id");
-                    sqlx::query(sqlx::AssertSqlSafe(format!(
-                        "UPDATE lichess_account SET {col} = $1 WHERE user_id = $2 AND id = $3"
-                    )))
-                    .bind(target)
-                    .bind(user_id)
-                    .bind(&id)
-                    .execute(&mut *tx)
-                    .await?;
-                    out.moved += 1;
-                    out.moves.push(Move {
-                        table: "lichess_account".into(),
-                        col: col.into(),
                         id,
                         from: src.clone(),
                     });

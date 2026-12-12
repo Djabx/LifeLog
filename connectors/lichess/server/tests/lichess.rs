@@ -1,4 +1,5 @@
 //! The Lichess account read over HTTPS from a fake Lichess: games, puzzles, the token, no duplicates.
+//! An account and one link per stream (games, puzzles), through the generic connector routes.
 
 #[path = "../../../../server/tests/common/mod.rs"]
 mod common;
@@ -84,12 +85,24 @@ async fn setup() -> (Server, Seen, lifelog_server::AppState, Client) {
     (server, seen, state, c)
 }
 
+const ACCOUNTS: &str = "/api/v1/connectors/lichess/accounts";
+const LINKS: &str = "/api/v1/connectors/lichess/links";
+
+async fn account(c: &Client) -> Value {
+    let (_, v, _) = c.req("GET", ACCOUNTS, None, None).await;
+    v["accounts"][0].clone()
+}
+
 async fn settled(c: &Client) -> Value {
     for _ in 0..200 {
-        let (_, v, _) = c.req("GET", "/api/v1/lichess", None, None).await;
-        let a = &v["account"];
-        if a["syncing"] == false && !a["last_sync_at"].is_null() {
-            return a.clone();
+        let a = account(c).await;
+        let links = a["links"].as_array().map_or(0, Vec::len);
+        // A reading that started before the last link was added does not count.
+        if a["syncing"] == false
+            && !a["last_sync_at"].is_null()
+            && (a["stats"]["links"] == links || !a["last_error"].is_null())
+        {
+            return a;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -110,32 +123,58 @@ async fn events(c: &Client, tile: &str) -> Vec<Value> {
 }
 
 fn body(server: &Server, extra: Value) -> Value {
-    let mut b = json!({ "username": "alex", "url": server.url("lichess.example.org", ""), "games_tile": "games", "lang": "fr" });
+    let mut b =
+        json!({ "username": "alex", "url": server.url("lichess.example.org", ""), "lang": "fr" });
     for (k, v) in extra.as_object().unwrap() {
         b[k] = v.clone();
     }
     b
 }
 
-#[tokio::test]
-async fn games_and_puzzles_become_entries_with_their_rates() {
-    let (server, seen, _state, c) = setup().await;
+/// Adds the account (its form) and returns its id; nothing feeds a tile until a stream is linked.
+async fn add(c: &Client, server: &Server, extra: Value) -> (StatusCode, Value) {
     let (s, v, _) = c
-        .req(
-            "PUT",
-            "/api/v1/lichess",
-            Some(body(
-                &server,
-                json!({ "puzzles_tile": "puzzles", "token": " lip_secret " }),
-            )),
-            None,
-        )
+        .req("POST", ACCOUNTS, Some(body(server, extra)), None)
         .await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v["account"]["has_token"], true);
+    (s, v)
+}
+
+async fn link(c: &Client, account: &str, tile: &str, what: &str) -> StatusCode {
+    c.req(
+        "POST",
+        LINKS,
+        Some(json!({ "account_id": account, "tile_id": tile, "settings": { "what": what } })),
+        None,
+    )
+    .await
+    .0
+}
+
+/// An account with its games linked to the `games` tile.
+async fn with_games(server: &Server, c: &Client, extra: Value) -> String {
+    let (s, v) = add(c, server, extra).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let id = v["account"]["id"].as_str().unwrap().to_string();
+    assert_eq!(link(c, &id, "games", "games").await, StatusCode::CREATED);
+    id
+}
+
+#[tokio::test]
+async fn games_and_puzzles_become_events_with_their_rates() {
+    let (server, seen, _state, c) = setup().await;
+    let (s, v) = add(&c, &server, json!({ "token": " lip_secret " })).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v["account"]["name"], "alex");
+    assert_eq!(v["account"]["stored"], json!(["token"]));
     assert!(
-        v["account"].get("secret").is_none(),
+        !v["account"].to_string().contains("lip_secret"),
         "the token stays on the server"
+    );
+    let id = v["account"]["id"].as_str().unwrap().to_string();
+    assert_eq!(link(&c, &id, "games", "games").await, StatusCode::CREATED);
+    assert_eq!(
+        link(&c, &id, "puzzles", "puzzles").await,
+        StatusCode::CREATED
     );
     let acc = settled(&c).await;
     assert_eq!(acc["last_error"], Value::Null);
@@ -165,7 +204,7 @@ async fn games_and_puzzles_become_entries_with_their_rates() {
         .as_str()
         .unwrap()
         .starts_with("Résolu · Problème p1"));
-    // Games are asked without a token, puzzles with it.
+    // The token goes with every request when there is one.
     let seen = seen.lock().unwrap();
     assert!(seen
         .iter()
@@ -177,16 +216,12 @@ async fn games_and_puzzles_become_entries_with_their_rates() {
 #[tokio::test]
 async fn reading_again_adds_nothing_and_only_asks_for_what_is_new() {
     let (server, seen, _state, c) = setup().await;
-    c.req(
-        "PUT",
-        "/api/v1/lichess",
-        Some(body(&server, json!({}))),
-        None,
-    )
-    .await;
+    let id = with_games(&server, &c, json!({})).await;
     settled(&c).await;
     let before = events(&c, "games").await.len();
-    let (s, ..) = c.req("POST", "/api/v1/lichess/sync", None, None).await;
+    let (s, ..) = c
+        .req("POST", &format!("{ACCOUNTS}/{id}/sync"), None, None)
+        .await;
     assert_eq!(s, StatusCode::ACCEPTED);
     for _ in 0..200 {
         if seen.lock().unwrap().len() >= 2 {
@@ -204,15 +239,9 @@ async fn reading_again_adds_nothing_and_only_asks_for_what_is_new() {
 }
 
 #[tokio::test]
-async fn a_trashed_or_erased_entry_does_not_come_back() {
+async fn a_trashed_or_erased_event_does_not_come_back() {
     let (server, _seen, _state, c) = setup().await;
-    c.req(
-        "PUT",
-        "/api/v1/lichess",
-        Some(body(&server, json!({}))),
-        None,
-    )
-    .await;
+    let id = with_games(&server, &c, json!({})).await;
     settled(&c).await;
     let games = events(&c, "games").await;
     let (trashed, erased) = (
@@ -223,7 +252,8 @@ async fn a_trashed_or_erased_entry_does_not_come_back() {
     gone["deleted_at"] = json!("2026-12-08T10:00:00.000Z");
     gone["updated_at"] = json!("1999999999999-0000-dev1");
     c.req("POST", "/api/v1/changes", Some(json!({ "changes": { "event": [gone], "purge": [{ "tbl": "event", "id": erased, "updated_at": "1999999999999-0000-dev1", "device_id": "dev1" }] } })), None).await;
-    c.req("POST", "/api/v1/lichess/sync", None, None).await;
+    c.req("POST", &format!("{ACCOUNTS}/{id}/sync"), None, None)
+        .await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     let acc = settled(&c).await;
     assert_eq!(acc["stats"]["added"], 0);
@@ -238,51 +268,56 @@ async fn a_trashed_or_erased_entry_does_not_come_back() {
 #[tokio::test]
 async fn mistakes_are_said() {
     let (server, _seen, _state, c) = setup().await;
-    let put = |b: Value| {
+    let post = |b: Value| {
         let c = &c;
-        async move { c.req("PUT", "/api/v1/lichess", Some(b), None).await.0 }
+        async move { c.req("POST", ACCOUNTS, Some(b), None).await.0 }
     };
     assert_eq!(
-        put(body(&server, json!({ "username": "a b!" }))).await,
+        post(body(&server, json!({ "username": "a b!" }))).await,
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
-        put(body(&server, json!({ "url": "http://localhost" }))).await,
+        post(body(&server, json!({ "url": "http://localhost" }))).await,
         StatusCode::BAD_REQUEST
     );
+    let (s, v) = add(&c, &server, json!({})).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let id = v["account"]["id"].as_str().unwrap();
     assert_eq!(
-        put(body(&server, json!({ "games_tile": "nope" }))).await,
-        StatusCode::BAD_REQUEST
-    );
-    assert_eq!(
-        put(body(
-            &server,
-            json!({ "games_tile": "", "puzzles_tile": "" })
-        ))
-        .await,
-        StatusCode::BAD_REQUEST
-    );
-    assert_eq!(
-        put(body(&server, json!({ "puzzles_tile": "puzzles" }))).await,
+        link(&c, id, "nope", "games").await,
         StatusCode::BAD_REQUEST,
-        "puzzles need a token"
+        "an unknown tile"
     );
-    // An unknown name and a refused token are shown on the account.
-    put(body(&server, json!({ "username": "ghost" }))).await;
-    // The failure carries a code the app translates, and its French text.
+    // Puzzles without a token are said when they are read.
+    assert_eq!(
+        link(&c, id, "puzzles", "puzzles").await,
+        StatusCode::CREATED
+    );
+    let e: Value = serde_json::from_str(settled(&c).await["last_error"].as_str().unwrap()).unwrap();
+    assert_eq!(e["code"], "lichess.puzzles_need_token");
+}
+
+#[tokio::test]
+async fn an_unknown_name_and_a_refused_token_are_shown_on_the_account() {
+    let (server, _seen, _state, c) = setup().await;
+    with_games(&server, &c, json!({ "username": "ghost" })).await;
+    // The failure carries a code the app translates, and its text.
     let e: Value = serde_json::from_str(settled(&c).await["last_error"].as_str().unwrap()).unwrap();
     assert_eq!(e["code"], "lichess.unknown_user");
-    assert!(e["text"].as_str().unwrap().contains("nom d'utilisateur"));
-    put(body(
-        &server,
-        json!({ "puzzles_tile": "puzzles", "token": "wrong" }),
-    ))
-    .await;
+    let (s, v) = add(&c, &server, json!({ "token": "wrong" })).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let id = v["account"]["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        link(&c, &id, "puzzles", "puzzles").await,
+        StatusCode::CREATED
+    );
     for _ in 0..100 {
-        let (_, v, _) = c.req("GET", "/api/v1/lichess", None, None).await;
-        if v["account"]["last_error"]
+        let (_, v, _) = c.req("GET", ACCOUNTS, None, None).await;
+        let accounts = v["accounts"].as_array().unwrap();
+        let mine = accounts.iter().find(|a| a["id"] == id.as_str()).unwrap();
+        if mine["last_error"]
             .as_str()
-            .is_some_and(|e| e.contains("jeton"))
+            .is_some_and(|e| e.contains("lichess.token_refused"))
         {
             return;
         }
@@ -293,63 +328,47 @@ async fn mistakes_are_said() {
 
 #[tokio::test]
 async fn the_account_can_be_forgotten_and_needs_a_session() {
-    let (server, _seen, state, c) = setup().await;
-    c.req(
-        "PUT",
-        "/api/v1/lichess",
-        Some(body(&server, json!({}))),
-        None,
-    )
-    .await;
+    let (server, _seen, _state, c) = setup().await;
+    let id = with_games(&server, &c, json!({})).await;
     settled(&c).await;
-    let (s, ..) = c.req("DELETE", "/api/v1/lichess", None, None).await;
+    let (s, ..) = c
+        .req("DELETE", &format!("{ACCOUNTS}/{id}"), None, None)
+        .await;
     assert_eq!(s, StatusCode::NO_CONTENT);
-    let (_, v, _) = c.req("GET", "/api/v1/lichess", None, None).await;
-    assert_eq!(v["account"], Value::Null);
+    assert_eq!(account(&c).await, Value::Null);
     assert_eq!(
-        c.req("DELETE", "/api/v1/lichess", None, None).await.0,
+        c.req("DELETE", &format!("{ACCOUNTS}/{id}"), None, None)
+            .await
+            .0,
         StatusCode::NOT_FOUND
     );
-    assert_eq!(events(&c, "games").await.len(), 3, "the entries stay");
+    assert_eq!(events(&c, "games").await.len(), 3, "the events stay");
     let anon = Client {
         app: c.app.clone(),
         cookie: None,
     };
     assert_eq!(
-        anon.req("GET", "/api/v1/lichess", None, None).await.0,
+        anon.req("GET", ACCOUNTS, None, None).await.0,
         StatusCode::UNAUTHORIZED
     );
-    drop(state);
 }
 
 #[tokio::test]
-async fn deleting_a_tile_unlinks_it_from_the_account() {
+async fn erasing_a_tile_for_good_unlinks_it_from_the_account() {
     let (server, _seen, _state, c) = setup().await;
-    c.req(
-        "PUT",
-        "/api/v1/lichess",
-        Some(body(&server, json!({}))),
-        None,
-    )
-    .await;
+    with_games(&server, &c, json!({})).await;
     settled(&c).await;
     let mut gone = tile("games", "Games", "1999999999999-0000-dev1");
     gone["deleted_at"] = json!("2026-12-08T10:00:00.000Z");
     c.req("POST", "/api/v1/changes", Some(json!({ "changes": { "tile": [gone], "purge": [{ "tbl": "tile", "id": "games", "updated_at": "1999999999999-0000-dev1", "device_id": "dev1" }] } })), None).await;
-    let (_, v, _) = c.req("GET", "/api/v1/lichess", None, None).await;
-    assert_eq!(v["account"]["games_tile"], Value::Null);
+    let (_, v, _) = c.req("GET", LINKS, None, None).await;
+    assert_eq!(v["links"].as_array().unwrap().len(), 0);
 }
 
 #[tokio::test]
 async fn a_long_history_is_read_oldest_first_in_batches() {
     let (server, seen, _state, c) = setup().await;
-    c.req(
-        "PUT",
-        "/api/v1/lichess",
-        Some(body(&server, json!({ "username": "many" }))),
-        None,
-    )
-    .await;
+    with_games(&server, &c, json!({ "username": "many" })).await;
     let acc = settled(&c).await;
     assert_eq!(acc["last_error"], Value::Null);
     assert_eq!(acc["stats"]["games"], 1200);
@@ -366,27 +385,27 @@ async fn a_long_history_is_read_oldest_first_in_batches() {
 #[tokio::test]
 async fn blank_lines_do_not_end_the_reading_and_an_empty_reading_keeps_the_cursor() {
     let (server, _seen, state, c) = setup().await;
-    c.req(
-        "PUT",
-        "/api/v1/lichess",
-        Some(body(&server, json!({ "username": "blank" }))),
-        None,
-    )
-    .await;
+    let id = with_games(&server, &c, json!({ "username": "blank" })).await;
     let acc = settled(&c).await;
     assert_eq!(
         acc["stats"]["added"], 1,
         "a game after 1200 blank lines is still read"
     );
-    let cursor = |state: &lifelog_server::AppState| {
-        let state = state.clone();
-        async move { state.db.all_lichess_accounts().await.unwrap()[0].games_since }
+    let cursor = |state: &lifelog_server::AppState, id: &str| {
+        let (state, id) = (state.clone(), id.to_string());
+        async move {
+            state.db.connector_links_of(&id).await.unwrap()[0]
+                .state
+                .get("since")
+                .and_then(Value::as_i64)
+        }
     };
-    let first = cursor(&state).await;
+    let first = cursor(&state, &id).await;
     assert_eq!(first, Some(1_795_000_000_000 - 86_400_000));
     // Nothing is new (the fake answers the same game): reading again does not push the cursor back.
-    c.req("POST", "/api/v1/lichess/sync", None, None).await;
+    c.req("POST", &format!("{ACCOUNTS}/{id}/sync"), None, None)
+        .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     settled(&c).await;
-    assert_eq!(cursor(&state).await, first);
+    assert_eq!(cursor(&state, &id).await, first);
 }

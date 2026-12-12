@@ -1,6 +1,6 @@
-//! The Lichess account of a user: games and puzzles become entries of two tiles.
+//! The Lichess account of a user: a link per stream (games, puzzles) feeds a tile.
 //!
-//! The server reads the account every [`INTERVAL`]: public games need no token, puzzles need a
+//! The server reads the account on the schedule of its manifest: public games need no token, puzzles need a
 //! personal token with the read-only `puzzle:read` scope, sealed with the server key like the
 //! forge tokens. An entry's id comes from the tile and the game (or the puzzle and the moment
 //! it was played), with the same recipe as the app's own reading (`app/src/lib/io/lichess.ts`),
@@ -11,45 +11,23 @@
 //! win, 50 for a draw, 0 for a loss. The next ones follow the order of the tile's fields:
 //! rating change (puzzle rating), accuracy, length.
 
-pub mod routes;
-
-use crate::connector::{self, Live, NewEvent};
-use crate::db::{now, Db, Row};
+use crate::accounts::{Account, Checked, Link, Reader};
+use crate::connector::{self, NewEvent};
+use crate::db::Row;
 use crate::error::{coded, Coded};
 use crate::iso;
 use crate::AppState;
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use chrono::{Offset, TimeZone, Utc};
 use serde::Serialize;
-use serde_json::{json, Value};
-use sqlx::Row as _;
+use serde_json::{json, Map, Value};
 use std::time::Duration;
 
-/// How often the server reads the account.
-pub const INTERVAL: Duration = Duration::from_secs(30 * 60);
+/// The id of the connector in its manifest.
+pub const ID: &str = "lichess";
 pub const DEFAULT_URL: &str = "https://lichess.org";
-/// A day back from the newest entry read: a game that was still running gets its result.
+/// A day back from the newest event read: a game that was still running gets its result.
 pub const OVERLAP_MS: i64 = 86_400_000;
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Account {
-    pub id: String,
-    pub user_id: String,
-    pub username: String,
-    pub base_url: String,
-    #[serde(skip)]
-    pub secret: String,
-    pub games_tile: Option<String>,
-    pub puzzles_tile: Option<String>,
-    pub lang: String,
-    #[serde(skip)]
-    pub games_since: Option<i64>,
-    #[serde(skip)]
-    pub puzzles_since: Option<i64>,
-    pub last_sync_at: Option<String>,
-    pub last_error: Option<String>,
-    pub stats: Option<Value>,
-}
 
 /// Id of the entry made from a game or a puzzle attempt (the app's `lichessEventId`).
 pub fn event_id(tile_id: &str, kind: &str, uid: &str) -> String {
@@ -58,6 +36,8 @@ pub fn event_id(tile_id: &str, kind: &str, uid: &str) -> String {
 
 #[derive(Debug, Default, Clone, Copy, Serialize)]
 pub struct Stats {
+    /// How many links the reading went through.
+    pub links: u32,
     pub games: u32,
     pub puzzles: u32,
     pub added: u32,
@@ -225,7 +205,8 @@ fn note_of(i: &Item, lang: &str) -> String {
 
 fn event_row(
     state: &AppState,
-    acc: &Account,
+    lang: &str,
+    username: &str,
     tile: &str,
     fields: &[String],
     i: &Item,
@@ -263,11 +244,11 @@ fn event_row(
             json!(Value::Object(measures).to_string())
         },
     );
-    row.insert("note".into(), json!(note_of(i, &acc.lang)));
+    row.insert("note".into(), json!(note_of(i, lang)));
     row.insert("ended_at".into(), Value::Null);
     row.insert(
         "source".into(),
-        json!(json!({ "lichess": i.kind, "uid": i.uid, "user": acc.username }).to_string()),
+        json!(json!({ "lichess": i.kind, "uid": i.uid, "user": username }).to_string()),
     );
     row.insert("created_at".into(), json!(now_s));
     row.insert("updated_at".into(), json!(state.hlc.now()));
@@ -404,13 +385,39 @@ impl Lines {
 /// Lines read per round: each is added and remembered before the next.
 const BATCH: usize = 500;
 
+/// The parts of an account the readings need.
+struct Who {
+    username: String,
+    base_url: String,
+    lang: String,
+    token: Option<String>,
+}
+
+fn who(account: &Account, secrets: &Map<String, Value>) -> Who {
+    let text = |k: &str| account.settings.get(k).and_then(Value::as_str).unwrap_or("");
+    Who {
+        username: text("username").to_string(),
+        base_url: match text("url") {
+            "" => DEFAULT_URL.to_string(),
+            u => u.to_string(),
+        },
+        lang: if text("lang").starts_with("fr") { "fr" } else { "en" }.to_string(),
+        token: secrets
+            .get("token")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(String::from),
+    }
+}
+
 fn endpoint(
-    acc: &Account,
+    who: &Who,
     path: &str,
     since: Option<i64>,
     extra: &[(&str, &str)],
 ) -> Result<url::Url> {
-    let mut u = url::Url::parse(acc.base_url.trim_end_matches('/'))?;
+    let mut u = url::Url::parse(who.base_url.trim_end_matches('/'))?;
     u.set_path(path);
     {
         let mut q = u.query_pairs_mut();
@@ -424,50 +431,59 @@ fn endpoint(
     Ok(u)
 }
 
-/// Adds the entries of `items` that are not there yet, and returns (added, erased).
+/// Adds the events of `items` that are not there yet, and returns (added, erased).
 async fn add(
     state: &AppState,
-    acc: &Account,
+    account: &Account,
+    who: &Who,
     tile: &str,
     items: &[Item],
     notify: bool,
 ) -> Result<(u32, u32)> {
-    let fields = state.db.lichess_fields(&acc.user_id, tile).await?;
+    let fields = state.db.tile_field_ids(&account.user_id, tile).await?;
     let now_s = iso(Utc::now());
-    let entries = items
+    let events = items
         .iter()
         .map(|i| NewEvent {
             id: event_id(tile, i.kind, &i.uid),
-            row: event_row(state, acc, tile, &fields, i, &now_s),
+            row: event_row(state, &who.lang, &who.username, tile, &fields, i, &now_s),
         })
         .collect();
-    connector::append(state, &acc.user_id, tile, entries, notify).await
+    connector::append(state, &account.user_id, tile, events, notify).await
 }
 
-/// One reading: new games, then new puzzles. Returns the figures and the cursors to keep.
-/// Games come oldest first and the cursor moves after every batch, so a reading that stops
-/// half way (a timeout, a restart) picks up where it was.
-async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Option<i64>)> {
-    let notify = acc.last_sync_at.is_some();
-    let token = if acc.secret.is_empty() {
-        None
+/// Where the next reading of a link starts (ms since the epoch).
+fn since_of(link: &Link) -> Option<i64> {
+    link.state.get("since").and_then(Value::as_i64)
+}
+
+async fn keep_since(state: &AppState, link: &Link, since: i64) -> Result<()> {
+    state
+        .db
+        .set_connector_link_state(&link.id, &json!({ "since": since }))
+        .await
+}
+
+/// One reading of a link: the new games, or the new puzzle attempts. Games come oldest first and
+/// the cursor moves after every batch, so a reading that stops half way (a timeout, a restart)
+/// picks up where it was.
+async fn read_link(
+    state: &AppState,
+    account: &Account,
+    who: &Who,
+    link: &Link,
+    stats: &mut Stats,
+) -> Result<()> {
+    let notify = account.last_sync_at.is_some();
+    let tile = link.tile_id.as_str();
+    let since = since_of(link);
+    let puzzles = link.settings.get("what").and_then(Value::as_str) == Some("puzzles");
+    let (path, extra): (String, Vec<(&str, &str)>) = if puzzles {
+        ("/api/puzzle/activity".into(), vec![])
     } else {
-        Some(state.secrets()?.open(&acc.secret)?)
-    };
-    let mut stats = Stats::default();
-    let (mut games_since, mut puzzles_since) = (acc.games_since, acc.puzzles_since);
-    if let Some(tr) = acc.games_tile.as_deref() {
-        if !state.db.tile_exists(&acc.user_id, tr).await? {
-            return Err(coded(
-                "lichess.games_tile_gone",
-                "the games tile no longer exists",
-            ));
-        }
-        let url = endpoint(
-            acc,
-            &format!("/api/games/user/{}", acc.username),
-            acc.games_since,
-            &[
+        (
+            format!("/api/games/user/{}", who.username),
+            vec![
                 ("sort", "dateAsc"),
                 ("opening", "true"),
                 ("accuracy", "true"),
@@ -475,287 +491,130 @@ async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Op
                 ("clocks", "false"),
                 ("evals", "false"),
             ],
-        )?;
-        let mut lines = Lines::open(state, url, token.as_deref()).await?;
-        let mut newest: Option<i64> = None;
-        // A batch can be only blank lines: the end is the end of the stream, not an empty batch.
-        while !lines.finished() {
-            let games = lines.next_batch(BATCH).await?;
-            let items: Vec<Item> = games
-                .iter()
-                .filter_map(|g| game_item(g, &acc.username))
-                .collect();
-            stats.games += items.len() as u32;
-            let (added, erased) = add(state, acc, tr, &items, notify).await?;
-            stats.added += added;
-            stats.erased += erased;
-            newest = games
-                .iter()
-                .filter_map(|g| g["createdAt"].as_i64())
-                .chain(newest)
-                .max();
-            // Oldest first: what was read is behind this moment (a day back for a game still running).
-            if let Some(n) = newest {
-                state.db.lichess_set_since(&acc.id, n - OVERLAP_MS).await?;
-            }
-        }
-        // A game still running when read gets its result on the next reading.
-        games_since = newest.map(|n| n - OVERLAP_MS).or(acc.games_since);
-    }
-    if let (Some(tr), Some(token)) = (acc.puzzles_tile.as_deref(), token.as_deref()) {
-        if !state.db.tile_exists(&acc.user_id, tr).await? {
-            return Err(coded(
-                "lichess.puzzles_tile_gone",
-                "the puzzles tile no longer exists",
-            ));
-        }
-        let url = endpoint(acc, "/api/puzzle/activity", acc.puzzles_since, &[])?;
-        let mut lines = Lines::open(state, url, Some(token)).await?;
-        let mut newest: Option<i64> = None;
-        while !lines.finished() {
-            let acts = lines.next_batch(BATCH).await?;
-            let items: Vec<Item> = acts.iter().filter_map(puzzle_item).collect();
-            stats.puzzles += items.len() as u32;
-            let (added, erased) = add(state, acc, tr, &items, notify).await?;
-            stats.added += added;
-            stats.erased += erased;
-            newest = acts
-                .iter()
-                .filter_map(|a| a["date"].as_i64())
-                .chain(newest)
-                .max();
-        }
-        puzzles_since = newest.map(|n| n - OVERLAP_MS).or(acc.puzzles_since);
-    }
-    Ok((stats, games_since, puzzles_since))
-}
-
-/// Reads the account, unless a reading of it is already running (None then).
-pub async fn sync(state: &AppState, acc: &Account) -> Result<Option<Stats>> {
-    let Some(_guard) = state.engine.guard(ID, &acc.id) else {
-        return Ok(None);
-    };
-    let result = read(state, acc).await;
-    state.engine.record(ID, &acc.id, result.is_ok());
-    match &result {
-        Ok((stats, g, p)) => {
-            state
-                .db
-                .lichess_synced(&acc.id, None, Some(&json!(stats)), *g, *p)
-                .await?
-        }
-        Err(e) => {
-            tracing::warn!("lichess not read: {e:#}");
-            state
-                .db
-                // A failed reading keeps how far it got.
-                .lichess_synced(&acc.id, Some(&crate::error::describe(e)), None, None, None)
-                .await?;
-        }
-    }
-    result.map(|(s, _, _)| Some(s))
-}
-
-pub fn running(state: &AppState, id: &str) -> bool {
-    state.engine.running(ID, id)
-}
-
-/// The id of the connector in its manifest.
-pub(crate) const ID: &str = "lichess";
-
-/// Lichess, read every [`INTERVAL`] (see `connector::run`).
-pub struct Connector;
-
-impl Live for Connector {
-    fn id(&self) -> &'static str {
-        ID
-    }
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-    fn first_delay(&self) -> Duration {
-        Duration::from_secs(120)
-    }
-    async fn accounts(&self, state: &AppState) -> Result<Vec<String>> {
-        Ok(state
-            .db
-            .all_lichess_accounts()
-            .await?
-            .into_iter()
-            .map(|a| a.id)
-            .collect())
-    }
-    async fn owner(&self, state: &AppState, account: &str) -> Result<Option<String>> {
-        state.db.owner_of("lichess_account", account).await
-    }
-    async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
-        let Some(acc) = state.db.lichess_account_by_id(account).await? else {
-            return Ok(());
-        };
-        self::sync(state, &acc).await.map(|_| ())
-    }
-}
-
-const COLUMNS: &str = "id, user_id, username, base_url, secret, games_tile, puzzles_tile, lang, games_since, puzzles_since, last_sync_at, last_error, stats";
-
-fn account_from(r: &sqlx::any::AnyRow) -> Result<Account> {
-    Ok(Account {
-        id: r.try_get("id")?,
-        user_id: r.try_get("user_id")?,
-        username: r.try_get("username")?,
-        base_url: r.try_get("base_url")?,
-        secret: r.try_get("secret")?,
-        games_tile: r.try_get("games_tile")?,
-        puzzles_tile: r.try_get("puzzles_tile")?,
-        lang: r.try_get("lang")?,
-        games_since: r.try_get("games_since")?,
-        puzzles_since: r.try_get("puzzles_since")?,
-        last_sync_at: r.try_get("last_sync_at")?,
-        last_error: r.try_get("last_error")?,
-        stats: r
-            .try_get::<Option<String>, _>("stats")?
-            .and_then(|s| serde_json::from_str(&s).ok()),
-    })
-}
-
-/// What the app sets: the account and where games and puzzles go.
-pub struct NewAccount<'a> {
-    pub username: &'a str,
-    pub base_url: &'a str,
-    /// A new sealed token; None keeps the one there is.
-    pub sealed: Option<&'a str>,
-    pub games_tile: Option<&'a str>,
-    pub puzzles_tile: Option<&'a str>,
-    pub lang: &'a str,
-}
-
-impl Db {
-    pub async fn lichess_account_by_id(&self, id: &str) -> Result<Option<Account>> {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM lichess_account WHERE id = $1"
-        )))
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await?
-        .as_ref()
-        .map(account_from)
-        .transpose()
-    }
-
-    pub async fn lichess_account(&self, user_id: &str) -> Result<Option<Account>> {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM lichess_account WHERE user_id = $1"
-        )))
-        .bind(user_id)
-        .fetch_optional(&self.pool)
-        .await?
-        .as_ref()
-        .map(account_from)
-        .transpose()
-    }
-
-    pub async fn all_lichess_accounts(&self) -> Result<Vec<Account>> {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {COLUMNS} FROM lichess_account"
-        )))
-        .fetch_all(&self.pool)
-        .await?
-        .iter()
-        .map(account_from)
-        .collect()
-    }
-
-    /// Sets the account of a user (one per user). Another name starts the reading over.
-    pub async fn save_lichess_account(&self, user_id: &str, a: &NewAccount<'_>) -> Result<Account> {
-        match self.lichess_account(user_id).await? {
-            Some(old) => {
-                let restart = old.username != a.username || old.base_url != a.base_url;
-                sqlx::query("UPDATE lichess_account SET username = $1, base_url = $2, secret = $3, games_tile = $4, puzzles_tile = $5, lang = $6, games_since = $7, puzzles_since = $8 WHERE user_id = $9")
-                    .bind(a.username)
-                    .bind(a.base_url)
-                    .bind(a.sealed.unwrap_or(&old.secret))
-                    .bind(a.games_tile)
-                    .bind(a.puzzles_tile)
-                    .bind(a.lang)
-                    // A tile that changed is read from the start too.
-                    .bind(if restart || old.games_tile.as_deref() != a.games_tile { None } else { old.games_since })
-                    .bind(if restart || old.puzzles_tile.as_deref() != a.puzzles_tile { None } else { old.puzzles_since })
-                    .bind(user_id)
-                    .execute(&self.pool)
-                    .await?;
-            }
-            None => {
-                sqlx::query("INSERT INTO lichess_account (id, user_id, username, base_url, secret, games_tile, puzzles_tile, lang, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)")
-                    .bind(uuid::Uuid::now_v7().to_string())
-                    .bind(user_id)
-                    .bind(a.username)
-                    .bind(a.base_url)
-                    .bind(a.sealed.unwrap_or(""))
-                    .bind(a.games_tile)
-                    .bind(a.puzzles_tile)
-                    .bind(a.lang)
-                    .bind(now())
-                    .execute(&self.pool)
-                    .await?;
-            }
-        }
-        self.lichess_account(user_id)
-            .await?
-            .ok_or_else(|| anyhow!("lichess account not saved"))
-    }
-
-    /// Forgets the account (and its token). The entries stay.
-    pub async fn delete_lichess_account(&self, user_id: &str) -> Result<bool> {
-        Ok(
-            sqlx::query("DELETE FROM lichess_account WHERE user_id = $1")
-                .bind(user_id)
-                .execute(&self.pool)
-                .await?
-                .rows_affected()
-                > 0,
         )
+    };
+    if puzzles && who.token.is_none() {
+        return Err(coded(
+            "lichess.puzzles_need_token",
+            "the puzzles need a personal token",
+        ));
+    }
+    let url = endpoint(who, &path, since, &extra)?;
+    let mut lines = Lines::open(state, url, who.token.as_deref()).await?;
+    let mut newest: Option<i64> = None;
+    // A batch can be only blank lines: the end is the end of the stream, not an empty batch.
+    while !lines.finished() {
+        let batch = lines.next_batch(BATCH).await?;
+        let (items, dates): (Vec<Item>, Vec<i64>) = if puzzles {
+            (
+                batch.iter().filter_map(puzzle_item).collect(),
+                batch.iter().filter_map(|a| a["date"].as_i64()).collect(),
+            )
+        } else {
+            (
+                batch
+                    .iter()
+                    .filter_map(|g| game_item(g, &who.username))
+                    .collect(),
+                batch.iter().filter_map(|g| g["createdAt"].as_i64()).collect(),
+            )
+        };
+        if puzzles {
+            stats.puzzles += items.len() as u32;
+        } else {
+            stats.games += items.len() as u32;
+        }
+        let (added, erased) = add(state, account, who, tile, &items, notify).await?;
+        stats.added += added;
+        stats.erased += erased;
+        newest = dates.into_iter().chain(newest).max();
+        // Oldest first: what was read is behind this moment (a day back for a game still running).
+        if let (false, Some(n)) = (puzzles, newest) {
+            keep_since(state, link, n - OVERLAP_MS).await?;
+        }
+    }
+    if puzzles {
+        if let Some(n) = newest {
+            keep_since(state, link, n - OVERLAP_MS).await?;
+        }
+    }
+    Ok(())
+}
+
+fn valid_name(n: &str) -> bool {
+    (2..=30).contains(&n.len())
+        && n.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// The Lichess account, read through the generic accounts layer.
+pub struct Lichess;
+
+impl Reader for Lichess {
+    const ID: &'static str = ID;
+
+    async fn check(
+        _state: &AppState,
+        mut settings: Map<String, Value>,
+        _secrets: &Map<String, Value>,
+    ) -> Result<Checked> {
+        let username = settings
+            .get("username")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if !valid_name(&username) {
+            return Err(Coded::new("lichess.invalid_name", "invalid Lichess user name").into());
+        }
+        settings.insert("username".into(), json!(username));
+        let url = settings
+            .get("url")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if url.is_empty() {
+            settings.remove("url");
+        } else {
+            let checked = crate::calendar::fetch::check_url(&url)?;
+            settings.insert(
+                "url".into(),
+                json!(checked.as_str().trim_end_matches('/')),
+            );
+        }
+        Ok(Checked {
+            name: username,
+            settings,
+        })
     }
 
-    pub async fn lichess_synced(
-        &self,
-        id: &str,
-        error: Option<&str>,
-        stats: Option<&Value>,
-        games_since: Option<i64>,
-        puzzles_since: Option<i64>,
-    ) -> Result<()> {
-        sqlx::query("UPDATE lichess_account SET last_sync_at = $1, last_error = $2, stats = COALESCE($3, stats), games_since = COALESCE($4, games_since), puzzles_since = COALESCE($5, puzzles_since) WHERE id = $6")
-            .bind(now())
-            .bind(error)
-            .bind(stats.map(Value::to_string))
-            .bind(games_since)
-            .bind(puzzles_since)
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    /// Remembers how far the games were read, before the reading ends.
-    pub async fn lichess_set_since(&self, id: &str, games_since: i64) -> Result<()> {
-        sqlx::query("UPDATE lichess_account SET games_since = $1 WHERE id = $2")
-            .bind(games_since)
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    /// The ids of a tile's fields, in their order.
-    pub async fn lichess_fields(&self, user_id: &str, tile_id: &str) -> Result<Vec<String>> {
-        Ok(sqlx::query("SELECT id FROM tile_field WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL ORDER BY sort_order, id")
-            .bind(user_id)
-            .bind(tile_id)
-            .fetch_all(&self.pool)
-            .await?
-            .iter()
-            .map(|r| r.get::<String, _>("id"))
-            .collect())
+    async fn read(
+        state: &AppState,
+        account: &Account,
+        secrets: &Map<String, Value>,
+        links: &[Link],
+    ) -> Result<Value> {
+        let who = who(account, secrets);
+        let mut stats = Stats {
+            links: links.len() as u32,
+            ..Stats::default()
+        };
+        let mut failed = None;
+        for link in links {
+            // A tile that was deleted leaves a link with nothing to feed.
+            if !state.db.tile_exists(&account.user_id, &link.tile_id).await? {
+                continue;
+            }
+            // What was read is kept; the first failure is the one said, after the other links ran.
+            if let Err(e) = read_link(state, account, &who, link, &mut stats).await {
+                failed = failed.or(Some(e));
+            }
+        }
+        if let Some(e) = failed {
+            return Err(e);
+        }
+        Ok(json!(stats))
     }
 }
 

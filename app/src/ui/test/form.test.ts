@@ -394,7 +394,7 @@ describe('tile form', () => {
     await user.click(screen.getByRole('button', { name: '🚴 Strava' }));
     expect(screen.getByText(/Strava activities arrive from an export/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: '♟️ Lichess' }));
-    expect(screen.getByText(/Lichess games and puzzles are read from/)).toBeVisible();
+    expect(screen.getByRole('button', { name: '♟️ Lichess' })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('greys the source buttons nothing feeds, and Manual is the only one on', async () => {

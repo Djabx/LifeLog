@@ -106,9 +106,8 @@ fn schedules_match_the_code() {
         let code = match id.as_str() {
             "calendar" => Some(calendar::INTERVAL),
             "forge" => Some(forges::INTERVAL),
-            "lichess" => Some(lichess::INTERVAL),
             // Served by the generic accounts: the manifest is the only place.
-            "steam" => Some(lifelog_server::manifest::interval("steam")),
+            "steam" | "lichess" => Some(lifelog_server::manifest::interval(&id)),
             _ => None,
         };
         assert_eq!(minutes.map(|n| n * 60), code.map(|d| d.as_secs()), "{id}");

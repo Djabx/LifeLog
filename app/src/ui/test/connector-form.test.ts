@@ -18,11 +18,11 @@ const form: Form = {
       help_stored: 'lichess.server.tokenKept',
       link: { label: 'lichess.token.make', url: 'https://example.org/token' },
     },
-    { key: 'games', type: 'checkbox', label: 'lichess.server.games', icon: '♟️', default: true },
+    { key: 'games', type: 'checkbox', label: 'lichess.what.games', icon: '♟️', default: true },
     {
       key: 'puzzles',
       type: 'checkbox',
-      label: 'lichess.server.puzzles',
+      label: 'lichess.what.puzzles',
       needs: { field: 'token', message: 'lichess.needToken' },
     },
   ],
@@ -59,14 +59,14 @@ describe('ConnectorForm', () => {
     expect(valid()).toBe('invalid');
     await user.type(screen.getByLabelText('Lichess username'), 'alex');
     expect(valid()).toBe('valid');
-    await user.click(screen.getByRole('checkbox', { name: /Read my games/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Games/ }));
     expect(valid()).toBe('invalid');
   });
 
   it('wants a secret for a checkbox that needs it, unless the server already keeps it', async () => {
     const user = userEvent.setup();
     const first = setup({ username: 'alex', token: '', games: true, puzzles: false });
-    await user.click(screen.getByRole('checkbox', { name: /Read my puzzles/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Puzzles/ }));
     expect(screen.getByText('Add a token to read puzzles.')).toBeInTheDocument();
     expect(first.valid()).toBe('invalid');
     await user.type(screen.getByLabelText(/Personal token/), 'lip_x');

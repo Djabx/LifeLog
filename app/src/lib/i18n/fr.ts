@@ -538,7 +538,6 @@ export const fr = {
   'accounts.kind.caldav.help': 'iCloud, CalDAV',
   'accounts.kind.forge': 'GitHub, GitLab, Forgejo',
   'accounts.kind.forge.help': 'Vos commits',
-  'accounts.kind.lichess.server': 'Parties et problèmes, lus par le serveur',
   'accounts.kind.lichess.solo': 'Parties et problèmes, lus par cet appareil',
   'trace.origin': 'Trace GPS',
   'trace.title': 'Importer des traces GPS',
@@ -833,8 +832,6 @@ export const fr = {
   'sources.brought.none': "Rien n'est encore arrivé de cette source.",
   'sources.strava.none':
     'Les activités Strava arrivent par un export importé sur le serveur, depuis Réglages > Données. Une fois importé, cette tuile est marquée comme alimentée par Strava.',
-  'sources.lichess.none':
-    'Les parties et problèmes Lichess sont lus depuis Réglages > Comptes externes. Une fois lus, cette tuile est marquée comme alimentée par Lichess.',
   'sources.kind': 'Sources',
   'sources.saveFirst': "Enregistre d'abord la tuile, puis reviens ici pour lier une source.",
   'sources.hand': 'Manuel',

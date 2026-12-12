@@ -72,7 +72,7 @@ describe('connector manifests', () => {
   });
 
   it('knows which connectors keep accounts from the manifest alone', () => {
-    expect(accountConnectors().map((m) => m.id)).toEqual(['steam']);
+    expect(accountConnectors().map((m) => m.id)).toEqual(['lichess', 'steam']);
   });
 
   it('is coherent: where it runs, dedupe ranks, tags', () => {
@@ -112,7 +112,15 @@ describe('connector manifests', () => {
     const forms = Object.values(MANIFESTS).flatMap((m) =>
       [m.form, m.settings].filter((f) => f).map((f) => ({ id: m.id, f: f! })),
     );
-    expect(forms.map((m) => m.id).sort()).toEqual(['calendar', 'calendar', 'forge', 'lichess', 'steam', 'steam']);
+    expect(forms.map((m) => m.id).sort()).toEqual([
+      'calendar',
+      'calendar',
+      'forge',
+      'lichess',
+      'lichess',
+      'steam',
+      'steam',
+    ]);
     for (const { id: _id, f } of forms) {
       const m = { id: _id };
       const keys = f.fields.map((x) => x.key);
@@ -177,7 +185,7 @@ describe('connector manifests', () => {
   });
 
   it('starts a form empty, with its checkboxes at their default and its first button picked', () => {
-    expect(formDefaults(MANIFESTS.lichess.form!)).toEqual({ username: '', token: '', games: true, puzzles: false });
+    expect(formDefaults(MANIFESTS.lichess.form!)).toEqual({ username: '', token: '', lang: 'en', url: '' });
     // Picking a forge sets the instance it starts with; iCloud sets its fixed server.
     expect(formDefaults(MANIFESTS.forge.form!)).toEqual({ kind: 'github', instance: 'https://github.com', token: '' });
     expect(formDefaults(MANIFESTS.calendar.form!)).toEqual({
