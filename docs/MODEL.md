@@ -16,20 +16,25 @@ The words are the same in the interface, the code, the database and the API:
 
 ## How they relate
 
-The manual stream is the one every tile has: events typed by hand (the +1 button, the entry dialog) belong to it and need no account and no link. Every other stream needs an account and a link.
+A **stream produces events**, and it carries the **measures** those events fill in (km, duration, energy…). A **tile is linked to streams** and shows what they produce. One stream is special: the **manual stream**, the one every tile has. It needs no account, it is configured on the tile itself (its measures are the tile's own) and its events are the ones typed by hand (the +1 button, the event dialog). Every other stream needs an account and a link.
+
+When several streams saw the same fact (the same run from two sources), the tile keeps the list of those identical events (`event.same_as`) and shows them as one composite fact.
 
 ```mermaid
 flowchart LR
     ACC["account<br/>Steam, forge, CalDAV, Lichess…"] -- "offers" --> STR["stream<br/>(declared in the manifest)"]
+    STR -- "produces" --> EV["events"]
+    STR -- "carries" --> M["measures"]
+    MAN["manual stream<br/>(configured on the tile)"] -- "produces" --> EV
+    MAN -- "carries" --> M
     STR -- "a link ties it to" --> TILE["tile"]
-    HAND["manual stream<br/>(the tile's own)"] --> TILE
-    TILE -- "has" --> EV["events"]
-    TILE -- "declares" --> M["measures"]
-    EV -- "same_as" --> EV
+    MAN -- "always tied to" --> TILE
+    TILE -- "lists the events of its streams" --> EV
+    EV -- "same_as: identical events across streams" --> EV
     EV -- "has files" --> ATT["attachments"]
 ```
 
-Where this is stored today: Steam, Strava and Apple Health use the generic `connector_account` + `connector_link`. Forges (`forge_account` + `forge_link`), CalDAV (`caldav_account` + `calendar_feed`) and Lichess (`lichess_account`, whose two columns point at the games and puzzles tiles) predate them and hold the same concepts in their own tables; the screens treat all of them alike (ticks per stream). Moving them onto the generic tables is a possible clean-up, not a behaviour change.
+Where this is stored today: the measures are declared on the tile (`tile_field`) and each event says which stream produced it in `event.source`; the link rows are server-side. Steam, Strava and Apple Health use the generic `connector_account` + `connector_link`. Forges (`forge_account` + `forge_link`), CalDAV (`caldav_account` + `calendar_feed`) and Lichess are being moved onto the same two tables.
 
 ## Synced data
 
