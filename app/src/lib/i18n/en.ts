@@ -535,7 +535,6 @@ export const en: Record<CoreKey, string> = {
   'accounts.kind.caldav.help': 'iCloud, CalDAV',
   'accounts.kind.forge': 'GitHub, GitLab, Forgejo',
   'accounts.kind.forge.help': 'Your commits',
-  'accounts.kind.lichess.server': 'Games and puzzles, read by the server',
   'accounts.kind.lichess.solo': 'Games and puzzles, read by this device',
   'trace.origin': 'GPS track',
   'trace.title': 'Import GPS tracks',
@@ -825,8 +824,6 @@ export const en: Record<CoreKey, string> = {
   'sources.brought.none': 'Nothing has arrived from this source yet.',
   'sources.strava.none':
     'Strava activities arrive from an export imported on the server, from Settings > Data. Once imported, this tile is marked as fed by Strava.',
-  'sources.lichess.none':
-    'Lichess games and puzzles are read from Settings > External accounts. Once read, this tile is marked as fed by Lichess.',
   'sources.kind': 'Sources',
   'sources.saveFirst': 'Save the tile first, then come back here to link a source.',
   'sources.hand': 'Manual',

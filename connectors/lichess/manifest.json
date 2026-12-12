@@ -36,12 +36,30 @@
       "icon": "♟️",
       "group": "Lichess",
       "fields": [
-        { "name": "lichess.slot.game.win", "unit": "%" },
-        { "name": "lichess.slot.game.rating" },
-        { "name": "lichess.slot.game.accuracy", "unit": "%" },
-        { "name": "lichess.slot.game.minutes", "unit": "min" }
+        {
+          "name": "lichess.slot.game.win",
+          "unit": "%"
+        },
+        {
+          "name": "lichess.slot.game.rating"
+        },
+        {
+          "name": "lichess.slot.game.accuracy",
+          "unit": "%"
+        },
+        {
+          "name": "lichess.slot.game.minutes",
+          "unit": "min"
+        }
       ],
-      "display": { "field": 0, "agg": "avg", "period": "month" }
+      "display": {
+        "field": 0,
+        "agg": "avg",
+        "period": "month"
+      },
+      "settings": {
+        "what": "games"
+      }
     },
     {
       "key": "puzzles",
@@ -49,10 +67,22 @@
       "icon": "🧩",
       "group": "Lichess",
       "fields": [
-        { "name": "lichess.slot.puzzle.win", "unit": "%" },
-        { "name": "lichess.slot.puzzle.rating" }
+        {
+          "name": "lichess.slot.puzzle.win",
+          "unit": "%"
+        },
+        {
+          "name": "lichess.slot.puzzle.rating"
+        }
       ],
-      "display": { "field": 0, "agg": "avg", "period": "month" }
+      "display": {
+        "field": 0,
+        "agg": "avg",
+        "period": "month"
+      },
+      "settings": {
+        "what": "puzzles"
+      }
     }
   ],
   "tag": "lichess",
@@ -82,24 +112,62 @@
         }
       },
       {
-        "key": "games",
-        "type": "checkbox",
-        "label": "lichess.server.games",
-        "icon": "♟️",
-        "default": true
+        "key": "lang",
+        "type": "choice",
+        "label": "lichess.lang",
+        "default": "en",
+        "options": [
+          {
+            "value": "en",
+            "label": "lichess.lang.en"
+          },
+          {
+            "value": "fr",
+            "label": "lichess.lang.fr"
+          }
+        ]
       },
       {
-        "key": "puzzles",
-        "type": "checkbox",
-        "label": "lichess.server.puzzles",
-        "icon": "🧩",
-        "default": false,
-        "needs": {
-          "field": "token",
-          "message": "lichess.needToken"
-        }
+        "key": "url",
+        "type": "text",
+        "label": "lichess.url",
+        "maxlength": 200,
+        "autocapitalize": "off",
+        "placeholder": "https://lichess.org",
+        "help": "lichess.url.help"
       }
     ],
-    "at_least_one": [["games", "puzzles"]]
+    "submit": {
+      "path": "/api/v1/connectors/lichess/accounts",
+      "busy": "lichess.checking",
+      "clear": ["token"]
+    }
+  },
+  "settings": {
+    "fields": [
+      {
+        "key": "what",
+        "type": "choice",
+        "label": "lichess.what",
+        "default": "games",
+        "options": [
+          {
+            "value": "games",
+            "label": "lichess.what.games",
+            "icon": "♟️"
+          },
+          {
+            "value": "puzzles",
+            "label": "lichess.what.puzzles",
+            "icon": "🧩"
+          }
+        ]
+      }
+    ],
+    "submit": {
+      "path": "/api/v1/connectors/lichess/links/{id}/settings",
+      "method": "PATCH",
+      "busy": "lichess.reading"
+    }
   }
 }

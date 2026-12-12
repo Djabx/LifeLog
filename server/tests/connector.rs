@@ -114,21 +114,6 @@ async fn forgetting_an_account_ends_its_wait() {
 }
 
 #[tokio::test]
-async fn lichess_plugs_into_the_engine() {
-    use lifelog_server::lichess;
-    let state = state_with(|_| {}).await;
-    let live = lichess::Connector;
-    assert_eq!(
-        (live.id(), live.interval()),
-        ("lichess", Duration::from_secs(30 * 60))
-    );
-    assert!(live.accounts(&state).await.unwrap().is_empty());
-    // An account removed between the list and the reading is nothing to read, not a failure.
-    live.sync(&state, "gone").await.unwrap();
-    assert!(!state.engine.running("lichess", "gone"));
-}
-
-#[tokio::test]
 async fn a_user_who_wants_fewer_readings_is_read_less_often() {
     let state = state_with(|_| {}).await;
     let user = state.db.create_user(Some("Alex")).await.unwrap();

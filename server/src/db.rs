@@ -532,16 +532,6 @@ impl Db {
                     .bind(&id)
                     .execute(&mut *tx)
                     .await?;
-                // The Lichess account keeps the token but stops pointing at a tile that is gone.
-                for col in ["games_tile", "puzzles_tile"] {
-                    sqlx::query(sqlx::AssertSqlSafe(format!(
-                        "UPDATE lichess_account SET {col} = NULL WHERE user_id = $1 AND {col} = $2"
-                    )))
-                    .bind(user_id)
-                    .bind(&id)
-                    .execute(&mut *tx)
-                    .await?;
-                }
                 // Its calendars and webhooks go with it: nothing of it is left behind.
                 for child in [
                     "calendar_feed",
