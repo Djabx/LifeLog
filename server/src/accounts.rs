@@ -80,6 +80,10 @@ pub trait Reader: Send + Sync + 'static {
         secrets: &Map<String, Value>,
     ) -> impl Future<Output = Result<Checked>> + Send;
 
+    /// Whether a link whose settings change reads again from the start (the new settings may match
+    /// older data), keeping only its `epoch`. Otherwise it keeps its cursor.
+    const RESTART_ON_SETTINGS: bool = false;
+
     /// Checks what a link of this account to a tile asks for (the values are already checked
     /// against the manifest's `settings`): what only the connector can tell, a date that must make
     /// sense, an address list that must not be empty.
@@ -111,6 +115,13 @@ macro_rules! readers {
             match connector {
                 $($id => <$r as Reader>::check(state, settings, secrets).await,)*
                 _ => Err(anyhow!("unknown connector")),
+            }
+        }
+
+        fn restarts_on_settings(connector: &str) -> bool {
+            match connector {
+                $($id => <$r as Reader>::RESTART_ON_SETTINGS,)*
+                _ => false,
             }
         }
 
@@ -457,7 +468,7 @@ pub async fn set_link_settings(
     check_link_with(&connector, &acc, &settings).map_err(bad)?;
     state
         .db
-        .set_connector_link_settings(&uid, &id, &settings)
+        .set_connector_link_settings(&uid, &id, &settings, restarts_on_settings(&connector))
         .await?;
     state.engine.forget(&connector, &acc.id);
     spawn_read(&state, &acc);
@@ -752,19 +763,28 @@ impl Db {
             .ok_or_else(|| anyhow!("link not saved"))
     }
 
-    /// Changes what a link brings. Its cursor starts over (new settings may match older data),
-    /// except the `epoch`, which says what was forgotten by a reimport.
+    /// Changes what a link brings. With `restart` its cursor starts over, except the `epoch`, which
+    /// says what was forgotten by a reimport.
     pub async fn set_connector_link_settings(
         &self,
         user_id: &str,
         id: &str,
         settings: &Map<String, Value>,
+        restart: bool,
     ) -> Result<bool> {
-        let epoch = self
-            .connector_link(user_id, id)
-            .await?
-            .and_then(|l| l.state.get("epoch").and_then(Value::as_i64));
-        let state = epoch.map(|e| json!({ "epoch": e }));
+        let Some(link) = self.connector_link(user_id, id).await? else {
+            return Ok(false);
+        };
+        let state = if restart {
+            link.state
+                .get("epoch")
+                .and_then(Value::as_i64)
+                .map(|e| json!({ "epoch": e }))
+        } else if link.state.is_null() {
+            None
+        } else {
+            Some(link.state)
+        };
         Ok(sqlx::query(
             "UPDATE connector_link SET settings = $1, state = $2 WHERE user_id = $3 AND id = $4",
         )

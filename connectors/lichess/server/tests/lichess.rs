@@ -409,3 +409,26 @@ async fn blank_lines_do_not_end_the_reading_and_an_empty_reading_keeps_the_curso
     settled(&c).await;
     assert_eq!(cursor(&state, &id).await, first);
 }
+
+#[tokio::test]
+async fn changing_the_settings_of_a_link_keeps_its_cursor() {
+    let (server, _seen, state, c) = setup().await;
+    let id = with_games(&server, &c, json!({ "username": "blank" })).await;
+    settled(&c).await;
+    let link = state.db.connector_links_of(&id).await.unwrap().remove(0);
+    let before = link.state.clone();
+    assert!(before["since"].is_i64());
+    let (s, _, _) = c
+        .req(
+            "PATCH",
+            &format!("{LINKS}/{}/settings", link.id),
+            Some(json!({ "what": "games" })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(
+        state.db.connector_links_of(&id).await.unwrap()[0].state["since"],
+        before["since"]
+    );
+}

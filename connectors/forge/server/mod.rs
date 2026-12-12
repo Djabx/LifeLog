@@ -80,7 +80,7 @@ impl Who {
         let s = &account.settings;
         Ok(Who {
             kind: Kind::parse(text(s, "kind"))
-                .ok_or_else(|| coded("forge.unknown_kind", "forge inconnue"))?,
+                .ok_or_else(|| coded("forge.unknown_kind", "unknown forge"))?,
             base_url: text(s, "instance").to_string(),
             login: text(s, "login").to_string(),
             emails: s
@@ -141,7 +141,7 @@ impl Ask {
             "" => None,
             s => Some(
                 since_in(s)
-                    .ok_or_else(|| coded("forge.since_invalid", "date de début invalide"))?,
+                    .ok_or_else(|| coded("forge.since_invalid", "invalid start date"))?,
             ),
         };
         let st = &link.state;
@@ -439,6 +439,8 @@ pub struct Forge;
 
 impl Reader for Forge {
     const ID: &'static str = ID;
+    // New addresses or a new start may match older commits.
+    const RESTART_ON_SETTINGS: bool = true;
 
     async fn check(
         state: &AppState,
@@ -446,10 +448,10 @@ impl Reader for Forge {
         secrets: &Map<String, Value>,
     ) -> Result<Checked> {
         let kind = Kind::parse(text(&settings, "kind"))
-            .ok_or_else(|| coded("forge.unknown_kind", "forge inconnue"))?;
+            .ok_or_else(|| coded("forge.unknown_kind", "unknown forge"))?;
         let token = text(secrets, "token").trim();
         if token.is_empty() {
-            return Err(coded("forge.token_missing", "jeton manquant"));
+            return Err(coded("forge.token_missing", "token missing"));
         }
         let base = remote::instance(kind, text(&settings, "instance"))?;
         let r = Remote {
@@ -477,7 +479,7 @@ impl Reader for Forge {
     fn check_link(account: &Account, settings: &Map<String, Value>) -> Result<()> {
         let since = text(settings, "since").trim();
         if !since.is_empty() && since_in(since).is_none() {
-            return Err(coded("forge.since_invalid", "date de début invalide"));
+            return Err(coded("forge.since_invalid", "invalid start date"));
         }
         let typed = text(settings, "emails");
         let known = account
@@ -488,7 +490,7 @@ impl Reader for Forge {
         if emails_in(typed).is_empty() && (!typed.trim().is_empty() || !known) {
             return Err(coded(
                 "forge.emails_missing",
-                "aucune adresse e-mail : indique celles de tes commits",
+                "no e-mail address: enter the ones your commits use",
             ));
         }
         Ok(())
