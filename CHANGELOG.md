@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.1](https://github.com/Djabx/LifeLog/compare/v0.33.0...v0.33.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* JSON exports from the rename builds (tiles, but version 1) import again ([f746c8d](https://github.com/Djabx/LifeLog/commit/f746c8d27b4a52338d5ba0621b989fcead09be85))
+
 ## [0.33.0](https://github.com/Djabx/LifeLog/compare/v0.32.0...v0.33.0) (2026-12-12)
 
 
