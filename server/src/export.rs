@@ -100,7 +100,11 @@ pub fn from_json(v: &Value) -> Result<ChangeSet> {
         bail!("ce fichier vient d'une version plus récente de LifeLog");
     }
     // Files of version 1 say tracker where we say tile, and keep the tile size under `tile`.
-    let old = v.get("schema_version").and_then(Value::as_i64).unwrap_or(0) < 2;
+    // Builds made while the rename was under way wrote `tiles` but still said version 1: the keys
+    // decide, not the version.
+    let old = v.get("schema_version").and_then(Value::as_i64).unwrap_or(0) < 2
+        && v.get("tiles").is_none()
+        && v.get("trackers").is_some();
     let rows = |k: &str, legacy: &str| -> Vec<Row> {
         v.get(if old { legacy } else { k })
             .and_then(Value::as_array)

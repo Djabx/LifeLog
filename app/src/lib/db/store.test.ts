@@ -324,6 +324,20 @@ describe('Store', () => {
     expect(read.event[0].tile_id).toBe('t');
   });
 
+  it('reads a file from a build that wrote tiles but still said version 1', () => {
+    const stamp = { created_at: 'x', updated_at: 'x', deleted_at: null, device_id: 'd' };
+    const json = readJsonExport({
+      format: 'lifelog',
+      schema_version: 1,
+      tiles: [{ id: 't', name: 'Run', size: 'wide', ...stamp }],
+      tile_fields: [{ id: 'f', tile_id: 't', name: 'D', ...stamp }],
+      events: [{ id: 'e', tile_id: 't', occurred_at: '2026-01-01T00:00:00Z', measures: null, ...stamp }],
+    });
+    expect(json.tile[0]).toMatchObject({ id: 't', size: 'wide' });
+    expect(json.tile_field[0].tile_id).toBe('t');
+    expect(json.event[0].tile_id).toBe('t');
+  });
+
   it('renames the tables of a database made before tiles, keeping everything', async () => {
     const sql = await memorySql();
     const a = new Store(sql);

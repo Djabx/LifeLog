@@ -196,3 +196,17 @@ async fn files_of_version_1_still_import() {
     assert_eq!(back.tile_field[0]["tile_id"], "t1");
     assert_eq!(back.event[0]["tile_id"], "t1");
 }
+
+#[tokio::test]
+async fn json_from_the_rename_builds_says_version_1_but_has_tiles() {
+    let json = json!({
+        "format": "lifelog", "schema_version": 1,
+        "tiles": [{"id": "t1", "name": "Run", "size": "wide"}],
+        "tile_fields": [{"id": "f1", "tile_id": "t1", "name": "Distance"}],
+        "events": [{"id": "e1", "tile_id": "t1"}],
+    });
+    let back = lifelog_server::export::from_json(&json).unwrap();
+    assert_eq!(back.tile[0]["size"], "wide");
+    assert_eq!(back.tile_field[0]["tile_id"], "t1");
+    assert_eq!(back.event[0]["tile_id"], "t1");
+}
