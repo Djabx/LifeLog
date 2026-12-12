@@ -13,7 +13,7 @@
   "steam.new.achievements": "Succès Steam",
   "steam.new.playtime": "Temps de jeu Steam",
   "steam.new.minutes": "Minutes",
-  "steam.what": "Ce que reçoit ce compteur",
+  "steam.what": "Ce que reçoit cette tuile",
   "steam.what.achievements": "Les succès",
   "steam.what.playtime": "Le temps de jeu",
   "steam.filter": "Seulement les jeux dont le nom contient…",
@@ -24,5 +24,5 @@
   "serr.steam.http": "Steam a répondu par une erreur",
   "serr.steam.unknown_id": "Steam ne connaît pas ce SteamID",
   "serr.steam.private": "Rends ton profil Steam et les « Détails des jeux » publics",
-  "steam.stats": "{games} jeux lus, {links} compteur(s) relié(s), {added} entrées ajoutées, {erased} ignorées (corbeille)"
+  "steam.stats": "{games} jeux lus, {links} tuile(s) reliée(s), {added} événements ajoutés, {erased} ignorés (corbeille)"
 }

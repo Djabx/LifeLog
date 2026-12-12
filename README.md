@@ -154,14 +154,14 @@ curl -X POST https://lifelog.example.com/hooks/lt_… -H "Content-Type: applicat
 
 ### Outgoing webhooks
 
-A tile's settings (✏️ → Webhooks → Send) also list addresses the server calls on each entry: new, edited or deleted, and the start and end of a period. Pick the moments, and whether the note goes along.
+A tile's settings (✏️ → Webhooks → Send) also list addresses the server calls on each event: new, edited or deleted, and the start and end of a period. Pick the moments, and whether the note goes along.
 
 - **Signed JSON** (n8n, Home Assistant, Node-RED, your code), signed per [Standard Webhooks](https://www.standardwebhooks.com/) with the `whsec_…` secret shown once:
 
   ```json
-  { "type": "entry.created", "timestamp": "2026-11-30T17:05:02.120Z",
+  { "type": "event.created", "timestamp": "2026-11-30T17:05:02.120Z",
     "data": { "tile": { "id": "…", "name": "Course", "icon": "🏃" },
-              "entry": { "id": "…", "occurred_at": "2026-11-30T17:05:00.000Z", "ended_at": null, "tz_offset": 60,
+              "event": { "id": "…", "occurred_at": "2026-11-30T17:05:00.000Z", "ended_at": null, "tz_offset": 60,
                          "measures": [{ "name": "Distance", "unit": "km", "value": 10.2 }] } } }
   ```
 
@@ -172,13 +172,13 @@ A call that fails is tried again for about a day (1 min, 5 min, 30 min, 2 h, 12 
 
 ## Commits from forges
 
-Add your forge accounts once, under Settings → Account → External accounts: GitHub, GitLab or Forgejo/Gitea, on any instance. Then a tile's settings (✏️ → External data → Commits) pick the accounts that feed it. Each commit you author on the default branch of your repositories becomes an entry, with the note `repository : commit title`.
+Add your forge accounts once, under Settings → Account → External accounts: GitHub, GitLab or Forgejo/Gitea, on any instance. Then a tile's settings (✏️ → External data → Commits) pick the accounts that feed it. Each commit you author on the default branch of your repositories becomes an event, with the note `repository : commit title`.
 
 - Give a **read-only token**: a fine-grained GitHub token (repository access *All repositories* or selected ones, not *Public repositories*) with the repository permission *Contents: Read-only* (and the account permission *Email addresses: Read-only* to find your addresses), a GitLab token with `read_api`, or a Forgejo token with `read:repository` and `read:user`. It is encrypted with the server key and never sent back to the app. One account can feed several tiles.
 - Only commits whose author address is one of yours count; each tile picks the addresses, and where its history starts (all of it, a date, or now). The server reads every 30 minutes, or on demand; a link whose reading fails is read every 2nd, 4th, then 8th round at most until one works, or at once when you ask.
-- A commit present on two forges (a mirror) counts once, and a commit entry you trash or delete for good is not brought back.
-- Each source (a forge account, a calendar) can have its own **name and icon** (🎨 *Name and icon*): they show on its entries in the journal, in the entry's dialog and in the statistics filter. They are kept on the server and cached on the device.
-- **♻️ Purge and reimport** reads a source's whole history again: its entries in the tile are put back as freshly imported (what you changed in them is lost, the trashed ones come back) and the ones that no longer match (another address list, a deleted calendar event) are erased for good. What you typed by hand stays. The server also forgets the entries you had erased for good (or that left the trash after 30 days), which it otherwise remembers so that they never come back: the source card says how many, and a reimport brings them back.
+- A commit present on two forges (a mirror) counts once, and a commit event you trash or delete for good is not brought back.
+- Each source (a forge account, a calendar) can have its own **name and icon** (🎨 *Name and icon*): they show on its events in the journal, in the event's dialog and in the statistics filter. They are kept on the server and cached on the device.
+- **♻️ Purge and reimport** reads a source's whole history again: its events in the tile are put back as freshly imported (what you changed in them is lost, the trashed ones come back) and the ones that no longer match (another address list, a deleted calendar event) are erased for good. What you typed by hand stays. The server also forgets the events you had erased for good (or that left the trash after 30 days), which it otherwise remembers so that they never come back: the source card says how many, and a reimport brings them back.
 - A tile takes one kind of external data (a calendar, or commits). Linking one turns off typing by hand (the +1 button); turn it back on in the same place to also note what the source does not know.
 
 ## Development

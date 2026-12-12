@@ -287,9 +287,7 @@ async fn create_event(
         .ok_or(AppError::NotFound)?;
     if let Some(action) = body.action {
         if !span {
-            return Err(AppError::BadRequest(
-                "action : réservé aux compteurs sur une durée".into(),
-            ));
+            return Err(AppError::BadRequest("action: only for period tiles".into()));
         }
         let running = state
             .db
@@ -522,13 +520,11 @@ pub async fn create_token(
     }
     let tile = match b.scope.as_str() {
         "webhook" => {
-            let id = b.tile_id.ok_or_else(|| {
-                AppError::BadRequest("compteur obligatoire pour un webhook".into())
-            })?;
+            let id = b
+                .tile_id
+                .ok_or_else(|| AppError::BadRequest("a tile is required for a webhook".into()))?;
             if !state.db.tile_exists(&uid, &id).await? {
-                return Err(AppError::BadRequest(
-                    "compteur inconnu (synchronise d'abord)".into(),
-                ));
+                return Err(AppError::BadRequest("unknown tile (sync first)".into()));
             }
             Some(id)
         }

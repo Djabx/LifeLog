@@ -1,6 +1,6 @@
 # Adding a connector
 
-A connector brings entries from somewhere else into a tile. This page is the checklist; the
+A connector brings events from somewhere else into a tile. This page is the checklist; the
 code is the reference. Everything is described once, in
 a manifest, and read by both sides (app: TypeScript, server: Rust).
 
@@ -21,7 +21,7 @@ in the app, `server/build.rs` in the server), so adding a connector is adding a 
 ```
 connectors/steam/
   manifest.json      what it is (both sides read it)
-  fixtures.json      entry ids and `source` samples (app and server tests replay them)
+  fixtures.json      event ids and `source` samples (app and server tests replay them)
   i18n/{fr,en}.json  its strings: keys `steam.*` and `serr.steam.*`
   server/mod.rs      its server code: the module `crate::steam` (`server/tests/` holds its tests)
   app/               its own app code, screens and tests, when the generic ones are not enough
@@ -34,7 +34,7 @@ so `t()` knows the namespace), for server tests a `[[test]]` entry in `server/Ca
 with its own screens, importing them (`@connectors/<id>/app/...`) where they are shown. The ones listed in the
 registry need no such import: `connectors/<id>/app/index.ts` default-exports a `ConnectorApp`
 (`app/src/lib/connectors/registry.ts`) and the core finds it by itself. It declares, for now, the file the connector
-imports from Settings (`fileImport`: which files are its own, its screen) and how it names an entry (`eventId`).
+imports from Settings (`fileImport`: which files are its own, its screen) and how it names an event (`eventId`).
 
 ## Steps
 
@@ -42,13 +42,13 @@ imports from Settings (`fileImport`: which files are its own, its screen) and ho
    `manifest.schema.json`):
    - `kinds`, `live`/`import` (where it runs), `auth`, `mode` (`append` adds, `reconcile` follows the source,
      `import` reads a file once), `schedule` (interval, overlap) for a live one;
-   - `ids`: how an entry's id is derived (namespace + parts, hashed: the same recipe in TS and Rust);
+   - `ids`: how an event's id is derived (namespace + parts, hashed: the same recipe in TS and Rust);
    - `source.match`: the rule that recognises the connector's `event.source` JSON (`has`, `any`, `absent`,
      `in`, `equals`, `differs`; only text values count);
    - `tag`, `icon`, `origin` (i18n key of the default name), `tile_button`;
-   - `streams`: what the source reads, one stream per kind of entries (`key`, `name`, `icon`, `group`, `fields`, `display`, and the link `settings` that feed it, which are keys of the `settings` form). The tile is made from it, both when a stream is ticked in the source's settings and when a source is linked from a tile (the stream is picked, the settings it fixes are not asked again). A connector with one stream needs no `settings`.
+   - `streams`: what the source reads, one stream per kind of events (`key`, `name`, `icon`, `group`, `fields`, `display`, and the link `settings` that feed it, which are keys of the `settings` form). The tile is made from it, both when a stream is ticked in the source's settings and when a source is linked from a tile (the stream is picked, the settings it fixes are not asked again). A connector with one stream needs no `settings`.
    - `dedupe: { group, rank }` to merge with other connectors that see the same thing (same `group`, the
-     higher `rank` is the main entry, the other is linked to it as the same fact
+     higher `rank` is the main event, the other is linked to it as the same fact
      (`event.same_as`) and its measures complete the main one);
    - `form`: the account form, drawn by `ConnectorForm.svelte`. Fields: `text`, `secret`, `checkbox`, `choice`
      (buttons; an option can `set` other values, like a default instance) and `note` (text, or a warning banner).
@@ -65,7 +65,7 @@ imports from Settings (`fileImport`: which files are its own, its screen) and ho
      `PATCH` and `{id}` in `submit.path`.
 2. **Register the id**: add it to `PRIORITY` in `manifest.ts` and in `server/src/manifest.rs` (the manifest file
    itself is found by itself). Tests fail when they differ.
-3. **Entry ids and fixtures**: add cases to `connectors/<id>/fixtures.json` (inputs → expected id, sample
+3. **Event ids and fixtures**: add cases to `connectors/<id>/fixtures.json` (inputs → expected id, sample
    `source` JSON). The app and server tests replay them.
 4a. **Server, live connector with accounts** (`steam` is the example): when the connector is only a key or a
    login plus a list of things to read, the manifest's `form` and `settings` are all the storage, routes and
@@ -76,7 +76,7 @@ imports from Settings (`fileImport`: which files are its own, its screen) and ho
    `sync`), spawn it in `main.rs` with `connector::run`. In `sync`:
    - take `state.engine.guard(ID, account)` (one reading at a time; `None` → another is running),
    - read, then `state.engine.record(ID, account, ok)` (failing accounts are read every 2nd, 4th, 8th round),
-   - write entries with `connector::append` (skips what is in the trash or erased for good),
+   - write events with `connector::append` (skips what is in the trash or erased for good),
    - store status with the account: `last_error` through `error::describe`, never a bare string.
    Call `state.engine.forget(ID, account)` when a person asks for a reading or removes the account.
 5. **Server, file import**: implement `imports::ImportJob` and keep your jobs in `imports::Jobs<YourJob>`
@@ -91,7 +91,7 @@ imports from Settings (`fileImport`: which files are its own, its screen) and ho
    icons, tags and the tile-form button come from the manifest.
 8. **Tests** (coverage target 80 %): the shared fixtures, the connector's own reading (server tests with a
    fake HTTP server; see `connectors/steam/server/tests/steam.rs`), idempotence (reading twice adds nothing), and that
-   trashed/erased entries do not come back.
+   trashed/erased events do not come back.
 9. **Docs**: one paragraph in `docs/SPEC.md` (routes, tables, what is read) and, if it is new for users,
    a line in `README.md`.
 

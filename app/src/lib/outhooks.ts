@@ -7,7 +7,7 @@ export type OutFormat = 'json' | 'discord' | 'slack' | 'ntfy';
 export const OUT_FORMATS: OutFormat[] = ['json', 'discord', 'slack', 'ntfy'];
 
 /** What happened to an entry. Spans also report their start and end. */
-export type OutEvent = 'entry.created' | 'entry.updated' | 'entry.deleted' | 'span.started' | 'span.stopped';
+export type OutEvent = 'event.created' | 'event.updated' | 'event.deleted' | 'span.started' | 'span.stopped';
 
 export interface OutHook {
   id: string;
@@ -45,13 +45,13 @@ export function tileOutHooks(all: OutHook[], tileId: string): OutHook[] {
 
 /** Events offered for a tile: spans add their start and end. */
 export function eventsFor(span: boolean): OutEvent[] {
-  const base: OutEvent[] = ['entry.created', 'entry.updated', 'entry.deleted'];
+  const base: OutEvent[] = ['event.created', 'event.updated', 'event.deleted'];
   return span ? ['span.started', 'span.stopped', ...base] : base;
 }
 
 /** Events ticked on a new webhook. */
 export function defaultEvents(span: boolean): OutEvent[] {
-  return span ? ['span.started', 'span.stopped'] : ['entry.created'];
+  return span ? ['span.started', 'span.stopped'] : ['event.created'];
 }
 
 /** The format guessed from the address, so pasting a Discord link picks Discord. */
@@ -107,4 +107,4 @@ export function delivered(status: number | null): boolean {
 }
 
 export const formatKey = (f: OutFormat): Key => `out.format.${f}`;
-export const eventKey = (e: OutEvent | 'test'): Key => `out.event.${e}`;
+export const eventKey = (e: OutEvent | 'test'): Key => `out.type.${e}`;

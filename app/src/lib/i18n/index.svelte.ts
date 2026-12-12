@@ -195,7 +195,7 @@ export function fmtShortDate(ms: number, now = Date.now()): string {
 
 /**
  * Point de départ d'une durée : « depuis le 12 mars 2006 », ou « depuis 14:05 » le jour même.
- * fromCreation : le compteur n'a encore aucun événement, la durée part de sa création.
+ * fromCreation : the tile has no event yet: the duration starts at its creation.
  */
 export function sinceLabel(from: number, now: number, fromCreation = false, last = false): string {
   const was = last && !fromCreation;

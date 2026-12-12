@@ -149,7 +149,7 @@ async fn settings_are_checked_and_private() {
             json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0))] }),
         )
         .await;
-        let ok = json!({ "tile_id": "t1", "name": "n8n", "url": "https://n8n.example.org/webhook/x", "format": "json", "events": ["entry.created"] });
+        let ok = json!({ "tile_id": "t1", "name": "n8n", "url": "https://n8n.example.org/webhook/x", "format": "json", "events": ["event.created"] });
 
         for (field, value) in [
             ("tile_id", json!("nope")),
@@ -182,13 +182,13 @@ async fn settings_are_checked_and_private() {
 
         // Edit: what is given changes, the rest stays.
         let (s, v, _) = c
-            .req("PATCH", &format!("/api/v1/outhooks/{id}"), Some(json!({ "name": "Tableau", "events": ["entry.updated", "entry.created", "entry.created"], "include_note": true, "lang": "en" })), None)
+            .req("PATCH", &format!("/api/v1/outhooks/{id}"), Some(json!({ "name": "Tableau", "events": ["event.updated", "event.created", "event.created"], "include_note": true, "lang": "en" })), None)
             .await;
         assert_eq!(s, StatusCode::OK, "{url} {v}");
         assert_eq!(v["hook"]["name"], "Tableau");
         assert_eq!(
             v["hook"]["events"],
-            json!(["entry.created", "entry.updated"])
+            json!(["event.created", "event.updated"])
         );
         assert_eq!(v["hook"]["include_note"], true);
         assert_eq!(v["hook"]["lang"], "en");
@@ -264,7 +264,7 @@ async fn a_new_entry_sends_a_signed_json() {
             }),
         )
         .await;
-        let v = create(&c, json!({ "tile_id": "t1", "name": "n8n", "url": rx.url, "events": ["entry.created", "entry.deleted"] })).await;
+        let v = create(&c, json!({ "tile_id": "t1", "name": "n8n", "url": rx.url, "events": ["event.created", "event.deleted"] })).await;
         let secret = v["secret"].as_str().unwrap().to_string();
         let hook_id = v["hook"]["id"].as_str().unwrap().to_string();
 
@@ -279,15 +279,15 @@ async fn a_new_entry_sends_a_signed_json() {
         assert_eq!(g.uri, "/hook");
         assert_eq!(g.header("content-type"), "application/json");
         let body = g.json();
-        assert_eq!(body["type"], "entry.created");
+        assert_eq!(body["type"], "event.created");
         assert_eq!(body["data"]["tile"]["name"], "Course");
-        assert_eq!(body["data"]["entry"]["id"], "e1");
+        assert_eq!(body["data"]["event"]["id"], "e1");
         assert_eq!(
-            body["data"]["entry"]["measures"],
+            body["data"]["event"]["measures"],
             json!([{ "name": "Distance", "unit": "km", "value": 5.2 }])
         );
         assert!(
-            body["data"]["entry"].get("note").is_none(),
+            body["data"]["event"].get("note").is_none(),
             "no note unless asked"
         );
         let ts: i64 = g.header("webhook-timestamp").parse().unwrap();
@@ -315,7 +315,7 @@ async fn a_new_entry_sends_a_signed_json() {
                 None,
             )
             .await;
-        assert_eq!(v["deliveries"][0]["event"], "entry.created");
+        assert_eq!(v["deliveries"][0]["event"], "event.created");
         assert_eq!(v["deliveries"][0]["status"], 200);
 
         // The same row from another device: already there, nothing more.
@@ -327,15 +327,15 @@ async fn a_new_entry_sends_a_signed_json() {
         edited["note"] = json!("Au bois");
         push(&c, json!({ "event": [edited.clone()] })).await;
         assert_eq!(pending(&state).await, 0, "{url}");
-        // To the trash: entry.deleted, without the content.
+        // To the trash: event.deleted, without the content.
         let mut trashed = edited.clone();
         trashed["updated_at"] = json!(hlc(400, 3));
         trashed["deleted_at"] = json!("2026-11-30T20:00:00.000Z");
         push(&c, json!({ "event": [trashed] })).await;
         assert_eq!(flush(&state).await, 1);
         let body = rx.take()[0].json();
-        assert_eq!(body["type"], "entry.deleted", "{url}");
-        assert!(body["data"]["entry"].get("measures").is_none());
+        assert_eq!(body["type"], "event.deleted", "{url}");
+        assert!(body["data"]["event"].get("measures").is_none());
 
         // Old changes (a device syncing for the first time) and imports call nothing.
         let mut old = entry("e-old", "t1", 0);
@@ -377,7 +377,7 @@ async fn the_note_goes_only_when_asked() {
     .await;
     push(&c, json!({ "event": [entry("e1", "t1", 1)] })).await;
     send::send_due(&state).await.unwrap();
-    assert_eq!(rx.take()[0].json()["data"]["entry"]["note"], "Au parc");
+    assert_eq!(rx.take()[0].json()["data"]["event"]["note"], "Au parc");
 }
 
 #[tokio::test]
@@ -439,7 +439,7 @@ async fn chat_formats_send_a_readable_message() {
         .unwrap();
     assert_eq!(
         discord["content"],
-        "🏃 Course · nouvelle saisie · 25/11 09:30\n📝 @everyone <b>"
+        "🏃 Course · nouvel événement · 25/11 09:30\n📝 @everyone <b>"
     );
     assert_eq!(discord["allowed_mentions"], json!({ "parse": [] }));
     assert_eq!(discord["username"], "LifeLog");
@@ -450,7 +450,7 @@ async fn chat_formats_send_a_readable_message() {
         .unwrap();
     assert_eq!(
         slack["text"],
-        "🏃 Course · new entry · 25/11 09:30\n📝 @everyone &lt;b&gt;"
+        "🏃 Course · new event · 25/11 09:30\n📝 @everyone &lt;b&gt;"
     );
 }
 
@@ -578,7 +578,7 @@ async fn erasing_for_good_leaves_nothing_behind() {
         let rx = Receiver::start().await;
         let c = login(&state).await;
         push(&c, json!({ "tile": [tile("t1", "Course", &hlc(60_000, 0)), tile("t2", "Café", &hlc(60_000, 0))] })).await;
-        create(&c, json!({ "tile_id": "t1", "name": "x", "url": rx.url, "events": ["entry.created", "entry.deleted"], "include_note": true })).await;
+        create(&c, json!({ "tile_id": "t1", "name": "x", "url": rx.url, "events": ["event.created", "event.deleted"], "include_note": true })).await;
         create(&c, json!({ "tile_id": "t2", "name": "y", "url": rx.url })).await;
         push(
             &c,
@@ -595,7 +595,7 @@ async fn erasing_for_good_leaves_nothing_behind() {
         .fetch_all(&state.db.pool)
         .await
         .unwrap();
-        assert_eq!(events, vec!["entry.created", "entry.deleted"], "{url}");
+        assert_eq!(events, vec!["event.created", "event.deleted"], "{url}");
         let notes: i64 = sqlx::query_scalar("SELECT CAST(COUNT(*) AS BIGINT) FROM out_delivery WHERE payload LIKE '%Au parc%' AND event_id = 'e1'")
             .fetch_one(&state.db.pool)
             .await

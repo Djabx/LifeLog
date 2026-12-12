@@ -1,4 +1,4 @@
-//! After counters are merged in the app, the links that fed them feed the kept counter.
+//! After tiles are merged in the app, the links that fed them feed the kept tile.
 
 mod common;
 
@@ -118,7 +118,7 @@ async fn connector_links_move_without_doubling_the_same_stream() {
             (json!(1), json!(1))
         );
         assert_eq!(w.ids("connector_link", "keep").await, 2);
-        // The twin stays on the trashed counter: nothing is lost.
+        // The twin stays on the trashed tile: nothing is lost.
         assert_eq!(w.ids("connector_link", "a").await, 1);
         assert_eq!(w.ids("connector_link", "b").await, 0);
         // Idempotent.
@@ -128,7 +128,7 @@ async fn connector_links_move_without_doubling_the_same_stream() {
 }
 
 #[tokio::test]
-async fn forges_and_calendars_move_but_a_counter_never_follows_both() {
+async fn forges_and_calendars_move_but_a_tile_never_follows_both() {
     for (_, state) in backends().await {
         let w = world(state).await;
         let acc = w.forge_account().await;
@@ -139,7 +139,7 @@ async fn forges_and_calendars_move_but_a_counter_never_follows_both() {
         assert_eq!(r["duplicates"], json!(1));
         assert_eq!(r["skipped"], json!(1));
         assert_eq!(w.ids("forge_link", "keep").await, 1);
-        // The calendar stays with the trashed counter.
+        // The calendar stays with the trashed tile.
         assert_eq!(w.ids("calendar_feed", "b").await, 1);
         assert_eq!(w.ids("calendar_feed", "keep").await, 0);
     }
@@ -240,7 +240,7 @@ async fn unmerging_puts_the_moved_links_back() {
         assert_eq!(w.ids("connector_link", "a").await, 1);
         assert_eq!(w.ids("calendar_feed", "b").await, 1);
         assert_eq!(w.ids("connector_link", "keep").await, 0);
-        // Again: nothing is on the kept counter any more.
+        // Again: nothing is on the kept tile any more.
         let (_, v, _) =
             w.c.req(
                 "POST",
@@ -307,12 +307,12 @@ async fn unmerging_a_lichess_account_only_touches_the_column_that_moved() {
             .await
             .unwrap();
     assert_eq!(row.get::<String, _>("games_tile"), "a");
-    // The other column was already on the kept counter: it stays there.
+    // The other column was already on the kept tile: it stays there.
     assert_eq!(row.get::<String, _>("puzzles_tile"), "keep");
 }
 
 #[tokio::test]
-async fn unmerging_does_not_send_a_link_to_a_counter_that_is_not_the_users() {
+async fn unmerging_does_not_send_a_link_to_a_tile_that_is_not_the_users() {
     let state = state_with(|_| {}).await;
     let w = world(state).await;
     w.feed("keep", "work").await;

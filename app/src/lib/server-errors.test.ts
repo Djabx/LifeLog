@@ -32,7 +32,7 @@ describe('describeError', () => {
 describe('lastError', () => {
   it('reads what the server keeps for a failed reading', () => {
     setLang('en');
-    const raw = JSON.stringify({ code: 'tile.gone', args: {}, text: 'le compteur' });
+    const raw = JSON.stringify({ code: 'tile.gone', args: {}, text: 'the tile' });
     expect(lastError(raw)).toBe('The tile no longer exists');
     expect(lastError(JSON.stringify({ code: 'brand.new', args: {}, text: 'texte' }))).toBe('texte');
   });

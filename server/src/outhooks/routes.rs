@@ -119,11 +119,9 @@ pub async fn create(
     let uid = require_user(&state, &jar).await?;
     let tile_id = b
         .tile_id
-        .ok_or_else(|| AppError::BadRequest("compteur obligatoire".into()))?;
+        .ok_or_else(|| AppError::BadRequest("a tile is required".into()))?;
     if !state.db.tile_exists(&uid, &tile_id).await? {
-        return Err(AppError::BadRequest(
-            "compteur inconnu (synchronise d'abord)".into(),
-        ));
+        return Err(AppError::BadRequest("unknown tile (sync first)".into()));
     }
     let count: i64 = sqlx::query_scalar(
         "SELECT CAST(COUNT(*) AS BIGINT) FROM out_hook WHERE user_id = $1 AND tile_id = $2",
@@ -134,7 +132,7 @@ pub async fn create(
     .await?;
     if count >= MAX_PER_TILE {
         return Err(AppError::BadRequest(format!(
-            "{MAX_PER_TILE} webhooks au plus par compteur"
+            "{MAX_PER_TILE} webhooks at most per tile"
         )));
     }
     let name = check_name(b.name.as_deref().unwrap_or("Webhook"))?;
@@ -143,7 +141,7 @@ pub async fn create(
         .map_err(bad)?;
     let format = b.format.unwrap_or_else(|| "json".into());
     check_format(&format)?;
-    let events = check_events(&b.events.unwrap_or_else(|| vec!["entry.created".into()]))?;
+    let events = check_events(&b.events.unwrap_or_else(|| vec!["event.created".into()]))?;
     let (sealed, plain) = if format == "json" {
         let (s, p) = secret(&state)?;
         (Some(s), Some(p))

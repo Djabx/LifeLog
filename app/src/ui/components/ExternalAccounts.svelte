@@ -118,7 +118,7 @@
   /** The tiles an account feeds, each named once. */
   const tilesOf = (used: { tile_id: string }[]) => [...new Set(used.map((l) => tileName(l.tile_id)))].join(', ');
 
-  /** The commits stream of the forge manifest: ticking it makes a counter and feeds it with this account. */
+  /** The commits stream of the forge manifest: ticking it makes a tile and feeds it with this account. */
   const commits = MANIFESTS.forge.streams!;
   let forgeBusy = $state<string | null>(null);
   async function tickForge(a: ForgeAccount, st: Stream) {
@@ -128,7 +128,7 @@
         saveTile: (input, fields) => db.write('saveTile', input, fields),
         listFields: (id) => db.write('listFields', id),
       });
-      // The server only links a counter it knows.
+      // The server only links a tile it knows.
       await syncNow();
       await api('/api/v1/forges', { method: 'POST', json: { tile_id: made.id, account_id: a.id } });
       toast(t('connector.linked'), { icon: FORGE_ICONS[a.kind] });

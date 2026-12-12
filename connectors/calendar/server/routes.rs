@@ -240,12 +240,12 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let uid = require_user(&state, &jar).await?;
     if !state.db.tile_exists(&uid, &b.tile_id).await? {
-        return Err(Coded::new("tile.unknown", "compteur inconnu (synchronise d'abord)").into());
+        return Err(Coded::new("tile.unknown", "unknown tile (sync first)").into());
     }
     if state.db.source_kind(&uid, &b.tile_id).await? == Some("forge") {
         return Err(Coded::new(
             "tile.follows_forge",
-            "ce compteur suit déjà des commits : délie d'abord ses comptes",
+            "this tile already follows commits: unlink its accounts first",
         )
         .into());
     }

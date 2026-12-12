@@ -17,7 +17,7 @@ local_targets = true      # outgoing webhooks may call the local network (Home A
 # steam_api = "https://api.steampowered.com"   # where the Steam Web API is (tests, mirrors)
 
 [attachments]
-# Files attached to entries (photos, GPX traces). One file per distinct content and user.
+# Files attached to events (photos, GPX traces). One file per distinct content and user.
 dir = "/var/lib/lifelog/attachments"   # LIFELOG_ATTACHMENTS_DIR (default: "attachments/" next to a SQLite database)
 max_per_user = "1GB"                   # LIFELOG_ATTACHMENTS_MAX_PER_USER: "500MB", "2GB", bytes; 0 = unlimited (a file may not exceed 25 MB)
 

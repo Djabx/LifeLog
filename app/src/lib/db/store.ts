@@ -199,7 +199,7 @@ export class Store {
   /** The tile, or a throw when it is missing or in the trash. */
   private liveTile(id: string): Tile {
     const t = this.getTile(id);
-    if (!t) throw new Error('Compteur introuvable');
+    if (!t) throw new Error('Tuile introuvable');
     return t;
   }
 
@@ -1231,11 +1231,11 @@ export class Store {
    */
   linkEvents(primaryId: string, otherId: string): void {
     const root = this.primaryOf(primaryId);
-    if (root === otherId) throw new Error('An entry cannot be the same fact as itself');
+    if (root === otherId) throw new Error('An event cannot be the same fact as itself');
     const [p] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND deleted_at IS NULL', [root]);
     const [o] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND deleted_at IS NULL', [otherId]);
-    if (!p || !o) throw new Error('Entry not found');
-    if (p.tile_id !== o.tile_id) throw new Error('Both entries must be in the same counter');
+    if (!p || !o) throw new Error('Event not found');
+    if (p.tile_id !== o.tile_id) throw new Error('Both events must be in the same tile');
     for (const c of this.sql.all<Row>('SELECT * FROM event WHERE same_as = ?', [otherId]))
       this.upsert('event', this.stamp(c, { same_as: root }));
     this.upsert('event', this.stamp(o, { same_as: root }));

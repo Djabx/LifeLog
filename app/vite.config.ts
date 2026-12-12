@@ -82,7 +82,7 @@ export default defineConfig({
       manifest: {
         name: 'LifeLog',
         short_name: 'LifeLog',
-        description: 'Compte ce qui compte. Tes habitudes, tes compteurs, tes données.',
+        description: 'Compte ce qui compte. Tes habitudes, tes tuiles, tes données.',
         theme_color: '#5b3df5',
         background_color: '#f6f4ff',
         display: 'standalone',

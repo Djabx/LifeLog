@@ -88,7 +88,7 @@ describe('Apple Health import through the server', () => {
       req.mapping['workout:HKWorkoutActivityTypeRunning'].create.fields.map((f: { slot: string }) => f.slot),
     ).toEqual(['distance', 'duration', 'energy']);
     expect(req.filter).toEqual({ from: '2026-12-02', to: undefined, sources: [] });
-    expect(await screen.findByText(/Import done: 4 entries added/, { selector: '.banner' })).toBeInTheDocument();
+    expect(await screen.findByText(/Import done: 4 events added/, { selector: '.banner' })).toBeInTheDocument();
     expect(screen.getByText(/2 ignored/)).toBeInTheDocument();
     // The choices are remembered for the next import, with the tiles the server made.
     const rules = JSON.parse((await (await rawApi()).getMeta('health.rules'))!);

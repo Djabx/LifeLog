@@ -1,8 +1,8 @@
 //! What follows a tile when it is merged into another one.
 //!
-//! Merging counters happens in the app (the entries move, the sources go to the trash). The links
+//! Merging tiles happens in the app (the entries move, the sources go to the trash). The links
 //! that feed them live here: connector links, forge links, linked calendars and the Lichess
-//! counters. After a merge they must feed the counter that was kept, or the next reading would
+//! tiles. After a merge they must feed the tile that was kept, or the next reading would
 //! fill the trashed ones.
 
 use crate::auth::require_user;
@@ -20,30 +20,30 @@ use sqlx::Row as _;
 /// What a merge did to the links.
 #[derive(Debug, Default, Clone, Serialize, PartialEq, Eq)]
 pub struct MergedLinks {
-    /// Links now feeding the kept counter.
+    /// Links now feeding the kept tile.
     pub moved: usize,
-    /// Links left on the trashed counter because the kept one already has the same stream of the
+    /// Links left on the trashed tile because the kept one already has the same stream of the
     /// same account.
     pub duplicates: usize,
-    /// Links left on the trashed counter: a counter follows forges or calendars, never both.
+    /// Links left on the trashed tile: a tile follows forges or calendars, never both.
     pub skipped: usize,
     /// What was moved, to put it back (`POST /tiles/unmerge-links`).
     pub moves: Vec<Move>,
 }
 
-/// A link that moved from a counter to the kept one.
+/// A link that moved from a tile to the kept one.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Move {
     /// `connector_link`, `forge_link`, `calendar_feed` or `lichess_account`.
     pub table: String,
-    /// The column that holds the counter (`tile_id`, or one of the two of a Lichess account).
+    /// The column that holds the tile (`tile_id`, or one of the two of a Lichess account).
     pub col: String,
     pub id: String,
-    /// The counter it fed before.
+    /// The tile it fed before.
     pub from: String,
 }
 
-/// The tables whose rows a move can touch, and the column that holds the counter.
+/// The tables whose rows a move can touch, and the column that holds the tile.
 fn column_of(table: &str) -> Option<&'static [&'static str]> {
     match table {
         "connector_link" | "forge_link" | "calendar_feed" => Some(&["tile_id"]),
@@ -59,7 +59,7 @@ pub struct Body {
 }
 
 impl Db {
-    /// Puts links back where a merge took them from. A link that is not on the kept counter any
+    /// Puts links back where a merge took them from. A link that is not on the kept tile any
     /// more (moved again meanwhile) is left alone. Returns how many went back.
     pub async fn unmerge_tile_links(
         &self,
@@ -69,7 +69,7 @@ impl Db {
     ) -> Result<usize> {
         let mut back = 0;
         let mut tx = self.pool.begin().await?;
-        // The counters it goes back to must be the user's own (trashed ones included).
+        // The tiles it goes back to must be the user's own (trashed ones included).
         for m in moves {
             let own = sqlx::query("SELECT id FROM tile WHERE user_id = $1 AND id = $2")
                 .bind(user_id)
@@ -107,7 +107,7 @@ impl Db {
     ) -> Result<MergedLinks> {
         let mut out = MergedLinks::default();
         let mut tx = self.pool.begin().await?;
-        // The kind of outside data the kept counter follows, if any.
+        // The kind of outside data the kept tile follows, if any.
         let mut kind: Option<&str> = None;
         for (table, k) in [("calendar_feed", "calendar"), ("forge_link", "forge")] {
             let found = sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -161,7 +161,7 @@ impl Db {
                     let (id, k): (String, String) = (r.get("id"), r.get("k"));
                     let k = normal(&k);
                     if have.contains(&k) {
-                        // Left where it is: it keeps feeding the trashed counter, nothing is lost
+                        // Left where it is: it keeps feeding the trashed tile, nothing is lost
                         // and undoing the merge has nothing to put back.
                         out.duplicates += 1;
                         continue;
@@ -235,7 +235,7 @@ fn normal(k: &str) -> String {
         .join("\u{1f}")
 }
 
-/// POST /api/v1/tiles/merge-links — `{ target, sources }`: the links of the merged counters
+/// POST /api/v1/tiles/merge-links — `{ target, sources }`: the links of the merged tiles
 /// feed the kept one from now on.
 pub async fn merge(
     State(state): State<AppState>,

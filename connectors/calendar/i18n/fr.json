@@ -1,7 +1,7 @@
 {
   "calendar.sum.none": "Aucun",
   "calendar.intro": "Les événements d'un calendrier (iCloud, Google, Nextcloud…) arrivent ici : ceux à venir sont prévus, ceux passés comptent. Un même événement n'est jamais compté deux fois.",
-  "calendar.saveFirst": "Enregistre d'abord le compteur, puis reviens ici pour lier un calendrier.",
+  "calendar.saveFirst": "Enregistre d'abord la tuile, puis reviens ici pour lier un calendrier.",
   "calendar.src.link": "🔗 Lien public",
   "calendar.src.caldav": "🔒 Compte (CalDAV)",
   "calendar.src.file": "📄 Fichier .ics",
@@ -24,7 +24,7 @@
   "calendar.dav.appPassword": "🔑 Créer un mot de passe pour app (compte Apple)",
   "calendar.dav.account": "Compte",
   "calendar.dav.checking": "Connexion au compte…",
-  "calendar.dav.firstAccountHelp": "Ajoute ton compte : il est gardé dans Réglages → Compte → Comptes externes et pourra servir à d'autres compteurs.",
+  "calendar.dav.firstAccountHelp": "Ajoute ton compte : il est gardé dans Réglages → Compte → Comptes externes et pourra servir à d'autres tuiles.",
   "calendar.dav.newAccountHelp": "Le nouveau compte rejoint Réglages → Compte → Comptes externes.",
   "calendar.dav.pick": "Calendrier à suivre",
   "calendar.dav.none": "Aucun calendrier trouvé sur ce compte.",

@@ -253,7 +253,7 @@ describe('mesures par période', () => {
 });
 
 describe('trophées', () => {
-  it("jamais pour une occurrence d'un mauvais compteur", () => {
+  it("jamais pour une occurrence d'un mauvaise tuile", () => {
     const t = tile();
     const s = computeStats(t, [ev(T0 + 3_600_000)], T0 + 7_200_000, 60);
     const a = achievements(t, s, null);
@@ -261,7 +261,7 @@ describe('trophées', () => {
     expect(a.some((x) => x.unlocked)).toBe(false);
   });
 
-  it('désactivés par défaut pour un compteur neutre, activables', () => {
+  it('désactivés par défaut pour une tuile neutre, activables', () => {
     const t = tile({ polarity: 'neutral', display_mode: 'frequency' });
     const s = computeStats(t, [ev(T0 + DAY)], T0 + 2 * DAY, 60);
     expect(achievements(t, s, null)).toEqual([]);

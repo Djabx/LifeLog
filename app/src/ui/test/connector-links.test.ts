@@ -142,7 +142,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     (accounts[0] as Record<string, unknown>).last_sync_at = '2026-12-11T10:00:00.000Z';
     (accounts[0] as Record<string, unknown>).stats = { games: 12, links: 1, added: 5, erased: 0 };
     const { unmount } = render(ConnectorAccounts, {});
-    expect(await screen.findByText(/12 games read, 1 tile\(s\) linked, 5 entries added/)).toBeInTheDocument();
+    expect(await screen.findByText(/12 games read, 1 tile\(s\) linked, 5 events added/)).toBeInTheDocument();
     unmount();
     (accounts[0] as Record<string, unknown>).last_error = JSON.stringify({
       code: 'steam.private',
@@ -153,7 +153,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     expect((await screen.findAllByText(/Make your Steam profile/)).length).toBeGreaterThan(0);
   });
 
-  it('names a trashed counter and sends to the trash instead of a missing page', async () => {
+  it('names a trashed tile and sends to the trash instead of a missing page', async () => {
     (accounts[0] as Record<string, unknown>).links = [link({ tile_id: 't9' })];
     app.tiles = [];
     app.deleted = [{ id: 't9', name: 'Games', icon: null, event_count: 0 } as Tile & { event_count: number }];
@@ -171,7 +171,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     await user.click(screen.getByRole('button', { name: 'Source settings' }));
   };
 
-  it('lists the streams of the source, ticked when a counter is fed', async () => {
+  it('lists the streams of the source, ticked when a tile is fed', async () => {
     (accounts[0] as Record<string, unknown>).links = [link({ tile_id: 't9', settings: { what: 'playtime' } })];
     app.tiles = [{ id: 't9', name: 'Games', icon: '🎮', archived_at: null } as Tile];
     const user = userEvent.setup();
@@ -182,7 +182,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     expect(screen.getByText(/→ Games/)).toBeInTheDocument();
   });
 
-  it('ticking a stream makes its counter, with the fields it needs, and feeds it', async () => {
+  it('ticking a stream makes its tile, with the fields it needs, and feeds it', async () => {
     const api = await rawApi();
     const user = userEvent.setup();
     render(ConnectorAccounts, {});
@@ -199,7 +199,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     });
   });
 
-  it('makes a counter without fields for achievements', async () => {
+  it('makes a tile without fields for achievements', async () => {
     const api = await rawApi();
     const user = userEvent.setup();
     render(ConnectorAccounts, {});
@@ -211,7 +211,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     expect(sent[0].body).toMatchObject({ settings: { what: 'achievements' } });
   });
 
-  it('says why feeding a counter failed, and a retry feeds the counter already made', async () => {
+  it('says why feeding a tile failed, and a retry feeds the tile already made', async () => {
     const api = await rawApi();
     server.handlers.unshift(({ url, method }) =>
       method === 'POST' && url.pathname.endsWith('/links') ? json({ error: 'nope' }, 400) : undefined,
@@ -226,7 +226,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     expect(api.listTiles().filter((x) => x.name === 'Steam achievements')).toHaveLength(1);
   });
 
-  it('unticking stops feeding the counter, after a confirmation, and keeps it', async () => {
+  it('unticking stops feeding the tile, after a confirmation, and keeps it', async () => {
     (accounts[0] as Record<string, unknown>).links = [link({ tile_id: 't9', settings: { what: 'achievements' } })];
     app.tiles = [{ id: 't9', name: 'Games', icon: null, archived_at: null } as Tile];
     const user = userEvent.setup();
@@ -235,7 +235,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     await open(user);
     await user.click(screen.getByRole('checkbox', { name: /Steam achievements/ }));
     expect(sent).toHaveLength(0);
-    // Not confirmed: the counter is still fed, the box says so.
+    // Not confirmed: the tile is still fed, the box says so.
     expect(screen.getByRole('checkbox', { name: /Steam achievements/ })).toBeChecked();
     vi.stubGlobal('confirm', () => true);
     await user.click(screen.getByRole('checkbox', { name: /Steam achievements/ }));

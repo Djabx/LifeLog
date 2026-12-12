@@ -24,5 +24,5 @@
   "serr.steam.http": "Steam answered with an error",
   "serr.steam.unknown_id": "Steam does not know this SteamID",
   "serr.steam.private": "Make your Steam profile and “Game details” public",
-  "steam.stats": "{games} games read, {links} tile(s) linked, {added} entries added, {erased} skipped (trash)"
+  "steam.stats": "{games} games read, {links} tile(s) linked, {added} events added, {erased} skipped (trash)"
 }
