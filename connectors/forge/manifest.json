@@ -3,17 +3,28 @@
   "id": "forge",
   "kinds": ["live"],
   "icon": "🧑‍💻",
-  "origin": null,
-  "live": { "server": true, "browser": false },
+  "origin": "forge.origin",
+  "live": {
+    "server": true,
+    "browser": false
+  },
   "auth": ["token"],
   "mode": "append",
-  "schedule": { "interval_min": 30, "overlap": "2d" },
+  "schedule": {
+    "interval_min": 30,
+    "overlap": "2d"
+  },
   "ids": {
     "namespace": "lifelog-commit",
     "parts": ["tile", "sha"],
     "epoch": true
   },
-  "source": { "key": "forge:<account>", "match": { "has": ["sha", "forge"] } },
+  "source": {
+    "key": "forge:<account>",
+    "match": {
+      "has": ["sha", "forge"]
+    }
+  },
   "streams": [
     {
       "key": "commits",
@@ -25,6 +36,7 @@
   "tag": null,
   "dedupe": null,
   "form": {
+    "intro": "forge.intro",
     "fields": [
       {
         "key": "kind",
@@ -37,19 +49,25 @@
             "value": "github",
             "label": "forge.kind.github",
             "icon": "🐙",
-            "set": { "instance": "https://github.com" }
+            "set": {
+              "instance": "https://github.com"
+            }
           },
           {
             "value": "gitlab",
             "label": "forge.kind.gitlab",
             "icon": "🦊",
-            "set": { "instance": "https://gitlab.com" }
+            "set": {
+              "instance": "https://gitlab.com"
+            }
           },
           {
             "value": "forgejo",
             "label": "forge.kind.forgejo",
             "icon": "🍵",
-            "set": { "instance": "" }
+            "set": {
+              "instance": ""
+            }
           }
         ]
       },
@@ -61,11 +79,17 @@
         "placeholder": "https://github.com",
         "variants": [
           {
-            "when": { "field": "kind", "in": ["gitlab"] },
+            "when": {
+              "field": "kind",
+              "in": ["gitlab"]
+            },
             "placeholder": "https://gitlab.com"
           },
           {
-            "when": { "field": "kind", "in": ["forgejo"] },
+            "when": {
+              "field": "kind",
+              "in": ["forgejo"]
+            },
             "placeholder": "git.example.org",
             "required": true
           }
@@ -84,15 +108,24 @@
         },
         "variants": [
           {
-            "when": { "field": "kind", "in": ["github"] },
+            "when": {
+              "field": "kind",
+              "in": ["github"]
+            },
             "help": "forge.tokenHelp.github"
           },
           {
-            "when": { "field": "kind", "in": ["gitlab"] },
+            "when": {
+              "field": "kind",
+              "in": ["gitlab"]
+            },
             "help": "forge.tokenHelp.gitlab"
           },
           {
-            "when": { "field": "kind", "in": ["forgejo"] },
+            "when": {
+              "field": "kind",
+              "in": ["forgejo"]
+            },
             "help": "forge.tokenHelp.forgejo"
           }
         ]
@@ -105,14 +138,39 @@
       }
     ],
     "submit": {
-      "path": "/api/v1/forge-accounts",
+      "path": "/api/v1/connectors/forge/accounts",
       "body": {
         "kind": "kind",
-        "url": "instance|instance",
+        "instance": "instance|instance",
         "token": "token|trim"
       },
       "busy": "forge.checking",
       "clear": ["token"]
+    }
+  },
+  "tile_button": true,
+  "stats": "forge.stats",
+  "settings": {
+    "fields": [
+      {
+        "key": "emails",
+        "type": "text",
+        "label": "forge.emails",
+        "help": "forge.emailsHelp",
+        "placeholder": "forge.emailsPlaceholder",
+        "mono": true
+      },
+      {
+        "key": "since",
+        "type": "text",
+        "label": "forge.history.since",
+        "placeholder": "forge.sincePlaceholder"
+      }
+    ],
+    "submit": {
+      "path": "/api/v1/connectors/forge/links/{id}/settings",
+      "method": "PATCH",
+      "busy": "forge.reading"
     }
   }
 }

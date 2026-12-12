@@ -397,7 +397,7 @@ async fn settings_filter_the_games_and_follow_the_manifest() {
             None,
         )
         .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(s, StatusCode::OK);
     let (s, _, _) = c
         .req(
             "DELETE",
@@ -406,7 +406,7 @@ async fn settings_filter_the_games_and_follow_the_manifest() {
             None,
         )
         .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(s, StatusCode::OK);
     let (_, v, _) = c
         .req("GET", "/api/v1/connectors/steam/accounts", None, None)
         .await;

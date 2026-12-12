@@ -34,7 +34,7 @@ flowchart LR
     EV -- "has files" --> ATT["attachments"]
 ```
 
-Where this is stored today: the measures are declared on the tile (`tile_field`) and each event says which stream produced it in `event.source`; the link rows are server-side. Steam, Strava, Apple Health and Lichess use the generic `connector_account` + `connector_link`. Forges (`forge_account` + `forge_link`), CalDAV (`caldav_account` + `calendar_feed`) are being moved onto the same two tables.
+Where this is stored today: the measures are declared on the tile (`tile_field`) and each event says which stream produced it in `event.source`; the link rows are server-side. Steam, Strava, Apple Health, Lichess and the forges use the generic `connector_account` + `connector_link`. CalDAV (`caldav_account` + `calendar_feed`) is being moved onto the same two tables.
 
 ## Synced data
 
@@ -107,11 +107,8 @@ erDiagram
     app_user ||--o{ api_token : "scoped to one tile or all"
     app_user ||--o{ source_schedule : "read frequency per kind"
 
-    connector_account ||--o{ connector_link : "feeds (Steam, Strava…)"
+    connector_account ||--o{ connector_link : "feeds (Steam, forges, Lichess…)"
     connector_link }o--|| tile : "one stream fills one tile"
-
-    forge_account ||--o{ forge_link : feeds
-    forge_link }o--|| tile : "commits stream"
 
     caldav_account ||--o{ calendar_feed : "calendars"
     calendar_feed }o--|| tile : "events stream"
@@ -122,7 +119,7 @@ erDiagram
     attachment }o--|| blob : "file content by hash"
 ```
 
-- A tile follows either forges or calendars, not both (`tile.follows_forge` / `tile.follows_calendar`).
+- A tile follows either forges or calendars, not both (a forge `connector_link` or a `calendar_feed` on a tile refuses the other: `tile.follows_forge` / `tile.follows_calendar`).
 - Merging tiles moves the links of the merged tiles to the kept one (`/api/v1/tiles/merge-links`) and can be undone (`unmerge-links`).
 - Deleting a tile for good erases its links (and its webhooks).
 
@@ -233,32 +230,6 @@ erDiagram
         text ended_at
         text source
         text same_as
-    }
-    forge_account {
-        text id PK
-        text user_id
-        text kind
-        text base_url
-        text login
-        text secret
-        text emails
-        text created_at
-        text name
-        text icon
-    }
-    forge_link {
-        text id PK
-        text user_id
-        text tile_id FK
-        text account_id FK
-        text emails
-        text since
-        text resume_at
-        text created_at
-        text last_sync_at
-        text last_error
-        text stats
-        integer epoch
     }
     identity {
         text id PK
@@ -381,13 +352,11 @@ erDiagram
     connector_account ||--o{ connector_link : "account_id"
     event ||--o{ attachment : "event_id"
     event ||--o{ out_delivery : "event_id"
-    forge_account ||--o{ forge_link : "account_id"
     out_hook ||--o{ out_delivery : "hook_id"
     tile ||--o{ api_token : "tile_id"
     tile ||--o{ calendar_feed : "tile_id"
     tile ||--o{ connector_link : "tile_id"
     tile ||--o{ event : "tile_id"
-    tile ||--o{ forge_link : "tile_id"
     tile ||--o{ out_hook : "tile_id"
     tile ||--o{ tile_field : "tile_id"
 ```

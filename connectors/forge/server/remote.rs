@@ -43,6 +43,15 @@ impl Kind {
         }
     }
 
+    /// How the forge is named to the user.
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Github => "GitHub",
+            Kind::Gitlab => "GitLab",
+            Kind::Forgejo => "Forgejo",
+        }
+    }
+
     /// The instance when none is given.
     pub fn default_url(self) -> Option<&'static str> {
         match self {

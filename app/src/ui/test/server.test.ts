@@ -1065,127 +1065,84 @@ describe('outgoing webhooks', () => {
 });
 
 describe('forge accounts', () => {
-  type Link = Record<string, unknown> & { id: string; tile_id: string; account_id: string; syncing: boolean };
+  /** A forge account as the server lists the accounts of a connector. */
   type Acc = {
     id: string;
-    kind: string;
-    base_url: string;
-    login: string;
-    emails: string[];
-    name: string | null;
-    icon: string | null;
-    created_at: string;
+    connector: string;
+    name: string;
+    settings: Record<string, unknown>;
+    stored: string[];
+    last_sync_at: string | null;
+    last_error: string | null;
+    stats: Record<string, number> | null;
+    links: Link[];
+  };
+  type Link = {
+    id: string;
+    tile_id: string;
+    account_id: string;
+    connector: string;
+    settings: Record<string, string>;
   };
   let accs: Acc[];
-  let links: Link[];
   let sent: { method: string; path: string; body: Record<string, unknown> }[];
-  const fj: Acc = {
+  const account = (over: Partial<Acc> & { id: string; settings: Record<string, unknown> }): Acc => ({
+    connector: 'forge',
+    name: 'Forgejo · alex',
+    stored: ['token'],
+    last_sync_at: null,
+    last_error: null,
+    stats: null,
+    links: [],
+    ...over,
+  });
+  const fj = account({
     id: 'a0',
-    kind: 'forgejo',
-    base_url: 'https://git.example.org',
-    login: 'alex',
-    emails: ['alex@example.org', 'alex@work.example'],
-    name: null,
-    icon: null,
-    created_at: '2026-12-01T06:00:00Z',
-  };
-  const gh: Acc = {
+    settings: { kind: 'forgejo', instance: 'https://git.example.org', login: 'alex' },
+  });
+  const gh = account({
     id: 'a1',
-    kind: 'github',
-    base_url: 'https://github.com',
-    login: 'alex',
-    emails: ['alex@example.org'],
-    name: null,
-    icon: null,
-    created_at: '2026-12-01T06:00:00Z',
-  };
-  const link = (over: Partial<Link> & { id: string; tile_id: string; account_id: string }): Link => {
-    const a = [fj, gh].find((x) => x.id === over.account_id)!;
-    return {
-      kind: a.kind,
-      base_url: a.base_url,
-      login: a.login,
-      name: null,
-      icon: null,
-      emails: ['alex@example.org'],
-      since: '2026-01-01T00:00:00Z',
-      created_at: '2026-12-01T06:00:00Z',
-      last_sync_at: null,
-      last_error: null,
-      stats: null,
-      syncing: false,
-      ...over,
-    };
-  };
+    name: 'GitHub · alex',
+    settings: { kind: 'github', instance: 'https://github.com', login: 'alex' },
+  });
 
   beforeEach(() => {
     accs = [];
-    links = [];
     sent = [];
     server.handlers.push(({ url, method, body }) => {
       const p = url.pathname;
-      if (!p.startsWith('/api/v1/forge')) return;
-      if (method !== 'GET') sent.push({ method, path: p, body: (body ?? {}) as Record<string, unknown> });
-      if (p === '/api/v1/forge-accounts' && method === 'GET') return json({ accounts: accs });
-      if (p === '/api/v1/forge-accounts') {
+      if (!p.startsWith('/api/v1/connectors/forge/')) return;
+      if (method === 'GET' && p.endsWith('/accounts')) return json({ accounts: accs });
+      sent.push({ method, path: p, body: (body ?? {}) as Record<string, unknown> });
+      const [, , , , , kind, id] = p.split('/');
+      if (kind === 'accounts' && !id) {
         const b = body as { token: string; kind: string };
         if (b.token === 'bad') return json({ error: 'jeton refusé' }, 400);
         const a = b.kind === 'github' ? gh : fj;
         accs = [...accs.filter((x) => x.id !== a.id), a];
-        return json({ account: a, repos: 4 }, 201);
+        return json({ account: a }, 201);
       }
-      if (p.startsWith('/api/v1/forge-accounts/') && method === 'PATCH') {
-        const id = p.split('/')[4];
-        const b = body as { name: string | null; icon: string | null };
-        accs = accs.map((a) => (a.id === id ? { ...a, name: b.name, icon: b.icon } : a));
-        links = links.map((l) => (l.account_id === id ? { ...l, name: b.name, icon: b.icon } : l));
-        return json({ account: accs.find((a) => a.id === id) });
-      }
-      if (p.startsWith('/api/v1/forge-accounts/') && method === 'DELETE') {
-        const id = p.split('/')[4];
+      if (kind === 'accounts' && method === 'DELETE') {
         accs = accs.filter((a) => a.id !== id);
-        links = links.filter((l) => l.account_id !== id);
-        return json(null, 204);
+        return json({ trashed: 0 });
       }
-      if (p === '/api/v1/forges' && method === 'GET') {
-        const out = links;
-        // A reading ends by the next look.
-        links = links.map((a) =>
-          a.syncing
-            ? { ...a, syncing: false, last_sync_at: new Date().toISOString(), stats: { repos: 3, mine: 12, added: 12 } }
-            : a,
-        );
-        return json({ forges: out });
+      if (kind === 'accounts') return json({ account: accs.find((a) => a.id === id) }, 202);
+      if (kind === 'links' && method === 'POST' && !id) {
+        const b = body as { tile_id: string; account_id: string; settings: Record<string, string> };
+        const l = { id: `l${Date.now()}`, connector: 'forge', ...b };
+        accs = accs.map((a) => (a.id === b.account_id ? { ...a, links: [...a.links, l] } : a));
+        return json({ link: l }, 201);
       }
-      if (p === '/api/v1/forges' && method === 'POST') {
-        const b = body as Link;
-        const l = link({
-          id: `f${links.length}`,
-          tile_id: b.tile_id,
-          account_id: b.account_id,
-          emails: b.emails as string[],
-          syncing: true,
-        });
-        links = [...links, l];
-        return json({ forge: l }, 201);
+      if (kind === 'links' && method === 'DELETE') {
+        accs = accs.map((a) => ({ ...a, links: a.links.filter((l) => l.id !== id) }));
+        return json({ trashed: 0 });
       }
-      const id = p.split('/')[4];
-      if (p.endsWith('/sync') || p.endsWith('/reimport')) {
-        links = links.map((a) => (a.id === id ? { ...a, syncing: true } : a));
-        return json({ forge: links.find((a) => a.id === id) }, 202);
-      }
-      if (method === 'PATCH') {
-        links = links.map((a) => (a.id === id ? { ...a, ...(body as object) } : a));
-        return json({ forge: links.find((a) => a.id === id) });
-      }
-      if (method === 'DELETE') {
-        links = links.filter((a) => a.id !== id);
-        return json(null, 204);
-      }
+      if (kind === 'links' && p.endsWith('/reimport')) return json({ account: accs[0] }, 202);
+      return json({ link: accs.flatMap((a) => a.links).find((l) => l.id === id) });
     });
   });
 
-  const forge = () => within(document.querySelector('.forges') as HTMLElement);
+  const forge = () => within(document.querySelector('.links') as HTMLElement);
 
   async function openForges(arrange: (id: string) => void = () => {}) {
     let id = '';
@@ -1199,163 +1156,81 @@ describe('forge accounts', () => {
     return { ...m, id };
   }
 
-  it('adds a first account from the tile, picks addresses and a start, and links it', async () => {
+  it('links an account to the tile with the addresses and the start it asks for', async () => {
     const user = userEvent.setup();
+    accs = [fj];
     const m = await openForges();
-    expect(await forge().findByRole('link', { name: /Create a token on github.com/ })).toHaveAttribute(
-      'href',
-      expect.stringContaining('personal-access-tokens'),
-    );
-    expect(forge().getByText(/can feed other tiles too/)).toBeInTheDocument();
-    await user.click(forge().getByRole('button', { name: /GitLab/ }));
-    expect(forge().getByRole('textbox', { name: 'Instance address' })).toHaveValue('https://gitlab.com');
-    await user.click(forge().getByRole('button', { name: /Forgejo/ }));
-    const add = forge().getByRole('button', { name: 'Add the account' });
-    expect(add).toBeDisabled();
-    await user.type(forge().getByRole('textbox', { name: 'Instance address' }), 'git.example.org');
-    await user.type(forge().getByLabelText('Access token (read-only)'), 'bad');
-    await user.click(add);
-    expect(await forge().findByRole('alert')).toHaveTextContent('jeton refusé');
-
-    await user.clear(forge().getByLabelText('Access token (read-only)'));
-    await user.type(forge().getByLabelText('Access token (read-only)'), 'fj-token');
-    await user.click(forge().getByRole('button', { name: 'Add the account' }));
-    expect(
-      await screen.findByText('Account git.example.org · alex added: 4 repositories in sight'),
-    ).toBeInTheDocument();
+    await user.click(await forge().findByRole('button', { name: /Link an account/ }));
+    await user.type(forge().getByLabelText('Addresses of your commits'), 'Alex@Old.example');
+    await user.type(forge().getByLabelText('Since…'), '2026-01-01');
+    await user.click(forge().getByRole('button', { name: 'Link' }));
+    await waitFor(() => expect(sent.at(-1)?.method).toBe('POST'));
     expect(sent.at(-1)).toEqual({
       method: 'POST',
-      path: '/api/v1/forge-accounts',
-      body: { kind: 'forgejo', url: 'https://git.example.org', token: 'fj-token' },
+      path: '/api/v1/connectors/forge/links',
+      body: {
+        account_id: 'a0',
+        tile_id: m.id,
+        settings: { emails: 'Alex@Old.example', since: '2026-01-01' },
+      },
     });
-    // The only account is picked.
-    expect(forge().getByRole('button', { name: /git.example.org · alex/, pressed: true })).toBeInTheDocument();
-    await user.click(forge().getByRole('checkbox', { name: 'alex@work.example' }));
-    await user.type(forge().getByRole('textbox', { name: 'Add an address' }), 'Alex@Old.example{Enter}');
-    await user.click(forge().getByRole('button', { name: 'All' }));
-    await user.click(forge().getByRole('button', { name: 'Link the account' }));
-    expect(
-      await screen.findByText('Account git.example.org · alex linked: first reading under way'),
-    ).toBeInTheDocument();
-    expect(sent.at(-1)).toEqual({
-      method: 'POST',
-      path: '/api/v1/forges',
-      body: { tile_id: m.id, account_id: 'a0', emails: ['alex@example.org', 'alex@old.example'], since: null },
-    });
-    expect(
-      await screen.findByText(/3 repositories read, 12 commits of yours, 12 added/, {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
-    expect(fold('External data')).toHaveTextContent('commits: git.example.org · alex');
   });
 
-  it('picks an account set elsewhere, or adds another one', async () => {
-    const user = userEvent.setup();
-    accs = [fj, gh];
-    await openForges();
-    await user.click(await forge().findByRole('button', { name: /GitHub · alex/ }));
-    expect(forge().getByRole('checkbox', { name: 'alex@example.org' })).toBeChecked();
-    await user.click(forge().getByRole('button', { name: '＋ New account' }));
-    expect(forge().getByText(/joins Settings → Account → External accounts/)).toBeInTheDocument();
-    await user.click(forge().getByRole('button', { name: 'Cancel' }));
-    await user.click(forge().getByRole('button', { name: 'Since…' }));
-    await user.click(forge().getByRole('button', { name: 'Link the account' }));
-    await waitFor(() =>
-      expect(sent.at(-1)?.body).toMatchObject({
-        account_id: 'a1',
-        since: new Date(new Date().getFullYear(), 0, 1).toISOString(),
-      }),
-    );
-  });
-
-  it('reads again, changes the addresses and unlinks an account', async () => {
+  it('changes the addresses of a link, reimports it after asking, and unlinks it', async () => {
     const user = userEvent.setup();
     accs = [gh];
-    await openForges(
-      (id) =>
-        (links = [
-          link({
-            id: 'f0',
-            tile_id: id,
-            account_id: 'a1',
-            last_sync_at: '2026-12-01T05:00:00Z',
-            stats: { repos: 2, mine: 5, added: 1 },
-          }),
-        ]),
-    );
-    expect(await screen.findByText('GitHub · alex')).toBeInTheDocument();
-    expect(screen.getByText(/Commits since/)).toBeInTheDocument();
-    expect(screen.getByText(/2 repositories read, 5 commits of yours, 1 added/)).toBeInTheDocument();
-
-    await user.click(forge().getByRole('button', { name: '🔄 Read now' }));
-    await waitFor(() => expect(sent.at(-1)?.path).toBe('/api/v1/forges/f0/sync'));
-
-    await user.click(forge().getByRole('button', { name: /Addresses/ }));
-    const area = forge().getByRole('textbox', { name: 'Addresses of your commits' });
+    await openForges((id) => {
+      gh.links = [{ id: 'l0', tile_id: id, account_id: 'a1', connector: 'forge', settings: { emails: 'a@b.org' } }];
+    });
+    expect(await forge().findByText('GitHub · alex')).toBeInTheDocument();
+    await user.click(forge().getByRole('button', { name: /Settings/ }));
+    const area = forge().getByLabelText('Addresses of your commits');
     await user.clear(area);
     await user.type(area, 'a@b.org, c@d.org');
-    await user.click(forge().getByRole('button', { name: 'Save the addresses' }));
+    await user.click(forge().getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(sent.at(-1)).toEqual({
         method: 'PATCH',
-        path: '/api/v1/forges/f0',
-        body: { emails: ['a@b.org', 'c@d.org'] },
+        path: '/api/v1/connectors/forge/links/l0/settings',
+        body: { emails: 'a@b.org, c@d.org', since: '' },
       }),
     );
-
-    await user.click(forge().getByRole('button', { name: 'Unlink' }));
-    expect(await screen.findByText('Account unlinked')).toBeInTheDocument();
-    // The account stays, ready to be linked again.
-    expect(await forge().findByRole('button', { name: 'Link the account' })).toBeInTheDocument();
-  });
-
-  it('names a forge account, gives it an icon, and reimports it', async () => {
-    const user = userEvent.setup();
-    accs = [gh];
-    await openForges(
-      (id) =>
-        (links = [
-          link({
-            id: 'f0',
-            tile_id: id,
-            account_id: 'a1',
-            last_sync_at: '2026-12-01T05:00:00Z',
-            stats: { repos: 2, mine: 5, added: 1, erased: 3 },
-          }),
-        ]),
-    );
-    expect(await screen.findByText('GitHub · alex')).toBeInTheDocument();
-    // The commits the user erased for good are not forgotten silently.
-    expect(forge().getByText(/3 commits erased for good, which the server remembers/)).toBeInTheDocument();
-
-    await user.click(forge().getByRole('button', { name: /Name and icon/ }));
-    expect(forge().getByRole('textbox', { name: 'Name' })).toHaveAttribute('placeholder', 'GitHub · alex');
-    await user.type(forge().getByRole('textbox', { name: 'Name' }), 'Perso');
-    await user.type(forge().getByRole('textbox', { name: 'Icon' }), '🎸');
-    await user.click(forge().getByRole('button', { name: 'Save' }));
-    // The look is a synced row of the app, not a call to the account's route.
-    expect(sent.some((r) => r.method === 'PATCH' && r.path.startsWith('/api/v1/forge-accounts'))).toBe(false);
-    expect(await screen.findByText('Source updated')).toBeInTheDocument();
-    expect(await forge().findByText('Perso')).toBeInTheDocument();
 
     // Reimporting asks first.
     const ask = vi.fn(() => false);
     vi.stubGlobal('confirm', ask);
     await user.click(forge().getByRole('button', { name: /Purge and reimport/ }));
-    expect(ask).toHaveBeenCalledWith(
-      expect.stringContaining('The server also forgets the commits you erased for good'),
-    );
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('The server also forgets the events you erased'));
     expect(sent.some((r) => r.path.endsWith('/reimport'))).toBe(false);
     vi.stubGlobal('confirm', () => true);
     await user.click(forge().getByRole('button', { name: /Purge and reimport/ }));
-    await waitFor(() => expect(sent.at(-1)).toEqual({ method: 'POST', path: '/api/v1/forges/f0/reimport', body: {} }));
-    expect(await screen.findByText('Reimporting Perso')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(sent.at(-1)).toEqual({ method: 'POST', path: '/api/v1/connectors/forge/links/l0/reimport', body: {} }),
+    );
+
+    // Unlinking asks, then asks what to do with the events.
+    const answers = [true, true];
+    vi.stubGlobal('confirm', () => answers.shift() ?? false);
+    await user.click(forge().getByRole('button', { name: 'Unlink' }));
+    await waitFor(() =>
+      expect(sent.at(-1)?.path).toBe('/api/v1/connectors/forge/links/l0?entries=trash'.split('?')[0]),
+    );
+    expect(sent.at(-1)?.method).toBe('DELETE');
     vi.unstubAllGlobals();
+  });
+
+  it('shows a reading error of the account, and offers to link it', async () => {
+    accs = [{ ...fj, last_error: JSON.stringify({ code: 'forge.rate_limited', args: {}, text: 'limite atteinte' }) }];
+    const m = await loadApp('#/settings', () => {});
+    await waitFor(() => expect(m.sync.user).not.toBeNull());
+    await userEvent.setup().click(await screen.findByRole('button', { name: /^Account and sync/ }));
+    expect(await screen.findByText(/The forge request limit is reached/)).toBeInTheDocument();
   });
 
   it('shows the name and icon of the source in the journal and the entry', async () => {
     const user = userEvent.setup();
     let id = '';
-    accs = [{ ...fj, name: 'Maison', icon: '🏡' }];
+    accs = [{ ...fj, name: 'Maison' }];
     const note = 'alex/app : feat: one';
     const source = JSON.stringify({
       forge: 'a0',
@@ -1391,33 +1266,11 @@ describe('forge accounts', () => {
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     goTo(`#/t/${id}`);
     const badge = await screen.findByTitle('Maison', {}, { timeout: 5000 });
-    expect(badge).toHaveTextContent('🏡');
+    expect(badge).toHaveTextContent('🍵');
     await user.click(badge.closest('button')!);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Maison')).toBeInTheDocument();
-    expect(within(dialog).getByText(/🏡/)).toBeInTheDocument();
-  });
-
-  it('shows a reading error, and offers another account', async () => {
-    const user = userEvent.setup();
-    accs = [fj];
-    await openForges(
-      (id) =>
-        (links = [
-          link({
-            id: 'f0',
-            tile_id: id,
-            account_id: 'a0',
-            since: null,
-            last_sync_at: '2026-12-01T05:00:00Z',
-            last_error: 'jeton refusé : vérifie-le',
-          }),
-        ]),
-    );
-    expect(await screen.findByText('jeton refusé : vérifie-le')).toBeInTheDocument();
-    expect(screen.getByText(/All the history/)).toBeInTheDocument();
-    await user.click(forge().getByRole('button', { name: '＋ Link another account' }));
-    expect(forge().getByRole('button', { name: 'Add the account' })).toBeInTheDocument();
+    expect(within(dialog).getByText(/🍵/)).toBeInTheDocument();
   });
 
   it('shows a commit entry with a link to the commit', async () => {
@@ -1470,11 +1323,13 @@ describe('forge accounts', () => {
     const m = await loadApp('#/settings', () => {});
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
-    const row = (await screen.findByText('git.example.org · alex')).closest('li') as HTMLElement;
+    const row = (await screen.findByText('Forgejo · alex')).closest('li') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: 'Source settings' }));
     await user.click(within(row).getByRole('checkbox', { name: /Commits/ }));
-    await waitFor(() => expect(sent.some((r) => r.method === 'POST' && r.path === '/api/v1/forges')).toBe(true));
-    const post = sent.find((r) => r.method === 'POST' && r.path === '/api/v1/forges')!;
+    await waitFor(() =>
+      expect(sent.some((r) => r.method === 'POST' && r.path === '/api/v1/connectors/forge/links')).toBe(true),
+    );
+    const post = sent.find((r) => r.method === 'POST' && r.path === '/api/v1/connectors/forge/links')!;
     expect(post.body).toMatchObject({ account_id: 'a0' });
     const made = m.app.tiles.find((x) => x.name === 'Commits');
     expect(made?.manual).toBe(0);
@@ -1482,65 +1337,66 @@ describe('forge accounts', () => {
     await waitFor(() => expect(within(row).getByRole('checkbox', { name: /Commits/ })).toBeChecked());
     vi.stubGlobal('confirm', () => true);
     await user.click(within(row).getByRole('checkbox', { name: /Commits/ }));
-    await waitFor(() => expect(sent.some((r) => r.method === 'DELETE' && r.path === '/api/v1/forges/f0')).toBe(true));
+    await waitFor(() => expect(sent.some((r) => r.method === 'DELETE')).toBe(true));
+    vi.unstubAllGlobals();
   });
 
-  it('lists the external accounts in the settings, with the tiles they feed', async () => {
+  it('lists the accounts in the settings, removes one after naming its tiles, and adds one', async () => {
     const user = userEvent.setup();
     let id = '';
-    accs = [fj, gh];
+    accs = [{ ...fj, links: [{ id: 'l0', tile_id: '', account_id: 'a0', connector: 'forge', settings: {} }] }, gh];
     const m = await loadApp('#/settings', (api) => {
       id = api.saveTile({ ...base, name: 'Commits' }, []).id;
-      links = [link({ id: 'f0', tile_id: id, account_id: 'a0', last_error: 'limite atteinte' })];
+      accs[0].links[0].tile_id = id;
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
-    expect(await screen.findByText('git.example.org · alex')).toBeInTheDocument();
-    expect(screen.getByText('Feeds no tile yet')).toBeInTheDocument();
-    expect(screen.getByText(/limite atteinte/)).toBeInTheDocument();
+    expect(await screen.findByText('Forgejo · alex')).toBeInTheDocument();
 
-    // Remove an account: its tiles are named first.
+    // Remove an account: its tiles are named first, then what to do with its events.
     const confirmSpy = vi.fn(() => false);
     vi.stubGlobal('confirm', confirmSpy);
-    const row = screen.getByText('git.example.org · alex').closest('li') as HTMLElement;
+    const row = screen.getByText('Forgejo · alex').closest('li') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: 'Source settings' }));
     await user.click(within(row).getByRole('button', { name: 'Remove' }));
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Commits'));
-    vi.stubGlobal('confirm', () => true);
+    const answers = [true, true];
+    vi.stubGlobal('confirm', () => answers.shift() ?? false);
     const ghRow = screen.getByText('GitHub · alex').closest('li') as HTMLElement;
     await user.click(within(ghRow).getByRole('button', { name: 'Source settings' }));
     await user.click(within(ghRow).getByRole('button', { name: 'Remove' }));
     expect(await screen.findByText('Account removed')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText('GitHub · alex')).not.toBeInTheDocument());
+    expect(sent.at(-1)).toMatchObject({
+      method: 'DELETE',
+      path: '/api/v1/connectors/forge/accounts/a1',
+    });
 
     // Add one from the settings.
     await user.click(screen.getByRole('button', { name: '＋ Add an account' }));
-    await user.click(screen.getByRole('button', { name: /^🧑‍💻 GitHub, GitLab, Forgejo/ }));
+    await user.click(screen.getByRole('button', { name: /^🧑‍💻 Commits/ }));
     await user.type(screen.getByLabelText('Access token (read-only)'), 'gh-token');
     await user.click(screen.getByRole('button', { name: 'Add the account' }));
-    expect(await screen.findByText(/Account GitHub · alex added/)).toBeInTheDocument();
-
-    // Name it from the settings.
-    const named = screen.getByText('git.example.org · alex').closest('li') as HTMLElement;
-    await user.click(within(named).getByRole('button', { name: /Name and icon/ }));
-    await user.type(within(named).getByRole('textbox', { name: 'Name' }), 'Forgejo maison');
-    await user.click(within(named).getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Forgejo maison')).toBeInTheDocument();
-    expect(sent.some((r) => r.method === 'PATCH' && r.path.startsWith('/api/v1/forge-accounts'))).toBe(false);
-    const maison = screen.getByText('Forgejo maison').closest('li') as HTMLElement;
-    await user.click(within(maison).getByRole('button', { name: 'Source settings' }));
-    await user.click(within(maison).getByRole('button', { name: /✏️/ }));
-    await waitFor(() => expect(location.hash).toBe(`#/t/${id}/edit?fold=forges`));
+    await waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({
+        method: 'POST',
+        path: '/api/v1/connectors/forge/accounts',
+        body: { kind: 'github', instance: 'https://github.com', token: 'gh-token' },
+      }),
+    );
+    expect(id).not.toBe('');
   });
 
-  it('shows none in the settings, and closes the form', async () => {
+  it('says why an account was refused, and closes the form', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/settings');
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
     expect(await screen.findByText('No account yet.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '＋ Add an account' }));
-    await user.click(screen.getByRole('button', { name: /^🧑‍💻 GitHub, GitLab, Forgejo/ }));
+    await user.click(screen.getByRole('button', { name: /^🧑‍💻 Commits/ }));
+    await user.type(screen.getByLabelText('Access token (read-only)'), 'bad');
+    await user.click(screen.getByRole('button', { name: 'Add the account' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('jeton refusé');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: '＋ Add an account' })).toBeInTheDocument();
   });

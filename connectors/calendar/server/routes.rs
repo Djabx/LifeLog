@@ -3,7 +3,7 @@
 use super::{fetch, ics, select, sync_with, Feed, NewFeed, Source};
 use crate::auth::{require_user, require_user_limited};
 use crate::error::{bad, AppError, Coded};
-use crate::forges::routes::Removal;
+use crate::sourced::Removal;
 use crate::manifest::clean_settings;
 use crate::AppState;
 use axum::extract::{Path, Query, State};

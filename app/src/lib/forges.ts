@@ -1,50 +1,10 @@
 /**
- * Forge accounts (set once in the general settings) and their links to tiles: the server
- * turns each commit of the user into an entry (server mode).
+ * What the app knows of forges (GitHub, GitLab, Forgejo): their kinds and icons, how to write an
+ * instance address, where to make a token, how a commit event looks.
  */
 
 export type ForgeKind = 'github' | 'gitlab' | 'forgejo';
 export const FORGE_KINDS: ForgeKind[] = ['github', 'gitlab', 'forgejo'];
-
-/** A forge account of the user, with a token kept on the server. */
-export interface ForgeAccount {
-  id: string;
-  kind: ForgeKind;
-  /** The instance, e.g. https://github.com or https://git.example.org. */
-  base_url: string;
-  login: string;
-  /** Addresses the forge knows for the account. */
-  emails: string[];
-  /** The name the user gave it, shown instead of « GitHub · alex ». */
-  name: string | null;
-  /** The icon the user gave it, shown on its entries. */
-  icon: string | null;
-  created_at: string;
-}
-
-/** A forge account feeding a tile. */
-export interface ForgeLink {
-  id: string;
-  tile_id: string;
-  account_id: string;
-  kind: ForgeKind;
-  /** The instance, e.g. https://github.com or https://git.example.org. */
-  base_url: string;
-  login: string;
-  /** Name and icon of the account. */
-  name: string | null;
-  icon: string | null;
-  /** Author addresses that count as the user's. */
-  emails: string[];
-  /** Where the history starts, null for all of it. */
-  since: string | null;
-  created_at: string;
-  last_sync_at: string | null;
-  last_error: string | null;
-  stats: { repos: number; mine: number; added: number; erased?: number } | null;
-  /** A reading is running on the server. */
-  syncing: boolean;
-}
 
 /** Where a commit entry comes from (its `source`). */
 export interface CommitSource {
@@ -103,43 +63,6 @@ export function tokenPage(kind: ForgeKind, instance: string): string | null {
     case 'forgejo':
       return `${base}/user/settings/applications`;
   }
-}
-
-/** The links of one tile. */
-export function tileForges(all: ForgeLink[], tileId: string): ForgeLink[] {
-  return all.filter((a) => a.tile_id === tileId);
-}
-
-/** How an account is named when the user did not name it: « GitHub · alex » or « git.example.org · alex ». */
-export function forgeDefaultName(a: Pick<ForgeAccount, 'kind' | 'base_url' | 'login'>, kindLabel: string): string {
-  const h = host(a.base_url);
-  const where = h === host(defaultInstance(a.kind)) ? kindLabel : h;
-  return `${where} · ${a.login}`;
-}
-
-/** The name of an account in a list: the one the user gave it, else its default one. */
-export function forgeName(
-  a: Pick<ForgeAccount, 'kind' | 'base_url' | 'login'> & { name?: string | null },
-  kindLabel: string,
-): string {
-  return a.name?.trim() || forgeDefaultName(a, kindLabel);
-}
-
-/** The icon of an account: the one the user gave it, else its forge's. */
-export function forgeIcon(a: Pick<ForgeAccount, 'kind'> & { icon?: string | null }): string {
-  return a.icon?.trim() || FORGE_ICONS[a.kind];
-}
-
-/** The first day of the current year, at midnight (local), as the date field shows it. */
-export function startOfYear(now: number): string {
-  return `${new Date(now).getFullYear()}-01-01`;
-}
-
-/** A `YYYY-MM-DD` day as the server expects it: that local midnight, in RFC 3339. */
-export function dayStart(day: string): string | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-  if (!m) return null;
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toISOString();
 }
 
 /** The short form of a commit id. */

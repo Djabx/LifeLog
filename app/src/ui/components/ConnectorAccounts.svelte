@@ -143,15 +143,27 @@
     }
   }
 
-  /** What it brought stays: the entries are the user's. */
+  /** The key of the look of an account: the manifest's `source.key`, with `<account>` or `<calendar>` the account's id. */
+  const lookKey = (m: Manifest, a: Account) => m.source.key.replace(/<[a-z]+>/, a.id);
+  /** How an account is named: « Steam · Gabe », or by itself when each account has its own source (« GitHub · alex »). */
+  const defaultName = (m: Manifest, a: Account) => (trashable(m) ? a.name : `${label(m)} · ${a.name}`);
+  const nameOf = (m: Manifest, a: Account) =>
+    trashable(m) ? lookOf(lookKey(m, a))?.label || a.name : `${lookOf(lookKey(m, a))?.label || label(m)} · ${a.name}`;
+  /** Whether what the account brought says which account it came from, so that it can be sent to the trash with it. */
+  const trashable = (m: Manifest) => m.source.key.includes('<');
+
+  /** Asks twice when it can: remove the account, then what to do with the events it brought (they stay by default). */
   async function remove(m: Manifest, a: Account) {
     const tiles = [...new Set(a.links.map((l) => tileName(l.tile_id)))].join(', ');
     const msg = a.links.length
       ? t('accounts.removeConfirmUsed', { name: a.name, tiles })
       : t('accounts.removeConfirm', { name: a.name });
     if (!confirm(msg)) return;
+    const trash = trashable(m) && confirm(t('origin.trashAsk', { name: a.name }));
     try {
-      await api(`/api/v1/connectors/${m.id}/accounts/${a.id}`, { method: 'DELETE' });
+      await api(`/api/v1/connectors/${m.id}/accounts/${a.id}${trash ? '?entries=trash' : ''}`, {
+        method: 'DELETE',
+      });
       toast(t('accounts.removed'));
       await load();
     } catch (e) {
@@ -164,12 +176,12 @@
   {#each accounts[m.id] ?? [] as a (a.id)}
     {@const error = lastError(a.last_error)}
     <SourceRow
-      lookKey={m.source.key}
-      icon={lookOf(m.source.key)?.icon || m.icon}
-      name={`${lookOf(m.source.key)?.label || label(m)} · ${a.name}`}
+      lookKey={lookKey(m, a)}
+      icon={lookOf(lookKey(m, a))?.icon || m.icon}
+      name={nameOf(m, a)}
       sub={sub(m, a)}
       feeds={a.links.map((l) => ({ id: l.tile_id, name: tileName(l.tile_id), error }))}
-      defaultName={`${label(m)} · ${a.name}`}
+      defaultName={defaultName(m, a)}
       defaultIcon={m.icon}
     >
       {#snippet settings()}

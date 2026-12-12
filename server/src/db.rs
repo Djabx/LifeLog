@@ -535,7 +535,6 @@ impl Db {
                 // Its calendars and webhooks go with it: nothing of it is left behind.
                 for child in [
                     "calendar_feed",
-                    "forge_link",
                     "connector_link",
                     "api_token",
                     "out_hook",

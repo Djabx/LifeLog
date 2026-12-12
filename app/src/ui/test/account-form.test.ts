@@ -41,7 +41,7 @@ describe('AccountForm', () => {
 
   it('shows why the server refused, and forgets it once something is typed', async () => {
     server.handlers.push(({ url, method }) =>
-      url.pathname === '/api/v1/forge-accounts' && method === 'POST'
+      url.pathname === '/api/v1/connectors/forge/accounts' && method === 'POST'
         ? json({ error: 'token refused' }, 400)
         : undefined,
     );
@@ -61,7 +61,7 @@ describe('AccountForm', () => {
 
   it('sends iCloud to its own server, and a forge with the address made complete', async () => {
     server.handlers.push(({ url, method, body }) => {
-      if (method !== 'POST' || !url.pathname.endsWith('-accounts')) return undefined;
+      if (method !== 'POST' || !url.pathname.endsWith('accounts')) return undefined;
       sent.push(body);
       return json(
         url.pathname.includes('forge') ? { account: { id: 'f1' }, repos: 2 } : { account: { id: 'c1' }, calendars: [] },
@@ -85,7 +85,7 @@ describe('AccountForm', () => {
     await waitFor(() => expect(created).toHaveBeenCalledTimes(2));
     expect(sent).toEqual([
       { server: 'https://caldav.icloud.com/', username: 'me@icloud.com', password: 'abcd' },
-      { kind: 'forgejo', url: 'https://git.example.org', token: 'fj' },
+      { kind: 'forgejo', instance: 'https://git.example.org', token: 'fj' },
     ]);
   });
 });

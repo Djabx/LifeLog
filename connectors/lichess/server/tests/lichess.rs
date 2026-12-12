@@ -334,7 +334,7 @@ async fn the_account_can_be_forgotten_and_needs_a_session() {
     let (s, ..) = c
         .req("DELETE", &format!("{ACCOUNTS}/{id}"), None, None)
         .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(s, StatusCode::OK);
     assert_eq!(account(&c).await, Value::Null);
     assert_eq!(
         c.req("DELETE", &format!("{ACCOUNTS}/{id}"), None, None)

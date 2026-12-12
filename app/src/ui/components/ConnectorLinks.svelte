@@ -125,11 +125,26 @@
       await load();
     });
 
-  const unlink = (l: Link) =>
+  /** Whether what the connector brought says which account it came from (`<account>` in the source key): it can then go to the trash. */
+  const trashable = m.source.key.includes('<');
+  const unlink = (l: Link & { account: string }) =>
     run(async () => {
       if (!confirm(t('connector.unlinkConfirm'))) return;
-      await api(`/api/v1/connectors/${connector}/links/${l.id}`, { method: 'DELETE' });
+      const trash = trashable && confirm(t('origin.trashAsk', { name: l.account }));
+      await api(`/api/v1/connectors/${connector}/links/${l.id}${trash ? '?entries=trash' : ''}`, {
+        method: 'DELETE',
+      });
       toast(t('connector.unlinked'));
+      await load();
+    });
+
+  /** A connector whose ids carry an epoch can forget what was erased for good and read the whole history again. */
+  const reimportable = !!m.ids?.epoch;
+  const reimport = (l: Link & { account: string }) =>
+    run(async () => {
+      if (!confirm(t('reimport.confirm', { name: l.account }))) return;
+      await api(`/api/v1/connectors/${connector}/links/${l.id}/reimport`, { method: 'POST' });
+      toast(t('connector.reading'), { icon: m.icon });
       await load();
     });
 
@@ -171,6 +186,11 @@
           <button type="button" class="btn small" aria-expanded={editing === l.id} onclick={() => edit(l)}>
             ⚙️ {t('connector.settings')}
           </button>
+          {#if reimportable}
+            <button type="button" class="btn small" disabled={busy} onclick={() => reimport(l)}>
+              🔁 {t('reimport.button')}
+            </button>
+          {/if}
           <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(l)}>
             {t('connector.unlink')}
           </button>

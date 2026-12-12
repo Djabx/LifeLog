@@ -10,7 +10,7 @@ pub mod db;
 pub mod dedupe;
 pub mod error;
 pub mod export;
-pub mod forges;
+
 pub mod hlc;
 pub mod imports;
 pub mod look;
@@ -18,6 +18,7 @@ pub mod manifest;
 pub mod merge_links;
 pub mod outhooks;
 pub mod schedule;
+pub mod sourced;
 pub mod traces;
 
 // The connectors that live in `../connectors/<id>/server` (see build.rs).
@@ -179,24 +180,6 @@ pub fn router(state: AppState) -> Router {
         .route("/calendars/{id}/sync", post(calendar::routes::sync_now))
         .route("/calendars/{id}/reimport", post(calendar::routes::reimport))
         .route(
-            "/forges",
-            get(forges::routes::list).post(forges::routes::create),
-        )
-        .route(
-            "/forge-accounts",
-            get(forges::routes::accounts).post(forges::routes::add_account),
-        )
-        .route(
-            "/forge-accounts/{id}",
-            patch(forges::routes::update_account).delete(forges::routes::remove_account),
-        )
-        .route(
-            "/forges/{id}",
-            patch(forges::routes::update).delete(forges::routes::remove),
-        )
-        .route("/forges/{id}/sync", post(forges::routes::sync_now))
-        .route("/forges/{id}/reimport", post(forges::routes::reimport))
-        .route(
             "/connectors/{id}/accounts",
             get(accounts::accounts).post(accounts::add_account),
         )
@@ -215,6 +198,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/connectors/{id}/links/{link}",
             delete(accounts::remove_link),
+        )
+        .route(
+            "/connectors/{id}/links/{link}/reimport",
+            post(accounts::reimport_link),
         )
         .route(
             "/connectors/{id}/links/{link}/settings",
