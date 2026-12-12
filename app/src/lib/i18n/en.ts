@@ -533,8 +533,6 @@ export const en: Record<CoreKey, string> = {
   'accounts.pick': 'Which account to add?',
   'accounts.kind.caldav': 'Calendar',
   'accounts.kind.caldav.help': 'iCloud, CalDAV',
-  'accounts.kind.forge': 'GitHub, GitLab, Forgejo',
-  'accounts.kind.forge.help': 'Your commits',
   'accounts.kind.lichess.solo': 'Games and puzzles, read by this device',
   'trace.origin': 'GPS track',
   'trace.title': 'Import GPS tracks',
@@ -813,7 +811,6 @@ export const en: Record<CoreKey, string> = {
   'sources.calendar': 'Calendar',
   'sources.sum.none': 'None',
   'sources.sum.calendar': 'calendar: {names}',
-  'sources.sum.commits': 'commits: {names}',
   'sources.intro': "This tile's events can come from elsewhere.",
   'sources.commits': 'Commits',
   'sources.health.count':
@@ -872,7 +869,6 @@ export const en: Record<CoreKey, string> = {
   'forge.newAccountHelp': 'The new account joins Settings → Account → External accounts.',
   'forge.new.commits': 'Commits',
   'forge.fold': 'Commits (GitHub, GitLab, Forgejo)',
-  'forge.sum.none': 'No account',
   'forge.intro':
     'Each commit you make becomes an event of this tile. Your server reads your accounts every 30 minutes, on the main branch of each repository. A commit pushed to two forges counts once.',
   'forge.needServer': 'Commits go through the server: sign in under Settings → Account.',
@@ -889,13 +885,14 @@ export const en: Record<CoreKey, string> = {
   'forge.privacy':
     '🔒 The token stays encrypted on your server and is never sent back to the app. The server only reads the list of your repositories and their commits.',
   'forge.checking': 'Reading the account…',
+  'forge.origin': 'Commits',
+  'forge.emailsPlaceholder': 'Empty: the addresses of the account',
+  'forge.sincePlaceholder': '2026-01-01 (empty: all the history)',
   'forge.emails': 'Addresses of your commits',
   'forge.emailsHelp': 'Only commits made with these addresses count (git config user.email).',
   'forge.addEmail': 'Add an address',
   'forge.history': 'History',
-  'forge.history.all': 'All',
   'forge.history.since': 'Since…',
-  'forge.history.now': 'From now on',
   'forge.notePreview': 'Each event gets the note “repository: commit title”.',
   'forge.link': 'Link the account',
   'forge.linking': 'Linking the account…',
@@ -923,16 +920,16 @@ export const en: Record<CoreKey, string> = {
     'Shown in the journal and the statistics instead of the default name and icon ({icon}). Leave empty to keep the default ones.',
   'look.save': 'Save',
   'look.saved': 'Source updated',
+  'reimport.confirm':
+    "Purge and reimport {name}? The whole history is read again: this account's events in this tile are put back as freshly imported (what you changed in them is lost, the ones in the trash come back) and the ones that no longer match are erased for good. The server also forgets the events you erased for good: they come back. What you typed by hand stays.",
+  'connector.reading': 'Reading the account…',
   'reimport.button': 'Purge and reimport',
-  'reimport.confirmForge':
-    "Purge and reimport {name}? The whole history is read again: this account's events are put back as freshly imported (what you changed in them is lost, the ones in the trash come back) and the ones that no longer match are erased for good. The server also forgets the commits you erased for good: they come back. What you typed by hand stays.",
   'reimport.confirmCal':
     'Purge and reimport {name}? The calendar is read again: its events are put back as freshly imported (what you changed in them is lost, the ones in the trash come back) and the ones it no longer has are erased for good. The server also forgets the events you erased for good: they come back. What you typed by hand stays.',
   'erased.forge':
     '{n} commits erased for good, which the server remembers: they do not come back. “Purge and reimport” forgets them.',
   'erased.cal':
     '{n} events erased for good, which the server remembers: they do not come back. “Purge and reimport” forgets them.',
-  'reimport.started': 'Reimporting {name}',
   'reimport.done': '{name} reimported',
   'forge.overview.none': 'No account yet.',
 

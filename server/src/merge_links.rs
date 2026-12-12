@@ -1,8 +1,7 @@
 //! What follows a tile when it is merged into another one.
 //!
 //! Merging tiles happens in the app (the entries move, the sources go to the trash). The links
-//! that feed them live here: connector links, forge links, linked calendars and the Lichess
-//! tiles. After a merge they must feed the tile that was kept, or the next reading would
+//! that feed them live here: connector links (Steam, Lichess, forges…) and linked calendars. After a merge they must feed the tile that was kept, or the next reading would
 //! fill the trashed ones.
 
 use crate::auth::require_user;
@@ -34,7 +33,7 @@ pub struct MergedLinks {
 /// A link that moved from a tile to the kept one.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Move {
-    /// `connector_link`, `forge_link` or `calendar_feed`.
+    /// `connector_link` or `calendar_feed`.
     pub table: String,
     /// The column that holds the tile.
     pub col: String,
@@ -46,7 +45,7 @@ pub struct Move {
 /// The tables whose rows a move can touch, and the column that holds the tile.
 fn column_of(table: &str) -> Option<&'static [&'static str]> {
     match table {
-        "connector_link" | "forge_link" | "calendar_feed" => Some(&["tile_id"]),
+        "connector_link" | "calendar_feed" => Some(&["tile_id"]),
         _ => None,
     }
 }
@@ -108,9 +107,12 @@ impl Db {
         let mut tx = self.pool.begin().await?;
         // The kind of outside data the kept tile follows, if any.
         let mut kind: Option<&str> = None;
-        for (table, k) in [("calendar_feed", "calendar"), ("forge_link", "forge")] {
+        for (table, filter, k) in [
+            ("calendar_feed", "", "calendar"),
+            ("connector_link", " AND connector = 'forge'", "forge"),
+        ] {
             let found = sqlx::query(sqlx::AssertSqlSafe(format!(
-                "SELECT id FROM {table} WHERE user_id = $1 AND tile_id = $2 LIMIT 1"
+                "SELECT id FROM {table} WHERE user_id = $1 AND tile_id = $2{filter} LIMIT 1"
             )))
             .bind(user_id)
             .bind(target)
@@ -121,12 +123,23 @@ impl Db {
             }
         }
         for src in sources.iter().filter(|s| s.as_str() != target) {
-            // (table, columns that make two links the same stream, the kind it brings)
-            for (table, same, brings) in [
-                ("connector_link", &["account_id", "settings"][..], None),
-                ("forge_link", &["account_id", "emails"][..], Some("forge")),
+            // (table, which rows, columns that make two links the same stream, the kind it brings)
+            for (table, only, same, brings) in [
+                (
+                    "connector_link",
+                    " AND connector <> 'forge'",
+                    &["account_id", "settings"][..],
+                    None,
+                ),
+                (
+                    "connector_link",
+                    " AND connector = 'forge'",
+                    &["account_id", "settings"][..],
+                    Some("forge"),
+                ),
                 (
                     "calendar_feed",
+                    "",
                     &[
                         "kind",
                         "COALESCE(account_id, '')",
@@ -137,7 +150,7 @@ impl Db {
                 ),
             ] {
                 let sql = format!(
-                    "SELECT id, {} AS k FROM {table} WHERE user_id = $1 AND tile_id = $2",
+                    "SELECT id, {} AS k FROM {table} WHERE user_id = $1 AND tile_id = $2{only}",
                     same.iter()
                         .map(|c| format!("CAST({c} AS TEXT)"))
                         .collect::<Vec<_>>()

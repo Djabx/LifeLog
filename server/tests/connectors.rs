@@ -1,7 +1,7 @@
 //! The connector manifests and the id fixtures shared with the app (`connectors/<id>/`, at the root of the repository):
 //! the server must name an entry exactly as the manifest says and as the app does.
 
-use lifelog_server::{calendar, dedupe, forges, health, lichess, name_uuid, strava};
+use lifelog_server::{calendar, dedupe, forge, health, lichess, name_uuid, strava};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -63,7 +63,7 @@ fn server_id(connector: &str, a: &Value) -> Option<String> {
         "calendar" => {
             calendar::event_id_at(s(a, "tile"), s(a, "uid"), a["recurrence"].as_str(), epoch)
         }
-        "forge" => forges::event_id_at(s(a, "tile"), s(a, "sha"), epoch),
+        "forge" => forge::event_id_at(s(a, "tile"), s(a, "sha"), epoch),
         "health" => health::job::event_id(s(a, "tile"), s(a, "uid")),
         "lichess" => lichess::event_id(s(a, "tile"), s(a, "kind"), s(a, "uid")),
         "strava" => strava::event_id(s(a, "tile"), s(a, "uid")),
@@ -105,7 +105,7 @@ fn schedules_match_the_code() {
         let minutes = m["schedule"]["interval_min"].as_u64();
         let code = match id.as_str() {
             "calendar" => Some(calendar::INTERVAL),
-            "forge" => Some(forges::INTERVAL),
+            "forge" => Some(forge::INTERVAL),
             // Served by the generic accounts: the manifest is the only place.
             "steam" | "lichess" => Some(lifelog_server::manifest::interval(&id)),
             _ => None,
@@ -174,7 +174,7 @@ fn overlaps_match_the_code() {
     let all = manifests();
     let overlap =
         |id: &str| all.iter().find(|m| m["id"] == id).unwrap()["schedule"]["overlap"].clone();
-    assert_eq!(overlap("forge"), format!("{}d", forges::OVERLAP.num_days()));
+    assert_eq!(overlap("forge"), format!("{}d", forge::OVERLAP.num_days()));
     assert_eq!(
         overlap("lichess"),
         format!("{}d", lichess::OVERLAP_MS / 86_400_000)

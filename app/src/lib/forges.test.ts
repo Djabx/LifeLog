@@ -1,37 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  dayStart,
-  defaultInstance,
-  forgeIcon,
-  forgeName,
-  host,
-  normalizeInstance,
-  readCommitSource,
-  shortSha,
-  startOfYear,
-  tokenPage,
-  tileForges,
-  type ForgeLink,
-} from './forges';
-
-const acc = (over: Partial<ForgeLink>): ForgeLink => ({
-  id: 'a',
-  tile_id: 't1',
-  account_id: 'x',
-  kind: 'github',
-  base_url: 'https://github.com',
-  login: 'alex',
-  name: null,
-  icon: null,
-  emails: [],
-  since: null,
-  created_at: '',
-  last_sync_at: null,
-  last_error: null,
-  stats: null,
-  syncing: false,
-  ...over,
-});
+import { defaultInstance, host, normalizeInstance, readCommitSource, shortSha, tokenPage } from './forges';
 
 describe('forges', () => {
   it('reads a commit source, and nothing else', () => {
@@ -62,23 +30,5 @@ describe('forges', () => {
     );
     expect(tokenPage('forgejo', 'git.example.org')).toBe('https://git.example.org/user/settings/applications');
     expect(tokenPage('forgejo', '')).toBeNull();
-  });
-
-  it('names accounts and keeps those of a tile', () => {
-    expect(forgeName(acc({}), 'GitHub')).toBe('GitHub · alex');
-    expect(forgeName(acc({ kind: 'forgejo', base_url: 'https://git.example.org' }), 'Forgejo')).toBe(
-      'git.example.org · alex',
-    );
-    expect(forgeName(acc({ name: ' Perso ' }), 'GitHub')).toBe('Perso');
-    expect(forgeName(acc({ name: ' ' }), 'GitHub')).toBe('GitHub · alex');
-    expect(forgeIcon(acc({}))).toBe('🐙');
-    expect(forgeIcon(acc({ icon: '🎸' }))).toBe('🎸');
-    expect(tileForges([acc({ id: 'a' }), acc({ id: 'b', tile_id: 't2' })], 't1').map((a) => a.id)).toEqual(['a']);
-  });
-
-  it('turns a day into its local midnight', () => {
-    expect(startOfYear(new Date(2026, 11, 1).getTime())).toBe('2026-01-01');
-    expect(dayStart('2026-01-01')).toBe(new Date(2026, 0, 1).toISOString());
-    expect(dayStart('')).toBeNull();
   });
 });

@@ -12,9 +12,10 @@ use crate::connector::Live;
 use crate::db::{now, Db};
 use crate::error::{bad, AppError, Coded};
 use crate::manifest::{clean_account, clean_settings, exists};
+use crate::sourced::Removal;
 use crate::AppState;
 use anyhow::{anyhow, Result};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use axum_extra::extract::CookieJar;
@@ -79,6 +80,13 @@ pub trait Reader: Send + Sync + 'static {
         secrets: &Map<String, Value>,
     ) -> impl Future<Output = Result<Checked>> + Send;
 
+    /// Checks what a link of this account to a tile asks for (the values are already checked
+    /// against the manifest's `settings`): what only the connector can tell, a date that must make
+    /// sense, an address list that must not be empty.
+    fn check_link(_account: &Account, _settings: &Map<String, Value>) -> Result<()> {
+        Ok(())
+    }
+
     /// Reads an account into the tiles it feeds. Returns the figures to show.
     fn read(
         state: &AppState,
@@ -103,6 +111,17 @@ macro_rules! readers {
             match connector {
                 $($id => <$r as Reader>::check(state, settings, secrets).await,)*
                 _ => Err(anyhow!("unknown connector")),
+            }
+        }
+
+        fn check_link_with(
+            connector: &str,
+            account: &Account,
+            settings: &Map<String, Value>,
+        ) -> Result<()> {
+            match connector {
+                $($id => <$r as Reader>::check_link(account, settings),)*
+                _ => Ok(()),
             }
         }
 
@@ -341,18 +360,34 @@ pub async fn sync_account(
     Ok((StatusCode::ACCEPTED, Json(json!({ "account": v }))))
 }
 
-/// DELETE /api/v1/connectors/{id}/accounts/{account} — removes it and its links. What it brought stays.
+/// What an event of this connector says in its `source` to name the account it came from: the
+/// connector's id is the key, the account's id the value.
+fn from_account(connector: &str, account: &str) -> impl Fn(&Value) -> bool {
+    let (connector, account) = (connector.to_string(), account.to_string());
+    move |s| s.get(&connector).and_then(Value::as_str) == Some(account.as_str())
+}
+
+/// DELETE /api/v1/connectors/{id}/accounts/{account} — removes it and its links. What it brought
+/// stays, unless `?entries=trash`: then it goes to the trash.
 pub async fn remove_account(
     State(state): State<AppState>,
     jar: CookieJar,
     Path((connector, id)): Path<(String, String)>,
-) -> Result<StatusCode, AppError> {
+    Query(q): Query<Removal>,
+) -> Result<Json<Value>, AppError> {
     known(&connector)?;
     let uid = require_user(&state, &jar).await?;
     owned(&state, &uid, &connector, &id).await?;
     state.db.delete_connector_account(&uid, &id).await?;
     state.engine.forget(&connector, &id);
-    Ok(StatusCode::NO_CONTENT)
+    let trashed = if q.trash() {
+        state
+            .trash_sourced(&uid, None, from_account(&connector, &id))
+            .await?
+    } else {
+        0
+    };
+    Ok(Json(json!({ "trashed": trashed })))
 }
 
 /// GET /api/v1/connectors/{id}/links
@@ -385,6 +420,14 @@ pub async fn add_link(
     }
     let settings = clean_settings(&connector, b.get("settings").unwrap_or(&Value::Null))
         .map_err(AppError::BadRequest)?;
+    check_link_with(&connector, &acc, &settings).map_err(bad)?;
+    if connector == "forge" && state.db.source_kind(&uid, &tile).await? == Some("calendar") {
+        return Err(Coded::new(
+            "tile.follows_calendar",
+            "this tile already follows a calendar: unlink it first",
+        )
+        .into());
+    }
     let link = state
         .db
         .insert_connector_link(&uid, &acc.id, &connector, &tile, &settings)
@@ -410,11 +453,12 @@ pub async fn set_link_settings(
         .await?
         .filter(|l| l.connector == connector)
         .ok_or(AppError::NotFound)?;
+    let acc = owned(&state, &uid, &connector, &link.account_id).await?;
+    check_link_with(&connector, &acc, &settings).map_err(bad)?;
     state
         .db
         .set_connector_link_settings(&uid, &id, &settings)
         .await?;
-    let acc = owned(&state, &uid, &connector, &link.account_id).await?;
     state.engine.forget(&connector, &acc.id);
     spawn_read(&state, &acc);
     let link = state
@@ -425,22 +469,69 @@ pub async fn set_link_settings(
     Ok(Json(json!({ "link": link })))
 }
 
-/// DELETE /api/v1/connectors/{id}/links/{link} — what it brought stays.
+/// POST /api/v1/connectors/{id}/links/{link}/reimport — asks the connector to read the whole
+/// history of this link again: its `state` gets the next `epoch` (what it brought and was erased
+/// for good can come back) and `reset: true` (the connector rebuilds what it brought, then
+/// clears the flag). A connector that does not know `reset` just reads again.
+pub async fn reimport_link(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path((connector, id)): Path<(String, String)>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    let link = state
+        .db
+        .connector_link(&uid, &id)
+        .await?
+        .filter(|l| l.connector == connector)
+        .ok_or(AppError::NotFound)?;
+    let acc = owned(&state, &uid, &connector, &link.account_id).await?;
+    if state.engine.running(&connector, &acc.id) {
+        return Err(Coded::new("connector.busy", "a reading is already going on").into());
+    }
+    let epoch = link.state.get("epoch").and_then(Value::as_i64).unwrap_or(0) + 1;
+    state
+        .db
+        .set_connector_link_state(&id, &json!({ "epoch": epoch, "reset": true }))
+        .await?;
+    state.engine.forget(&connector, &acc.id);
+    spawn_read(&state, &acc);
+    let links = state.db.connector_links_of(&acc.id).await?;
+    let mut v = view(&state, &acc, &links);
+    v["syncing"] = json!(true);
+    Ok((StatusCode::ACCEPTED, Json(json!({ "account": v }))))
+}
+
+/// DELETE /api/v1/connectors/{id}/links/{link} — what it brought stays, unless `?entries=trash`:
+/// then what this account brought to the tile goes to the trash.
 pub async fn remove_link(
     State(state): State<AppState>,
     jar: CookieJar,
     Path((connector, id)): Path<(String, String)>,
-) -> Result<StatusCode, AppError> {
+    Query(q): Query<Removal>,
+) -> Result<Json<Value>, AppError> {
     known(&connector)?;
     let uid = require_user(&state, &jar).await?;
-    state
+    let link = state
         .db
         .connector_link(&uid, &id)
         .await?
         .filter(|l| l.connector == connector)
         .ok_or(AppError::NotFound)?;
     state.db.delete_connector_link(&uid, &id).await?;
-    Ok(StatusCode::NO_CONTENT)
+    let trashed = if q.trash() {
+        state
+            .trash_sourced(
+                &uid,
+                Some(&link.tile_id),
+                from_account(&connector, &link.account_id),
+            )
+            .await?
+    } else {
+        0
+    };
+    Ok(Json(json!({ "trashed": trashed })))
 }
 
 // ---------- storage ----------
@@ -661,22 +752,30 @@ impl Db {
             .ok_or_else(|| anyhow!("link not saved"))
     }
 
+    /// Changes what a link brings. Its cursor starts over (new settings may match older data),
+    /// except the `epoch`, which says what was forgotten by a reimport.
     pub async fn set_connector_link_settings(
         &self,
         user_id: &str,
         id: &str,
         settings: &Map<String, Value>,
     ) -> Result<bool> {
-        Ok(
-            sqlx::query("UPDATE connector_link SET settings = $1 WHERE user_id = $2 AND id = $3")
-                .bind(Value::Object(settings.clone()).to_string())
-                .bind(user_id)
-                .bind(id)
-                .execute(&self.pool)
-                .await?
-                .rows_affected()
-                > 0,
+        let epoch = self
+            .connector_link(user_id, id)
+            .await?
+            .and_then(|l| l.state.get("epoch").and_then(Value::as_i64));
+        let state = epoch.map(|e| json!({ "epoch": e }));
+        Ok(sqlx::query(
+            "UPDATE connector_link SET settings = $1, state = $2 WHERE user_id = $3 AND id = $4",
         )
+        .bind(Value::Object(settings.clone()).to_string())
+        .bind(state.map(|s| s.to_string()))
+        .bind(user_id)
+        .bind(id)
+        .execute(&self.pool)
+        .await?
+        .rows_affected()
+            > 0)
     }
 
     /// What the connector keeps for a link between two readings.

@@ -459,7 +459,7 @@ describe("tile's own trash", () => {
     const m = await edit((api) => api.saveTile({ ...base, name: 'Shows' }, []));
     await user.click(fold('External data'));
     await user.click(screen.getByRole('button', { name: '🧑‍💻 Commits' }));
-    expect(screen.getByText(/Commits go through the server/)).toBeInTheDocument();
+    expect(screen.getAllByText(/This source is read by the server/).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
     const ics = [
       'BEGIN:VCALENDAR',

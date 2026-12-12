@@ -72,7 +72,7 @@ describe('connector manifests', () => {
   });
 
   it('knows which connectors keep accounts from the manifest alone', () => {
-    expect(accountConnectors().map((m) => m.id)).toEqual(['lichess', 'steam']);
+    expect(accountConnectors().map((m) => m.id)).toEqual(['forge', 'lichess', 'steam']);
   });
 
   it('is coherent: where it runs, dedupe ranks, tags', () => {
@@ -105,7 +105,7 @@ describe('connector manifests', () => {
 
   it('lists every connector in the priority order, and the source buttons in it', () => {
     expect([...PRIORITY].sort()).toEqual(Object.keys(MANIFESTS).sort());
-    expect(sourceButtons().map((m) => m.id)).toEqual(['health', 'strava', 'lichess', 'steam']);
+    expect(sourceButtons().map((m) => m.id)).toEqual(['forge', 'health', 'strava', 'lichess', 'steam']);
   });
 
   it('has account forms that are consistent and fully translated', () => {
@@ -115,6 +115,7 @@ describe('connector manifests', () => {
     expect(forms.map((m) => m.id).sort()).toEqual([
       'calendar',
       'calendar',
+      'forge',
       'forge',
       'lichess',
       'lichess',

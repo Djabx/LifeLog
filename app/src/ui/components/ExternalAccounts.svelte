@@ -1,20 +1,10 @@
 <script lang="ts">
   import { lastError } from '../../lib/server-errors';
-  import { iconOf, isTrashed, kindLabel, nameOf, tileName } from '../../lib/account-names';
+  import { isTrashed, tileName } from '../../lib/account-names';
   import { t } from '../../lib/i18n/index.svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { api } from '../../lib/sync/client';
   import { go } from '../../lib/router.svelte';
-  import {
-    FORGE_ICONS,
-    forgeDefaultName,
-    forgeIcon,
-    forgeName,
-    type ForgeAccount,
-    type ForgeKind,
-    type ForgeLink,
-  } from '../../lib/forges';
-  import ForgeAccountForm from './ForgeAccountForm.svelte';
   import { calName, caldavName, type CaldavAccount, type RemoteCalendar } from '@connectors/calendar/app/caldav';
   import CaldavAccountForm from '@connectors/calendar/app/CaldavAccountForm.svelte';
   import LichessPanel from '@connectors/lichess/app/LichessPanel.svelte';
@@ -27,21 +17,14 @@
   import { accountConnectors, MANIFESTS } from '../../lib/connectors/manifest';
   import type { Key } from '../../lib/i18n/fr';
   import SourceRow from './SourceRow.svelte';
-  import StreamTicks from './StreamTicks.svelte';
   import ReadEvery from './ReadEvery.svelte';
   import CalendarTicks from './CalendarTicks.svelte';
-  import { makeTile } from '../../lib/connectors/streams';
-  import { db } from '../../lib/db/client';
-  import { syncNow } from '../../lib/sync/client';
-  import type { Stream } from '../../lib/connectors/manifest';
   import { fmtDateTime } from '../../lib/i18n/index.svelte';
 
   /**
    * The external accounts of the user (general settings): each is set once, with its token,
    * and can then feed several tiles. Each tile says which ones it uses.
    */
-  let accounts = $state<ForgeAccount[]>([]);
-  let links = $state<ForgeLink[]>([]);
   let calAccounts = $state<CaldavAccount[]>([]);
   let feeds = $state<
     {
@@ -54,7 +37,7 @@
     }[]
   >([]);
   /** `conn:<id>`: a connector that is described by its manifest alone (Steam…). */
-  let adding = $state<'pick' | 'forge' | 'caldav' | 'lichess' | `conn:${string}` | null>(null);
+  let adding = $state<'pick' | 'caldav' | 'lichess' | `conn:${string}` | null>(null);
   const connectors = accountConnectors();
   /** Changes when such an account was added, so the list is read again. */
   let connectorsStamp = $state(0);
@@ -76,16 +59,6 @@
 
   async function load() {
     try {
-      const [a, l] = await Promise.all([
-        api<{ accounts: ForgeAccount[] }>('/api/v1/forge-accounts'),
-        api<{ forges: ForgeLink[] }>('/api/v1/forges'),
-      ]);
-      accounts = a.accounts;
-      links = l.forges;
-    } catch {
-      /* offline, or a server without forge accounts */
-    }
-    try {
       const [a, f] = await Promise.all([
         api<{ accounts: CaldavAccount[] }>('/api/v1/caldav-accounts'),
         api<{ calendars: typeof feeds }>('/api/v1/calendars'),
@@ -100,12 +73,6 @@
     if (server) void load();
   });
 
-  function created(a: ForgeAccount, repos: number) {
-    adding = null;
-    toast(t('accounts.added', { name: nameOf(a), repos }), { icon: FORGE_ICONS[a.kind] });
-    void load();
-  }
-
   function calCreated(a: CaldavAccount, calendars: RemoteCalendar[]) {
     adding = null;
     toast(t('accounts.addedCaldav', { name: calName(a), calendars: calendars.length }), { icon: '📆' });
@@ -114,38 +81,6 @@
 
   /** The tiles an account feeds, each named once. */
   const tilesOf = (used: { tile_id: string }[]) => [...new Set(used.map((l) => tileName(l.tile_id)))].join(', ');
-
-  /** The commits stream of the forge manifest: ticking it makes a tile and feeds it with this account. */
-  const commits = MANIFESTS.forge.streams!;
-  let forgeBusy = $state<string | null>(null);
-  async function tickForge(a: ForgeAccount, st: Stream) {
-    forgeBusy = a.id;
-    try {
-      const made = await makeTile(st, {
-        saveTile: (input, fields) => db.write('saveTile', input, fields),
-        listFields: (id) => db.write('listFields', id),
-      });
-      // The server only links a tile it knows.
-      await syncNow();
-      await api('/api/v1/forges', { method: 'POST', json: { tile_id: made.id, account_id: a.id } });
-      toast(t('connector.linked'), { icon: FORGE_ICONS[a.kind] });
-      await load();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), {}, 6000);
-    } finally {
-      forgeBusy = null;
-    }
-  }
-  async function untickForge(link: ForgeLink | undefined) {
-    if (!link || !confirm(t('connector.unlinkConfirm'))) return;
-    try {
-      await api(`/api/v1/forges/${link.id}`, { method: 'DELETE' });
-      toast(t('connector.unlinked'));
-      await load();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), {}, 6000);
-    }
-  }
 
   /** Asks twice: remove the account, then what to do with the entries it brought. */
   async function remove(path: string, msg: string, name: string) {
@@ -166,47 +101,6 @@
 {#if server}<p class="small muted" style="margin:0 0 8px">{t('accounts.live.help')}</p>{/if}
 {#if server}
   <ul class="list card accounts">
-    {#each accounts as a (a.id)}
-      {@const used = links.filter((l) => l.account_id === a.id)}
-      <SourceRow
-        lookKey={`forge:${a.id}`}
-        icon={iconOf(a)}
-        name={nameOf(a)}
-        sub={readSub(used)}
-        feeds={used.map((l) => ({ id: l.tile_id, name: tileName(l.tile_id), error: lastError(l.last_error) }))}
-        defaultName={forgeDefaultName(a, kindLabel(a.kind))}
-        defaultIcon={FORGE_ICONS[a.kind]}
-      >
-        {#snippet settings()}
-          <ReadEvery kind="forge" />
-          <StreamTicks
-            streams={commits}
-            feeding={{ commits: used[0]?.tile_id }}
-            busy={forgeBusy === a.id ? 'commits' : null}
-            ontick={(st) => tickForge(a, st)}
-            onuntick={() => untickForge(used[0])}
-          />
-          {#each used.filter((l) => !isTrashed(l.tile_id)) as l (l.id)}
-            <button class="btn small" onclick={() => go(`t/${l.tile_id}/edit?fold=forges`)}>
-              ✏️ {tileName(l.tile_id)}
-            </button>
-          {/each}
-          <button
-            class="btn small danger"
-            onclick={() =>
-              remove(
-                `/api/v1/forge-accounts/${a.id}`,
-                used.length
-                  ? t('accounts.removeConfirmUsed', { name: nameOf(a), tiles: tilesOf(used) })
-                  : t('accounts.removeConfirm', { name: nameOf(a) }),
-                nameOf(a),
-              )}
-          >
-            {t('accounts.remove')}
-          </button>
-        {/snippet}
-      </SourceRow>
-    {/each}
     {#each calAccounts as a (a.id)}
       {@const used = feeds.filter((f) => f.account_id === a.id)}
       <SourceRow
@@ -248,7 +142,7 @@
     {/each}
     <ConnectorAccounts reload={connectorsStamp} bind:count={connectorCount} />
   </ul>
-  {#if !accounts.length && !calAccounts.length && !connectorCount && !adding}
+  {#if !calAccounts.length && !connectorCount && !adding}
     <p class="small muted">{t('forge.overview.none')}</p>
   {/if}
 {:else if soloLichess || adding === 'lichess'}
@@ -259,9 +153,7 @@
     }}
   />
 {/if}
-{#if adding === 'forge'}
-  <div class="card add"><ForgeAccountForm oncreated={created} oncancel={() => (adding = null)} /></div>
-{:else if adder}
+{#if adder}
   <div class="card add">
     <AccountForm
       form={adder.form!}
@@ -282,9 +174,6 @@
     {#if server}
       <button class="opt" onclick={() => (adding = 'caldav')}>
         📆 <span><b>{t('accounts.kind.caldav')}</b><small>{t('accounts.kind.caldav.help')}</small></span>
-      </button>
-      <button class="opt" onclick={() => (adding = 'forge')}>
-        🧑‍💻 <span><b>{t('accounts.kind.forge')}</b><small>{t('accounts.kind.forge.help')}</small></span>
       </button>
     {/if}
     {#if server}

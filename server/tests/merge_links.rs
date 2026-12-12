@@ -53,23 +53,18 @@ impl World {
     }
 
     async fn forge_account(&self) -> String {
-        let id = uuid::Uuid::now_v7().to_string();
-        sqlx::query("INSERT INTO forge_account (id, user_id, kind, base_url, login, secret, emails, created_at) VALUES ($1, $2, 'github', 'https://x', 'me', 's', '[]', 'now')")
-            .bind(&id)
-            .bind(&self.uid)
-            .execute(&self.state.db.pool)
+        self.state
+            .db
+            .insert_connector_account(&self.uid, "forge", "GitHub · me", &Map::new(), None)
             .await
-            .unwrap();
-        id
+            .unwrap()
+            .id
     }
 
     async fn forge_link(&self, account: &str, tile: &str) {
-        sqlx::query("INSERT INTO forge_link (id, user_id, tile_id, account_id, emails, created_at) VALUES ($1, $2, $3, $4, '[]', 'now')")
-            .bind(uuid::Uuid::now_v7().to_string())
-            .bind(&self.uid)
-            .bind(tile)
-            .bind(account)
-            .execute(&self.state.db.pool)
+        self.state
+            .db
+            .insert_connector_link(&self.uid, account, "forge", tile, &Map::new())
             .await
             .unwrap();
     }
@@ -138,7 +133,7 @@ async fn forges_and_calendars_move_but_a_tile_never_follows_both() {
         let r = w.merge(&["a", "b"]).await;
         assert_eq!(r["duplicates"], json!(1));
         assert_eq!(r["skipped"], json!(1));
-        assert_eq!(w.ids("forge_link", "keep").await, 1);
+        assert_eq!(w.ids("connector_link", "keep").await, 1);
         // The calendar stays with the trashed tile.
         assert_eq!(w.ids("calendar_feed", "b").await, 1);
         assert_eq!(w.ids("calendar_feed", "keep").await, 0);

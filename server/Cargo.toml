@@ -53,6 +53,10 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring",
 
 # The tests of a connector live with it, in `../connectors/<id>/server/tests`.
 [[test]]
+name = "forge"
+path = "../connectors/forge/server/tests/forge.rs"
+
+[[test]]
 name = "lichess"
 path = "../connectors/lichess/server/tests/lichess.rs"
 

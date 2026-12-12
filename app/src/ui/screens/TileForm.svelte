@@ -19,7 +19,6 @@
   import CalendarLink from '@connectors/calendar/app/CalendarLink.svelte';
   import TileWebhooks from '../components/TileWebhooks.svelte';
   import TileOutHooks from '../components/TileOutHooks.svelte';
-  import TileForges from '../components/TileForges.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { readSource } from '@connectors/calendar/app/ics';
@@ -123,7 +122,7 @@
   // ---------- folds: one open at a time, each closed one sums up its settings ----------
   /** `?fold=goal`: the setting a greyed-out display choice of the tile needs (see DisplayPicker); `?fold=webhook` from the outgoing webhooks overview, `?fold=forges` from the forge accounts one. */
   const asked = hashParams().get('fold');
-  const askedFold = asked === 'forges' || asked === 'calendar' ? 'sources' : asked;
+  const askedFold = asked === 'forges' || asked === 'forge' || asked === 'calendar' ? 'sources' : asked;
   const folds = createFolds(
     existing
       ? askedFold && ['type', 'fields', 'goal', 'webhook', 'sources'].includes(askedFold)
@@ -176,7 +175,6 @@
     return names.size ? [...names].join(', ') : t('calendar.sum.none');
   });
 
-  let forgeNames = $state<string[]>([]);
   /** What the imports and readers brought to this tile: entries and last arrival, per kind of source. */
   const brought = $derived.by(() => {
     const by: Record<string, { n: number; last: string }> = {};
@@ -184,8 +182,8 @@
       for (const e of entries.events) {
         for (const { key: origin } of originsOf(e, () => '')) {
           // Forge accounts and calendars are sources like the others: one button each.
-          const key = origin.startsWith('forge:') ? 'forges' : origin.startsWith('cal:') ? 'calendar' : origin;
-          if (key !== 'forges' && key !== 'calendar' && !BROUGHT.some((b) => b.key === key)) continue;
+          const key = origin.startsWith('forge:') ? 'forge' : origin.startsWith('cal:') ? 'calendar' : origin;
+          if (key !== 'calendar' && !BROUGHT.some((b) => b.key === key)) continue;
           const b = (by[key] ??= { n: 0, last: '' });
           b.n++;
           if ((e.created_at ?? '') > b.last) b.last = e.created_at ?? '';
@@ -201,21 +199,19 @@
   /** External data: the calendars and forge accounts that feed the tile. */
   const sumSources = $derived.by(() => {
     const cal = sumCalendar === t('calendar.sum.none') ? '' : t('sources.sum.calendar', { names: sumCalendar });
-    const forges = forgeNames.length ? t('sources.sum.commits', { names: forgeNames.join(', ') }) : '';
     const others = BROUGHT.filter((b) => brought[b.key]).map((b) => t(b.label));
-    return [cal, forges, ...others].filter(Boolean).join(' · ') || t('sources.sum.none');
+    return [cal, ...others].filter(Boolean).join(' · ') || t('sources.sum.none');
   });
   /** Which source's settings are open under the row of source buttons. */
   // svelte-ignore state_referenced_locally
-  let panel = $state<'calendar' | 'forges' | 'health' | 'strava' | 'lichess' | null>(
-    asked === 'forges' ? 'forges' : asked === 'calendar' ? 'calendar' : null,
+  let panel = $state<string | null>(
+    asked === 'forges' || asked === 'forge' ? 'forge' : asked === 'calendar' ? 'calendar' : null,
   );
   const togglePanel = (p: NonNullable<typeof panel>) => (panel = panel === p ? null : p);
   const calLinked = $derived(sumCalendar !== t('calendar.sum.none'));
   /** Every source button, in the order they show: what the tile reads (calendars, forges) and what it was brought. */
   const SOURCES = $derived([
     { key: 'calendar', icon: '📆', label: t('sources.calendar'), on: calLinked || !!brought.calendar },
-    { key: 'forges', icon: '🧑‍💻', label: t('sources.commits'), on: forgeNames.length > 0 || !!brought.forges },
     ...BROUGHT.map((b) => ({
       key: b.key,
       icon: lookOf(b.key)?.icon || b.icon,
@@ -223,9 +219,7 @@
       on: !!brought[b.key],
     })),
   ]);
-  const fed = $derived(
-    Object.keys(brought).length > 0 || forgeNames.length > 0 || sumCalendar !== t('calendar.sum.none'),
-  );
+  const fed = $derived(Object.keys(brought).length > 0 || sumCalendar !== t('calendar.sum.none'));
   /** Entries also typed by hand (the +1 button). */
   // svelte-ignore state_referenced_locally
   let tags = $state<string[]>(existing ? tagsOf(existing) : []);
@@ -614,8 +608,6 @@
                     onfeeds={(names) => (linkedFeeds = names)}
                     onlinked={linked}
                   />
-                {:else if b.key === 'forges'}
-                  <TileForges tile={existing} onnames={(names) => (forgeNames = names)} onlinked={linked} />
                 {:else if GENERIC.includes(b.key)}
                   <ConnectorLinks connector={b.key} tile={existing} onlinked={linked} />
                 {:else if !brought[b.key]}

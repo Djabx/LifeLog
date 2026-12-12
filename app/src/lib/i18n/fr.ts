@@ -536,8 +536,6 @@ export const fr = {
   'accounts.pick': 'Quel compte ajouter ?',
   'accounts.kind.caldav': 'Calendrier',
   'accounts.kind.caldav.help': 'iCloud, CalDAV',
-  'accounts.kind.forge': 'GitHub, GitLab, Forgejo',
-  'accounts.kind.forge.help': 'Vos commits',
   'accounts.kind.lichess.solo': 'Parties et problèmes, lus par cet appareil',
   'trace.origin': 'Trace GPS',
   'trace.title': 'Importer des traces GPS',
@@ -821,7 +819,6 @@ export const fr = {
   'sources.calendar': 'Calendrier',
   'sources.sum.none': 'Aucune',
   'sources.sum.calendar': 'calendrier : {names}',
-  'sources.sum.commits': 'commits : {names}',
   'sources.intro': "Les événements de cette tuile peuvent venir d'ailleurs.",
   'sources.commits': 'Commits',
   'sources.health.count':
@@ -881,7 +878,6 @@ export const fr = {
   'forge.newAccountHelp': 'Le nouveau compte rejoint Réglages → Compte → Comptes externes.',
   'forge.new.commits': 'Commits',
   'forge.fold': 'Commits (GitHub, GitLab, Forgejo)',
-  'forge.sum.none': 'Aucun compte',
   'forge.intro':
     "Chaque commit que tu fais devient un événement de cette tuile. Ton serveur relit tes comptes toutes les 30 minutes, sur la branche principale de chaque dépôt. Un commit poussé sur deux forges ne compte qu'une fois.",
   'forge.needServer': 'Les commits passent par le serveur : connecte-toi dans Réglages → Compte.',
@@ -898,13 +894,14 @@ export const fr = {
   'forge.privacy':
     "🔒 Le jeton reste chiffré sur ton serveur et n'est jamais renvoyé à l'app. Le serveur ne lit que la liste de tes dépôts et leurs commits.",
   'forge.checking': 'Lecture du compte…',
+  'forge.origin': 'Commits',
+  'forge.emailsPlaceholder': 'Vide : les adresses du compte',
+  'forge.sincePlaceholder': '2026-01-01 (vide : tout l’historique)',
   'forge.emails': 'Adresses de tes commits',
   'forge.emailsHelp': 'Seuls les commits signés avec ces adresses comptent (git config user.email).',
   'forge.addEmail': 'Ajouter une adresse',
   'forge.history': 'Historique',
-  'forge.history.all': 'Tout',
   'forge.history.since': 'Depuis le…',
-  'forge.history.now': 'À partir de maintenant',
   'forge.notePreview': 'Chaque événement aura pour note « dépôt : titre du commit ».',
   'forge.link': 'Lier le compte',
   'forge.linking': 'Liaison du compte…',
@@ -932,16 +929,16 @@ export const fr = {
     "Montrés dans le journal et les statistiques à la place du nom et de l'icône par défaut ({icon}). Laisse vide pour garder ceux par défaut.",
   'look.save': 'Enregistrer',
   'look.saved': 'Source mise à jour',
+  'reimport.confirm':
+    'Purger et réimporter {name} ? Tout l’historique est relu : les événements de ce compte dans cette tuile sont remis tels qu’importés (ce que tu y as changé est perdu, ceux de la corbeille reviennent) et ceux qui ne correspondent plus sont effacés pour de bon. Le serveur oublie aussi les événements que tu as effacés pour de bon : ils reviennent. Ce que tu as saisi à la main reste.',
+  'connector.reading': 'Lecture du compte en cours…',
   'reimport.button': 'Purger et réimporter',
-  'reimport.confirmForge':
-    "Purger et réimporter {name} ? Tout l'historique est relu : les événements de ce compte sont remis à neuf (ce que tu y as modifié est perdu, ceux de la corbeille reviennent) et ceux qui ne correspondent plus sont effacées pour de bon. Le serveur oublie aussi les commits que tu avais effacés pour de bon : ils reviennent. Ce que tu as saisi à la main reste.",
   'reimport.confirmCal':
     "Purger et réimporter {name} ? Le calendrier est relu : ses événements sont remis à neuf (ce que tu y as modifié est perdu, ceux de la corbeille reviennent) et ceux qu'il n'a plus sont effacés pour de bon. Le serveur oublie aussi les événements que tu avais effacés pour de bon : ils reviennent. Ce que tu as saisi à la main reste.",
   'erased.forge':
     '{n} commits effacés pour de bon, dont le serveur se souvient : ils ne reviennent pas. « Purger et réimporter » les oublie.',
   'erased.cal':
     '{n} événements effacés pour de bon, dont le serveur se souvient : ils ne reviennent pas. « Purger et réimporter » les oublie.',
-  'reimport.started': 'Réimport de {name} en cours',
   'reimport.done': '{name} réimporté',
   'forge.overview.none': "Aucun compte pour l'instant.",
 

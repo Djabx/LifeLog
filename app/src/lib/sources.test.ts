@@ -2,16 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./sync/client', () => ({ api: vi.fn() }));
 
-const account = (over: object) => ({
-  id: 'a1',
-  kind: 'github',
-  base_url: 'https://github.com',
-  login: 'alex',
-  name: null,
-  icon: null,
-  emails: [],
-  created_at: '',
-  ...over,
+/** A forge account as the server lists its connector accounts. */
+const account = (over: { id?: string; name?: string; kind?: string }) => ({
+  id: over.id ?? 'a1',
+  name: over.name ?? 'GitHub · alex',
+  settings: { kind: over.kind ?? 'github' },
 });
 
 describe('sources', () => {
@@ -24,7 +19,7 @@ describe('sources', () => {
   it('overlays the look chosen for any source on what the server knows', async () => {
     const { api } = await import('./sync/client');
     vi.mocked(api).mockImplementation((async (path: string) =>
-      path === '/api/v1/forge-accounts' ? { accounts: [account({})] } : { calendars: [] }) as never);
+      path === '/api/v1/connectors/forge/accounts' ? { accounts: [account({})] } : { calendars: [] }) as never);
     const { db } = await import('./db/client');
     const calls: unknown[][] = [];
     let rows: { id: string; name: string | null; icon: string | null }[] = [];
@@ -54,12 +49,9 @@ describe('sources', () => {
   it('names the sources from the server, and keeps them for offline', async () => {
     const { api } = await import('./sync/client');
     vi.mocked(api).mockImplementation((async (path: string) =>
-      path === '/api/v1/forge-accounts'
+      path === '/api/v1/connectors/forge/accounts'
         ? {
-            accounts: [
-              account({}),
-              account({ id: 'a2', name: 'Maison', icon: '🏡', kind: 'forgejo', base_url: 'https://git.example.org' }),
-            ],
+            accounts: [account({}), account({ id: 'a2', name: 'Maison', kind: 'forgejo' })],
           }
         : {
             calendars: [
@@ -71,7 +63,7 @@ describe('sources', () => {
     expect(lookOf('forge:a1')).toBeUndefined();
     await loadSources();
     expect(lookOf('forge:a1')).toEqual({ icon: '🐙', label: 'GitHub · alex' });
-    expect(lookOf('forge:a2')).toEqual({ icon: '🏡', label: 'Maison' });
+    expect(lookOf('forge:a2')).toEqual({ icon: '🍵', label: 'Maison' });
     expect(lookOf('cal:f1')).toEqual({ icon: '🎸', label: 'Concerts' });
     expect(lookOf('cal:f2')).toEqual({ icon: '📆', label: 'Perso' });
 

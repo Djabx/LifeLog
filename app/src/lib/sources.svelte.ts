@@ -6,7 +6,7 @@
 import { db } from './db/client';
 import { readJson, writeJson } from './local-json';
 import { t } from './i18n/index.svelte';
-import { forgeIcon, forgeName, type ForgeAccount, type ForgeKind } from './forges';
+import { FORGE_ICONS, type ForgeKind } from './forges';
 import { api } from './sync/client';
 
 export interface SourceLook {
@@ -54,7 +54,9 @@ export const lookOf = (key: string): SourceLook | undefined => {
 /** Asks the server for the current names and icons. Silent when offline or without a server. */
 export async function loadSources(): Promise<void> {
   const [a, c] = await Promise.allSettled([
-    api<{ accounts: ForgeAccount[] }>('/api/v1/forge-accounts'),
+    api<{ accounts: { id: string; name: string; settings: { kind?: ForgeKind } }[] }>(
+      '/api/v1/connectors/forge/accounts',
+    ),
     api<{ calendars: { id: string; name: string; icon: string | null }[] }>('/api/v1/calendars'),
   ]);
   // A list that could not be read (offline, or not on this server) keeps what we had.
@@ -66,7 +68,7 @@ export async function loadSources(): Promise<void> {
   };
   if (a.status === 'fulfilled')
     for (const x of a.value.accounts)
-      looks[`forge:${x.id}`] = { icon: forgeIcon(x), label: forgeName(x, t(`forge.kind.${x.kind as ForgeKind}`)) };
+      looks[`forge:${x.id}`] = { icon: FORGE_ICONS[x.settings.kind ?? 'github'] ?? '🧑‍💻', label: x.name };
   if (c.status === 'fulfilled')
     for (const f of c.value.calendars) looks[`cal:${f.id}`] = { icon: f.icon?.trim() || '📆', label: f.name };
   if (a.status === 'rejected' && c.status === 'rejected') return;
