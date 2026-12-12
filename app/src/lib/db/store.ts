@@ -1468,7 +1468,7 @@ export function readJsonExport(data: unknown): ChangeSet {
           const { tracker_id, tile, ...rest } = r as Row & { tracker_id?: unknown; tile?: unknown };
           const out: Row = { ...rest };
           if (tracker_id !== undefined) out.tile_id = tracker_id as string;
-          if (size) out.size = (tile ?? null) as string | null;
+          if (size && tile !== undefined) out.size = tile as string | null;
           return out;
         });
   return {

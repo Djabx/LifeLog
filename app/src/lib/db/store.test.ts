@@ -324,6 +324,16 @@ describe('Store', () => {
     expect(read.event[0].tile_id).toBe('t');
   });
 
+  it('keeps the size of a version 1 file that already calls it size', () => {
+    const stamp = { created_at: 'x', updated_at: 'x', deleted_at: null, device_id: 'd' };
+    const json = readJsonExport({
+      format: 'lifelog',
+      schema_version: 1,
+      trackers: [{ id: 't', name: 'Run', size: 'wide', ...stamp }],
+    });
+    expect(json.tile[0]).toMatchObject({ id: 't', size: 'wide' });
+  });
+
   it('reads a file from a build that wrote tiles but still said version 1', () => {
     const stamp = { created_at: 'x', updated_at: 'x', deleted_at: null, device_id: 'd' };
     const json = readJsonExport({
