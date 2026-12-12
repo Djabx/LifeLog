@@ -1098,7 +1098,10 @@ export class Store {
    * Idempotent and commutative.
    */
   merge(changes: Partial<ChangeSet>): MergeSummary {
-    const summary: MergeSummary = { inserted: 0, updated: 0, ignored: 0, stillDeleted: 0, byTable: {} };
+    const summary: MergeSummary = { inserted: 0, updated: 0, ignored: 0, stillDeleted: 0, byTable: {}, reasons: {} };
+    const why = (reason: string) => {
+      summary.reasons![reason] = (summary.reasons![reason] ?? 0) + 1;
+    };
     this.tx(() => {
       // Erasures first: an erased row never comes back, even a newer one.
       const p = { inserted: 0, updated: 0, ignored: 0 };
@@ -1124,6 +1127,7 @@ export class Store {
           const row = sanitize(t, raw);
           if (!row || this.isPurged(row)) {
             s.ignored++;
+            why(`${t}: ${row ? 'erased for good' : 'invalid row'}`);
             continue;
           }
           const [cur] = this.sql.all<{ updated_at: string; deleted_at: string | null; name?: string }>(
@@ -1132,13 +1136,15 @@ export class Store {
           );
           if (cur && cur.updated_at >= String(row.updated_at)) {
             s.ignored++;
+            why(`${t}: already here`);
             if (t === 'tile' && cur.deleted_at && !row.deleted_at) summary.stillDeleted++;
             continue;
           }
           try {
             this.upsert(t, row);
-          } catch {
+          } catch (e) {
             s.ignored++;
+            why(`${t}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 160));
             continue;
           }
           this.hlc.receive(String(row.updated_at));

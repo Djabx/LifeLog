@@ -558,6 +558,7 @@ export const en: Record<CoreKey, string> = {
   'settings.import.unknown':
     'Unrecognized file: choose a LifeLog backup (.lifelog.zip, .lifelog.sqlite, .json) an Apple Health export (export.zip), a Strava export or GPX/TCX/FIT files.',
   'settings.import.done': 'Import done: {inserted} added, {updated} updated, {ignored} skipped.',
+  'settings.import.reasons': 'Reasons: {reasons}',
   'settings.archived': 'Archived tiles',
   'settings.trash': 'Trash',
   'settings.trash.help':
