@@ -16,8 +16,6 @@ LINKS = {
     ("calendar_feed", "account_id"): "caldav_account",
     ("connector_link", "account_id"): "connector_account",
     ("out_delivery", "hook_id"): "out_hook",
-    ("lichess_account", "games_tile"): "tile",
-    ("lichess_account", "puzzles_tile"): "tile",
     ("attachment", "sha256"): "blob",
 }
 

@@ -34,7 +34,7 @@ flowchart LR
     EV -- "has files" --> ATT["attachments"]
 ```
 
-Where this is stored today: the measures are declared on the tile (`tile_field`) and each event says which stream produced it in `event.source`; the link rows are server-side. Steam, Strava and Apple Health use the generic `connector_account` + `connector_link`. Forges (`forge_account` + `forge_link`), CalDAV (`caldav_account` + `calendar_feed`) and Lichess are being moved onto the same two tables.
+Where this is stored today: the measures are declared on the tile (`tile_field`) and each event says which stream produced it in `event.source`; the link rows are server-side. Steam, Strava, Apple Health and Lichess use the generic `connector_account` + `connector_link`. Forges (`forge_account` + `forge_link`), CalDAV (`caldav_account` + `calendar_feed`) are being moved onto the same two tables.
 
 ## Synced data
 
@@ -116,8 +116,6 @@ erDiagram
     caldav_account ||--o{ calendar_feed : "calendars"
     calendar_feed }o--|| tile : "events stream"
 
-    lichess_account }o--o| tile : "games tile"
-    lichess_account }o--o| tile : "puzzles tile"
 
     tile ||--o{ out_hook : "outgoing webhooks"
     out_hook ||--o{ out_delivery : "calls and retries"
@@ -273,22 +271,6 @@ erDiagram
         text created_at
         text last_used_at
     }
-    lichess_account {
-        text id PK
-        text user_id
-        text username
-        text base_url
-        text secret
-        text games_tile FK
-        text puzzles_tile FK
-        text lang
-        bigint games_since
-        bigint puzzles_since
-        text created_at
-        text last_sync_at
-        text last_error
-        text stats
-    }
     out_delivery {
         text id PK
         text hook_id FK
@@ -406,8 +388,6 @@ erDiagram
     tile ||--o{ connector_link : "tile_id"
     tile ||--o{ event : "tile_id"
     tile ||--o{ forge_link : "tile_id"
-    tile ||--o{ lichess_account : "games_tile"
-    tile ||--o{ lichess_account : "puzzles_tile"
     tile ||--o{ out_hook : "tile_id"
     tile ||--o{ tile_field : "tile_id"
 ```
