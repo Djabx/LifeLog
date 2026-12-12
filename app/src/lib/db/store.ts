@@ -104,6 +104,7 @@ export class Store {
   readonly hlc: Hlc;
 
   constructor(private readonly sql: Sql) {
+    upgradeLegacyTables(sql);
     sql.exec(DATA_SCHEMA);
     sql.exec(LOCAL_SCHEMA);
     sql.exec(PURGE_SCHEMA);
@@ -1606,6 +1607,25 @@ export function readSqliteExport(src: Sql): ChangeSet {
   const tables = new Set(
     src.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name),
   );
+  if (tables.has('tracker') && !tables.has('tile')) {
+    // A file of version 1: say tile where it says tracker, in its own copy.
+    for (const v of src.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'view'"))
+      src.exec(`DROP VIEW "${v.name}"`);
+    for (const q of [
+      'ALTER TABLE tracker RENAME TO tile',
+      'ALTER TABLE tile RENAME COLUMN tile TO size',
+      'ALTER TABLE tracker_field RENAME TO tile_field',
+      'ALTER TABLE tile_field RENAME COLUMN tracker_id TO tile_id',
+      'ALTER TABLE event RENAME COLUMN tracker_id TO tile_id',
+    ]) {
+      try {
+        src.exec(q);
+      } catch {
+        // A table or a column an old file lacks is simply not there to rename.
+      }
+    }
+    return readSqliteExport(src);
+  }
   if (!tables.has('tile') || !tables.has('event')) throw new Error("Ce fichier n'est pas un export LifeLog.");
   if (tables.has('meta')) {
     const [v] = src.all<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
@@ -1619,16 +1639,56 @@ export function readSqliteExport(src: Sql): ChangeSet {
   return out;
 }
 
+/**
+ * A database made before counters were called tiles: rename its tables and columns in place, so
+ * that nothing stored on this device is lost.
+ */
+function upgradeLegacyTables(sql: Sql): void {
+  const names = new Set(
+    sql.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name),
+  );
+  if (!names.has('tracker') || names.has('tile')) return;
+  for (const i of ['event_by_tracker_time', 'field_by_tracker']) sql.exec(`DROP INDEX IF EXISTS ${i}`);
+  sql.exec('ALTER TABLE tracker RENAME TO tile');
+  sql.exec('ALTER TABLE tile RENAME COLUMN tile TO size');
+  sql.exec('ALTER TABLE tracker_field RENAME TO tile_field');
+  sql.exec('ALTER TABLE tile_field RENAME COLUMN tracker_id TO tile_id');
+  sql.exec('ALTER TABLE event RENAME COLUMN tracker_id TO tile_id');
+  if (names.has('purge')) {
+    // The kinds a purge row can name are checked by the table itself: rebuild it.
+    sql.exec('ALTER TABLE purge RENAME TO purge_old');
+    sql.exec(PURGE_SCHEMA);
+    sql.exec(`INSERT INTO purge SELECT id, CASE tbl WHEN 'tracker' THEN 'tile' WHEN 'tracker_field' THEN 'tile_field' ELSE tbl END,
+      updated_at, device_id FROM purge_old`);
+    sql.exec('DROP TABLE purge_old');
+  }
+}
+
 /** Reads a JSON export. */
 export function readJsonExport(data: unknown): ChangeSet {
   const d = data as Partial<JsonExport>;
   if (!d || d.format !== 'lifelog') throw new Error("Ce fichier n'est pas un export LifeLog.");
   if ((d.schema_version ?? 0) > SCHEMA_VERSION)
     throw new Error("Ce fichier vient d'une version plus récente de LifeLog.");
+  // Files of version 1 say tracker where we say tile, and keep the tile size under `tile`.
+  const old = (d.schema_version ?? 0) < 2;
+  const legacy = d as { trackers?: Row[]; tracker_fields?: Row[] };
+  const upgrade = (rows: Row[], size = false): Row[] =>
+    !old
+      ? rows
+      : rows.map((r) => {
+          const { tracker_id, tile, ...rest } = r as Row & { tracker_id?: unknown; tile?: unknown };
+          const out: Row = { ...rest };
+          if (tracker_id !== undefined) out.tile_id = tracker_id as string;
+          if (size) out.size = (tile ?? null) as string | null;
+          return out;
+        });
   return {
-    tile: d.tiles ?? [],
-    tile_field: d.tile_fields ?? [],
-    event: (d.events ?? []).map((e) => ({ ...e, measures: e.measures ? JSON.stringify(e.measures) : null })) as Row[],
+    tile: upgrade((old ? legacy.trackers : d.tiles) ?? [], true),
+    tile_field: upgrade((old ? legacy.tracker_fields : d.tile_fields) ?? []),
+    event: upgrade(
+      (d.events ?? []).map((e) => ({ ...e, measures: e.measures ? JSON.stringify(e.measures) : null })) as Row[],
+    ),
   };
 }
 

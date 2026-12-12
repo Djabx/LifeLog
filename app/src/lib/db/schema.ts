@@ -1,5 +1,6 @@
 /** Data schema version (local database and export files). */
-export const SCHEMA_VERSION = 1;
+/** 2: counters are called tiles (tables, columns and keys). Version 1 files still import. */
+export const SCHEMA_VERSION = 2;
 
 /** Tables that are synced and exported, in insertion order (foreign keys). */
 export const SYNC_TABLES = ['tile', 'tile_field', 'event'] as const;
