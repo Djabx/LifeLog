@@ -65,6 +65,6 @@ export interface MergeUndo {
   /** Entries as they were before the merge. */
   events: Record<string, unknown>[];
   addedFields: string[];
-  /** The import rules before the merge (meta `health.rules`). */
-  rules: string | null;
+  /** What connectors remember before the merge (the meta keys they rewrite, e.g. import rules). */
+  meta: Record<string, string | null>;
 }

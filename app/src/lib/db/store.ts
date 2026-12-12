@@ -52,14 +52,20 @@ export interface JsonExport {
 
 const nowIso = () => new Date().toISOString();
 
-const importers = import.meta.glob<{ importItems: (store: Store, ...args: never[]) => unknown }>(
-  '../../../../connectors/*/app/import.ts',
-  { eager: true },
-);
+interface ConnectorStore {
+  importItems: (store: Store, ...args: never[]) => unknown;
+  /** Keys of the meta table the connector rewrites when tiles are merged (restored by an undo). */
+  mergeMeta?: string[];
+  /** Called when `sources` were merged into `targetId`: `mapping` says, per source field, which target field it became. */
+  onMerge?: (store: Store, targetId: string, mapping: Map<string, Record<string, string | null>>) => void;
+}
+const connectorStores = import.meta.glob<ConnectorStore>('../../../../connectors/*/app/import.ts', { eager: true });
 /** The import each connector brings, by connector id. */
 const IMPORTERS: Record<string, (store: Store, ...args: unknown[]) => unknown> = Object.fromEntries(
-  Object.entries(importers).map(([path, m]) => [path.split('/').slice(-3)[0], m.importItems as never]),
+  Object.entries(connectorStores).map(([path, m]) => [path.split('/').slice(-3)[0], m.importItems as never]),
 );
+const MERGE_META = Object.values(connectorStores).flatMap((m) => m.mergeMeta ?? []);
+const ON_MERGE = Object.values(connectorStores).flatMap((m) => (m.onMerge ? [m.onMerge] : []));
 
 /**
  * Old marker of permanently deleted tiles (rows emptied but kept).
@@ -781,7 +787,7 @@ export class Store {
     const addedFields: string[] = [];
     let moved = 0;
     let duplicates = 0;
-    const rulesBefore = this.getMeta('health.rules');
+    const metaBefore = Object.fromEntries(MERGE_META.map((k) => [k, this.getMeta(k)]));
     this.tx(() => {
       const seen = new Set(this.liveEvents(targetId).map(Store.sameMoment));
       const targetFields = this.listFields(targetId);
@@ -840,40 +846,17 @@ export class Store {
           moved++;
         }
       }
-      this.rewriteHealthRules(targetId, mapping);
+      for (const onMerge of ON_MERGE) onMerge(this, targetId, mapping);
       this.deleteTiles(ids);
     });
     return {
       moved,
       duplicates,
-      undo: { target: targetId, sources: ids, events: undoEvents, addedFields, rules: rulesBefore },
+      undo: { target: targetId, sources: ids, events: undoEvents, addedFields, meta: metaBefore },
     };
   }
 
-  /** Apple Health rules that pointed at a merged tile now point at the target. */
-  private rewriteHealthRules(targetId: string, mapping: Map<string, Record<string, string | null>>): void {
-    const raw = this.getMeta('health.rules');
-    if (!raw) return;
-    let rules: Record<string, { tile: string | null; fields?: Record<string, string | null> }>;
-    try {
-      rules = JSON.parse(raw);
-    } catch {
-      return;
-    }
-    let changed = false;
-    for (const r of Object.values(rules)) {
-      const dest = r.tile ? mapping.get(r.tile) : undefined;
-      if (!dest || !r.tile) continue;
-      r.tile = targetId;
-      r.fields = Object.fromEntries(
-        Object.entries(r.fields ?? {}).map(([slot, fid]) => [slot, fid ? (dest[fid] ?? null) : null]),
-      );
-      changed = true;
-    }
-    if (changed) this.setMeta('health.rules', JSON.stringify(rules));
-  }
-
-  /** Puts the entries, the tiles and the import rules back as they were before the merge. */
+  /** Puts the entries, the tiles and what connectors remember (import rules) back as they were before the merge. */
   undoMerge(undo: MergeResult['undo']): void {
     this.tx(() => {
       for (const e of undo.events as Row[]) {
@@ -884,7 +867,7 @@ export class Store {
         if (f) this.upsert('tile_field', this.stamp(f, { deleted_at: nowIso() }));
       }
       this.restoreTiles(undo.sources);
-      if (undo.rules !== null) this.setMeta('health.rules', undo.rules);
+      for (const [key, value] of Object.entries(undo.meta)) if (value !== null) this.setMeta(key, value);
     });
   }
 
