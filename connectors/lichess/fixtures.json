@@ -1,5 +1,5 @@
 {
-  "$comment": "Entry ids and source samples replayed by the app and the server tests.",
+  "$comment": "Event ids and source samples replayed by the app and the server tests.",
   "cases": [
     {
       "name": "game",

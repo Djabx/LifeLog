@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS event (
   ended_at     TEXT,
   -- Calendar an event comes from (JSON: feed, cal, uid, note). NULL: entered in LifeLog.
   source       TEXT,
-  -- Entry that shows the same fact (a run read from two sources). NULL: its own fact.
+  -- Event that shows the same fact (a run read from two sources). NULL: its own fact.
   same_as      TEXT,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
