@@ -4,6 +4,8 @@
 - Conventional Commits; open PRs from a branch rebased on `main`; each new feature ships with tests (coverage target 80%).
 - Commands: see the Development section of `README.md`.
 - Data model: `docs/MODEL.md` describes the objects (tile, measure, event, stream, account, link) and their relations. Update it in the same PR as any change to a table, a column or a link between objects, then run `python3 docs/model-sql.py` (CI checks the generated SQL view).
+- Documentation: keep it up to date with every change, in the same PR (`README.md`, `docs/SPEC.md`, `docs/MODEL.md` and its SQL view, `docs/CONNECTORS.md`, whichever the change touches).
+- Stacked PRs: when one task needs several PRs, stack them (each PR based on the previous PR's branch, as a GitHub stack) so they can be merged in one go. After each merge, rebase the rest of the stack on `main`.
 
 ## Sub-agents (`.claude/agents/`)
 
