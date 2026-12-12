@@ -32,12 +32,12 @@ fn en(lang: &str) -> bool {
 
 fn label(kind: &str, lang: &str) -> &'static str {
     match (kind, en(lang)) {
-        ("entry.created", false) => "nouvelle saisie",
-        ("entry.created", true) => "new entry",
-        ("entry.updated", false) => "saisie modifiée",
-        ("entry.updated", true) => "entry edited",
-        ("entry.deleted", false) => "saisie supprimée",
-        ("entry.deleted", true) => "entry deleted",
+        ("event.created", false) => "nouvel événement",
+        ("event.created", true) => "new event",
+        ("event.updated", false) => "événement modifié",
+        ("event.updated", true) => "event edited",
+        ("event.deleted", false) => "événement supprimé",
+        ("event.deleted", true) => "event deleted",
         ("span.started", false) => "début",
         ("span.started", true) => "started",
         ("span.stopped", false) => "fin",
@@ -80,15 +80,15 @@ fn local(iso: &str, offset_min: i64) -> Option<DateTime<FixedOffset>> {
 pub fn message(body: &Value, lang: &str) -> Message {
     let kind = body["type"].as_str().unwrap_or("test");
     let tile = &body["data"]["tile"];
-    let entry = &body["data"]["entry"];
+    let event = &body["data"]["event"];
     let name = tile["name"].as_str().unwrap_or("LifeLog");
     let title = match tile["icon"].as_str().filter(|i| !i.is_empty()) {
         Some(icon) => format!("{icon} {name}"),
         None => name.to_string(),
     };
-    let offset = entry["tz_offset"].as_i64().unwrap_or(0);
-    let start = entry["occurred_at"].as_str().and_then(|s| local(s, offset));
-    let end = entry["ended_at"].as_str().and_then(|s| local(s, offset));
+    let offset = event["tz_offset"].as_i64().unwrap_or(0);
+    let start = event["occurred_at"].as_str().and_then(|s| local(s, offset));
+    let end = event["ended_at"].as_str().and_then(|s| local(s, offset));
     // European order: day/month, 24-hour clock.
     let mut when = match (start, end) {
         (Some(a), Some(b)) if a.date_naive() == b.date_naive() => {
@@ -103,7 +103,7 @@ pub fn message(body: &Value, lang: &str) -> Message {
         (Some(a), None) => a.format("%d/%m %H:%M").to_string(),
         _ => String::new(),
     };
-    if let Some(m) = entry["duration_minutes"].as_i64() {
+    if let Some(m) = event["duration_minutes"].as_i64() {
         when.push_str(&format!(" ({})", duration(m, lang)));
     }
     let mut lines = vec![if when.is_empty() {
@@ -112,7 +112,7 @@ pub fn message(body: &Value, lang: &str) -> Message {
         format!("{} · {when}", label(kind, lang))
     }];
     let sep = if en(lang) { ": " } else { " : " };
-    let measures: Vec<String> = entry["measures"]
+    let measures: Vec<String> = event["measures"]
         .as_array()
         .map(|a| {
             a.iter()
@@ -131,7 +131,7 @@ pub fn message(body: &Value, lang: &str) -> Message {
     if !measures.is_empty() {
         lines.push(measures.join(" · "));
     }
-    if let Some(note) = entry["note"].as_str() {
+    if let Some(note) = event["note"].as_str() {
         lines.push(format!("📝 {note}"));
     }
     Message { title, lines }
@@ -144,7 +144,7 @@ pub fn test_body(tile: &super::TileInfo, now: DateTime<Utc>, offset_min: i64) ->
         "timestamp": super::iso(now),
         "data": {
             "tile": tile,
-            "entry": {
+            "event": {
                 "id": null,
                 "occurred_at": super::iso(now),
                 "ended_at": null,
@@ -176,7 +176,7 @@ mod tests {
             "type": "span.stopped",
             "data": {
                 "tile": { "id": "t", "name": "Sommeil", "icon": "😴" },
-                "entry": {
+                "event": {
                     "occurred_at": "2026-11-29T22:30:00.000Z", "ended_at": "2026-11-30T06:15:00.000Z",
                     "tz_offset": 60, "duration_minutes": 465,
                     "measures": [{ "name": "Qualité", "unit": null, "value": 4.5 }], "note": "Rêve bizarre",
@@ -203,24 +203,24 @@ mod tests {
     }
 
     #[test]
-    fn message_of_an_instant_entry() {
+    fn message_of_an_instant_event() {
         let body = json!({
-            "type": "entry.created",
+            "type": "event.created",
             "data": {
                 "tile": { "id": "t", "name": "Course", "icon": "🏃" },
-                "entry": { "occurred_at": "2026-11-30T17:05:00.000Z", "tz_offset": 60, "measures": [{ "name": "Distance", "unit": "km", "value": 10.0 }] },
+                "event": { "occurred_at": "2026-11-30T17:05:00.000Z", "tz_offset": 60, "measures": [{ "name": "Distance", "unit": "km", "value": 10.0 }] },
             },
         });
         let m = message(&body, "fr");
         assert_eq!(
             m.plain(),
-            "🏃 Course · nouvelle saisie · 30/11 18:05\nDistance : 10 km"
+            "🏃 Course · nouvel événement · 30/11 18:05\nDistance : 10 km"
         );
-        let same_day = json!({ "type": "entry.updated", "data": { "tile": { "name": "Concert", "icon": "" },
-            "entry": { "occurred_at": "2026-11-30T19:00:00Z", "ended_at": "2026-11-30T21:00:00Z", "tz_offset": 0, "duration_minutes": 120 } } });
+        let same_day = json!({ "type": "event.updated", "data": { "tile": { "name": "Concert", "icon": "" },
+            "event": { "occurred_at": "2026-11-30T19:00:00Z", "ended_at": "2026-11-30T21:00:00Z", "tz_offset": 0, "duration_minutes": 120 } } });
         assert_eq!(
             message(&same_day, "en").plain(),
-            "Concert · entry edited · 30/11 19:00 → 21:00 (2 h)"
+            "Concert · event edited · 30/11 19:00 → 21:00 (2 h)"
         );
         assert_eq!(
             message(&json!({}), "fr").plain(),

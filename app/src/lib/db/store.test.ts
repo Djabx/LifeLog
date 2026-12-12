@@ -9,7 +9,7 @@ async function newStore() {
 }
 
 describe('Store', () => {
-  it('crée un compteur avec des mesures et des événements', async () => {
+  it('crée une tuile avec des mesures et des événements', async () => {
     const s = await newStore();
     const t = s.saveTile(
       {
@@ -317,8 +317,8 @@ describe('Store', () => {
     expect(b.listFields(t.id)).toHaveLength(1);
     expect(b.listEvents(t.id).map((x) => x.id)).toEqual([e.id]);
     expect(b.listEvents(t.id)[0].note).toBe('kept');
-    // The erased entry stays erased.
-    expect(b.changesSince('').purge.map((p) => p.id)).toContain(gone.id);
+    // The erased event stays erased.
+    expect(b.changesSince('').purge?.map((p) => p.id)).toContain(gone.id);
   });
 
   it('ignore les lignes invalides', async () => {
@@ -364,7 +364,7 @@ describe('Store', () => {
     expect(fields[0]).toMatchObject({ id: fa.id, name: 'A2', unit: 'km' });
   });
 
-  it("restaure un compteur supprimé, même après réimport d'un export plus ancien", async () => {
+  it("restaure une tuile supprimée, même après réimport d'un export plus ancien", async () => {
     const a = await newStore();
     const t = a.saveTile({
       name: 'Cigarette',
@@ -479,7 +479,7 @@ describe('Store', () => {
     expect(b.listEvents(t.id)).toHaveLength(1);
   });
 
-  it('efface pour de bon les anciens compteurs vidés (∅)', async () => {
+  it('efface pour de bon les anciennes tuiles vidées (∅)', async () => {
     const sql = await memorySql();
     const s = new Store(sql);
     const t = s.saveTile({
@@ -544,7 +544,7 @@ describe('Store', () => {
     expect(a.emptyTrash()).toBe(0);
   });
 
-  it("vide la corbeille d'un seul compteur", async () => {
+  it("vide la corbeille d'une seule tuile", async () => {
     const sql = await memorySql();
     const s = new Store(sql);
     const mk = (name: string) =>

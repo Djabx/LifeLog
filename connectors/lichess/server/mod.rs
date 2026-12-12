@@ -460,7 +460,7 @@ async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Op
         if !state.db.tile_exists(&acc.user_id, tr).await? {
             return Err(coded(
                 "lichess.games_tile_gone",
-                "le compteur des parties n'existe plus",
+                "the games tile no longer exists",
             ));
         }
         let url = endpoint(
@@ -506,7 +506,7 @@ async fn read(state: &AppState, acc: &Account) -> Result<(Stats, Option<i64>, Op
         if !state.db.tile_exists(&acc.user_id, tr).await? {
             return Err(coded(
                 "lichess.puzzles_tile_gone",
-                "le compteur des problèmes n'existe plus",
+                "the puzzles tile no longer exists",
             ));
         }
         let url = endpoint(acc, "/api/puzzle/activity", acc.puzzles_since, &[])?;

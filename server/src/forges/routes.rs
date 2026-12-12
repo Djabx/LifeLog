@@ -235,12 +235,12 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let uid = require_user_limited(&state, &jar, "forge").await?;
     if !state.db.tile_exists(&uid, &b.tile_id).await? {
-        return Err(Coded::new("tile.unknown", "compteur inconnu (synchronise d'abord)").into());
+        return Err(Coded::new("tile.unknown", "unknown tile (sync first)").into());
     }
     if state.db.source_kind(&uid, &b.tile_id).await? == Some("calendar") {
         return Err(Coded::new(
             "tile.follows_calendar",
-            "ce compteur suit déjà un calendrier : délie-le d'abord",
+            "this tile already follows a calendar: unlink it first",
         )
         .into());
     }

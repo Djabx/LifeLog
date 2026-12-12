@@ -19,7 +19,7 @@ const hook = (over: Partial<OutHook> = {}): OutHook => ({
   name: 'n8n',
   url: 'https://n8n.example.org/webhook/x',
   format: 'json',
-  events: ['entry.created'],
+  events: ['event.created'],
   include_note: false,
   enabled: true,
   last_attempt_at: null,
@@ -35,15 +35,15 @@ describe('outgoing webhooks', () => {
   });
 
   it('offers start and end on period tiles', () => {
-    expect(eventsFor(false)).toEqual(['entry.created', 'entry.updated', 'entry.deleted']);
+    expect(eventsFor(false)).toEqual(['event.created', 'event.updated', 'event.deleted']);
     expect(eventsFor(true)).toEqual([
       'span.started',
       'span.stopped',
-      'entry.created',
-      'entry.updated',
-      'entry.deleted',
+      'event.created',
+      'event.updated',
+      'event.deleted',
     ]);
-    expect(defaultEvents(false)).toEqual(['entry.created']);
+    expect(defaultEvents(false)).toEqual(['event.created']);
     expect(defaultEvents(true)).toEqual(['span.started', 'span.stopped']);
   });
 
@@ -81,6 +81,6 @@ describe('outgoing webhooks', () => {
     expect(delivered(302)).toBe(false);
     expect(delivered(null)).toBe(false);
     expect(formatKey('ntfy')).toBe('out.format.ntfy');
-    expect(eventKey('test')).toBe('out.event.test');
+    expect(eventKey('test')).toBe('out.type.test');
   });
 });

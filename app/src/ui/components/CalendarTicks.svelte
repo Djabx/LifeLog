@@ -10,7 +10,7 @@
   import StreamTicks from './StreamTicks.svelte';
 
   /**
-   * The calendars of a CalDAV account, as the streams of the source: ticking one makes a counter
+   * The calendars of a CalDAV account, as the streams of the source: ticking one makes a tile
    * named after it and feeds it. Each calendar is read from the account when the settings open.
    */
   interface Feed {
@@ -32,7 +32,7 @@
       .catch(() => (failed = true));
   });
 
-  /** A calendar as a stream: the counter takes its name. */
+  /** A calendar as a stream: the tile takes its name. */
   const streams = $derived<Stream[]>(
     (remotes ?? []).map((r) => ({ ...m.streams![0], key: r.url, name: r.name, group: null })),
   );
@@ -46,7 +46,7 @@
         saveTile: (input, fields) => db.write('saveTile', input, fields),
         listFields: (id) => db.write('listFields', id),
       });
-      // The server only links a counter it knows.
+      // The server only links a tile it knows.
       await syncNow();
       await api('/api/v1/calendars', {
         method: 'POST',

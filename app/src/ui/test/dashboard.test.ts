@@ -359,7 +359,7 @@ describe('home screen', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Select Hike' }));
     await user.click(screen.getByRole('button', { name: /Merge$/ }));
     const dlg = await screen.findByRole('dialog');
-    expect(await within(dlg).findByText('1 entries moved')).toBeInTheDocument();
+    expect(await within(dlg).findByText('1 events moved')).toBeInTheDocument();
     expect(within(dlg).getByRole('note')).toHaveTextContent('Converted automatically: m → km');
     await user.click(within(dlg).getByRole('button', { name: 'Merge' }));
     await waitFor(() => expect(m.app.tiles.find((x) => x.name === 'Hike')).toBeUndefined());
@@ -436,7 +436,7 @@ describe('home screen', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Select Hike' }));
     await user.click(screen.getByRole('button', { name: /Merge$/ }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Merge' }));
-    await screen.findByText(/entries merged/);
+    await screen.findByText(/events merged/);
     expect(server.calls.some((c) => c.includes('merge-links'))).toBe(false);
   });
 

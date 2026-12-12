@@ -590,7 +590,7 @@ async fn forge_errors() {
     for (body, why) in [
         (
             json!({ "tile_id": "nope", "account_id": acc["id"] }),
-            "compteur inconnu",
+            "unknown tile",
         ),
         (
             json!({ "tile_id": "t1", "account_id": "nope" }),
@@ -684,7 +684,7 @@ async fn one_kind_of_external_data_per_tile() {
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    assert!(v["error"].as_str().unwrap().contains("calendrier"), "{v}");
+    assert!(v["error"].as_str().unwrap().contains("calendar"), "{v}");
 }
 
 /// Waits for the reading after `since` (the link's last reading time before) to end.

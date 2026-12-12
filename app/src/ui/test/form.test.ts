@@ -338,7 +338,7 @@ describe('tile form', () => {
     expect(health).toHaveClass('on');
     expect(screen.getByRole('button', { name: '📆 Calendar' })).not.toHaveClass('on');
     await user.click(health);
-    expect(screen.getByText(/1 entries, last one arrived on/)).toBeVisible();
+    expect(screen.getByText(/1 events, last one arrived on/)).toBeVisible();
   });
 
   it('gives every source the same header and the same way to its settings', async () => {
@@ -383,7 +383,7 @@ describe('tile form', () => {
     const cal = screen.getByRole('button', { name: '📆 Calendar' });
     expect(cal).toHaveClass('on');
     await user.click(cal);
-    expect(screen.getByText(/1 entries, last one arrived on/)).toBeVisible();
+    expect(screen.getByText(/1 events, last one arrived on/)).toBeVisible();
   });
 
   it('has Strava and Lichess buttons, each explaining where its data comes from', async () => {

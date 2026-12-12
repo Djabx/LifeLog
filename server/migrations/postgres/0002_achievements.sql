@@ -1,2 +1,2 @@
--- Trophées par compteur : NULL = selon le type, 0 = non, 1 = oui.
+-- Trophies per tile: NULL = by type, 0 = no, 1 = yes.
 ALTER TABLE tile ADD COLUMN achievements BIGINT;

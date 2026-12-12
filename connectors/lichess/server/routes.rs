@@ -86,14 +86,14 @@ pub async fn put(
     if games.is_none() && puzzles.is_none() {
         return Err(Coded::new(
             "lichess.no_tile",
-            "choisis un compteur pour les parties ou les problèmes",
+            "choose a tile for the games or the puzzles",
         )
         .into());
     }
     for t in games.iter().chain(puzzles.iter()) {
         if !state.db.tile_exists(&uid, t).await? {
             return Err(
-                Coded::new("tile.unknown", "compteur inconnu (synchronise d'abord)").into(),
+                Coded::new("tile.unknown", "unknown tile (sync first)").into(),
             );
         }
     }

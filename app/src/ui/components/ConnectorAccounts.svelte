@@ -93,14 +93,14 @@
     }
   }
 
-  // ----- the streams of an account: ticking one makes its counter and feeds it -----
+  // ----- the streams of an account: ticking one makes its tile and feeds it -----
   let busy = $state<string | null>(null);
-  /** The counter made for a stream whose link failed: a retry feeds it instead of making a second one. */
+  /** The tile made for a stream whose link failed: a retry feeds it instead of making a second one. */
   const made: Record<string, string> = {};
   /** The link that feeds a stream: the one whose settings are the stream's (a connector with one stream has no settings to tell). */
   const linkOf = (m: Manifest, a: Account, s: Stream) =>
     a.links.find((l) => (m.streams!.length === 1 ? true : streamOfLink(m, l.settings ?? {})?.key === s.key));
-  /** Makes the counter of a stream, sends it to the server and links it. */
+  /** Makes the tile of a stream, sends it to the server and links it. */
   async function tick(m: Manifest, a: Account, s: Stream) {
     busy = `${a.id}/${s.key}`;
     try {
@@ -112,7 +112,7 @@
           listFields: (id) => db.write('listFields', id),
         })
       ).id;
-      // The server only links a counter it knows.
+      // The server only links a tile it knows.
       await syncServer();
       await api(`/api/v1/connectors/${m.id}/links`, {
         method: 'POST',
@@ -127,7 +127,7 @@
       busy = null;
     }
   }
-  /** Stops feeding the counter; what it holds stays. */
+  /** Stops feeding the tile; what it holds stays. */
   async function untick(m: Manifest, a: Account, s: Stream) {
     const l = linkOf(m, a, s);
     if (!l || !confirm(t('connector.unlinkConfirm'))) return;

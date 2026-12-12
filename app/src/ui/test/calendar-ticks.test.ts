@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe('CalendarTicks', () => {
-  it('ticking a calendar makes a counter named after it and links it', async () => {
+  it('ticking a calendar makes a tile named after it and links it', async () => {
     const api = await rawApi();
     const user = userEvent.setup();
     const changed = vi.fn();

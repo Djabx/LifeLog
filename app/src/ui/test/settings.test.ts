@@ -122,7 +122,7 @@ describe('settings', () => {
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
     await user.click(await screen.findByRole('button', { name: /^External accounts/ }));
     expect(await screen.findByRole('heading', { name: 'Imported' })).toBeInTheDocument();
-    expect(await screen.findByText(/Last import: .* · 1 entries/)).toBeInTheDocument();
+    expect(await screen.findByText(/Last import: .* · 1 events/)).toBeInTheDocument();
     // The tiles a source feeds are on its line.
     expect(screen.getByRole('button', { name: 'Water' })).toBeInTheDocument();
     expect(screen.getAllByText('Never imported')).toHaveLength(2);

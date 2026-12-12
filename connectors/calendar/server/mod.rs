@@ -444,7 +444,7 @@ pub async fn sync_with(state: &AppState, feed: &Feed, reset: bool) -> Result<Sta
             .tile_exists(&feed.user_id, &feed.tile_id)
             .await?
         {
-            return Err(coded("tile.gone", "le compteur n'existe plus"));
+            return Err(coded("tile.gone", "the tile no longer exists"));
         }
         let source = state.open_source(&feed.secret)?;
         let (_, events) = source.read(state, &feed.user_id).await?;

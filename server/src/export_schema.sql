@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS tile (
   size         TEXT,
   -- Mettre en avant le prochain événement prévu (compte à rebours) : NULL ou 0 = non, 1 = oui.
   show_next    INTEGER,
-  -- Compteur de périodes, avec un début et une fin (sommeil, jeûne) : NULL ou 0 = non, 1 = oui.
+  -- Period tile, with a start and an end (sleep, fasting): NULL or 0 = no, 1 = yes.
   span         INTEGER,
   -- What the tile shows big: NULL = automatic. See app/src/lib/domain/display.ts.
   display      TEXT,
@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS event (
   tz_offset    INTEGER NOT NULL,
   measures     TEXT,
   note         TEXT,
-  -- Fin d'une période (instant UTC), pour un compteur de périodes. NULL : instant, ou période en cours.
+  -- End of a period (UTC instant), for a period tile. NULL: an instant, or a period still running.
   ended_at     TEXT,
   -- Calendar an event comes from (JSON: feed, cal, uid, note). NULL: entered in LifeLog.
   source       TEXT,

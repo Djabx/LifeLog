@@ -6,7 +6,7 @@
 
   /**
    * The streams of a source, as the same ticks whatever the source (Steam, GitHub, a calendar…):
-   * ticking one makes its counter and feeds it, unticking stops feeding it (the counter stays).
+   * ticking one makes its tile and feeds it, unticking stops feeding it (the tile stays).
    */
   let {
     streams,
@@ -16,7 +16,7 @@
     onuntick,
   }: {
     streams: Stream[];
-    /** The counter each stream feeds on this account (by stream key), when it does. */
+    /** The tile each stream feeds on this account (by stream key), when it does. */
     feeding: Record<string, string | undefined>;
     /** The key of the stream being changed. */
     busy?: string | null;
@@ -35,7 +35,7 @@
         checked={!!to}
         disabled={busy === st.key}
         onchange={(e) => {
-          // The box shows what is true (a counter is fed): it follows once the action is done, not before.
+          // The box shows what is true (a tile is fed): it follows once the action is done, not before.
           e.currentTarget.checked = !!to;
           if (to) onuntick(st);
           else ontick(st);

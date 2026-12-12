@@ -6,7 +6,7 @@
   "strava.new": "New tile",
   "strava.skip": "Do not import",
   "strava.keep": "Keep the traces as attachments (to view the routes)",
-  "strava.help": "Each activity becomes an entry (distance, duration, elevation). The server reads the export: importing again creates no duplicates and what you put in the trash does not come back.",
+  "strava.help": "Each activity becomes an event (distance, duration, elevation). The server reads the export: importing again creates no duplicates and what you put in the trash does not come back.",
   "strava.import": "Import",
   "strava.progress": "{done} / {total} activities",
   "strava.done": "Strava: {added} added, {updated} updated, {unchanged} already there, {skipped} skipped.",

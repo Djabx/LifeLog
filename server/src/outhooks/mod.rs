@@ -25,9 +25,9 @@ use std::collections::HashMap;
 
 /// What happened to an entry.
 pub const EVENTS: [&str; 5] = [
-    "entry.created",
-    "entry.updated",
-    "entry.deleted",
+    "event.created",
+    "event.updated",
+    "event.deleted",
     "span.started",
     "span.stopped",
 ];
@@ -56,7 +56,7 @@ pub struct Prev {
 /// What a change means for the webhooks, if anything.
 ///
 /// On a span tile, a period that starts is `span.started` and one that gets its end is
-/// `span.stopped`. A whole period added at once (with its end) is an `entry.created`.
+/// `span.stopped`. A whole period added at once (with its end) is an `event.created`.
 pub fn classify(
     prev: Option<Prev>,
     deleted: bool,
@@ -65,21 +65,21 @@ pub fn classify(
 ) -> Option<&'static str> {
     let live_before = prev.is_some_and(|p| !p.deleted);
     if deleted {
-        return live_before.then_some("entry.deleted");
+        return live_before.then_some("event.deleted");
     }
     if !live_before {
         // New, or back from the trash.
         return Some(if span && !ended {
             "span.started"
         } else {
-            "entry.created"
+            "event.created"
         });
     }
     let was_running = prev.is_some_and(|p| !p.ended);
     Some(if span && was_running && ended {
         "span.stopped"
     } else {
-        "entry.updated"
+        "event.updated"
     })
 }
 
@@ -111,7 +111,7 @@ pub struct TileInfo {
     pub fields: Vec<(String, String, Option<String>)>,
 }
 
-/// The JSON body of a call: `{ type, timestamp, data: { tile, entry } }`.
+/// The JSON body of a call: `{ type, timestamp, data: { tile, event } }`.
 pub fn body(
     kind: &str,
     tile: &TileInfo,
@@ -137,7 +137,7 @@ pub fn body(
             json!((b - a).num_minutes().max(0)),
         );
     }
-    if kind != "entry.deleted" {
+    if kind != "event.deleted" {
         let given: Map<String, Value> = s("measures")
             .and_then(|m| serde_json::from_str(&m).ok())
             .unwrap_or_default();
@@ -161,7 +161,7 @@ pub fn body(
     json!({
         "type": kind,
         "timestamp": iso(now),
-        "data": { "tile": tile, "entry": entry },
+        "data": { "tile": tile, "event": entry },
     })
 }
 
@@ -333,19 +333,19 @@ mod tests {
 
     #[test]
     fn classifies_instant_entries() {
-        assert_eq!(classify(NEW, false, false, false), Some("entry.created"));
+        assert_eq!(classify(NEW, false, false, false), Some("event.created"));
         assert_eq!(
             classify(LIVE_RUNNING, false, false, false),
-            Some("entry.updated")
+            Some("event.updated")
         );
         assert_eq!(
             classify(LIVE_RUNNING, true, false, false),
-            Some("entry.deleted")
+            Some("event.deleted")
         );
         assert_eq!(classify(TRASHED, true, false, false), None);
         assert_eq!(
             classify(TRASHED, false, false, false),
-            Some("entry.created")
+            Some("event.created")
         );
         assert_eq!(classify(NEW, true, false, false), None);
     }
@@ -353,22 +353,22 @@ mod tests {
     #[test]
     fn classifies_periods() {
         assert_eq!(classify(NEW, false, false, true), Some("span.started"));
-        assert_eq!(classify(NEW, false, true, true), Some("entry.created"));
+        assert_eq!(classify(NEW, false, true, true), Some("event.created"));
         assert_eq!(
             classify(LIVE_RUNNING, false, true, true),
             Some("span.stopped")
         );
         assert_eq!(
             classify(LIVE_ENDED, false, true, true),
-            Some("entry.updated")
+            Some("event.updated")
         );
         assert_eq!(
             classify(LIVE_RUNNING, false, false, true),
-            Some("entry.updated")
+            Some("event.updated")
         );
         assert_eq!(
             classify(LIVE_ENDED, true, true, true),
-            Some("entry.deleted")
+            Some("event.deleted")
         );
     }
 
@@ -410,20 +410,20 @@ mod tests {
             "measures": "{\"f1\":5.2,\"gone\":3}", "note": "Au parc",
         }));
         let now = parse("2026-11-30T21:00:00Z").unwrap();
-        let b = body("entry.created", &tile(), &r, false, now);
-        assert_eq!(b["type"], "entry.created");
+        let b = body("event.created", &tile(), &r, false, now);
+        assert_eq!(b["type"], "event.created");
         assert_eq!(b["data"]["tile"]["name"], "Course");
-        assert_eq!(b["data"]["entry"]["duration_minutes"], 45);
+        assert_eq!(b["data"]["event"]["duration_minutes"], 45);
         assert_eq!(
-            b["data"]["entry"]["measures"],
+            b["data"]["event"]["measures"],
             json!([{ "name": "Distance", "unit": "km", "value": 5.2 }])
         );
-        assert!(b["data"]["entry"].get("note").is_none());
-        let b = body("entry.created", &tile(), &r, true, now);
-        assert_eq!(b["data"]["entry"]["note"], "Au parc");
+        assert!(b["data"]["event"].get("note").is_none());
+        let b = body("event.created", &tile(), &r, true, now);
+        assert_eq!(b["data"]["event"]["note"], "Au parc");
         // A deleted entry says which one, nothing of its content.
-        let b = body("entry.deleted", &tile(), &r, true, now);
-        assert!(b["data"]["entry"].get("note").is_none());
-        assert!(b["data"]["entry"].get("measures").is_none());
+        let b = body("event.deleted", &tile(), &r, true, now);
+        assert!(b["data"]["event"].get("note").is_none());
+        assert!(b["data"]["event"].get("measures").is_none());
     }
 }

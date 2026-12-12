@@ -287,7 +287,7 @@ fn reset_plan(
 /// With `reset`, reads the whole history again and rebuilds the account's entries.
 async fn read(state: &AppState, acc: &Link, started: DateTime<Utc>, reset: bool) -> Result<Stats> {
     if !state.db.tile_exists(&acc.user_id, &acc.tile_id).await? {
-        return Err(coded("tile.gone", "le compteur n'existe plus"));
+        return Err(coded("tile.gone", "the tile no longer exists"));
     }
     let token = state.secrets()?.open(&acc.secret)?;
     let kind = acc.kind()?;

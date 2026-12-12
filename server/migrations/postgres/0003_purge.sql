@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS purge (
 );
 CREATE INDEX IF NOT EXISTS purge_seq ON purge(user_id, server_seq);
 
--- Anciens compteurs supprimés définitivement (lignes vidées, nommées ∅) : effacés pour de bon.
+-- Old tiles erased for good (emptied rows, named ∅): erased for good.
 INSERT INTO purge (user_id, id, tbl, updated_at, device_id, server_seq)
   SELECT user_id, id, 'tile', updated_at, device_id, server_seq FROM tile WHERE name = '∅';
 DELETE FROM event WHERE EXISTS (

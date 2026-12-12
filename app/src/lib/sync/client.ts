@@ -201,8 +201,8 @@ export interface MergedLinks {
 }
 
 /**
- * After counters are merged, the sources that fed them (accounts, calendars, Lichess…) feed the one
- * that was kept. The server must know every counter first, so this syncs. `null` without a server.
+ * After tiles are merged, the sources that fed them (accounts, calendars, Lichess…) feed the one
+ * that was kept. The server must know every tile first, so this syncs. `null` without a server.
  */
 export async function mergeLinks(target: string, sources: string[]): Promise<MergedLinks | null> {
   if (sync.mode !== 'server' || !sync.user) return null;

@@ -778,7 +778,7 @@ describe('outgoing webhooks', () => {
   const out = (over: Partial<Out> & { id: string; tile_id: string; name: string }): Out => ({
     url: 'https://n8n.example.org/webhook/x',
     format: 'json',
-    events: ['entry.created'],
+    events: ['event.created'],
     include_note: false,
     enabled: true,
     last_attempt_at: null,
@@ -807,7 +807,7 @@ describe('outgoing webhooks', () => {
           deliveries:
             id === 'o1'
               ? [
-                  { id: 'd1', event: 'entry.created', at, status: 502, duration_ms: 300, error: null, attempt: 2 },
+                  { id: 'd1', event: 'event.created', at, status: 502, duration_ms: 300, error: null, attempt: 2 },
                   {
                     id: 'd2',
                     event: 'test',
@@ -879,7 +879,7 @@ describe('outgoing webhooks', () => {
         tile_id: id,
         name: 'n8n',
         include_note: true,
-        events: ['entry.created', 'entry.updated'],
+        events: ['event.created', 'event.updated'],
         last_attempt_at: at,
         failing_since: at,
         next_retry_at: at,
@@ -894,7 +894,7 @@ describe('outgoing webhooks', () => {
     expect(fold('Webhooks')).toHaveTextContent('sends: Discord, n8n, ntfy, Paused, Fresh');
     expect(within(card('Discord')).getByText('discord.com/api/webhooks/…')).toBeInTheDocument();
     expect(within(card('Discord')).getByText(/✅ Last sent on .* \(204\)/)).toBeInTheDocument();
-    expect(within(card('n8n')).getByText('New entry · Entry edited · with the note')).toBeInTheDocument();
+    expect(within(card('n8n')).getByText('New event · Event edited · with the note')).toBeInTheDocument();
     expect(within(card('n8n')).getByText(/⚠️ Failing since .*, next try on/)).toBeInTheDocument();
     expect(within(card('ntfy')).getByText(/⛔ Turned off: failing since/)).toBeInTheDocument();
     expect(within(card('Paused')).getByText('⏸️ Paused')).toBeInTheDocument();
@@ -902,7 +902,7 @@ describe('outgoing webhooks', () => {
 
     // History: open, close, and empty.
     await user.click(within(card('n8n')).getByRole('button', { name: 'History' }));
-    expect(await within(card('n8n')).findByText(/Entry created|New entry · try 2/)).toBeInTheDocument();
+    expect(await within(card('n8n')).findByText(/Entry created|New event · try 2/)).toBeInTheDocument();
     expect(within(card('n8n')).getByText('connexion impossible')).toBeInTheDocument();
     expect(within(card('n8n')).getByText('502 · 300 ms')).toBeInTheDocument();
     await user.click(within(card('n8n')).getByRole('button', { name: 'History' }));
@@ -934,10 +934,10 @@ describe('outgoing webhooks', () => {
     await user.type(screen.getByRole('textbox', { name: 'Address' }), 'https://n8n.example.org/webhook/x');
     expect(add).toBeEnabled();
     // At least one moment.
-    await user.click(screen.getByRole('checkbox', { name: 'New entry' }));
+    await user.click(screen.getByRole('checkbox', { name: 'New event' }));
     expect(add).toBeDisabled();
-    await user.click(screen.getByRole('checkbox', { name: 'New entry' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Entry deleted' }));
+    await user.click(screen.getByRole('checkbox', { name: 'New event' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Event deleted' }));
     await user.click(screen.getByRole('checkbox', { name: 'Include the note' }));
     await user.click(add);
     await waitFor(() => expect(sent.at(-1)?.method).toBe('POST'));
@@ -945,7 +945,7 @@ describe('outgoing webhooks', () => {
       name: 'Sender',
       url: 'https://n8n.example.org/webhook/x',
       format: 'json',
-      events: ['entry.created', 'entry.deleted'],
+      events: ['event.created', 'event.deleted'],
       include_note: true,
       tile_id: id,
       lang: 'en',
@@ -966,7 +966,7 @@ describe('outgoing webhooks', () => {
     await user.click(screen.getByRole('button', { name: /Send to an address/ }));
     expect(screen.getByRole('checkbox', { name: 'Period started' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Period ended' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'New entry' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'New event' })).not.toBeChecked();
     await user.type(screen.getByRole('textbox', { name: 'Address' }), 'https://ntfy.sh/alex');
     expect(screen.getByRole('button', { name: 'ntfy' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText(/A notification on your phone/)).toBeInTheDocument();
@@ -1195,7 +1195,7 @@ describe('forge accounts', () => {
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     goTo(`#/t/${id}/edit?fold=forges`);
-    await screen.findByText(/Each commit you make becomes an entry/);
+    await screen.findByText(/Each commit you make becomes an event/);
     return { ...m, id };
   }
 
@@ -1464,7 +1464,7 @@ describe('forge accounts', () => {
     );
   });
 
-  it('ticks the commits stream of a forge account: the counter is made and fed, unticking stops it', async () => {
+  it('ticks the commits stream of a forge account: the tile is made and fed, unticking stops it', async () => {
     const user = userEvent.setup();
     accs = [fj];
     const m = await loadApp('#/settings', () => {});
