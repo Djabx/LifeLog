@@ -90,7 +90,7 @@ Custom milestones per tile, reminders and push notifications, GPX / FIT / TCX an
 - **Server**: Rust (axum + sqlx), the same queries on PostgreSQL and SQLite. It serves the PWA on the same origin (no CORS).
 - **Stats are computed**, never stored: fix an event's time and every streak and record follows.
 
-The detailed choices and their reasons are in the [spec](docs/SPEC.md#7-technical-choices).
+The detailed choices and their reasons are in the [spec](docs/SPEC.md#7-technical-choices). The objects of the data model and how they link are in [`docs/MODEL.md`](docs/MODEL.md).
 
 ## Self-hosting
 
