@@ -310,7 +310,7 @@ describe('tile form', () => {
     await screen.findByText(/found/);
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(async () => expect(await events()).toHaveLength(1));
-    expect(fold('External data')).toHaveTextContent('cal');
+    expect(fold('External data')).toHaveTextContent('Calendar');
   });
 
   it('shows Apple Health as a source button, with the last import', async () => {
@@ -411,9 +411,7 @@ describe('tile form', () => {
     await edit((api) => api.saveTile({ ...base }, []));
     await user.click(fold('External data'));
     await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
-    await user.click(screen.getByRole('button', { name: '🔗 Public link' }));
-    expect(screen.getByText(/Automatic sync goes through your LifeLog server/)).toBeInTheDocument();
-    within(document.body);
+    expect(screen.getAllByText(/sign in to a server to use it/).length).toBeGreaterThan(0);
   });
 });
 

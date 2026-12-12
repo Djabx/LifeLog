@@ -33,7 +33,7 @@ pub struct MergedLinks {
 /// A link that moved from a tile to the kept one.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Move {
-    /// `connector_link` or `calendar_feed`.
+    /// `connector_link`.
     pub table: String,
     /// The column that holds the tile.
     pub col: String,
@@ -45,7 +45,7 @@ pub struct Move {
 /// The tables whose rows a move can touch, and the column that holds the tile.
 fn column_of(table: &str) -> Option<&'static [&'static str]> {
     match table {
-        "connector_link" | "calendar_feed" => Some(&["tile_id"]),
+        "connector_link" => Some(&["tile_id"]),
         _ => None,
     }
 }
@@ -108,7 +108,7 @@ impl Db {
         // The kind of outside data the kept tile follows, if any.
         let mut kind: Option<&str> = None;
         for (table, filter, k) in [
-            ("calendar_feed", "", "calendar"),
+            ("connector_link", " AND connector = 'calendar'", "calendar"),
             ("connector_link", " AND connector = 'forge'", "forge"),
         ] {
             let found = sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -127,7 +127,7 @@ impl Db {
             for (table, only, same, brings) in [
                 (
                     "connector_link",
-                    " AND connector <> 'forge'",
+                    " AND connector NOT IN ('forge', 'calendar')",
                     &["account_id", "settings"][..],
                     None,
                 ),
@@ -138,14 +138,9 @@ impl Db {
                     Some("forge"),
                 ),
                 (
-                    "calendar_feed",
-                    "",
-                    &[
-                        "kind",
-                        "COALESCE(account_id, '')",
-                        "hint",
-                        "COALESCE(settings, '')",
-                    ][..],
+                    "connector_link",
+                    " AND connector = 'calendar'",
+                    &["account_id", "settings"][..],
                     Some("calendar"),
                 ),
             ] {

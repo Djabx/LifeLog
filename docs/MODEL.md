@@ -9,7 +9,7 @@ The words are the same in the interface, the code, the database and the API:
 - **tile**: what the user tracks (a habit, a measure, a period such as sleep). It is what the home screen draws. Table `tile`.
 - **measure**: a number an event can carry (distance, duration…); declared by the tile. Table `tile_field`.
 - **event**: one occurrence of a tile, at a time, with optional measures, an optional end (a period) and a note. Table `event`.
-- **account**: what a source needs to be read (a login, a token, a server address): a Steam key, a forge token, a CalDAV login, a Lichess username.
+- **account**: what a source needs to be read (a login, a token, a server address): a Steam key, a forge token, a CalDAV login or a published calendar address, a Lichess username.
 - **stream**: one kind of data an account (or the user) can feed a tile with: the achievements or the playtime of a Steam account, the commits of a forge, the events of one calendar, the games or the puzzles of Lichess. The kinds are declared in the connector's manifest (`streams`).
 - **link**: a ticked stream, stored: it says "this stream of this account feeds this tile" (account + stream + tile + the settings it fixes). Ticking a stream creates the tile and its link; linking a source from a tile creates the link. Unlinking stops the feed and keeps the events.
 - **source**: where an event comes from, written in `event.source` (by hand, a calendar, a forge, a connector, a file import).
@@ -34,7 +34,7 @@ flowchart LR
     EV -- "has files" --> ATT["attachments"]
 ```
 
-Where this is stored today: the measures are declared on the tile (`tile_field`) and each event says which stream produced it in `event.source`; the link rows are server-side. Steam, Strava, Apple Health, Lichess and the forges use the generic `connector_account` + `connector_link`. CalDAV (`caldav_account` + `calendar_feed`) is being moved onto the same two tables.
+Where this is stored today: the measures are declared on the tile (`tile_field`) and each event says which stream produced it in `event.source`; the link rows are server-side. Steam, Strava, Apple Health, Lichess, the forges and the calendars (a published link or a CalDAV account, whose calendars are asked of the server) all use the generic `connector_account` + `connector_link`.
 
 ## Synced data
 
@@ -107,11 +107,8 @@ erDiagram
     app_user ||--o{ api_token : "scoped to one tile or all"
     app_user ||--o{ source_schedule : "read frequency per kind"
 
-    connector_account ||--o{ connector_link : "feeds (Steam, forges, Lichess…)"
+    connector_account ||--o{ connector_link : "feeds (Steam, forges, calendars, Lichess…)"
     connector_link }o--|| tile : "one stream fills one tile"
-
-    caldav_account ||--o{ calendar_feed : "calendars"
-    calendar_feed }o--|| tile : "events stream"
 
 
     tile ||--o{ out_hook : "outgoing webhooks"
@@ -119,7 +116,7 @@ erDiagram
     attachment }o--|| blob : "file content by hash"
 ```
 
-- A tile follows either forges or calendars, not both (a forge `connector_link` or a `calendar_feed` on a tile refuses the other: `tile.follows_forge` / `tile.follows_calendar`).
+- A tile follows either forges or calendars, not both (a `connector_link` of a forge or of a calendar on a tile refuses the other: `tile.follows_forge` / `tile.follows_calendar`).
 - Merging tiles moves the links of the merged tiles to the kept one (`/api/v1/tiles/merge-links`) and can be undone (`unmerge-links`).
 - Deleting a tile for good erases its links (and its webhooks).
 
@@ -165,31 +162,6 @@ erDiagram
         text sha256 PK
         integer size
         text created_at
-    }
-    caldav_account {
-        text id PK
-        text user_id
-        text server
-        text username
-        text secret
-        text created_at
-    }
-    calendar_feed {
-        text id PK
-        text user_id
-        text tile_id FK
-        text kind
-        text name
-        text hint
-        text secret
-        text created_at
-        text last_sync_at
-        text last_error
-        text stats
-        text account_id FK
-        text icon
-        integer epoch
-        text settings
     }
     connector_account {
         text id PK
@@ -348,13 +320,11 @@ erDiagram
         integer server_seq
     }
     blob ||--o{ attachment : "sha256"
-    caldav_account ||--o{ calendar_feed : "account_id"
     connector_account ||--o{ connector_link : "account_id"
     event ||--o{ attachment : "event_id"
     event ||--o{ out_delivery : "event_id"
     out_hook ||--o{ out_delivery : "hook_id"
     tile ||--o{ api_token : "tile_id"
-    tile ||--o{ calendar_feed : "tile_id"
     tile ||--o{ connector_link : "tile_id"
     tile ||--o{ event : "tile_id"
     tile ||--o{ out_hook : "tile_id"

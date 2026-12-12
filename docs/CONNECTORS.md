@@ -87,7 +87,8 @@ imports from Settings (`fileImport`: which files are its own, its screen) and ho
    accounts (`ConnectorAccounts`), the picker adds one with `AccountForm`, and the tile form draws its
    links with `ConnectorLinks` (from `settings`). Otherwise, if the connector has a form, the account screen uses
    `ConnectorForm` (or `AccountForm` when the manifest has `submit`) with the manifest's `form`; only a screen that
-   needs more (listing calendars after the account is checked, a file preview) is written by hand. Source names and
+   needs more (a file preview) is written by hand. A connector whose streams come from the service (the calendars of
+   a CalDAV account) says `discover: true` and its reader implements `Reader::streams`. Source names and
    icons, tags and the tile-form button come from the manifest.
 8. **Tests** (coverage target 80 %): the shared fixtures, the connector's own reading (server tests with a
    fake HTTP server; see `connectors/steam/server/tests/steam.rs`), idempotence (reading twice adds nothing), and that

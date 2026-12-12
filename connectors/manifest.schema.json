@@ -82,6 +82,10 @@
       "description": "i18n key of the line telling how the last reading went; its values ({games}, {added}…) are the figures the reader returned."
     },
     "tile_button": { "type": "boolean" },
+    "discover": {
+      "type": "boolean",
+      "description": "The streams of an account are asked of the service (the calendars of a CalDAV account), not listed in `streams`. Each is `{key, name, settings}`: its settings are the link settings of the manifest's `settings` form."
+    },
     "streams": {
       "type": "array",
       "description": "What the source reads, one stream per kind of entries, each with the tile made for it. Ticking a stream in the source's settings makes the tile and links it; \"link a source\" on a tile picks a stream. `settings` are the link settings that feed the stream (the manifest's `settings` form).",
@@ -245,6 +249,10 @@
               "autocomplete": { "type": "string" },
               "placeholder": { "type": "string" },
               "mono": { "type": "boolean" },
+              "hidden": {
+                "type": "boolean",
+                "description": "Kept with the values (it says which stream a link feeds) but never shown."
+              },
               "hide_label": { "type": "boolean" },
               "tone": { "const": "warn" },
               "options": {

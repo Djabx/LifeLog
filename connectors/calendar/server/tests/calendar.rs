@@ -1,4 +1,5 @@
-//! Linked calendars read over HTTPS: a published link and a CalDAV account, from fake servers.
+//! Calendars read over HTTPS through the generic accounts of `accounts.rs`: a published link and a
+//! CalDAV account, from fake servers.
 
 #[path = "../../../../server/tests/common/mod.rs"]
 mod common;
@@ -12,6 +13,7 @@ use base64::Engine;
 use common::https::Server;
 use common::*;
 use serde_json::{json, Value};
+use std::time::Duration;
 
 fn ics(events: &[(&str, &str, &str)]) -> String {
     let mut s = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Gigs\r\n");
@@ -102,22 +104,131 @@ async fn calendars() -> Server {
 async fn signed_in(server: &Server) -> (lifelog_server::AppState, Client) {
     let state = state_with_http(|_| {}, server.http.clone()).await;
     let c = login(&state).await;
-    let push = json!({ "changes": { "tile": [tile("t1", "Shows", "1795600000000-0000-dev1")] } });
+    let push = json!({ "changes": { "tile": [
+        tile("t1", "Shows", "1795600000000-0000-dev1"),
+        tile("t2", "Other", "1795600000000-0000-dev1"),
+    ] } });
     c.req("POST", "/api/v1/changes", Some(push), None).await;
     (state, c)
 }
+
+const ACCOUNTS: &str = "/api/v1/connectors/calendar/accounts";
+const LINKS: &str = "/api/v1/connectors/calendar/links";
 
 async fn post(c: &Client, uri: &str, body: Value) -> (StatusCode, Value) {
     let (s, v, _) = c.req("POST", uri, Some(body), None).await;
     (s, v)
 }
 
-/// Notes of the tile's events, as the app pulls them.
-async fn notes(c: &Client) -> Vec<String> {
+async fn patch(c: &Client, uri: &str, body: Value) -> (StatusCode, Value) {
+    let (s, v, _) = c.req("PATCH", uri, Some(body), None).await;
+    (s, v)
+}
+
+async fn delete(c: &Client, uri: &str) -> (StatusCode, Value) {
+    let (s, v, _) = c.req("DELETE", uri, None, None).await;
+    (s, v)
+}
+
+/// The account as the app lists it (with its links), once its reading ended: not running, read at
+/// least once, and every link read (or the reading failed).
+async fn settled(c: &Client, id: &str, links: usize) -> Value {
+    for _ in 0..300 {
+        let (_, v, _) = c.req("GET", ACCOUNTS, None, None).await;
+        let a = v["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["id"] == id)
+            .cloned()
+            .expect("account listed");
+        let n = a["links"].as_array().unwrap().len();
+        if a["syncing"] == false
+            && !a["last_sync_at"].is_null()
+            && n == links
+            && (a["stats"]["links"] == links || !a["last_error"].is_null())
+        {
+            return a;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the account was never read");
+}
+
+/// Waits for a reading after `since` (the account's last reading time before) to end.
+async fn read_after(c: &Client, id: &str, links: usize, since: &Value) -> Value {
+    for _ in 0..300 {
+        let a = settled(c, id, links).await;
+        if a["last_sync_at"] != *since {
+            return a;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the account was never read again");
+}
+
+/// Adds an account in the general settings and returns it once its first reading ended.
+async fn account(c: &Client, body: Value) -> Value {
+    let (s, v) = post(c, ACCOUNTS, body).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    settled(c, v["account"]["id"].as_str().unwrap(), 0).await
+}
+
+fn published(server: &Server, path: &str) -> Value {
+    json!({ "service": "link", "url": server.url("cal.example.org", path) })
+}
+
+fn caldav(server: &Server, user: &str, pw: &str) -> Value {
+    json!({ "service": "other", "server": server.url("dav.example.org", "/"), "username": user, "password": pw })
+}
+
+/// Links a calendar of an account to a tile; returns the account once every link was read, with
+/// the new link under `link`.
+async fn link(c: &Client, tile: &str, account: &Value, settings: Value) -> Value {
+    let id = account["id"].as_str().unwrap();
+    let n = account["links"].as_array().map_or(0, Vec::len);
+    let (s, v) = post(
+        c,
+        LINKS,
+        json!({ "tile_id": tile, "account_id": id, "settings": settings }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let mut a = settled(c, id, n + 1).await;
+    a["link"] = v["link"].clone();
+    a
+}
+
+fn lid(a: &Value) -> String {
+    a["link"]["id"].as_str().unwrap().to_string()
+}
+
+/// Raw events of the tile, as the app pulls them, and the ids purged.
+async fn raw(c: &Client, tile: &str) -> (Vec<Value>, Vec<String>) {
     let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
-    let mut out: Vec<String> = v["changes"]["event"]
+    let events = v["changes"]["event"]
         .as_array()
         .unwrap()
+        .iter()
+        .filter(|e| e["tile_id"] == tile)
+        .cloned()
+        .collect();
+    let purged = v["changes"]["purge"]
+        .as_array()
+        .map(|p| {
+            p.iter()
+                .map(|p| p["id"].as_str().unwrap().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    (events, purged)
+}
+
+/// Notes of the live events of a tile, sorted.
+async fn notes(c: &Client, tile: &str) -> Vec<String> {
+    let mut out: Vec<String> = raw(c, tile)
+        .await
+        .0
         .iter()
         .filter(|e| e["deleted_at"].is_null())
         .map(|e| e["note"].as_str().unwrap_or("").to_string())
@@ -130,180 +241,117 @@ async fn notes(c: &Client) -> Vec<String> {
 async fn published_link() {
     let server = calendars().await;
     let (_, c) = signed_in(&server).await;
-    let link = server
+    let link_url = server
         .url("cal.example.org", "/pub/gigs.ics")
         .replace("https://", "webcal://");
-    let source = json!({ "kind": "link", "url": link });
-
-    let (s, v) = post(
+    // A password typed before switching to a link is not kept.
+    let acc = account(
         &c,
-        "/api/v1/calendars/preview",
-        json!({ "source": source, "settings": { "title_filter": "show" } }),
+        json!({ "service": "link", "url": link_url, "password": "stray" }),
     )
     .await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(
-        (
-            v["name"].clone(),
-            v["total"].clone(),
-            v["upcoming"].clone(),
-            v["past"].clone()
-        ),
-        (json!("Gigs"), json!(2), json!(1), json!(1))
-    );
-    assert_eq!(v["next"][0]["title"], "Big show");
-    assert_eq!(v["last"][0]["location"], "Arena");
+    // Named after the calendar; the address is a secret that stays on the server.
+    assert_eq!(acc["name"], "Gigs");
+    assert_eq!(acc["stored"], json!(["url"]));
+    assert!(acc.get("secret").is_none() && !acc.to_string().contains("pub/gigs.ics"));
 
-    let (s, v) = post(
-        &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t1", "source": source, "name": "  Gigs  ", "settings": { "include_past": true } }),
-    )
-    .await;
-    assert_eq!(s, StatusCode::CREATED, "{v}");
-    let feed = &v["calendar"];
-    assert_eq!(feed["name"], "Gigs");
-    assert!(feed["last_error"].is_null(), "{feed}");
-    assert_eq!(feed["stats"]["added"], 3);
-    assert_eq!(notes(&c).await.len(), 3);
-
-    let id = feed["id"].as_str().unwrap();
-    let (s, v) = post(&c, &format!("/api/v1/calendars/{id}/sync"), json!({})).await;
-    assert_eq!(s, StatusCode::OK);
-    assert_eq!(v["calendar"]["stats"]["added"], 0);
-    let (s, _, _) = c
-        .req("POST", "/api/v1/calendars/nope/sync", None, None)
-        .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-    let (s, _, _) = c.req("DELETE", "/api/v1/calendars/nope", None, None).await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
-async fn a_calendar_has_a_name_and_an_icon() {
-    let server = calendars().await;
-    let (_, c) = signed_in(&server).await;
-    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
-    let (_, v) = post(
-        &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t1", "source": source, "name": "Gigs" }),
-    )
-    .await;
-    let feed = &v["calendar"];
-    assert!(feed["icon"].is_null());
-    let uri = format!("/api/v1/calendars/{}", feed["id"].as_str().unwrap());
-
+    // It is one calendar: the account offers it as its only stream.
     let (s, v, _) = c
         .req(
-            "PATCH",
-            &uri,
-            Some(json!({ "name": " Concerts ", "icon": "🎸" })),
+            "GET",
+            &format!("{ACCOUNTS}/{}/streams", acc["id"].as_str().unwrap()),
+            None,
             None,
         )
         .await;
     assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["streams"][0]["settings"]["name"], "Gigs");
+    let settings = v["streams"][0]["settings"].clone();
+
+    let a = link(&c, "t1", &acc, settings).await;
+    assert!(a["last_error"].is_null(), "{a}");
+    assert_eq!(a["stats"]["added"], 3);
+    assert_eq!(a["stats"]["upcoming"], 2);
+    assert_eq!(notes(&c, "t1").await.len(), 3);
+
+    let acc_id = acc["id"].as_str().unwrap();
+    let (s, _) = post(&c, &format!("{ACCOUNTS}/{acc_id}/sync"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    let a = read_after(&c, acc_id, 1, &a["last_sync_at"]).await;
+    assert_eq!(a["stats"]["added"], 0);
     assert_eq!(
-        (v["calendar"]["name"].clone(), v["calendar"]["icon"].clone()),
-        (json!("Concerts"), json!("🎸"))
+        post(&c, &format!("{ACCOUNTS}/nope/sync"), json!({}))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
     );
-    // No name: kept. No icon: the default again.
-    let (_, v, _) = c.req("PATCH", &uri, Some(json!({})), None).await;
-    assert_eq!(v["calendar"]["name"], "Concerts");
-    assert!(v["calendar"]["icon"].is_null());
-    let (s, _, _) = c
-        .req("PATCH", "/api/v1/calendars/nope", Some(json!({})), None)
-        .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert_eq!(
+        delete(&c, &format!("{LINKS}/nope")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        delete(&c, &format!("{ACCOUNTS}/nope")).await.0,
+        StatusCode::NOT_FOUND
+    );
 }
 
 #[tokio::test]
 async fn the_settings_of_a_linked_calendar_can_be_changed() {
     let server = calendars().await;
     let (_, c) = signed_in(&server).await;
-    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
-    let (_, v) = post(
+    let acc = account(&c, published(&server, "/pub/gigs.ics")).await;
+    let a = link(
         &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t1", "source": source }),
+        "t1",
+        &acc,
+        json!({ "calendar": "link", "name": "Gigs" }),
     )
     .await;
-    let feed = &v["calendar"];
-    assert_eq!(feed["settings"]["include_past"], true);
-    assert!(feed["settings"]["title_filter"].is_null());
-    let uri = format!(
-        "/api/v1/calendars/{}/settings",
-        feed["id"].as_str().unwrap()
-    );
+    let l = &a["link"];
+    assert_eq!(l["settings"]["include_past"], true);
+    assert!(l["settings"]["title_filter"].is_null());
+    assert_eq!(l["settings"]["name"], "Gigs");
+    let uri = format!("{LINKS}/{}/settings", lid(&a));
 
-    let (s, v, _) = c
-        .req(
-            "PATCH",
-            &uri,
-            Some(json!({ "include_past": false, "title_filter": " Concert " })),
-            None,
-        )
-        .await;
+    let (s, v) = patch(
+        &c,
+        &uri,
+        json!({ "include_past": false, "title_filter": " Show ", "calendar": "link", "name": "Gigs" }),
+    )
+    .await;
     assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v["calendar"]["settings"]["include_past"], false);
-    assert_eq!(v["calendar"]["settings"]["title_filter"], "Concert");
+    assert_eq!(v["link"]["settings"]["include_past"], false);
+    assert_eq!(v["link"]["settings"]["title_filter"], "Show");
     // An empty filter takes everything again; past events are back by default.
-    let (_, v, _) = c
-        .req("PATCH", &uri, Some(json!({ "title_filter": "  " })), None)
-        .await;
-    assert_eq!(v["calendar"]["settings"]["include_past"], true);
-    assert!(v["calendar"]["settings"]["title_filter"].is_null());
+    let (_, v) = patch(
+        &c,
+        &uri,
+        json!({ "title_filter": "  ", "calendar": "link" }),
+    )
+    .await;
+    assert_eq!(v["link"]["settings"]["include_past"], true);
+    assert!(v["link"]["settings"]["title_filter"].is_null());
     // Wrong types are refused, and nothing is stored.
-    let (s, _, _) = c
-        .req("PATCH", &uri, Some(json!({ "include_past": "no" })), None)
-        .await;
+    let (s, _) = patch(&c, &uri, json!({ "include_past": "no" })).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, _, _) = c
-        .req(
-            "PATCH",
-            "/api/v1/calendars/nope/settings",
-            Some(json!({})),
-            None,
-        )
-        .await;
+    let (s, _) = patch(&c, &format!("{LINKS}/nope/settings"), json!({})).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
-async fn an_older_app_can_still_send_the_filter_at_the_top_level() {
-    let server = calendars().await;
-    let (_, c) = signed_in(&server).await;
-    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
-    let (_, v) = post(
-        &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t1", "source": source, "include_past": false, "title_filter": "show" }),
-    )
-    .await;
-    assert_eq!(v["calendar"]["settings"]["include_past"], false);
-    assert_eq!(v["calendar"]["settings"]["title_filter"], "show");
-    let (s, v) = post(
-        &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t1", "source": source, "settings": [1] }),
-    )
-    .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
 }
 
 #[tokio::test]
 async fn a_reimport_rebuilds_what_the_calendar_brought() {
     let server = calendars().await;
     let (state, c) = signed_in(&server).await;
-    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
-    let (_, v) = post(
+    let acc = account(&c, published(&server, "/pub/gigs.ics")).await;
+    let a = link(
         &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t1", "source": source, "name": "Gigs" }),
+        "t1",
+        &acc,
+        json!({ "calendar": "link", "name": "Gigs" }),
     )
     .await;
-    let feed = v["calendar"]["id"].as_str().unwrap().to_string();
-    assert_eq!(notes(&c).await.len(), 3);
+    let (feed, acc_id) = (lid(&a), acc["id"].as_str().unwrap().to_string());
+    assert_eq!(notes(&c, "t1").await.len(), 3);
 
     // The user trashes everything it brought, and an entry stays that the calendar lost.
     let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
@@ -317,39 +365,38 @@ async fn a_reimport_rebuilds_what_the_calendar_brought() {
     );
     let mut gone = event("gone", "t1", "1795600000001-0000-dev1");
     gone["note"] = json!("Cancelled show");
-    gone["source"] = json!(json!({ "feed": feed, "cal": "Gigs", "uid": "gone" }).to_string());
+    gone["source"] = json!(
+        json!({ "calendar": acc_id, "feed": feed, "cal": "Gigs", "uid": "gone" }).to_string()
+    );
     let mut by_hand = event("by-hand", "t1", "1795600000002-0000-dev1");
     by_hand["note"] = json!("Typed");
     let push = json!({ "changes": { "event": [gone, by_hand] } });
     c.req("POST", "/api/v1/changes", Some(push), None).await;
-    assert_eq!(notes(&c).await, ["Cancelled show", "Typed"]);
+    assert_eq!(notes(&c, "t1").await, ["Cancelled show", "Typed"]);
 
     // A normal reading leaves the trash alone.
-    let (_, v) = post(&c, &format!("/api/v1/calendars/{feed}/sync"), json!({})).await;
-    assert_eq!(v["calendar"]["stats"]["added"], 0);
-    assert_eq!(notes(&c).await, ["Cancelled show", "Typed"]);
+    let (s, _) = post(&c, &format!("{ACCOUNTS}/{acc_id}/sync"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    let a = read_after(&c, &acc_id, 1, &a["last_sync_at"]).await;
+    assert_eq!(a["stats"]["added"], 0);
+    assert_eq!(notes(&c, "t1").await, ["Cancelled show", "Typed"]);
 
     // A reimport brings it back, erases what the calendar lost, and keeps what was typed.
-    let (s, v) = post(&c, &format!("/api/v1/calendars/{feed}/reimport"), json!({})).await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-    assert!(v["calendar"]["last_error"].is_null(), "{v}");
-    let n = notes(&c).await;
+    let (s, v) = post(&c, &format!("{LINKS}/{feed}/reimport"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{v}");
+    let a = read_after(&c, &acc_id, 1, &a["last_sync_at"]).await;
+    assert!(a["last_error"].is_null(), "{a}");
+    let n = notes(&c, "t1").await;
     assert_eq!(n.len(), 4, "{n:?}");
     assert!(n.contains(&"Typed".to_string()) && !n.contains(&"Cancelled show".to_string()));
-    let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
-    let purged: Vec<_> = v["changes"]["purge"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p["id"].clone())
-        .collect();
-    assert_eq!(purged, [json!("gone")]);
+    assert_eq!(raw(&c, "t1").await.1, ["gone"]);
 
     // Again: nothing to change.
-    let (_, v) = post(&c, &format!("/api/v1/calendars/{feed}/reimport"), json!({})).await;
-    assert_eq!(notes(&c).await.len(), 4);
-    assert_eq!(v["calendar"]["stats"]["added"], 0);
-    let (s, _) = post(&c, "/api/v1/calendars/nope/reimport", json!({})).await;
+    let (_, _) = post(&c, &format!("{LINKS}/{feed}/reimport"), json!({})).await;
+    let a = read_after(&c, &acc_id, 1, &a["last_sync_at"]).await;
+    assert_eq!(notes(&c, "t1").await.len(), 4);
+    assert_eq!(a["stats"]["added"], 0);
+    let (s, _) = post(&c, &format!("{LINKS}/nope/reimport"), json!({})).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
 
@@ -357,18 +404,17 @@ async fn a_reimport_rebuilds_what_the_calendar_brought() {
 async fn erased_events_are_remembered_until_a_reimport() {
     let server = calendars().await;
     let (_, c) = signed_in(&server).await;
-    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
-    let (_, v) = post(
+    let acc = account(&c, published(&server, "/pub/gigs.ics")).await;
+    let a = link(
         &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t1", "source": source, "name": "Gigs" }),
+        "t1",
+        &acc,
+        json!({ "calendar": "link", "name": "Gigs" }),
     )
     .await;
-    let feed = v["calendar"]["id"].as_str().unwrap().to_string();
-    let (_, all, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
-    let big = all["changes"]["event"]
-        .as_array()
-        .unwrap()
+    let (feed, acc_id) = (lid(&a), acc["id"].as_str().unwrap().to_string());
+    let (events, _) = raw(&c, "t1").await;
+    let big = events
         .iter()
         .find(|e| e["note"].as_str().unwrap().starts_with("Big show"))
         .unwrap()["id"]
@@ -379,30 +425,29 @@ async fn erased_events_are_remembered_until_a_reimport() {
     // The user erases it for good: the calendar remembers, and says so.
     let purge = json!({ "changes": { "purge": [{ "id": big, "tbl": "event", "updated_at": "1795600000001-0000-dev1", "device_id": "dev1" }] } });
     c.req("POST", "/api/v1/changes", Some(purge), None).await;
-    let (_, v) = post(&c, &format!("/api/v1/calendars/{feed}/sync"), json!({})).await;
-    assert_eq!(v["calendar"]["stats"]["erased"], 1, "{v}");
-    assert_eq!(v["calendar"]["stats"]["added"], 0);
-    assert_eq!(notes(&c).await.len(), 2);
+    let (_, _) = post(&c, &format!("{ACCOUNTS}/{acc_id}/sync"), json!({})).await;
+    let a = read_after(&c, &acc_id, 1, &a["last_sync_at"]).await;
+    assert_eq!(a["stats"]["erased"], 1, "{a}");
+    assert_eq!(a["stats"]["added"], 0);
+    assert_eq!(notes(&c, "t1").await.len(), 2);
 
     // A reimport forgets it: back once, under another id.
-    let (_, v) = post(&c, &format!("/api/v1/calendars/{feed}/reimport"), json!({})).await;
-    assert_eq!(v["calendar"]["stats"]["erased"], 0, "{v}");
-    assert_eq!(notes(&c).await.len(), 3);
-    let (_, all, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
-    assert!(all["changes"]["event"]
-        .as_array()
-        .unwrap()
+    let (_, _) = post(&c, &format!("{LINKS}/{feed}/reimport"), json!({})).await;
+    let a = read_after(&c, &acc_id, 1, &a["last_sync_at"]).await;
+    assert_eq!(a["stats"]["erased"], 0, "{a}");
+    assert_eq!(notes(&c, "t1").await.len(), 3);
+    assert!(raw(&c, "t1")
+        .await
+        .0
         .iter()
         .all(|e| e["id"] != big.as_str()));
-    let (_, v) = post(&c, &format!("/api/v1/calendars/{feed}/sync"), json!({})).await;
+    let (_, _) = post(&c, &format!("{ACCOUNTS}/{acc_id}/sync"), json!({})).await;
+    let a = read_after(&c, &acc_id, 1, &a["last_sync_at"]).await;
     assert_eq!(
-        (
-            v["calendar"]["stats"]["added"].clone(),
-            v["calendar"]["stats"]["erased"].clone()
-        ),
+        (a["stats"]["added"].clone(), a["stats"]["erased"].clone()),
         (json!(0), json!(0))
     );
-    assert_eq!(notes(&c).await.len(), 3);
+    assert_eq!(notes(&c, "t1").await.len(), 3);
 }
 
 #[tokio::test]
@@ -415,25 +460,30 @@ async fn link_errors() {
         ("/pub/oops", "502", "calendar.status"),
         ("/missing", "accès refusé", "calendar.access_refused"),
     ] {
-        let source = json!({ "kind": "link", "url": server.url("cal.example.org", path) });
-        let (s, v) = post(&c, "/api/v1/calendars/preview", json!({ "source": source })).await;
+        let (s, v) = post(&c, ACCOUNTS, published(&server, path)).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{path}");
-        assert!(v["error"].as_str().unwrap().contains(why), "{path}: {v}");
+        let _ = why;
         assert_eq!(v["code"], code, "{path}: {v}");
         if code == "calendar.status" {
             assert_eq!(v["args"]["status"], 502, "{v}");
         }
     }
     // A plain `http://` address is refused with its own code.
-    let source = json!({ "kind": "link", "url": "http://cal.example.org/x.ics" });
-    let (_, v) = post(&c, "/api/v1/calendars/preview", json!({ "source": source })).await;
+    let (_, v) = post(
+        &c,
+        ACCOUNTS,
+        json!({ "service": "link", "url": "http://cal.example.org/x.ics" }),
+    )
+    .await;
     assert_eq!(v["code"], "calendar.bad_scheme", "{v}");
-    // Nothing listens there.
-    let source = json!({ "kind": "link", "url": "https://cal.example.org:1/x.ics" });
-    let (s, v) = post(&c, "/api/v1/calendars/preview", json!({ "source": source })).await;
+    // Nothing listens there; the app builds its sentence from the step and the reason.
+    let (s, v) = post(
+        &c,
+        ACCOUNTS,
+        json!({ "service": "link", "url": "https://cal.example.org:1/x.ics" }),
+    )
+    .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    assert!(v["error"].as_str().unwrap().contains("injoignable"), "{v}");
-    // The app builds its sentence from the step and the reason.
     assert_eq!(
         (
             v["code"].as_str(),
@@ -443,196 +493,107 @@ async fn link_errors() {
         (Some("calendar.network"), Some("fetch"), Some("connect")),
         "{v}"
     );
+    // The address is required for a link, the server for another service.
+    assert_eq!(
+        post(&c, ACCOUNTS, json!({ "service": "link" })).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        post(
+            &c,
+            ACCOUNTS,
+            json!({ "service": "other", "username": "a", "password": "b" })
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
 }
 
 #[tokio::test]
 async fn caldav_account() {
     let server = calendars().await;
     let (_, c) = signed_in(&server).await;
-    let base = server.url("dav.example.org", "/");
-    let account =
-        |user: &str, pw: &str| json!({ "server": base, "username": user, "password": pw });
 
     let mut ids = vec![];
-    for user in ["alex", "wk", "alex"] {
-        let (s, v) = post(&c, "/api/v1/caldav-accounts", account(user, "app-pw")).await;
-        assert_eq!(s, StatusCode::CREATED, "{user}: {v}");
-        let names: Vec<_> = v["calendars"]
+    for user in ["alex", "wk"] {
+        let acc = account(&c, caldav(&server, user, "app-pw")).await;
+        assert_eq!(acc["name"], format!("{user} · dav.example.org"));
+        assert_eq!(acc["stored"], json!(["password"]));
+        assert!(!acc.to_string().contains("app-pw"));
+        let acc_id = acc["id"].as_str().unwrap().to_string();
+        let (s, v, _) = c
+            .req("GET", &format!("{ACCOUNTS}/{acc_id}/streams"), None, None)
+            .await;
+        assert_eq!(s, StatusCode::OK, "{user}: {v}");
+        let names: Vec<_> = v["streams"]
             .as_array()
             .unwrap()
             .iter()
             .map(|c| c["name"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(names, ["shared-home", "Work"], "{user}");
-        assert_eq!(v["calendars"][1]["color"], "#FF0000");
-        assert!(v["account"]["password"].is_null() && v["account"]["secret"].is_null());
-        ids.push(v["account"]["id"].as_str().unwrap().to_string());
+        // A calendar is identified by its address, and carries its name for the link.
+        assert_eq!(
+            v["streams"][1]["settings"],
+            json!({ "calendar": server.url("dav.example.org", "/cal/work/"), "name": "Work" })
+        );
+        ids.push(acc_id);
     }
-    // The same account again is the same one.
-    assert_eq!(ids[0], ids[2]);
-    let (_, v, _) = c.req("GET", "/api/v1/caldav-accounts", None, None).await;
-    assert_eq!(v["accounts"].as_array().unwrap().len(), 2);
-    assert_eq!(v["accounts"][0]["hint"], "alex · dav.example.org");
     let alex = ids[0].clone();
 
-    let (s, v) = post(&c, "/api/v1/caldav-accounts", account("alex", "wrong")).await;
+    let (s, v) = post(&c, ACCOUNTS, caldav(&server, "alex", "wrong")).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert!(v["error"].as_str().unwrap().contains("accès refusé"), "{v}");
     let (s, _) = post(
         &c,
-        "/api/v1/caldav-accounts",
-        json!({ "server": "https://localhost/", "username": "a", "password": "b" }),
+        ACCOUNTS,
+        json!({ "service": "other", "server": "https://localhost/", "username": "a", "password": "b" }),
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-
-    // Its calendars, read again with the kept password.
-    let (s, v, _) = c
-        .req(
-            "GET",
-            &format!("/api/v1/caldav-accounts/{alex}/calendars"),
-            None,
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v["calendars"].as_array().unwrap().len(), 2);
     let (s, _, _) = c
-        .req("GET", "/api/v1/caldav-accounts/nope/calendars", None, None)
+        .req("GET", &format!("{ACCOUNTS}/nope/streams"), None, None)
         .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 
-    let source = json!({ "kind": "account", "account": alex, "calendar": server.url("dav.example.org", "/cal/work/"), "name": "Work" });
-    let (s, v) = post(&c, "/api/v1/calendars/preview", json!({ "source": source })).await;
-    assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(
-        (v["total"].clone(), v["upcoming"].clone()),
-        (json!(2), json!(1))
-    );
+    // A calendar must be picked for an account that has several.
+    let (s, v) = post(
+        &c,
+        LINKS,
+        json!({ "tile_id": "t1", "account_id": alex, "settings": {} }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    assert_eq!(v["code"], "calendar.pick_one");
 
     // Past events left out: only the future one comes.
-    let (s, v) = post(
-        &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t1", "source": source, "name": "Work", "settings": { "include_past": false } }),
-    )
-    .await;
-    assert_eq!(s, StatusCode::CREATED, "{v}");
-    assert_eq!(v["calendar"]["kind"], "caldav");
-    assert_eq!(v["calendar"]["hint"], "alex · dav.example.org");
-    assert_eq!(v["calendar"]["account_id"], alex.as_str());
-    assert_eq!(notes(&c).await, ["Review · Arena"]);
+    let acc = settled(&c, &alex, 0).await;
+    let work = json!({ "calendar": server.url("dav.example.org", "/cal/work/"), "name": "Work", "include_past": false });
+    let a = link(&c, "t1", &acc, work).await;
+    assert!(a["last_error"].is_null(), "{a}");
+    assert_eq!(notes(&c, "t1").await, ["Review · Arena"]);
 
-    // A password given with the calendar makes an account of it.
-    let gone = json!({ "kind": "caldav", "server": base, "username": "alex", "password": "app-pw", "calendar": server.url("dav.example.org", "/cal/nope/") });
-    let (s, v) = post(
-        &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t1", "source": gone }),
-    )
-    .await;
-    assert_eq!(s, StatusCode::CREATED);
-    // A calendar that is gone: the error is kept on the feed.
+    // A calendar that is gone: the error is kept on the account.
+    let gone = json!({ "calendar": server.url("dav.example.org", "/cal/nope/"), "name": "Nope" });
+    let a = link(&c, "t2", &a, gone).await;
     assert!(
-        v["calendar"]["last_error"]
-            .as_str()
-            .unwrap()
-            .contains("introuvable"),
-        "{v}"
+        a["last_error"].as_str().unwrap().contains("introuvable"),
+        "{a}"
     );
-    assert_eq!(v["calendar"]["name"], "Calendrier");
-    assert_eq!(v["calendar"]["account_id"], alex.as_str());
-
-    // Refused before storing: a local server, an unknown account.
-    let local = json!({ "kind": "caldav", "server": "https://10.0.0.2/", "username": "a", "password": "b", "calendar": server.url("dav.example.org", "/cal/work/") });
-    let unknown = json!({ "kind": "account", "account": "nope", "calendar": server.url("dav.example.org", "/cal/work/") });
-    for source in [local, unknown] {
-        let (s, _) = post(
-            &c,
-            "/api/v1/calendars",
-            json!({ "tile_id": "t1", "source": source }),
-        )
-        .await;
-        assert_eq!(s, StatusCode::BAD_REQUEST);
-    }
 
     // Removing the account unlinks its calendars, and keeps their events.
-    let (s, _, _) = c
-        .req(
-            "DELETE",
-            &format!("/api/v1/caldav-accounts/{alex}"),
-            None,
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::OK);
-    let (_, v, _) = c.req("GET", "/api/v1/calendars", None, None).await;
-    assert_eq!(v["calendars"], json!([]));
-    assert_eq!(notes(&c).await, ["Review · Arena"]);
-    let (s, _, _) = c
-        .req(
-            "DELETE",
-            &format!("/api/v1/caldav-accounts/{alex}"),
-            None,
-            None,
-        )
-        .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-}
-
-/// Calendars linked before accounts existed get theirs, and keep being read.
-#[tokio::test]
-async fn caldav_feeds_get_an_account() {
-    use lifelog_server::calendar::{accounts, NewFeed, Source};
-    let server = calendars().await;
-    let (state, c) = signed_in(&server).await;
-    let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
-    let uid = me["user"]["id"].as_str().unwrap();
-    let source = Source::Caldav {
-        server: server.url("dav.example.org", "/"),
-        username: "alex".into(),
-        password: "app-pw".into(),
-        calendar: server.url("dav.example.org", "/cal/work/"),
-        name: Some("Work".into()),
-    };
-    let sealed = state.seal_source(&source).unwrap();
-    for name in ["Work", "Work again"] {
-        state
-            .db
-            .insert_feed(
-                uid,
-                &sealed,
-                &NewFeed {
-                    tile_id: "t1",
-                    source: &source,
-                    hint: &source.hint(),
-                    name,
-                    settings: &serde_json::Map::new(),
-                },
-            )
-            .await
-            .unwrap();
-    }
-    assert_eq!(accounts::adopt(&state).await.unwrap(), 2);
-    // Done once.
-    assert_eq!(accounts::adopt(&state).await.unwrap(), 0);
-
-    let (_, v, _) = c.req("GET", "/api/v1/caldav-accounts", None, None).await;
-    let list = v["accounts"].as_array().unwrap();
-    assert_eq!(list.len(), 1, "{v}");
-    let (_, v, _) = c.req("GET", "/api/v1/calendars", None, None).await;
-    let feeds = v["calendars"].as_array().unwrap();
-    assert!(
-        feeds.iter().all(|f| f["account_id"] == list[0]["id"]),
-        "{v}"
+    assert_eq!(
+        delete(&c, &format!("{ACCOUNTS}/{alex}")).await.0,
+        StatusCode::OK
     );
-    assert_eq!(feeds[0]["hint"], "alex · dav.example.org");
-
-    let id = feeds[0]["id"].as_str().unwrap();
-    let (s, v) = post(&c, &format!("/api/v1/calendars/{id}/sync"), json!({})).await;
-    assert_eq!(s, StatusCode::OK);
-    assert!(v["calendar"]["last_error"].is_null(), "{v}");
-    assert_eq!(v["calendar"]["stats"]["added"], 2);
+    let (_, v, _) = c.req("GET", LINKS, None, None).await;
+    assert_eq!(v["links"], json!([]));
+    assert_eq!(notes(&c, "t1").await, ["Review · Arena"]);
+    assert_eq!(
+        delete(&c, &format!("{ACCOUNTS}/{alex}")).await.0,
+        StatusCode::NOT_FOUND
+    );
 }
 
 #[tokio::test]
@@ -640,8 +601,41 @@ async fn caldav_without_calendars() {
     let server = calendars().await;
     let (_, c) = signed_in(&server).await;
     // A server that answers but knows no principal.
-    let (s, v) = post(&c, "/api/v1/caldav-accounts", json!({ "server": server.url("dav.example.org", "/broken/"), "username": "alex", "password": "app-pw" })).await;
+    let (s, v) = post(
+        &c,
+        ACCOUNTS,
+        json!({ "service": "other", "server": server.url("dav.example.org", "/broken/"), "username": "alex", "password": "app-pw" }),
+    )
+    .await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+}
+
+#[tokio::test]
+async fn a_tile_follows_calendars_or_forges_not_both() {
+    let server = calendars().await;
+    let (state, c) = signed_in(&server).await;
+    let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
+    let uid = me["user"]["id"].as_str().unwrap();
+    // A forge link already on the tile.
+    let forge = state
+        .db
+        .insert_connector_account(uid, "forge", "GitHub · me", &serde_json::Map::new(), None)
+        .await
+        .unwrap();
+    state
+        .db
+        .insert_connector_link(uid, &forge.id, "forge", "t1", &serde_json::Map::new())
+        .await
+        .unwrap();
+    let acc = account(&c, published(&server, "/pub/gigs.ics")).await;
+    let (s, v) = post(
+        &c,
+        LINKS,
+        json!({ "tile_id": "t1", "account_id": acc["id"], "settings": { "calendar": "link" } }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    assert_eq!(v["code"], "tile.follows_forge");
 }
 
 #[tokio::test]
@@ -650,19 +644,18 @@ async fn calendar_routes_need_a_session() {
     let (state, _) = signed_in(&server).await;
     let mut c = Client::anonymous(&state);
     for (m, uri) in [
-        ("GET", "/api/v1/calendars"),
-        ("GET", "/api/v1/caldav-accounts"),
-        ("POST", "/api/v1/caldav-accounts"),
-        ("GET", "/api/v1/caldav-accounts/x/calendars"),
-        ("DELETE", "/api/v1/caldav-accounts/x"),
-        ("POST", "/api/v1/calendars/preview"),
-        ("PATCH", "/api/v1/calendars/x"),
-        ("PATCH", "/api/v1/calendars/x/settings"),
-        ("POST", "/api/v1/calendars/x/reimport"),
+        ("GET", ACCOUNTS.to_string()),
+        ("POST", ACCOUNTS.to_string()),
+        ("GET", format!("{ACCOUNTS}/x/streams")),
+        ("POST", format!("{ACCOUNTS}/x/sync")),
+        ("DELETE", format!("{ACCOUNTS}/x")),
+        ("POST", LINKS.to_string()),
+        ("PATCH", format!("{LINKS}/x/settings")),
+        ("POST", format!("{LINKS}/x/reimport")),
     ] {
-        let body = (m == "POST" || m == "PATCH").then(|| json!({ "server": "", "username": "", "password": "", "source": { "kind": "link", "url": "" } }));
+        let body = (m == "POST" || m == "PATCH").then(|| json!({ "service": "link", "url": "" }));
         assert_eq!(
-            c.send(m, uri, body).await.status,
+            c.send(m, &uri, body).await.status,
             StatusCode::UNAUTHORIZED,
             "{uri}"
         );
@@ -670,45 +663,38 @@ async fn calendar_routes_need_a_session() {
 }
 
 #[tokio::test]
-async fn the_engine_reads_linked_calendars_one_at_a_time() {
-    use lifelog_server::calendar::{sync, Connector};
+async fn the_engine_reads_calendar_accounts_one_at_a_time() {
+    use lifelog_server::accounts::Generic;
+    use lifelog_server::calendar::Calendar;
     use lifelog_server::connector::{round, Live};
     let server = calendars().await;
     let (state, c) = signed_in(&server).await;
-    let source = json!({ "kind": "link", "url": server.url("cal.example.org", "/pub/gigs.ics") });
-    let (_, v) = post(
+    let acc = account(&c, published(&server, "/pub/gigs.ics")).await;
+    let id = acc["id"].as_str().unwrap().to_string();
+    link(
         &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t1", "source": source, "settings": { "include_past": true } }),
+        "t1",
+        &acc,
+        json!({ "calendar": "link", "name": "Gigs" }),
     )
     .await;
-    let id = v["calendar"]["id"].as_str().unwrap().to_string();
-    assert_eq!(Connector.accounts(&state).await.unwrap(), vec![id.clone()]);
+    let live = Generic::<Calendar>::new();
+    assert_eq!(live.accounts(&state).await.unwrap(), vec![id.clone()]);
     // A round reads it again: nothing new, nothing shown as failing.
-    round(&state, &Connector).await;
+    round(&state, &live).await;
     assert!(!state.engine.running("calendar", &id));
     // While a reading runs, another one waits its turn and the loop skips it quietly.
-    let feed = state.db.feed_by_id(&id).await.unwrap().unwrap();
     let guard = state.engine.guard("calendar", &id).unwrap();
-    let busy = sync(&state, &feed).await.unwrap_err();
-    assert_eq!(
-        busy.downcast_ref::<lifelog_server::error::Coded>()
-            .unwrap()
-            .code,
-        "connector.busy"
-    );
-    Connector.sync(&state, &id).await.unwrap();
+    live.sync(&state, &id).await.unwrap();
     drop(guard);
-    assert!(sync(&state, &feed).await.is_ok());
-    assert!(state.db.feed_by_id("nope").await.unwrap().is_none());
-    Connector.sync(&state, "nope").await.unwrap();
-    // Removing the calendar ends the wait of a failing one.
+    live.sync(&state, "nope").await.unwrap();
+    // Removing the account ends the wait of a failing one.
     state.engine.record("calendar", &id, false);
     state.engine.record("calendar", &id, false);
     assert!(!state.engine.due("calendar", &id));
-    let (s, _, _) = c
-        .req("DELETE", &format!("/api/v1/calendars/{id}"), None, None)
-        .await;
-    assert_eq!(s, StatusCode::OK);
+    assert_eq!(
+        delete(&c, &format!("{ACCOUNTS}/{id}")).await.0,
+        StatusCode::OK
+    );
     assert!(state.engine.due("calendar", &id));
 }

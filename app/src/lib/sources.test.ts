@@ -19,7 +19,7 @@ describe('sources', () => {
   it('overlays the look chosen for any source on what the server knows', async () => {
     const { api } = await import('./sync/client');
     vi.mocked(api).mockImplementation((async (path: string) =>
-      path === '/api/v1/connectors/forge/accounts' ? { accounts: [account({})] } : { calendars: [] }) as never);
+      path === '/api/v1/connectors/forge/accounts' ? { accounts: [account({})] } : { accounts: [] }) as never);
     const { db } = await import('./db/client');
     const calls: unknown[][] = [];
     let rows: { id: string; name: string | null; icon: string | null }[] = [];
@@ -54,9 +54,15 @@ describe('sources', () => {
             accounts: [account({}), account({ id: 'a2', name: 'Maison', kind: 'forgejo' })],
           }
         : {
-            calendars: [
-              { id: 'f1', name: 'Concerts', icon: '🎸' },
-              { id: 'f2', name: 'Perso', icon: null },
+            accounts: [
+              {
+                id: 'c1',
+                name: 'me · iCloud',
+                links: [
+                  { id: 'f1', settings: { name: 'Concerts' } },
+                  { id: 'f2', settings: {} },
+                ],
+              },
             ],
           }) as never);
     const { loadSources, lookOf } = await import('./sources.svelte');
@@ -64,8 +70,8 @@ describe('sources', () => {
     await loadSources();
     expect(lookOf('forge:a1')).toEqual({ icon: '🐙', label: 'GitHub · alex' });
     expect(lookOf('forge:a2')).toEqual({ icon: '🍵', label: 'Maison' });
-    expect(lookOf('cal:f1')).toEqual({ icon: '🎸', label: 'Concerts' });
-    expect(lookOf('cal:f2')).toEqual({ icon: '📆', label: 'Perso' });
+    expect(lookOf('cal:f1')).toEqual({ icon: '📆', label: 'Concerts' });
+    expect(lookOf('cal:f2')).toEqual({ icon: '📆', label: 'me · iCloud' });
 
     // A new start, offline: the last names are still there.
     vi.resetModules();
@@ -83,14 +89,14 @@ describe('sources', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('closed');
     });
-    vi.mocked(api).mockResolvedValue({ accounts: [], calendars: [] } as never);
+    vi.mocked(api).mockResolvedValue({ accounts: [] } as never);
     await loadSources();
     expect(lookOf('cal:f1')).toBeUndefined();
 
     // One list missing keeps the other kind as it was.
     sources.looks = { 'cal:f1': { icon: '🎸', label: 'Concerts' }, 'forge:a1': { icon: '🐙', label: 'old' } };
     vi.mocked(api).mockImplementation((async (path: string) => {
-      if (path === '/api/v1/calendars') throw new Error('404');
+      if (path === '/api/v1/connectors/calendar/accounts') throw new Error('404');
       return { accounts: [account({ name: 'New' })] };
     }) as never);
     await loadSources();

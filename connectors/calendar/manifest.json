@@ -3,12 +3,21 @@
   "id": "calendar",
   "kinds": ["live", "import"],
   "icon": "📆",
-  "origin": null,
-  "live": { "server": true, "browser": false },
-  "import": { "server": false, "browser": true },
+  "origin": "sources.calendar",
+  "live": {
+    "server": true,
+    "browser": false
+  },
+  "import": {
+    "server": false,
+    "browser": true
+  },
   "auth": ["url_secret", "basic", "file"],
   "mode": "reconcile",
-  "schedule": { "interval_min": 30, "overlap": null },
+  "schedule": {
+    "interval_min": 30,
+    "overlap": null
+  },
   "ids": {
     "namespace": "lifelog-calendar",
     "parts": ["tile", "uid", "recurrence"],
@@ -16,16 +25,12 @@
   },
   "source": {
     "key": "cal:<feed>",
-    "match": { "has": ["uid"], "any": ["cal", "feed"], "absent": ["health"] }
-  },
-  "streams": [
-    {
-      "key": "events",
-      "name": "calendar.new.events",
-      "icon": "📆",
-      "fields": []
+    "match": {
+      "has": ["uid"],
+      "any": ["cal", "feed"],
+      "absent": ["health"]
     }
-  ],
+  },
   "tag": null,
   "dedupe": null,
   "form": {
@@ -36,8 +41,18 @@
         "label": "calendar.dav.service",
         "default": "icloud",
         "options": [
-          { "value": "icloud", "label": "calendar.dav.icloud" },
-          { "value": "other", "label": "calendar.dav.other" }
+          {
+            "value": "icloud",
+            "label": "calendar.dav.icloud"
+          },
+          {
+            "value": "other",
+            "label": "calendar.dav.other"
+          },
+          {
+            "value": "link",
+            "label": "calendar.src.link"
+          }
         ]
       },
       {
@@ -47,7 +62,10 @@
         "mono": true,
         "required": true,
         "placeholder": "https://cloud.example.org/remote.php/dav",
-        "show_when": { "field": "service", "in": ["other"] }
+        "show_when": {
+          "field": "service",
+          "in": ["other"]
+        }
       },
       {
         "key": "username",
@@ -56,10 +74,17 @@
         "required": true,
         "variants": [
           {
-            "when": { "field": "service", "in": ["icloud"] },
+            "when": {
+              "field": "service",
+              "in": ["icloud"]
+            },
             "label": "calendar.dav.userIcloud"
           }
-        ]
+        ],
+        "show_when": {
+          "field": "service",
+          "in": ["icloud", "other"]
+        }
       },
       {
         "key": "password",
@@ -69,10 +94,17 @@
         "autocomplete": "new-password",
         "variants": [
           {
-            "when": { "field": "service", "in": ["icloud"] },
+            "when": {
+              "field": "service",
+              "in": ["icloud"]
+            },
             "label": "calendar.dav.passwordIcloud"
           }
-        ]
+        ],
+        "show_when": {
+          "field": "service",
+          "in": ["icloud", "other"]
+        }
       },
       {
         "key": "appPassword",
@@ -82,7 +114,32 @@
           "url": "https://account.apple.com/account/manage",
           "standalone": true
         },
-        "show_when": { "field": "service", "in": ["icloud"] }
+        "show_when": {
+          "field": "service",
+          "in": ["icloud"]
+        }
+      },
+      {
+        "key": "url",
+        "type": "secret",
+        "label": "calendar.link.url",
+        "required": true,
+        "mono": true,
+        "placeholder": "webcal://p01-caldav.icloud.com/published/…",
+        "show_when": {
+          "field": "service",
+          "in": ["link"]
+        }
+      },
+      {
+        "key": "linkHelp",
+        "type": "note",
+        "help": "calendar.link.privacy",
+        "tone": "warn",
+        "show_when": {
+          "field": "service",
+          "in": ["link"]
+        }
       },
       {
         "key": "privacy",
@@ -92,21 +149,29 @@
       }
     ],
     "submit": {
-      "path": "/api/v1/caldav-accounts",
+      "path": "/api/v1/connectors/calendar/accounts",
       "body": {
+        "service": "service",
         "server": "server|trim",
         "username": "username|trim",
-        "password": "password|trim"
+        "password": "password|trim",
+        "url": "url|trim"
       },
       "override": [
         {
-          "when": { "field": "service", "in": ["icloud"] },
-          "body": { "server": "https://caldav.icloud.com/" }
+          "when": {
+            "field": "service",
+            "in": ["icloud"]
+          },
+          "body": {
+            "server": "https://caldav.icloud.com/"
+          }
         }
       ],
       "busy": "calendar.dav.checking",
-      "clear": ["password"]
-    }
+      "clear": ["password", "url"]
+    },
+    "intro": "calendar.intro"
   },
   "settings": {
     "fields": [
@@ -122,12 +187,25 @@
         "type": "text",
         "label": "calendar.filter",
         "placeholder": "calendar.filterPlaceholder"
+      },
+      {
+        "key": "calendar",
+        "type": "text",
+        "hidden": true
+      },
+      {
+        "key": "name",
+        "type": "text",
+        "hidden": true
       }
     ],
     "submit": {
-      "path": "/api/v1/calendars/{id}/settings",
+      "path": "/api/v1/connectors/calendar/links/{id}/settings",
       "method": "PATCH",
       "busy": "calendar.reading"
     }
-  }
+  },
+  "tile_button": true,
+  "stats": "calendar.stats",
+  "discover": true
 }

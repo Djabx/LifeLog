@@ -76,6 +76,16 @@ struct Field {
     required: bool,
     #[serde(default)]
     options: Vec<FieldOption>,
+    /// Shown (and so required, if it is) only for these values of another field.
+    #[serde(default)]
+    show_when: Option<When>,
+}
+
+#[derive(Debug, Deserialize)]
+struct When {
+    field: String,
+    #[serde(rename = "in")]
+    values: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -141,14 +151,19 @@ fn clean(fields: &[Field], input: &Value) -> Result<Cleaned, String> {
             (_, Value::Null) => None,
             (kind, _) => return Err(format!("{} must be a {kind} value", f.key)),
         };
-        if let Some(value) = value {
+        let shown = f.show_when.as_ref().is_none_or(|w| {
+            open.get(&w.field)
+                .and_then(Value::as_str)
+                .is_some_and(|v| w.values.iter().any(|x| x == v))
+        });
+        if let Some(value) = value.filter(|_| shown) {
             if f.kind == "secret" {
                 secret.insert(f.key.clone(), value);
             } else {
                 open.insert(f.key.clone(), value);
             }
         }
-        if f.required && !open.contains_key(&f.key) && !secret.contains_key(&f.key) {
+        if shown && f.required && !open.contains_key(&f.key) && !secret.contains_key(&f.key) {
             return Err(format!("{} is required", f.key));
         }
     }

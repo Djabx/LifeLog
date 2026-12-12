@@ -38,10 +38,6 @@ async fn main() -> anyhow::Result<()> {
             }
         });
     }
-    tokio::spawn(lifelog_server::connector::run(
-        state.clone(),
-        lifelog_server::calendar::Connector,
-    ));
     tokio::spawn(lifelog_server::outhooks::send::run(state.clone()));
     lifelog_server::accounts::spawn_all(&state);
     let app = lifelog_server::router(state);

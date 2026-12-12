@@ -61,15 +61,13 @@ impl Db {
     /// The kind of external data already feeding a tile, if any: `calendar` or `forge`.
     /// A tile takes one kind only (several accounts or calendars of it are fine).
     pub async fn source_kind(&self, user_id: &str, tile_id: &str) -> Result<Option<&'static str>> {
-        for (table, kind, filter) in [
-            ("calendar_feed", "calendar", ""),
-            ("connector_link", "forge", " AND connector = 'forge'"),
-        ] {
-            let found = sqlx::query(sqlx::AssertSqlSafe(format!(
-                "SELECT id FROM {table} WHERE user_id = $1 AND tile_id = $2{filter} LIMIT 1"
-            )))
+        for (connector, kind) in [("calendar", "calendar"), ("forge", "forge")] {
+            let found = sqlx::query(
+                "SELECT id FROM connector_link WHERE user_id = $1 AND tile_id = $2 AND connector = $3 LIMIT 1",
+            )
             .bind(user_id)
             .bind(tile_id)
+            .bind(connector)
             .fetch_optional(&self.pool)
             .await?;
             if found.is_some() {

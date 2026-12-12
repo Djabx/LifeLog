@@ -534,7 +534,6 @@ impl Db {
                     .await?;
                 // Its calendars and webhooks go with it: nothing of it is left behind.
                 for child in [
-                    "calendar_feed",
                     "connector_link",
                     "api_token",
                     "out_hook",

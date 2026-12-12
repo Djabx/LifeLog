@@ -803,6 +803,7 @@ async fn calendar_events_follow_the_calendar() {
                     &state,
                     uid,
                     "t1",
+                    "acc1",
                     "feed1",
                     "Nos spectacles",
                     &events,
@@ -904,51 +905,41 @@ async fn calendar_events_follow_the_calendar() {
 async fn calendar_routes() {
     for (url, state) in backends().await {
         let c = login(&state).await;
-        let (s, v, _) = c.req("GET", "/api/v1/calendars", None, None).await;
-        assert_eq!(s, StatusCode::OK, "{url}");
-        assert_eq!(v["calendars"], json!([]), "{url}");
-        // Unknown tile, then a local address: refused before anything is stored.
-        let body = |t: &str, link: &str| json!({ "tile_id": t, "source": { "kind": "link", "url": link } });
-        let (s, _, _) = c
-            .req(
-                "POST",
-                "/api/v1/calendars",
-                Some(body("nope", "webcal://example.org/a")),
-                None,
-            )
-            .await;
-        assert_eq!(s, StatusCode::BAD_REQUEST, "{url}");
-        let push =
-            json!({ "changes": { "tile": [tile("t1", "Spectacles", "1795600000000-0000-dev1")] } });
-        c.req("POST", "/api/v1/changes", Some(push), None).await;
         let (s, v, _) = c
-            .req(
-                "POST",
-                "/api/v1/calendars",
-                Some(body("t1", "http://192.168.1.4/a.ics")),
-                None,
-            )
-            .await;
-        assert_eq!(s, StatusCode::BAD_REQUEST, "{url} {v}");
-        // An unreachable link is stored, its error shown, its secret never sent back.
-        let (s, v, raw) = c
-            .req(
-                "POST",
-                "/api/v1/calendars",
-                Some(body("t1", "webcal://calendar.invalid/published/2/SECRET")),
-                None,
-            )
-            .await;
-        assert_eq!(s, StatusCode::CREATED, "{url} {v}");
-        assert_eq!(v["calendar"]["hint"], json!("calendar.invalid/…"), "{url}");
-        assert!(!v["calendar"]["last_error"].is_null(), "{url} {v}");
-        assert!(!String::from_utf8_lossy(&raw).contains("SECRET"), "{url}");
-        let id = v["calendar"]["id"].as_str().unwrap().to_string();
-        let (_, v, _) = c.req("GET", "/api/v1/calendars", None, None).await;
-        assert_eq!(v["calendars"][0]["id"], json!(id), "{url}");
-        let (s, _, _) = c
-            .req("DELETE", &format!("/api/v1/calendars/{id}"), None, None)
+            .req("GET", "/api/v1/connectors/calendar/accounts", None, None)
             .await;
         assert_eq!(s, StatusCode::OK, "{url}");
+        assert_eq!(v["accounts"], json!([]), "{url}");
+        // A local address, an unreachable one: refused before anything is stored, and the
+        // address (a secret) is never sent back.
+        for link in [
+            "http://192.168.1.4/a.ics",
+            "webcal://calendar.invalid/published/2/SECRET",
+        ] {
+            let (s, _, raw) = c
+                .req(
+                    "POST",
+                    "/api/v1/connectors/calendar/accounts",
+                    Some(json!({ "service": "link", "url": link })),
+                    None,
+                )
+                .await;
+            assert_eq!(s, StatusCode::BAD_REQUEST, "{url} {link}");
+            assert!(!String::from_utf8_lossy(&raw).contains("SECRET"), "{url}");
+        }
+        let (_, v, _) = c
+            .req("GET", "/api/v1/connectors/calendar/accounts", None, None)
+            .await;
+        assert_eq!(v["accounts"], json!([]), "{url}");
+        // An unknown tile is refused when linking.
+        let (s, _, _) = c
+            .req(
+                "POST",
+                "/api/v1/connectors/calendar/links",
+                Some(json!({ "tile_id": "nope", "account_id": "x" })),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::NOT_FOUND, "{url}");
     }
 }

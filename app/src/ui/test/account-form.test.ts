@@ -18,9 +18,9 @@ beforeEach(() => {
 describe('AccountForm', () => {
   it('sends the body the manifest describes, with its transforms, and hands the answer back', async () => {
     server.handlers.push(({ url, method, body }) => {
-      if (url.pathname !== '/api/v1/caldav-accounts' || method !== 'POST') return undefined;
+      if (url.pathname !== '/api/v1/connectors/calendar/accounts' || method !== 'POST') return undefined;
       sent.push(body);
-      return json({ account: { id: 'a1' }, calendars: [] }, 201);
+      return json({ account: { id: 'a1' } }, 201);
     });
     const user = userEvent.setup();
     const created = vi.fn();
@@ -33,8 +33,10 @@ describe('AccountForm', () => {
     await user.type(screen.getByLabelText('Password'), ' secret ');
     expect(add).toBeEnabled();
     await user.click(add);
-    await waitFor(() => expect(created).toHaveBeenCalledWith({ account: { id: 'a1' }, calendars: [] }));
-    expect(sent).toEqual([{ server: 'https://cloud.example.org/dav', username: 'me', password: 'secret' }]);
+    await waitFor(() => expect(created).toHaveBeenCalledWith({ account: { id: 'a1' } }));
+    expect(sent).toEqual([
+      { service: 'other', server: 'https://cloud.example.org/dav', username: 'me', password: 'secret', url: '' },
+    ]);
     // The secret is emptied once it worked.
     expect(screen.getByLabelText('Password')).toHaveValue('');
   });
@@ -64,7 +66,7 @@ describe('AccountForm', () => {
       if (method !== 'POST' || !url.pathname.endsWith('accounts')) return undefined;
       sent.push(body);
       return json(
-        url.pathname.includes('forge') ? { account: { id: 'f1' }, repos: 2 } : { account: { id: 'c1' }, calendars: [] },
+        url.pathname.includes('forge') ? { account: { id: 'f1' }, repos: 2 } : { account: { id: 'c1' } },
         201,
       );
     });
@@ -84,7 +86,7 @@ describe('AccountForm', () => {
     await user.click(screen.getByRole('button', { name: 'Add the account' }));
     await waitFor(() => expect(created).toHaveBeenCalledTimes(2));
     expect(sent).toEqual([
-      { server: 'https://caldav.icloud.com/', username: 'me@icloud.com', password: 'abcd' },
+      { service: 'icloud', server: 'https://caldav.icloud.com/', username: 'me@icloud.com', password: 'abcd', url: '' },
       { kind: 'forgejo', instance: 'https://git.example.org', token: 'fj' },
     ]);
   });

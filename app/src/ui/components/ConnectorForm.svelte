@@ -32,7 +32,7 @@
     const v = f.variants?.find((x) => holds(x.when));
     return v ? { ...f, ...v } : f;
   };
-  const shown = $derived(form.fields.filter((f) => holds(f.show_when)).map(now));
+  const shown = $derived(form.fields.filter((f) => !f.hidden && holds(f.show_when)).map(now));
 
   /** The checkboxes that are on but wait for a secret that is missing. */
   const missing = $derived(shown.filter((f) => f.needs && values[f.key] === true && !has(f.needs.field)));

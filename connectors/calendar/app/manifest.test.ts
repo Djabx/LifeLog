@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MANIFESTS } from '@app/lib/connectors/manifest';
-import { ICLOUD } from './caldav';
+
+const ICLOUD = 'https://caldav.icloud.com/';
 
 describe('calendar manifest', () => {
   it('sends iCloud to the iCloud server', () => {

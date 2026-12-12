@@ -273,104 +273,55 @@ describe('account', () => {
 });
 
 describe('linked calendars', () => {
-  interface Feed {
+  type Link = { id: string; tile_id: string; account_id: string; settings: Record<string, unknown> };
+  type Acc = {
     id: string;
-    tile_id: string;
-    kind: 'link' | 'caldav';
+    connector: 'calendar';
     name: string;
-    hint: string;
-    icon?: string | null;
+    settings: Record<string, unknown>;
     last_sync_at: string | null;
     last_error: string | null;
-    stats: { upcoming: number; past: number; erased?: number } | null;
-  }
-  let feeds: Feed[];
-  let looks: unknown[];
-  let reimported: string[];
-  let linked: unknown[];
-  let calAdded: unknown[];
-  let calAccounts: { id: string; server: string; username: string; hint: string; created_at: string }[];
-  const twoCalendars = [
-    { url: 'https://dav/1', name: 'Home', color: '#f00' },
-    { url: 'https://dav/2', name: 'Work', color: null },
-  ];
-  const preview = {
-    name: 'Gigs',
-    total: 3,
-    upcoming: 1,
-    past: 2,
-    first_at: '2025-01-01T20:00:00Z',
-    next: [
-      { title: 'Big show', location: 'Arena', start: '2027-01-01T20:00:00Z', end: null, all_day: false },
-      { title: 'Festival', location: null, start: '2027-02-01', end: null, all_day: true },
-    ],
+    stats: Record<string, number> | null;
+    links: Link[];
   };
+  const caldav: Acc = {
+    id: 'c0',
+    connector: 'calendar',
+    name: 'me · dav.example.org',
+    settings: { server: 'https://dav.example.org/', username: 'me' },
+    last_sync_at: null,
+    last_error: null,
+    stats: null,
+    links: [],
+  };
+  const streams = [
+    { key: 'https://dav/1', name: 'Home', settings: { calendar: 'https://dav/1', name: 'Home' } },
+    { key: 'https://dav/2', name: 'Work', settings: { calendar: 'https://dav/2', name: 'Work' } },
+  ];
+  let accs: Acc[];
+  let sent: { method: string; path: string; body: Record<string, unknown> }[];
 
   beforeEach(() => {
-    feeds = [];
-    linked = [];
-    calAccounts = [];
-    calAdded = [];
-    looks = [];
-    reimported = [];
+    accs = [];
+    sent = [];
     server.handlers.push(({ url, method, body }) => {
       const p = url.pathname;
-      if (p === '/api/v1/calendars' && method === 'GET') return json({ calendars: feeds });
-      if (p === '/api/v1/calendars/preview') return json(preview);
-      if (p === '/api/v1/caldav-accounts' && method === 'GET') return json({ accounts: calAccounts });
-      if (p === '/api/v1/caldav-accounts') {
-        const b = body as { server: string; username: string };
-        calAdded.push(b);
-        const account = {
-          id: `c${calAccounts.length}`,
-          server: b.server,
-          username: b.username,
-          hint: `${b.username} · dav`,
-          created_at: '',
-        };
-        calAccounts.push(account);
-        return json(
-          {
-            account,
-            calendars: b.username === 'one' ? [{ url: 'https://dav/1', name: 'Only', color: null }] : twoCalendars,
-          },
-          201,
-        );
+      if (!p.startsWith('/api/v1/connectors/calendar/')) return;
+      if (method === 'GET' && p.endsWith('/accounts')) return json({ accounts: accs });
+      if (method === 'GET' && p.endsWith('/streams')) return json({ streams });
+      sent.push({ method, path: p, body: (body ?? {}) as Record<string, unknown> });
+      const [, , , , , kind, id] = p.split('/');
+      if (kind === 'links' && method === 'POST' && !id) {
+        const b = body as { tile_id: string; account_id: string; settings: Record<string, string> };
+        const l = { id: `l${accs.flatMap((a) => a.links).length}`, ...b };
+        accs = accs.map((a) => (a.id === b.account_id ? { ...a, links: [...a.links, l] } : a));
+        return json({ link: l }, 201);
       }
-      if (/\/api\/v1\/caldav-accounts\/c\d+\/calendars/.test(p)) return json({ calendars: twoCalendars });
-      if (p === '/api/v1/calendars' && method === 'POST') {
-        const b = body as { tile_id: string; name: string; source: { kind: 'link' | 'caldav' } };
-        linked.push(b);
-        feeds.push({
-          id: `f${feeds.length}`,
-          tile_id: b.tile_id,
-          kind: b.source.kind,
-          name: b.name,
-          hint: 'hint',
-          last_sync_at: null,
-          last_error: null,
-          stats: null,
-        });
-        return json({ ok: true });
+      if (kind === 'links' && method === 'DELETE') {
+        accs = accs.map((a) => ({ ...a, links: a.links.filter((l) => l.id !== id) }));
+        return json({ trashed: 0 });
       }
-      if (method === 'PATCH' && /\/api\/v1\/calendars\/f\d+$/.test(p)) {
-        const b = body as { name: string | null; icon: string | null };
-        looks.push(b);
-        feeds = feeds.map((f) => ({ ...f, name: b.name ?? f.name, icon: b.icon }));
-        return json({ calendar: feeds[0] });
-      }
-      if (/\/api\/v1\/calendars\/f\d+\/reimport/.test(p)) {
-        reimported.push(p);
-        return json({ ok: true });
-      }
-      if (/\/api\/v1\/calendars\/f\d+\/sync/.test(p)) {
-        feeds = feeds.map((f) => ({ ...f, last_sync_at: new Date().toISOString(), stats: { upcoming: 1, past: 2 } }));
-        return json({ ok: true });
-      }
-      if (method === 'DELETE' && p.startsWith('/api/v1/calendars/')) {
-        feeds = [];
-        return json(null, 204);
-      }
+      return json({ account: accs[0] }, 202);
     });
   });
 
@@ -384,276 +335,62 @@ describe('linked calendars', () => {
     return { ...m, id };
   }
 
-  it('links a public calendar, syncs and unlinks it', async () => {
+  it('links a calendar of an account to the tile, picked among the ones the account offers', async () => {
     const user = userEvent.setup();
+    accs = [caldav];
     const m = await openCalendar();
-    await user.click(screen.getByRole('button', { name: /Where to find this address/ }));
-    expect(screen.getByText(/turn on Public Calendar/)).toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: 'Calendar address' }), 'webcal://p01.icloud.com/x');
-    await user.click(screen.getByRole('button', { name: 'Check' }));
-    expect(await screen.findByText(/Calendar “Gigs” found/)).toBeInTheDocument();
-    expect(screen.getByText('Big show')).toBeInTheDocument();
-    expect(screen.getByText(/all day/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Link the calendar' }));
-    expect(await screen.findByText('Calendar “Gigs” linked')).toBeInTheDocument();
-    expect(linked).toEqual([
-      expect.objectContaining({
+    const panel = within(document.querySelector('.source:not([hidden]) .links') as HTMLElement);
+    await user.click(await panel.findByRole('button', { name: /Link an account/ }));
+    await user.click(await panel.findByRole('button', { name: 'Work' }));
+    await user.click(panel.getByRole('button', { name: 'Link' }));
+    await waitFor(() => expect(sent.at(-1)?.method).toBe('POST'));
+    expect(sent.at(-1)).toEqual({
+      method: 'POST',
+      path: '/api/v1/connectors/calendar/links',
+      body: {
+        account_id: 'c0',
         tile_id: m.id,
-        name: 'Gigs',
-        source: { kind: 'link', url: 'webcal://p01.icloud.com/x' },
-        settings: { include_past: true, title_filter: '' },
-      }),
-    ]);
-    expect(screen.getByText('Not read yet')).toBeInTheDocument();
-    expect(fold('External data')).toHaveTextContent('Gigs');
-
-    await user.click(screen.getByRole('button', { name: '🔄 Sync now' }));
-    expect(await screen.findByText(/1 upcoming, 2 past/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '＋ Add a source' }));
-    await user.click(screen.getByRole('button', { name: 'Unlink' }));
-    expect(await screen.findByText('Calendar unlinked')).toBeInTheDocument();
-  });
-
-  it('adds a CalDAV account and links one of its calendars', async () => {
-    const user = userEvent.setup();
-    await openCalendar();
-    await user.click(screen.getByRole('button', { name: '🔒 Account (CalDAV)' }));
-    expect(screen.getByText(/it is kept in Settings/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Other/ }));
-    await user.type(screen.getByRole('textbox', { name: 'CalDAV server address' }), 'https://cloud.example.org/dav');
-    await user.click(screen.getByRole('button', { name: 'iCloud' }));
-    await user.type(screen.getByRole('textbox', { name: 'Apple Account' }), 'me@icloud.com');
-    await user.type(screen.getByLabelText('App-specific password'), 'abcd-efgh');
-    await user.click(screen.getByRole('button', { name: 'Add the account' }));
-    expect(await screen.findByText('Account iCloud · me@icloud.com added: 2 calendars')).toBeInTheDocument();
-    expect(calAdded).toEqual([
-      { server: 'https://caldav.icloud.com/', username: 'me@icloud.com', password: 'abcd-efgh' },
-    ]);
-    await user.click(await screen.findByRole('button', { name: 'Work' }));
-    expect(await screen.findByText(/Calendar “Gigs” found/)).toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: /Also import past events/ }));
-    await user.click(screen.getByRole('button', { name: 'Link the calendar' }));
-    await waitFor(() => expect(linked).toHaveLength(1));
-    expect(linked[0]).toMatchObject({
-      name: 'Work',
-      settings: { include_past: false },
-      source: { kind: 'account', account: 'c0', calendar: 'https://dav/2', name: 'Work' },
-    });
-  });
-
-  it('picks the only calendar of an account by itself', async () => {
-    const user = userEvent.setup();
-    await openCalendar();
-    await user.click(screen.getByRole('button', { name: '🔒 Account (CalDAV)' }));
-    await user.type(screen.getByRole('textbox', { name: 'Apple Account' }), 'one');
-    await user.type(screen.getByLabelText('App-specific password'), 'pw');
-    await user.click(screen.getByRole('button', { name: 'Add the account' }));
-    expect(await screen.findByText(/Calendar “Gigs” found/)).toBeInTheDocument();
-  });
-
-  it('reuses an account of the settings', async () => {
-    const user = userEvent.setup();
-    calAccounts = [
-      {
-        id: 'c0',
-        server: 'https://caldav.icloud.com/',
-        username: 'me@icloud.com',
-        hint: 'me@icloud.com · caldav.icloud.com',
-        created_at: '',
+        settings: { include_past: true, title_filter: '', calendar: 'https://dav/2', name: 'Work' },
       },
-    ];
-    await openCalendar();
-    // The only account: its calendars come right away.
-    await user.click(screen.getByRole('button', { name: '🔒 Account (CalDAV)' }));
-    expect(await screen.findByRole('button', { name: 'iCloud · me@icloud.com' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await user.click(await screen.findByRole('button', { name: 'Home' }));
-    expect(await screen.findByText(/Calendar “Gigs” found/)).toBeInTheDocument();
-    // Another one can be added, or not.
-    await user.click(screen.getByRole('button', { name: '＋ New account' }));
-    expect(screen.getByText(/The new account joins/)).toBeInTheDocument();
-    await user.click(within(document.querySelector('.cal') as HTMLElement).getByRole('button', { name: 'Cancel' }));
-    await user.click(screen.getByRole('button', { name: 'iCloud · me@icloud.com' }));
-    await user.click(await screen.findByRole('button', { name: 'Home' }));
-    await user.click(await screen.findByRole('button', { name: 'Link the calendar' }));
-    await waitFor(() => expect(linked).toHaveLength(1));
-    expect(linked[0]).toMatchObject({ source: { kind: 'account', account: 'c0', calendar: 'https://dav/1' } });
-  });
-
-  it('shows why an account is refused', async () => {
-    const user = userEvent.setup();
-    server.handlers.unshift(({ url, method }) =>
-      url.pathname === '/api/v1/caldav-accounts' && method === 'POST'
-        ? json({ error: 'accès refusé' }, 400)
-        : undefined,
-    );
-    await openCalendar();
-    await user.click(screen.getByRole('button', { name: '🔒 Account (CalDAV)' }));
-    await user.type(screen.getByRole('textbox', { name: 'Apple Account' }), 'me');
-    await user.type(screen.getByLabelText('App-specific password'), 'bad');
-    await user.click(screen.getByRole('button', { name: 'Add the account' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('accès refusé');
-  });
-
-  it('links a checked calendar when the form is saved', async () => {
-    const user = userEvent.setup();
-    const m = await openCalendar();
-    await user.type(screen.getByRole('textbox', { name: 'Calendar address' }), 'https://example.org/cal.ics');
-    await user.type(screen.getByRole('textbox', { name: 'Only if the title contains…' }), 'show');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(linked).toHaveLength(1));
-    expect(linked[0]).toMatchObject({ name: 'example.org', settings: { title_filter: 'show' } });
-    await waitFor(() => expect(m.router.route.name).toBe('dashboard'));
-  });
-
-  it('keeps the form open when linking fails', async () => {
-    const user = userEvent.setup();
-    server.handlers.unshift(({ url, method }) =>
-      url.pathname === '/api/v1/calendars' && method === 'POST'
-        ? json({ error: 'calendar unreachable' }, 502)
-        : undefined,
-    );
-    const m = await openCalendar();
-    await user.type(screen.getByRole('textbox', { name: 'Calendar address' }), 'https://example.org/cal.ics');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('calendar unreachable');
-    expect(m.router.route.name).toBe('edit');
-  });
-
-  it('lists CalDAV accounts in the settings, with the calendars they feed', async () => {
-    const user = userEvent.setup();
-    let id = '';
-    calAccounts = [
-      {
-        id: 'c0',
-        server: 'https://caldav.icloud.com/',
-        username: 'me@icloud.com',
-        hint: 'me@icloud.com · caldav.icloud.com',
-        created_at: '',
-      },
-    ];
-    server.handlers.unshift(({ url, method }) => {
-      if (url.pathname === '/api/v1/caldav-accounts/c0' && method === 'DELETE') {
-        calAccounts = [];
-        feeds = [];
-        return json(null, 204);
-      }
     });
-    const m = await loadApp('#/settings', (api) => {
-      id = api.saveTile({ ...base }, []).id;
-      feeds = [
-        {
-          id: 'f0',
-          tile_id: id,
-          kind: 'caldav',
-          account_id: 'c0',
-          name: 'Home',
-          hint: 'h',
-          last_sync_at: null,
-          last_error: null,
-          stats: null,
-        } as Feed,
-      ];
-    });
+    // The link shows under the name of its calendar, and can be removed.
+    expect(await panel.findByText('Work')).toBeInTheDocument();
+    vi.stubGlobal('confirm', () => false);
+    await user.click(panel.getByRole('button', { name: 'Unlink' }));
+    expect(sent.some((r) => r.method === 'DELETE')).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('shows a reading error of the account in the settings', async () => {
+    accs = [{ ...caldav, last_error: JSON.stringify({ code: 'x', args: {}, text: 'Wrong password' }) }];
+    const m = await loadApp('#/settings', () => {});
+    await waitFor(() => expect(m.sync.user).not.toBeNull());
+    await userEvent.setup().click(await screen.findByRole('button', { name: /^Account and sync/ }));
+    expect(await screen.findByText(/Wrong password/)).toBeInTheDocument();
+  });
+
+  it('ticks the calendars of an account: the tile is made and fed, unticking stops it', async () => {
+    const user = userEvent.setup();
+    accs = [caldav];
+    const m = await loadApp('#/settings', () => {});
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
-    const row = (await screen.findByText('iCloud · me@icloud.com')).closest('li') as HTMLElement;
-    expect(within(row).getByText(/Shows · Home/)).toBeInTheDocument();
-
-    const confirmSpy = vi.fn(() => true);
-    vi.stubGlobal('confirm', confirmSpy);
+    const row = (await screen.findByText('me · dav.example.org')).closest('li') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: 'Source settings' }));
-    await user.click(within(row).getByRole('button', { name: 'Remove' }));
-    expect(confirmSpy).toHaveBeenCalledWith(
-      expect.stringContaining('The password is forgotten and these tiles stop following its calendars: Shows'),
-    );
-    await waitFor(() => expect(screen.queryByText('iCloud · me@icloud.com')).not.toBeInTheDocument());
-
-    await user.click(screen.getByRole('button', { name: '＋ Add an account' }));
-    await user.click(screen.getByRole('button', { name: /^📆 Calendar/ }));
-    await user.click(screen.getByRole('button', { name: /^Other/ }));
-    await user.type(screen.getByRole('textbox', { name: 'CalDAV server address' }), 'https://cloud.example.org/dav');
-    await user.type(screen.getByRole('textbox', { name: 'Username' }), 'alex');
-    await user.type(screen.getByLabelText('Password'), 'pw');
-    await user.click(screen.getByRole('button', { name: 'Add the account' }));
-    expect(await screen.findByText('Account alex · dav added: 2 calendars')).toBeInTheDocument();
-    expect(await screen.findByText('alex · dav')).toBeInTheDocument();
-    expect(screen.getByText('Feeds no tile yet')).toBeInTheDocument();
-    vi.unstubAllGlobals();
-  });
-
-  it('names a calendar, gives it an icon, and reimports it', async () => {
-    const user = userEvent.setup();
-    feeds = [
-      {
-        id: 'f0',
-        tile_id: '',
-        kind: 'link',
-        name: 'Gigs',
-        hint: 'p01.icloud.com/…',
-        last_sync_at: '2026-11-28T10:00:00Z',
-        last_error: null,
-        stats: { upcoming: 1, past: 4, erased: 2 },
-      },
-    ];
-    let id = '';
-    const m = await loadApp('#/', (api) => void (id = api.saveTile({ ...base }, []).id));
-    feeds[0].tile_id = id;
-    await waitFor(() => expect(m.sync.user).not.toBeNull());
-    goTo(`#/t/${id}/edit`);
-    await user.click(await screen.findByRole('button', { name: /^External data/ }));
-    await user.click(screen.getByRole('button', { name: '📆 Calendar' }));
-    expect(await screen.findByText(/2 events erased for good, which the server remembers/)).toBeInTheDocument();
-
-    await user.click(await screen.findByRole('button', { name: /Name and icon/ }));
-    const look = within(document.querySelector('.look') as HTMLElement);
-    const name = look.getByRole('textbox', { name: 'Name' });
-    await user.clear(name);
-    await user.type(name, 'Concerts');
-    await user.type(look.getByRole('textbox', { name: 'Icon' }), '🎸');
-    await user.click(look.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Source updated')).toBeInTheDocument();
-    expect(looks).toEqual([]); // set in the app's own table, which syncs
-    expect(await screen.findByText('Concerts')).toBeInTheDocument();
-    expect(screen.getAllByText('🎸').length).toBeGreaterThan(0);
-
-    const ask = vi.fn(() => false);
-    vi.stubGlobal('confirm', ask);
-    await user.click(screen.getByRole('button', { name: /Purge and reimport/ }));
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining('Purge and reimport Concerts?'));
-    expect(reimported).toEqual([]);
+    await user.click(await within(row).findByRole('checkbox', { name: /Home/ }));
+    await waitFor(() => expect(sent.some((r) => r.method === 'POST' && r.path.endsWith('/links'))).toBe(true));
+    const post = sent.find((r) => r.method === 'POST' && r.path.endsWith('/links'))!;
+    expect(post.body).toMatchObject({
+      account_id: 'c0',
+      settings: { calendar: 'https://dav/1', name: 'Home', include_past: true },
+    });
+    const made = m.app.tiles.find((x) => x.name === 'Home');
+    expect(post.body.tile_id).toBe(made?.id);
+    await waitFor(() => expect(within(row).getByRole('checkbox', { name: /Home/ })).toBeChecked());
     vi.stubGlobal('confirm', () => true);
-    await user.click(screen.getByRole('button', { name: /Purge and reimport/ }));
-    expect(await screen.findByText('Concerts reimported')).toBeInTheDocument();
-    expect(reimported).toEqual(['/api/v1/calendars/f0/reimport']);
+    await user.click(within(row).getByRole('checkbox', { name: /Home/ }));
+    await waitFor(() => expect(sent.some((r) => r.method === 'DELETE')).toBe(true));
     vi.unstubAllGlobals();
-  });
-
-  it('shows a feed error', async () => {
-    feeds = [
-      {
-        id: 'f0',
-        tile_id: '',
-        kind: 'caldav',
-        name: 'Home',
-        hint: 'me@icloud.com',
-        last_sync_at: '2026-11-28T10:00:00Z',
-        last_error: 'Wrong password',
-        stats: { upcoming: 0, past: 4 },
-      },
-    ];
-    let id = '';
-    const m = await loadApp('#/', (api) => void (id = api.saveTile({ ...base }, []).id));
-    feeds[0].tile_id = id;
-    await waitFor(() => expect(m.sync.user).not.toBeNull());
-    goTo(`#/t/${id}/edit`);
-    await userEvent.setup().click(await screen.findByRole('button', { name: /^External data/ }));
-    await userEvent.setup().click(screen.getByRole('button', { name: '📆 Calendar' }));
-    expect(screen.getByText('Wrong password')).toBeInTheDocument();
-    expect(screen.getByText(/Read/)).toBeInTheDocument();
-    within(document.body);
   });
 });
 

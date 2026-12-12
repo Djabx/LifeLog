@@ -1,33 +1,41 @@
-//! Calendars linked to a tile: their events become LifeLog events.
+//! Calendars: a published `.ics` link, or the calendars of a CalDAV account (iCloud, Nextcloud…).
+//! Their events become LifeLog events.
 //!
-//! The server reads each linked calendar every [`INTERVAL`] (a published link, or a CalDAV
-//! account) and writes its events through the normal merge, so they reach every device on
-//! the next sync. An event keeps an id derived from the calendar's UID: reading the same
-//! calendar again (or importing its `.ics` file in the app) never makes duplicates.
+//! The account is a published link (its address is the secret) or a CalDAV login; everything else
+//! comes from `connectors/calendar/manifest.json`, see `accounts.rs`. A link of the account to a
+//! tile brings one calendar: the only one of a published link, or the one a CalDAV link names
+//! (`settings.calendar`, one of the account's streams). The server reads every link every half
+//! hour and writes its events through the normal merge, so they reach every device on the next
+//! sync. An event keeps an id derived from the calendar's UID: reading the same calendar again
+//! (or importing its `.ics` file in the app) never makes duplicates.
 //!
 //! What the calendar owns: the date, the end (span tiles), and the note while nobody
 //! edited it. Measures and a note written in LifeLog stay. A future event that leaves the
 //! calendar, or is cancelled, goes to the trash; a past one stays, since it happened.
+//!
+//! What a link keeps between two readings (`state`): `epoch` (a reimport moves to the next one, so
+//! what was erased for good can come back) and `reset` (a reimport is asked).
 
-pub mod accounts;
 pub mod fetch;
 pub mod ics;
-pub mod routes;
 pub mod secret;
 
-use crate::connector::Live;
-use crate::db::{now, ChangeSet, Db, Row};
+use crate::accounts::{Account, Checked, Discovered, Link, Reader};
+use crate::db::{ChangeSet, Db, Row};
 use crate::error::coded;
 use crate::iso;
 use crate::AppState;
-use anyhow::{anyhow, Context, Result};
+use anyhow::Result;
 use chrono::{DateTime, Utc};
 use ics::CalEvent;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 use sqlx::Row as _;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
+
+/// The id of the connector in its manifest.
+pub const ID: &str = "calendar";
 
 /// How often the server reads each linked calendar.
 pub const INTERVAL: Duration = Duration::from_secs(30 * 60);
@@ -52,179 +60,10 @@ pub fn event_id_at(tile_id: &str, uid: &str, recurrence: Option<&str>, epoch: i6
     ))
 }
 
-/// Where to read a calendar. Kept encrypted in `calendar_feed.secret`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-pub enum Source {
-    Link {
-        url: String,
-    },
-    Caldav {
-        server: String,
-        username: String,
-        password: String,
-        /// URL of the chosen calendar.
-        calendar: String,
-        #[serde(default)]
-        name: Option<String>,
-    },
-    /// A calendar of a CalDAV account set in the general settings (see [`accounts`]).
-    Account {
-        account: String,
-        /// URL of the chosen calendar.
-        calendar: String,
-        #[serde(default)]
-        name: Option<String>,
-    },
-}
-
-impl Source {
-    fn kind(&self) -> &'static str {
-        match self {
-            Source::Link { .. } => "link",
-            Source::Caldav { .. } | Source::Account { .. } => "caldav",
-        }
-    }
-
-    /// The CalDAV account the calendar is read with.
-    pub fn account_id(&self) -> Option<&str> {
-        match self {
-            Source::Account { account, .. } => Some(account),
-            _ => None,
-        }
-    }
-
-    /// The source with its account filled in: what can be read.
-    pub async fn resolve(&self, state: &AppState, user_id: &str) -> Result<Source> {
-        let Source::Account {
-            account,
-            calendar,
-            name,
-        } = self
-        else {
-            return Ok(self.clone());
-        };
-        let acc = state
-            .db
-            .caldav_account(user_id, account)
-            .await?
-            .ok_or_else(|| coded("calendar.account_gone", "compte CalDAV supprimé"))?;
-        Ok(Source::Caldav {
-            password: state.secrets()?.open(&acc.secret)?,
-            server: acc.server,
-            username: acc.username,
-            calendar: calendar.clone(),
-            name: name.clone(),
-        })
-    }
-
-    /// What the app shows of the source: never the full link nor the password.
-    pub fn hint(&self) -> String {
-        match self {
-            Source::Link { url } => fetch::check_url(url)
-                .ok()
-                .and_then(|u| u.host_str().map(|h| format!("{h}/…")))
-                .unwrap_or_else(|| "…".into()),
-            Source::Caldav {
-                server, username, ..
-            } => {
-                let host = fetch::check_url(server)
-                    .ok()
-                    .and_then(|u| u.host_str().map(str::to_string))
-                    .unwrap_or_default();
-                format!("{username} · {host}")
-            }
-            Source::Account { .. } => "…".into(),
-        }
-    }
-
-    /// Downloads the calendar: its name (if it gives one) and its events.
-    pub async fn read(
-        &self,
-        state: &AppState,
-        user_id: &str,
-    ) -> Result<(Option<String>, Vec<CalEvent>)> {
-        let started = std::time::Instant::now();
-        let result = match self.resolve(state, user_id).await {
-            Ok(s) => s.read_inner(state).await,
-            Err(e) => Err(e),
-        };
-        match &result {
-            Ok((_, events)) => tracing::info!(
-                "calendar ({}) read: {} events in {} ms",
-                self.kind(),
-                events.len(),
-                started.elapsed().as_millis()
-            ),
-            Err(e) => tracing::warn!(
-                "calendar ({}) not read after {} ms: {e:#}",
-                self.kind(),
-                started.elapsed().as_millis()
-            ),
-        }
-        result
-    }
-
-    async fn read_inner(&self, state: &AppState) -> Result<(Option<String>, Vec<CalEvent>)> {
-        let tz = state.config.timezone;
-        match self {
-            Source::Link { url } => {
-                let text = fetch::link(&state.http, url).await?;
-                let cal = ics::parse(&text, tz);
-                Ok((cal.name, cal.events))
-            }
-            Source::Caldav {
-                server,
-                username,
-                password,
-                calendar,
-                name,
-            } => {
-                let acc = fetch::Account {
-                    server,
-                    username,
-                    password,
-                };
-                let texts = fetch::events(&state.http, &acc, calendar).await?;
-                let events = texts
-                    .iter()
-                    .flat_map(|t| ics::parse(t, tz).events)
-                    .collect();
-                Ok((name.clone(), events))
-            }
-            Source::Account { .. } => Err(coded("calendar.unresolved", "compte CalDAV non résolu")),
-        }
-    }
-}
-
-/// A linked calendar, as the app sees it.
-#[derive(Debug, Clone, Serialize)]
-pub struct Feed {
-    pub id: String,
-    pub tile_id: String,
-    pub kind: String,
-    pub name: String,
-    pub hint: String,
-    /// The CalDAV account it is read with.
-    pub account_id: Option<String>,
-    /// The icon the user gave it, shown on its entries (the calendar one by default).
-    pub icon: Option<String>,
-    /// What it brings, as the `settings` of the calendar manifest declare (past events, title filter…).
-    pub settings: Map<String, Value>,
-    pub created_at: String,
-    pub last_sync_at: Option<String>,
-    pub last_error: Option<String>,
-    pub stats: Option<Value>,
-    #[serde(skip)]
-    user_id: String,
-    #[serde(skip)]
-    secret: String,
-    #[serde(skip)]
-    epoch: i64,
-}
-
 #[derive(Debug, Default, Clone, Copy, Serialize)]
 pub struct Stats {
+    /// Links read this time.
+    pub links: u32,
     pub upcoming: u32,
     pub past: u32,
     pub added: u32,
@@ -253,8 +92,8 @@ pub fn select(
         .collect()
 }
 
-fn source_json(feed_id: &str, cal: &str, e: &CalEvent) -> String {
-    json!({ "feed": feed_id, "cal": cal, "uid": e.uid, "note": e.note() }).to_string()
+fn source_json(account_id: &str, feed_id: &str, cal: &str, e: &CalEvent) -> String {
+    json!({ "calendar": account_id, "feed": feed_id, "cal": cal, "uid": e.uid, "note": e.note() }).to_string()
 }
 
 fn source_note(row: &Row) -> Option<String> {
@@ -273,6 +112,7 @@ pub async fn plan(
     state: &AppState,
     user_id: &str,
     tile_id: &str,
+    account_id: &str,
     feed_id: &str,
     cal_name: &str,
     events: &[CalEvent],
@@ -325,7 +165,7 @@ pub async fn plan(
         }
         let note = e.note();
         let ended = if span { e.end.map(iso) } else { None };
-        let source = source_json(feed_id, cal_name, e);
+        let source = source_json(account_id, feed_id, cal_name, e);
         match current {
             // In the trash: the user chose not to count it (a reimport puts it back).
             Some(_) if live.is_none() && !reset => {}
@@ -426,332 +266,258 @@ pub async fn plan(
     Ok((out, stats))
 }
 
-/// Reads a linked calendar and updates its tile.
-pub async fn sync(state: &AppState, feed: &Feed) -> Result<Stats> {
-    sync_with(state, feed, false).await
+
+fn text<'a>(m: &'a Map<String, Value>, k: &str) -> &'a str {
+    m.get(k).and_then(Value::as_str).unwrap_or("")
 }
 
-/// [`sync`], or with `reset` a reimport: every event is put back as freshly read (the ones
-/// in the trash come back, what the user changed is lost) and the feed's entries that the
-/// calendar no longer has are erased for good.
-pub async fn sync_with(state: &AppState, feed: &Feed, reset: bool) -> Result<Stats> {
-    let Some(_guard) = state.engine.guard(ID, &feed.id) else {
-        return Err(coded("connector.busy", "une lecture est déjà en cours"));
-    };
-    let result = async {
-        if !state
-            .db
-            .tile_exists(&feed.user_id, &feed.tile_id)
-            .await?
-        {
-            return Err(coded("tile.gone", "the tile no longer exists"));
-        }
-        let source = state.open_source(&feed.secret)?;
-        let (_, events) = source.read(state, &feed.user_id).await?;
-        let since = (!feed.include_past())
-            .then(|| DateTime::parse_from_rfc3339(&feed.created_at).ok())
-            .flatten()
-            .map(|t| t.with_timezone(&Utc));
-        let events = select(events, since, feed.title_filter());
-        let (changes, stats) = plan(
-            state,
-            &feed.user_id,
-            &feed.tile_id,
-            &feed.id,
-            &feed.name,
-            &events,
-            Utc::now(),
-            reset,
-            feed.epoch,
-        )
-        .await?;
-        if !changes.is_empty() {
-            // The first reading brings the calendar's past: it calls no webhook.
-            state
-                .db
-                .apply_with(&feed.user_id, &changes, feed.last_sync_at.is_some())
-                .await?;
-        }
-        Ok(stats)
-    }
-    .await;
-    state.engine.record(ID, &feed.id, result.is_ok());
-    let (error, stats) = match &result {
-        Ok(s) => (None, Some(json!(s))),
-        Err(e) => (Some(crate::error::describe(e)), None),
-    };
-    state
-        .db
-        .feed_synced(&feed.id, error.as_deref(), stats.as_ref())
-        .await?;
-    result
+/// How an account is read: a published link, or a CalDAV login.
+enum Access {
+    Link { url: String },
+    Caldav { server: String, username: String, password: String },
 }
 
-/// The id of the connector in its manifest.
-pub(crate) const ID: &str = "calendar";
+impl Access {
+    fn of(account: &Account, secrets: &Map<String, Value>) -> Result<Access> {
+        if text(&account.settings, "service") == "link" {
+            Ok(Access::Link {
+                url: text(secrets, "url").to_string(),
+            })
+        } else {
+            Ok(Access::Caldav {
+                server: text(&account.settings, "server").to_string(),
+                username: text(&account.settings, "username").to_string(),
+                password: text(secrets, "password").to_string(),
+            })
+        }
+    }
 
-/// Linked calendars, read every [`INTERVAL`] (see `connector::run`).
-pub struct Connector;
+    /// The calendar of a link: its name (if it gives one) and its events.
+    async fn read(
+        &self,
+        state: &AppState,
+        calendar: &str,
+    ) -> Result<(Option<String>, Vec<CalEvent>)> {
+        let tz = state.config.timezone;
+        match self {
+            Access::Link { url } => {
+                let cal = ics::parse(&fetch::link(&state.http, url).await?, tz);
+                Ok((cal.name, cal.events))
+            }
+            Access::Caldav {
+                server,
+                username,
+                password,
+            } => {
+                let acc = fetch::Account {
+                    server,
+                    username,
+                    password,
+                };
+                let texts = fetch::events(&state.http, &acc, calendar).await?;
+                Ok((
+                    None,
+                    texts
+                        .iter()
+                        .flat_map(|t| ics::parse(t, tz).events)
+                        .collect(),
+                ))
+            }
+        }
+    }
+}
 
-impl Live for Connector {
-    fn id(&self) -> &'static str {
-        ID
-    }
-    fn interval(&self) -> Duration {
-        INTERVAL
-    }
-    fn first_delay(&self) -> Duration {
-        Duration::from_secs(60)
-    }
-    async fn accounts(&self, state: &AppState) -> Result<Vec<String>> {
-        Ok(state
+/// The events that a link keeps: past ones only if asked, and the title filter.
+fn kept(link: &Link, events: Vec<CalEvent>) -> Vec<CalEvent> {
+    let past = link.settings.get("include_past").and_then(Value::as_bool) != Some(false);
+    let since = (!past)
+        .then(|| DateTime::parse_from_rfc3339(&link.created_at).ok())
+        .flatten()
+        .map(|t| t.with_timezone(&Utc));
+    select(
+        events,
+        since,
+        link.settings.get("title_filter").and_then(Value::as_str),
+    )
+}
+
+/// Reads one link and updates its tile.
+async fn read_link(
+    state: &AppState,
+    account: &Account,
+    access: &Access,
+    link: &Link,
+) -> Result<Stats> {
+    let epoch = link.state.get("epoch").and_then(Value::as_i64).unwrap_or(0);
+    let reset = link.state.get("reset").and_then(Value::as_bool).unwrap_or(false);
+    let (own_name, events) = access.read(state, text(&link.settings, "calendar")).await?;
+    let name = match text(&link.settings, "name") {
+        "" => own_name.unwrap_or_else(|| account.name.clone()),
+        n => n.to_string(),
+    };
+    let (changes, stats) = plan(
+        state,
+        &account.user_id,
+        &link.tile_id,
+        &account.id,
+        &link.id,
+        &name,
+        &kept(link, events),
+        Utc::now(),
+        reset,
+        epoch,
+    )
+    .await?;
+    if !changes.is_empty() {
+        // The first reading of a link brings the calendar's past: it calls no webhook.
+        state
             .db
-            .all_feeds()
+            .apply_with(&account.user_id, &changes, link.state.get("epoch").is_some())
+            .await?;
+    }
+    // A reimport asked meanwhile (another epoch) is left for the next reading.
+    let now = state.db.connector_link(&account.user_id, &link.id).await?;
+    let current = now
+        .as_ref()
+        .map(|l| l.state.get("epoch").and_then(Value::as_i64).unwrap_or(0));
+    if current.is_none_or(|e| e == epoch) {
+        state
+            .db
+            .set_connector_link_state(&link.id, &json!({ "epoch": epoch }))
+            .await?;
+    }
+    Ok(stats)
+}
+
+/// The calendar account, read through the generic accounts layer.
+pub struct Calendar;
+
+impl Reader for Calendar {
+    const ID: &'static str = ID;
+
+    async fn check(
+        state: &AppState,
+        mut settings: Map<String, Value>,
+        secrets: &Map<String, Value>,
+    ) -> Result<Checked> {
+        if text(&settings, "service") == "link" {
+            let url = text(secrets, "url");
+            let host = fetch::check_url(url)?
+                .host_str()
+                .map(|h| format!("{h}/…"))
+                .unwrap_or_else(|| "…".into());
+            // A link that is not a calendar is refused here, not at the first reading.
+            let cal = ics::parse(&fetch::link(&state.http, url).await?, state.config.timezone);
+            return Ok(Checked {
+                name: cal.name.unwrap_or(host),
+                settings,
+            });
+        }
+        let acc = fetch::Account {
+            server: text(&settings, "server"),
+            username: text(&settings, "username"),
+            password: text(secrets, "password"),
+        };
+        let calendars = fetch::list(&state.http, &acc).await?;
+        tracing::info!("CalDAV account: {} calendars", calendars.len());
+        let host = fetch::check_url(acc.server)?
+            .host_str()
+            .map(str::to_string)
+            .unwrap_or_default();
+        let name = format!("{} · {host}", acc.username);
+        settings.remove("service");
+        Ok(Checked { name, settings })
+    }
+
+    async fn streams(
+        state: &AppState,
+        account: &Account,
+        secrets: &Map<String, Value>,
+    ) -> Result<Vec<Discovered>> {
+        let Access::Caldav {
+            server,
+            username,
+            password,
+        } = Access::of(account, secrets)?
+        else {
+            // A published link is one calendar, which is the account itself.
+            let mut settings = Map::new();
+            settings.insert("calendar".into(), json!("link"));
+            settings.insert("name".into(), json!(account.name));
+            return Ok(vec![Discovered {
+                key: "link".into(),
+                name: account.name.clone(),
+                settings,
+            }]);
+        };
+        let acc = fetch::Account {
+            server: &server,
+            username: &username,
+            password: &password,
+        };
+        Ok(fetch::list(&state.http, &acc)
             .await?
             .into_iter()
-            .map(|f| f.id)
+            .map(|c| {
+                let mut settings = Map::new();
+                settings.insert("calendar".into(), json!(c.url));
+                settings.insert("name".into(), json!(c.name));
+                Discovered {
+                    key: c.url,
+                    name: c.name,
+                    settings,
+                }
+            })
             .collect())
     }
-    async fn owner(&self, state: &AppState, account: &str) -> Result<Option<String>> {
-        state.db.owner_of("calendar_feed", account).await
+
+    fn check_link(account: &Account, settings: &Map<String, Value>) -> Result<()> {
+        if text(&account.settings, "service") != "link" && text(settings, "calendar").is_empty() {
+            return Err(coded(
+                "calendar.pick_one",
+                "pick one of the calendars of the account",
+            ));
+        }
+        Ok(())
     }
-    async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
-        let Some(feed) = state.db.feed_by_id(account).await? else {
-            return Ok(());
-        };
-        match sync(state, &feed).await {
-            Err(e) if is_busy(&e) => Ok(()),
-            Err(e) => {
-                tracing::warn!("calendar {account}: {e:#}");
-                Err(e)
+
+    async fn read(
+        state: &AppState,
+        account: &Account,
+        secrets: &Map<String, Value>,
+        links: &[Link],
+    ) -> Result<Value> {
+        let access = Access::of(account, secrets)?;
+        let mut total = Stats::default();
+        let mut failure = None;
+        for link in links {
+            if !state.db.tile_exists(&account.user_id, &link.tile_id).await? {
+                continue;
             }
-            Ok(_) => Ok(()),
+            match read_link(state, account, &access, link).await {
+                Ok(s) => {
+                    total.links += 1;
+                    total.upcoming += s.upcoming;
+                    total.past += s.past;
+                    total.added += s.added;
+                    total.updated += s.updated;
+                    total.removed += s.removed;
+                    total.erased += s.erased;
+                }
+                Err(e) => {
+                    tracing::warn!("calendar not read: {e:#}");
+                    failure.get_or_insert(e);
+                }
+            }
+        }
+        match failure {
+            Some(e) => Err(e),
+            None => Ok(json!(total)),
         }
     }
 }
 
-/// Whether the error only says that a reading of the calendar is already running.
-fn is_busy(e: &anyhow::Error) -> bool {
-    e.downcast_ref::<crate::error::Coded>()
-        .is_some_and(|c| c.code == "connector.busy")
-}
-
-impl AppState {
-    pub(crate) fn secrets(&self) -> Result<&secret::SecretBox> {
-        self.secrets.as_ref().ok_or_else(|| {
-            coded(
-                "secrets.unavailable",
-                "clé secrète du serveur indisponible (voir les logs)",
-            )
-        })
-    }
-
-    pub(crate) fn open_source(&self, sealed: &str) -> Result<Source> {
-        let plain = self.secrets()?.open(sealed)?;
-        serde_json::from_str(&plain).context("secret du calendrier illisible")
-    }
-
-    pub fn seal_source(&self, src: &Source) -> Result<String> {
-        self.secrets()?.seal(&serde_json::to_string(src)?)
-    }
-}
-
-impl Feed {
-    /// Whether past events come too (yes unless the setting says otherwise).
-    pub fn include_past(&self) -> bool {
-        self.settings.get("include_past").and_then(Value::as_bool) != Some(false)
-    }
-
-    /// Only the events whose title contains this, if set.
-    pub fn title_filter(&self) -> Option<&str> {
-        self.settings.get("title_filter").and_then(Value::as_str)
-    }
-}
-
-pub struct NewFeed<'a> {
-    pub tile_id: &'a str,
-    pub source: &'a Source,
-    /// What the app shows of the source (see [`Source::hint`]).
-    pub hint: &'a str,
-    pub name: &'a str,
-    pub settings: &'a Map<String, Value>,
-}
-
-fn feed_from(r: &sqlx::any::AnyRow) -> Result<Feed> {
-    Ok(Feed {
-        id: r.try_get("id")?,
-        user_id: r.try_get("user_id")?,
-        tile_id: r.try_get("tile_id")?,
-        kind: r.try_get("kind")?,
-        name: r.try_get("name")?,
-        hint: r.try_get("hint")?,
-        account_id: r.try_get("account_id")?,
-        icon: r.try_get("icon")?,
-        epoch: r.try_get("epoch")?,
-        secret: r.try_get("secret")?,
-        settings: r
-            .try_get::<Option<String>, _>("settings")?
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default(),
-        created_at: r.try_get("created_at")?,
-        last_sync_at: r.try_get("last_sync_at")?,
-        last_error: r.try_get("last_error")?,
-        stats: r
-            .try_get::<Option<String>, _>("stats")?
-            .and_then(|s| serde_json::from_str(&s).ok()),
-    })
-}
-
-const FEED_COLUMNS: &str = "id, user_id, tile_id, kind, name, hint, account_id, icon, CAST(COALESCE(epoch, 0) AS BIGINT) AS epoch, secret, settings, created_at, last_sync_at, last_error, stats";
-
 impl Db {
-    pub async fn insert_feed(&self, user_id: &str, sealed: &str, f: &NewFeed<'_>) -> Result<Feed> {
-        let id = uuid::Uuid::now_v7().to_string();
-        sqlx::query("INSERT INTO calendar_feed (id, user_id, tile_id, kind, name, hint, secret, settings, created_at, account_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)")
-            .bind(&id)
-            .bind(user_id)
-            .bind(f.tile_id)
-            .bind(f.source.kind())
-            .bind(f.name)
-            .bind(f.hint)
-            .bind(sealed)
-            .bind(Value::Object(f.settings.clone()).to_string())
-            .bind(now())
-            .bind(f.source.account_id())
-            .execute(&self.pool)
-            .await?;
-        self.feed(user_id, &id)
-            .await?
-            .ok_or_else(|| anyhow!("calendar not saved"))
-    }
-
-    pub async fn feed_by_id(&self, id: &str) -> Result<Option<Feed>> {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {FEED_COLUMNS} FROM calendar_feed WHERE id = $1"
-        )))
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await?
-        .as_ref()
-        .map(feed_from)
-        .transpose()
-    }
-
-    pub async fn feed(&self, user_id: &str, id: &str) -> Result<Option<Feed>> {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {FEED_COLUMNS} FROM calendar_feed WHERE user_id = $1 AND id = $2"
-        )))
-        .bind(user_id)
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await?
-        .as_ref()
-        .map(feed_from)
-        .transpose()
-    }
-
-    pub async fn feeds_of(&self, user_id: &str) -> Result<Vec<Feed>> {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {FEED_COLUMNS} FROM calendar_feed WHERE user_id = $1 ORDER BY created_at"
-        )))
-        .bind(user_id)
-        .fetch_all(&self.pool)
-        .await?
-        .iter()
-        .map(feed_from)
-        .collect()
-    }
-
-    pub async fn all_feeds(&self) -> Result<Vec<Feed>> {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {FEED_COLUMNS} FROM calendar_feed ORDER BY created_at"
-        )))
-        .fetch_all(&self.pool)
-        .await?
-        .iter()
-        .map(feed_from)
-        .collect()
-    }
-
-    /// Gives a calendar a name (none keeps the current one) and an icon (none: the default).
-    pub async fn set_feed_look(
-        &self,
-        user_id: &str,
-        id: &str,
-        name: Option<&str>,
-        icon: Option<&str>,
-    ) -> Result<bool> {
-        Ok(sqlx::query(
-            "UPDATE calendar_feed SET name = COALESCE($1, name), icon = $2 WHERE user_id = $3 AND id = $4",
-        )
-        .bind(name)
-        .bind(icon)
-        .bind(user_id)
-        .bind(id)
-        .execute(&self.pool)
-        .await?
-        .rows_affected()
-            > 0)
-    }
-
-    /// Replaces what a calendar brings (see [`crate::manifest::clean_settings`]).
-    pub async fn set_feed_settings(
-        &self,
-        user_id: &str,
-        id: &str,
-        settings: &Map<String, Value>,
-    ) -> Result<bool> {
-        Ok(
-            sqlx::query("UPDATE calendar_feed SET settings = $1 WHERE user_id = $2 AND id = $3")
-                .bind(Value::Object(settings.clone()).to_string())
-                .bind(user_id)
-                .bind(id)
-                .execute(&self.pool)
-                .await?
-                .rows_affected()
-                > 0,
-        )
-    }
-
-    /// Moves a calendar to the next epoch: what it brought and was erased for good can come back.
-    pub async fn bump_feed_epoch(&self, user_id: &str, id: &str) -> Result<()> {
-        sqlx::query("UPDATE calendar_feed SET epoch = COALESCE(epoch, 0) + 1 WHERE user_id = $1 AND id = $2")
-            .bind(user_id)
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    pub async fn delete_feed(&self, user_id: &str, id: &str) -> Result<bool> {
-        Ok(
-            sqlx::query("DELETE FROM calendar_feed WHERE user_id = $1 AND id = $2")
-                .bind(user_id)
-                .bind(id)
-                .execute(&self.pool)
-                .await?
-                .rows_affected()
-                > 0,
-        )
-    }
-
-    pub async fn feed_synced(
-        &self,
-        id: &str,
-        error: Option<&str>,
-        stats: Option<&Value>,
-    ) -> Result<()> {
-        // Keep the last good figures when a read fails.
-        sqlx::query("UPDATE calendar_feed SET last_sync_at = $1, last_error = $2, stats = COALESCE($3, stats) WHERE id = $4")
-            .bind(now())
-            .bind(error)
-            .bind(stats.map(Value::to_string))
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
     pub async fn tile_is_span(&self, user_id: &str, tile_id: &str) -> Result<bool> {
         Ok(sqlx::query(
             "SELECT CAST(span AS BIGINT) AS span FROM tile WHERE user_id = $1 AND id = $2",

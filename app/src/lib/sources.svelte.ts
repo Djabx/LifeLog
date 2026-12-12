@@ -42,7 +42,7 @@ export const chosenLook = (key: string): { name: string | null; icon: string | n
 
 /**
  * The look of a source: what the user chose, over what the server knows of an account or a calendar
- * (`forge:<account>`, `cal:<calendar>`; a CalDAV account row also has a `caldav:<account>` look, shown in the settings list only). An empty part keeps the default, which the caller supplies.
+ * (`forge:<account>`, `cal:<link>`). An empty part keeps the default, which the caller supplies.
  */
 export const lookOf = (key: string): SourceLook | undefined => {
   const base = sources.looks[key];
@@ -57,7 +57,9 @@ export async function loadSources(): Promise<void> {
     api<{ accounts: { id: string; name: string; settings: { kind?: ForgeKind } }[] }>(
       '/api/v1/connectors/forge/accounts',
     ),
-    api<{ calendars: { id: string; name: string; icon: string | null }[] }>('/api/v1/calendars'),
+    api<{ accounts: { id: string; name: string; links: { id: string; settings: { name?: string | null } }[] }[] }>(
+      '/api/v1/connectors/calendar/accounts',
+    ),
   ]);
   // A list that could not be read (offline, or not on this server) keeps what we had.
   const keep = (prefix: string) =>
@@ -70,7 +72,8 @@ export async function loadSources(): Promise<void> {
     for (const x of a.value.accounts)
       looks[`forge:${x.id}`] = { icon: FORGE_ICONS[x.settings.kind ?? 'github'] ?? '🧑‍💻', label: x.name };
   if (c.status === 'fulfilled')
-    for (const f of c.value.calendars) looks[`cal:${f.id}`] = { icon: f.icon?.trim() || '📆', label: f.name };
+    for (const x of c.value.accounts)
+      for (const l of x.links) looks[`cal:${l.id}`] = { icon: '📆', label: l.settings.name || x.name };
   if (a.status === 'rejected' && c.status === 'rejected') return;
   sources.looks = looks;
   writeJson(KEY, looks);
