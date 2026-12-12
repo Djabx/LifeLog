@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/Djabx/LifeLog/compare/v0.33.1...v0.34.0) (2026-12-12)
+
+
+### Features
+
+* **app:** say why rows were skipped in the import message ([52668fd](https://github.com/Djabx/LifeLog/commit/52668fdb1dc3948fb11beff3115b265c3302f347))
+
 ## [0.33.1](https://github.com/Djabx/LifeLog/compare/v0.33.0...v0.33.1) (2026-12-12)
 
 
