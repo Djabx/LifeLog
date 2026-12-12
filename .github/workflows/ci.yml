@@ -61,6 +61,8 @@ jobs:
         with:
           workspaces: server
       - run: cargo fmt --check
+      # The SQL view of docs/MODEL.md is generated from the migrations.
+      - run: python3 ../docs/model-sql.py --check
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-llvm-cov
