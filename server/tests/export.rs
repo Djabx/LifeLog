@@ -145,3 +145,54 @@ fn formats_are_found_by_name() {
         assert!(!f.content_type().is_empty());
     }
 }
+
+#[tokio::test]
+async fn files_of_version_1_still_import() {
+    // A file from before counters were called tiles: tracker tables, tracker_id, the size under `tile`.
+    let bytes = to_sqlite(&data(), "server").await.unwrap();
+    let path = std::env::temp_dir().join(format!("v1-{}.sqlite", std::process::id()));
+    std::fs::write(&path, &bytes).unwrap();
+    sqlx::any::install_default_drivers();
+    let pool = AnyPoolOptions::new()
+        .max_connections(1)
+        .connect(&format!("sqlite://{}?mode=rwc", path.display()))
+        .await
+        .unwrap();
+    for view in ["v_event"] {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP VIEW {view}")))
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    for q in [
+        "ALTER TABLE tile RENAME COLUMN size TO tile",
+        "ALTER TABLE tile RENAME TO tracker",
+        "ALTER TABLE tile_field RENAME COLUMN tile_id TO tracker_id",
+        "ALTER TABLE tile_field RENAME TO tracker_field",
+        "ALTER TABLE event RENAME COLUMN tile_id TO tracker_id",
+    ] {
+        sqlx::query(q).execute(&pool).await.unwrap();
+    }
+    pool.close().await;
+    let old = std::fs::read(&path).unwrap();
+    let _ = std::fs::remove_file(path);
+
+    let back = from_sqlite(&old).await.unwrap();
+    assert_eq!(
+        (back.tile.len(), back.tile_field.len(), back.event.len()),
+        (1, 1, 2)
+    );
+    assert_eq!(back.event[0]["tile_id"], "t1");
+    assert!(back.tile[0].contains_key("size"));
+
+    let json = json!({
+        "format": "lifelog", "schema_version": 1,
+        "trackers": [{"id": "t1", "name": "Run", "tile": "wide"}],
+        "tracker_fields": [{"id": "f1", "tracker_id": "t1", "name": "Distance"}],
+        "events": [{"id": "e1", "tracker_id": "t1"}],
+    });
+    let back = lifelog_server::export::from_json(&json).unwrap();
+    assert_eq!(back.tile[0]["size"], "wide");
+    assert_eq!(back.tile_field[0]["tile_id"], "t1");
+    assert_eq!(back.event[0]["tile_id"], "t1");
+}

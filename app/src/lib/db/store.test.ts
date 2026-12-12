@@ -255,6 +255,72 @@ describe('Store', () => {
     expect(c.listEvents(t.id)[0].measures).toEqual({ [sys.id]: 12.5, [dia.id]: 8 });
   });
 
+  it('still reads the files of version 1 (counters were called trackers)', async () => {
+    const stamp = { created_at: 'x', updated_at: 'x', deleted_at: null, device_id: 'd' };
+    const json = readJsonExport({
+      format: 'lifelog',
+      schema_version: 1,
+      trackers: [{ id: 't', name: 'Run', tile: 'wide', ...stamp }],
+      tracker_fields: [{ id: 'f', tracker_id: 't', name: 'D', ...stamp }],
+      events: [{ id: 'e', tracker_id: 't', occurred_at: '2026-01-01T00:00:00Z', measures: null, ...stamp }],
+    });
+    expect(json.tile[0]).toMatchObject({ id: 't', size: 'wide' });
+    expect(json.tile_field[0].tile_id).toBe('t');
+    expect(json.event[0].tile_id).toBe('t');
+
+    const old = await memorySql();
+    old.exec(`CREATE TABLE tracker (id TEXT, name TEXT, tile TEXT);
+      CREATE TABLE tracker_field (id TEXT, tracker_id TEXT, name TEXT);
+      CREATE TABLE event (id TEXT, tracker_id TEXT, occurred_at TEXT);
+      CREATE VIEW v_event AS SELECT id FROM event;
+      INSERT INTO tracker VALUES ('t', 'Run', 'wide');
+      INSERT INTO tracker_field VALUES ('f', 't', 'D');
+      INSERT INTO event VALUES ('e', 't', '2026-01-01T00:00:00Z');`);
+    const read = readSqliteExport(SqliteSql.fromBytes(await sqlite3(), old.serialize()));
+    expect(read.tile[0]).toMatchObject({ id: 't', size: 'wide' });
+    expect(read.tile_field[0].tile_id).toBe('t');
+    expect(read.event[0].tile_id).toBe('t');
+  });
+
+  it('renames the tables of a database made before tiles, keeping everything', async () => {
+    const sql = await memorySql();
+    const a = new Store(sql);
+    const t = a.saveTile(
+      {
+        name: 'Run',
+        icon: '🏃',
+        color: null,
+        polarity: 'good',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+        size: 'wide',
+      },
+      [{ name: 'D', unit: 'km' }],
+    );
+    const e = a.saveEvent({ tile_id: t.id, note: 'kept' });
+    const gone = a.saveEvent({ tile_id: t.id });
+    a.deleteEvent(gone.id);
+    a.purgeEvent(gone.id);
+    // Turn it back into what an older version wrote.
+    sql.exec(`DROP INDEX event_by_tile_time; DROP INDEX field_by_tile;
+      ALTER TABLE tile RENAME COLUMN size TO tile; ALTER TABLE tile RENAME TO tracker;
+      ALTER TABLE tile_field RENAME COLUMN tile_id TO tracker_id; ALTER TABLE tile_field RENAME TO tracker_field;
+      ALTER TABLE event RENAME COLUMN tile_id TO tracker_id;
+      ALTER TABLE purge RENAME TO purge_new;
+      CREATE TABLE purge (id TEXT PRIMARY KEY, tbl TEXT NOT NULL CHECK (tbl IN ('tracker','tracker_field','event','attachment')), updated_at TEXT NOT NULL, device_id TEXT NOT NULL);
+      INSERT INTO purge SELECT id, tbl, updated_at, device_id FROM purge_new; DROP TABLE purge_new;
+      CREATE INDEX event_by_tracker_time ON event(tracker_id, occurred_at);`);
+    const b = new Store(sql);
+    expect(b.getTile(t.id)?.size).toBe('wide');
+    expect(b.listFields(t.id)).toHaveLength(1);
+    expect(b.listEvents(t.id).map((x) => x.id)).toEqual([e.id]);
+    expect(b.listEvents(t.id)[0].note).toBe('kept');
+    // The erased entry stays erased.
+    expect(b.changesSince('').purge.map((p) => p.id)).toContain(gone.id);
+  });
+
   it('ignore les lignes invalides', async () => {
     const s = await newStore();
     const sum = s.merge({

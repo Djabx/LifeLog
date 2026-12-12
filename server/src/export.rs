@@ -6,7 +6,8 @@ use serde_json::{json, Value};
 use sqlx::any::AnyPoolOptions;
 use sqlx::Row as _;
 
-pub const SCHEMA_VERSION: i64 = 1;
+/// 2: counters are called tiles (tables, columns and keys). Version 1 files still import.
+pub const SCHEMA_VERSION: i64 = 2;
 const EXPORT_SCHEMA: &str = include_str!("export_schema.sql");
 /// The readable layer of an export (tags, one row per measure, attachments, a view): the very file
 /// the app runs, so both produce the same layout. Importers ignore it.
@@ -98,16 +99,33 @@ pub fn from_json(v: &Value) -> Result<ChangeSet> {
     if v.get("schema_version").and_then(Value::as_i64).unwrap_or(0) > SCHEMA_VERSION {
         bail!("ce fichier vient d'une version plus récente de LifeLog");
     }
-    let rows = |k: &str| -> Vec<Row> {
-        v.get(k)
+    // Files of version 1 say tracker where we say tile, and keep the tile size under `tile`.
+    let old = v.get("schema_version").and_then(Value::as_i64).unwrap_or(0) < 2;
+    let rows = |k: &str, legacy: &str| -> Vec<Row> {
+        v.get(if old { legacy } else { k })
             .and_then(Value::as_array)
             .map(|a| a.iter().filter_map(|x| x.as_object().cloned()).collect())
             .unwrap_or_default()
     };
+    let upgrade = |mut rows: Vec<Row>, size: bool| -> Vec<Row> {
+        if old {
+            for r in &mut rows {
+                if let Some(x) = r.remove("tracker_id") {
+                    r.insert("tile_id".into(), x);
+                }
+                if size {
+                    if let Some(x) = r.remove("tile") {
+                        r.insert("size".into(), x);
+                    }
+                }
+            }
+        }
+        rows
+    };
     Ok(ChangeSet {
-        tile: rows("tiles"),
-        tile_field: rows("tile_fields"),
-        event: rows("events"),
+        tile: upgrade(rows("tiles", "trackers"), true),
+        tile_field: upgrade(rows("tile_fields", "tracker_fields"), false),
+        event: upgrade(rows("events", "events"), false),
         attachment: Vec::new(),
         source_look: Vec::new(),
         purge: Vec::new(),
@@ -252,6 +270,35 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
                 .iter()
                 .map(|r| r.get::<String, _>("name"))
                 .collect();
+        let mut tables = tables;
+        if tables.iter().any(|t| t == "tracker") && !tables.iter().any(|t| t == "tile") {
+            // A file of version 1: say tile where it says tracker, in its own copy.
+            for r in sqlx::query("SELECT name FROM sqlite_master WHERE type = 'view'")
+                .fetch_all(&pool)
+                .await?
+            {
+                let v: String = r.get("name");
+                sqlx::query(sqlx::AssertSqlSafe(format!("DROP VIEW \"{v}\"")))
+                    .execute(&pool)
+                    .await?;
+            }
+            for q in [
+                "ALTER TABLE tracker RENAME TO tile",
+                "ALTER TABLE tile RENAME COLUMN tile TO size",
+                "ALTER TABLE tracker_field RENAME TO tile_field",
+                "ALTER TABLE tile_field RENAME COLUMN tracker_id TO tile_id",
+                "ALTER TABLE event RENAME COLUMN tracker_id TO tile_id",
+            ] {
+                // A table or a column an old file lacks is simply not there to rename.
+                let _ = sqlx::query(q).execute(&pool).await;
+            }
+            tables = sqlx::query("SELECT name FROM sqlite_master WHERE type = 'table'")
+                .fetch_all(&pool)
+                .await?
+                .iter()
+                .map(|r| r.get::<String, _>("name"))
+                .collect();
+        }
         if !tables.iter().any(|t| t == "tile") || !tables.iter().any(|t| t == "event") {
             bail!("ce fichier n'est pas un export LifeLog");
         }
