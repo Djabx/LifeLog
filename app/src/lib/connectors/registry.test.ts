@@ -33,3 +33,11 @@ describe('what a connector knows of an entry', () => {
     expect(sourceOf('{"note":"x"}')).toBeUndefined();
   });
 });
+
+describe('what connectors add to the screens', () => {
+  it('has a calendar panel under the tile form source and a Lichess account read by the device', () => {
+    expect(APPS.calendar.sourcePanel).toBeTruthy();
+    expect(APPS.lichess.soloAccount).toMatchObject({ icon: '♟️', title: 'lichess.title' });
+    expect(typeof APPS.lichess.soloAccount!.has()).toBe('boolean');
+  });
+});

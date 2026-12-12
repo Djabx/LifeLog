@@ -1,7 +1,9 @@
 import type { ConnectorApp } from '@app/lib/connectors/registry';
+import CalendarFile from './CalendarFile.svelte';
 import { calendarEventId, readSource } from './ics';
 
 const app: ConnectorApp = {
+  sourcePanel: CalendarFile,
   eventSource: {
     read(raw) {
       const cal = readSource(raw);
