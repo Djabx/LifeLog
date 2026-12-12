@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.33.0](https://github.com/Djabx/LifeLog/compare/v0.32.0...v0.33.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **server,app:** migrations are edited in place; recreate the server database (accounts are added again).
+* call a counter a tile everywhere
+* rename the tile size column to size
+
+### Features
+
+* **app,server:** carry source links over when trackers are merged ([08ff75a](https://github.com/Djabx/LifeLog/commit/08ff75af9aaece85890a2e3a84d74c9f9a628320))
+* **app,server:** undoing a merge puts the sources back ([715ec8b](https://github.com/Djabx/LifeLog/commit/715ec8ba26b5f0424fa67ef770b4867d52c61398))
+* **app:** choose how often each kind of source is read ([ffcd8d6](https://github.com/Djabx/LifeLog/commit/ffcd8d6e0e20678101c651c265612de12d3641e7))
+* **app:** declare the streams of a source in its manifest ([32d1a74](https://github.com/Djabx/LifeLog/commit/32d1a743b9708b946b9c18188dc85928322dc3cf))
+* **app:** tick the calendars of a CalDAV account ([750dbfa](https://github.com/Djabx/LifeLog/commit/750dbfae0fbeff25b20920ed8e22008f62e663f2))
+* **app:** tick the commits stream of a forge account ([2f69988](https://github.com/Djabx/LifeLog/commit/2f699889fb6bcd412edbb92427c294d0e63d0460))
+* **app:** tick the streams of a source, pick a stream when linking a source ([2f25bd4](https://github.com/Djabx/LifeLog/commit/2f25bd47071842abc41388ffc5b6a62824643225))
+* old exports and local databases still open after the tile rename ([b9048c9](https://github.com/Djabx/LifeLog/commit/b9048c98e1764ea0b271485fe438f389b7b2a2aa))
+* **server,app:** an entry can be the same fact as another ([c83d289](https://github.com/Djabx/LifeLog/commit/c83d289337aac8cae4fe08849c13a62793b8b1ae))
+* **server:** duplicates from two sources are linked as the same fact, not trashed ([bd9fca9](https://github.com/Djabx/LifeLog/commit/bd9fca900e0505e4442057e698c6f54e6a9d6a87))
+* **server:** read each kind of source as often as the user wants ([0914cc8](https://github.com/Djabx/LifeLog/commit/0914cc89309576c59d21b27176465a8a79c14070))
+
+
+### Bug Fixes
+
+* **app:** word the placeholders of connector forms ([ef2f0c2](https://github.com/Djabx/LifeLog/commit/ef2f0c27db4eb41d1627059f4da4b6cc27d7baa3))
+* **forge:** keep the cursor of other connectors on a settings change, tests and cleanup ([ac113a8](https://github.com/Djabx/LifeLog/commit/ac113a81f5eb23a4490465ccd0c0f1b368e97e12))
+
+
+### Code Refactoring
+
+* call a counter a tile everywhere ([9c5b3bf](https://github.com/Djabx/LifeLog/commit/9c5b3bfed7d097330578cb512675cad7bb1fd1fb))
+* rename the tile size column to size ([7cd72e2](https://github.com/Djabx/LifeLog/commit/7cd72e25ec1d78bf944a1d78ec5e16c4e6e41230))
+* **server,app:** put calendars on the generic accounts ([49fb116](https://github.com/Djabx/LifeLog/commit/49fb116a3600ba94725b390c1aa8debcfd91ae3b))
+
 ## [0.32.0](https://github.com/Djabx/LifeLog/compare/v0.31.0...v0.32.0) (2026-12-11)
 
 
