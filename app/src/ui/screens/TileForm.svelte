@@ -16,12 +16,11 @@
   import { displayFlags, formatDisplay, parseDisplay, type Display } from '../../lib/domain/display';
   import { displayLabel } from '../../lib/figure';
   import UnitInput from '../components/UnitInput.svelte';
-  import CalendarFile from '@connectors/calendar/app/CalendarFile.svelte';
   import TileWebhooks from '../components/TileWebhooks.svelte';
   import TileOutHooks from '../components/TileOutHooks.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
-  import { readSource } from '@connectors/calendar/app/ics';
+  import { APPS } from '../../lib/connectors/registry';
   import { originsOf } from '../../lib/origin';
   import { accountConnectors, sourceButtons } from '../../lib/connectors/manifest';
   import ConnectorLinks from '../components/ConnectorLinks.svelte';
@@ -155,7 +154,8 @@
     }),
   );
 
-  let calLink = $state<ReturnType<typeof CalendarFile>>();
+  /** The panels connectors add to their source (a calendar file waiting to be linked…). */
+  let panels = $state<Record<string, { finish(): Promise<boolean> } | undefined>>({});
   /** This tile's own trash: its events deleted one by one. */
   const trashed = $derived(existing ? app.deletedEvents.filter((e) => e.tile_id === existing.id) : []);
   async function emptyOwnTrash() {
@@ -274,9 +274,11 @@
         $state.snapshot(fields).map((f) => ({ id: f.id, name: f.name, unit: f.unit || null })),
       );
       // A calendar checked in its fold but not linked yet is linked now, not dropped.
-      if (calLink && !(await calLink.finish())) {
-        folds.open = 'calendar';
-        return;
+      for (const [key, panel] of Object.entries(panels)) {
+        if (panel && !(await panel.finish())) {
+          folds.open = key;
+          return;
+        }
       }
       if (existing) back();
       else replace(`t/${tr.id}`);
@@ -588,9 +590,8 @@
                 </div>
                 {#if GENERIC.includes(b.key)}
                   <ConnectorLinks connector={b.key} tile={existing} onlinked={linked} />
-                  {#if b.key === 'calendar'}
-                    <CalendarFile bind:this={calLink} tile={existing} onlinked={linked} />
-                  {/if}
+                  {@const Panel = APPS[b.key]?.sourcePanel}
+                  {#if Panel}<Panel bind:this={panels[b.key]} tile={existing} onlinked={linked} />{/if}
                 {:else if !brought[b.key]}
                   <p class="small muted">{t(`sources.${b.key}.none` as 'sources.health.none')}</p>
                 {/if}

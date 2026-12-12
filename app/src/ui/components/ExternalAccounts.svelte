@@ -1,8 +1,7 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
   import { toast } from '../../lib/state.svelte';
-  import LichessPanel from '@connectors/lichess/app/LichessPanel.svelte';
-  import { readAccount } from '@connectors/lichess/app/account';
+  import { APPS } from '../../lib/connectors/registry';
   import { sync } from '../../lib/sync/sync.svelte';
   import ImportedSources from './ImportedSources.svelte';
   import ConnectorAccounts from './ConnectorAccounts.svelte';
@@ -15,19 +14,21 @@
    * and can then feed several tiles. Each tile says which ones it uses.
    */
   /** `conn:<id>`: a connector that is described by its manifest alone (Steam…). */
-  let adding = $state<'pick' | 'lichess' | `conn:${string}` | null>(null);
+  let adding = $state<'pick' | `solo:${string}` | `conn:${string}` | null>(null);
   const connectors = accountConnectors();
   /** Changes when such an account was added, so the list is read again. */
   let connectorsStamp = $state(0);
   let connectorCount = $state(0);
   const adder = $derived(adding?.startsWith('conn:') ? MANIFESTS[adding.slice(5)] : null);
   const server = $derived(sync.mode === 'server' && !!sync.user);
-  /** Without a server, Lichess is read by this device: it shows once an account is set. */
-  let soloLichess = $state(!!readAccount().username);
+  /** Without a server, some accounts are read by this device (Lichess): each shows once an account is set. */
+  const solos = Object.entries(APPS).flatMap(([id, a]) => (a.soloAccount ? [{ id, ...a.soloAccount }] : []));
+  let soloHas = $state<Record<string, boolean>>(Object.fromEntries(solos.map((s) => [s.id, s.has()])));
+  const soloShown = $derived(solos.filter((s) => soloHas[s.id] || adding === `solo:${s.id}`));
 </script>
 
 <p class="small muted" style="margin-top:0">{server ? t('accounts.help') : t('accounts.helpSolo')}</p>
-{#if server || soloLichess || adding === 'lichess'}<h3 class="head">{t('accounts.live')}</h3>{/if}
+{#if server || soloShown.length}<h3 class="head">{t('accounts.live')}</h3>{/if}
 {#if server}<p class="small muted" style="margin:0 0 8px">{t('accounts.live.help')}</p>{/if}
 {#if server}
   <ul class="list card accounts">
@@ -36,13 +37,15 @@
   {#if !connectorCount && !adding}
     <p class="small muted">{t('forge.overview.none')}</p>
   {/if}
-{:else if soloLichess || adding === 'lichess'}
-  <LichessPanel
-    onchange={(has) => {
-      soloLichess = has;
-      adding = null;
-    }}
-  />
+{:else}
+  {#each soloShown as s (s.id)}
+    <s.Panel
+      onchange={(has) => {
+        soloHas[s.id] = has;
+        adding = null;
+      }}
+    />
+  {/each}
 {/if}
 {#if adder}
   <div class="card add">
@@ -69,13 +72,15 @@
       {/each}
     {/if}
     {#if !server}
-      <button class="opt" onclick={() => (adding = 'lichess')}>
-        ♟️ <span><b>{t('lichess.title')}</b><small>{t('accounts.kind.lichess.solo')}</small></span>
-      </button>
+      {#each solos as s (s.id)}
+        <button class="opt" onclick={() => (adding = `solo:${s.id}`)}>
+          {s.icon} <span><b>{t(s.title)}</b><small>{t(s.help)}</small></span>
+        </button>
+      {/each}
     {/if}
     <button class="btn small" onclick={() => (adding = null)}>{t('common.cancel')}</button>
   </div>
-{:else if adding === null && (server || !soloLichess)}
+{:else if adding === null && (server || !soloShown.length)}
   <div class="row add-btn">
     <button class="btn primary small" onclick={() => (adding = 'pick')}>＋ {t('accounts.addAny')}</button>
   </div>

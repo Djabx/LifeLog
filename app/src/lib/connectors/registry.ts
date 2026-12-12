@@ -1,4 +1,5 @@
 import type { Component } from 'svelte';
+import type { Tile } from '../types';
 import type { Key } from '../i18n/fr';
 
 /** The arguments an entry id is computed from (see `ids` in the manifest and the shared fixtures). */
@@ -27,6 +28,17 @@ export interface ConnectorApp {
     ): { key: string; name: string; datesLocked?: boolean; perSource?: boolean } | null;
     /** The banner shown on such an entry (receives the origin's name). */
     banner: Key;
+  };
+  /** What a tile's form adds under this connector's source button, besides the links its manifest describes. */
+  sourcePanel?: Component<{ tile: Tile; onlinked?: () => void }, { finish(): Promise<boolean> }>;
+  /** An account this device reads on its own, without a server (Lichess): shown in Settings > accounts. */
+  soloAccount?: {
+    Panel: Component<{ onchange: (hasAccount: boolean) => void }>;
+    /** Whether an account is already set on this device. */
+    has(): boolean;
+    icon: string;
+    title: Key;
+    help: Key;
   };
   /** Computes the id of an entry of this connector, as the manifest and the server do. */
   eventId?(args: IdArgs): Promise<string>;
