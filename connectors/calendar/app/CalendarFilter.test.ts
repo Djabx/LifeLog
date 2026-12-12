@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import CalendarLink from './CalendarLink.svelte';
+import ConnectorLinks from '@app/ui/components/ConnectorLinks.svelte';
 import { sync } from '@app/lib/sync/sync.svelte';
 import type { Tile } from '@app/lib/types';
 import { FakeServer, json } from '@app/test/server';
@@ -10,20 +10,23 @@ import { FakeServer, json } from '@app/test/server';
 let server: FakeServer;
 let sent: unknown[];
 
-const feed = (over: object = {}) => ({
-  id: 'f1',
-  tile_id: 't1',
-  kind: 'caldav',
-  name: 'Gigs',
-  hint: 'iCloud',
-  account_id: 'a1',
-  icon: null,
-  settings: { include_past: true },
+/** An account with its one link to the tile t1: the calendar it follows and what it brings. */
+const feed = (settings: object = {}) => ({
+  id: 'a1',
+  name: 'me · iCloud',
   last_sync_at: null,
   last_error: null,
   stats: null,
-  ...over,
+  links: [
+    {
+      id: 'f1',
+      tile_id: 't1',
+      account_id: 'a1',
+      settings: { calendar: 'https://cal/gigs/', name: 'Gigs', include_past: true, ...settings },
+    },
+  ],
 });
+const SAVED = { calendar: 'https://cal/gigs/', name: 'Gigs' };
 
 beforeEach(() => {
   server = new FakeServer();
@@ -38,21 +41,21 @@ afterEach(() => {
   sync.user = null;
 });
 
-describe('CalendarLink: filter of a linked calendar', () => {
+describe('linked calendar: filter of a linked calendar', () => {
   it('starts from what is saved, sends the new filter and shows it saved', async () => {
-    let current = feed({ settings: { include_past: false, title_filter: 'Concert' } });
+    let current = feed({ include_past: false, title_filter: 'Concert' });
     server.handlers.push(({ url, method, body }) => {
-      if (url.pathname === '/api/v1/calendars' && method === 'GET') return json({ calendars: [current] });
-      if (url.pathname === '/api/v1/caldav-accounts') return json({ accounts: [] });
-      if (url.pathname === '/api/v1/calendars/f1/settings' && method === 'PATCH') {
+      if (url.pathname === '/api/v1/connectors/calendar/accounts' && method === 'GET')
+        return json({ accounts: [current] });
+      if (url.pathname === '/api/v1/connectors/calendar/links/f1/settings' && method === 'PATCH') {
         sent.push(body);
-        current = feed({ settings: body });
-        return json({ calendar: current });
+        current = feed(body as object);
+        return json({ link: current.links[0] });
       }
       return undefined;
     });
     const user = userEvent.setup();
-    render(CalendarLink, { props: { tile: { id: 't1' } as Tile } });
+    render(ConnectorLinks, { props: { connector: 'calendar', tile: { id: 't1' } as Tile } });
     await user.click(await screen.findByRole('button', { name: /Settings/ }));
     const input = screen.getByLabelText('Only if the title contains…');
     expect(input).toHaveValue('Concert');
@@ -61,24 +64,23 @@ describe('CalendarLink: filter of a linked calendar', () => {
     await user.type(input, '  Opéra ');
     await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent).toEqual([{ include_past: true, title_filter: 'Opéra' }]));
+    await waitFor(() => expect(sent).toEqual([{ ...SAVED, include_past: true, title_filter: 'Opéra' }]));
     // The editor closes once it is saved.
     await waitFor(() => expect(screen.queryByLabelText('Only if the title contains…')).toBeNull());
   });
 
   it('sends no filter when it is emptied, and can be cancelled', async () => {
     server.handlers.push(({ url, method, body }) => {
-      if (url.pathname === '/api/v1/calendars' && method === 'GET')
-        return json({ calendars: [feed({ settings: { title_filter: 'x' } })] });
-      if (url.pathname === '/api/v1/caldav-accounts') return json({ accounts: [] });
-      if (url.pathname === '/api/v1/calendars/f1/settings') {
+      if (url.pathname === '/api/v1/connectors/calendar/accounts' && method === 'GET')
+        return json({ accounts: [feed({ title_filter: 'x' })] });
+      if (url.pathname === '/api/v1/connectors/calendar/links/f1/settings') {
         sent.push(body);
-        return json({ calendar: feed() });
+        return json({ link: feed().links[0] });
       }
       return undefined;
     });
     const user = userEvent.setup();
-    render(CalendarLink, { props: { tile: { id: 't1' } as Tile } });
+    render(ConnectorLinks, { props: { connector: 'calendar', tile: { id: 't1' } as Tile } });
     const open = await screen.findByRole('button', { name: /Settings/ });
     await user.click(open);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -86,6 +88,6 @@ describe('CalendarLink: filter of a linked calendar', () => {
     await user.click(open);
     await user.clear(screen.getByLabelText('Only if the title contains…'));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent).toEqual([{ include_past: true, title_filter: '' }]));
+    await waitFor(() => expect(sent).toEqual([{ ...SAVED, include_past: true, title_filter: '' }]));
   });
 });

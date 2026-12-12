@@ -672,14 +672,22 @@ async fn forge_routes_need_a_session() {
 #[tokio::test]
 async fn one_kind_of_external_data_per_tile() {
     let server = forges().await;
-    let (_, c) = signed_in(&server).await;
+    let (state, c) = signed_in(&server).await;
+    let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
+    let uid = me["user"]["id"].as_str().unwrap();
+    let none = serde_json::Map::new();
+    // A calendar account (not read here: it is only there to be linked).
+    let cal = state
+        .db
+        .insert_connector_account(uid, "calendar", "Gigs", &none, None)
+        .await
+        .unwrap();
     let fj = account(&c, forgejo(&server)).await;
     link(&c, "t1", &fj, json!({})).await;
-    let source = json!({ "kind": "link", "url": "https://cal.example.org/pub/gigs.ics" });
     let (s, v) = post(
         &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t1", "source": source }),
+        "/api/v1/connectors/calendar/links",
+        json!({ "tile_id": "t1", "account_id": cal.id, "settings": { "calendar": "link" } }),
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
@@ -691,13 +699,11 @@ async fn one_kind_of_external_data_per_tile() {
     );
 
     // The other way round: a calendar first, then no forge account.
-    let (s, v) = post(
-        &c,
-        "/api/v1/calendars",
-        json!({ "tile_id": "t2", "source": source }),
-    )
-    .await;
-    assert_eq!(s, StatusCode::CREATED, "{v}");
+    state
+        .db
+        .insert_connector_link(uid, &cal.id, "calendar", "t2", &none)
+        .await
+        .unwrap();
     let (s, v) = post(
         &c,
         LINKS,

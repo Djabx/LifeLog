@@ -99,11 +99,6 @@ impl AppState {
             config,
         }));
         imports::cleanup(&state);
-        if state.secrets.is_some() {
-            if let Err(e) = calendar::accounts::adopt(&state).await {
-                tracing::warn!("CalDAV accounts: {e:#}");
-            }
-        }
         Ok(state)
     }
 }
@@ -152,39 +147,16 @@ pub fn router(state: AppState) -> Router {
         .route("/tokens", get(api::list_tokens).post(api::create_token))
         .route("/tokens/{id}", delete(api::revoke_token))
         .route(
-            "/calendars",
-            get(calendar::routes::list).post(calendar::routes::create),
-        )
-        .route(
-            "/caldav-accounts",
-            get(calendar::routes::accounts).post(calendar::routes::add_account),
-        )
-        .route(
-            "/caldav-accounts/{id}",
-            delete(calendar::routes::remove_account),
-        )
-        .route(
-            "/caldav-accounts/{id}/calendars",
-            get(calendar::routes::account_calendars),
-        )
-        .route("/calendars/preview", post(calendar::routes::preview))
-        .route(
-            "/calendars/{id}",
-            patch(calendar::routes::update).delete(calendar::routes::remove),
-        )
-        .route(
-            "/calendars/{id}/settings",
-            patch(calendar::routes::set_settings),
-        )
-        .route("/calendars/{id}/sync", post(calendar::routes::sync_now))
-        .route("/calendars/{id}/reimport", post(calendar::routes::reimport))
-        .route(
             "/connectors/{id}/accounts",
             get(accounts::accounts).post(accounts::add_account),
         )
         .route(
             "/connectors/{id}/accounts/{account}",
             delete(accounts::remove_account),
+        )
+        .route(
+            "/connectors/{id}/accounts/{account}/streams",
+            get(accounts::account_streams),
         )
         .route(
             "/connectors/{id}/accounts/{account}/sync",

@@ -16,7 +16,7 @@
   import { displayFlags, formatDisplay, parseDisplay, type Display } from '../../lib/domain/display';
   import { displayLabel } from '../../lib/figure';
   import UnitInput from '../components/UnitInput.svelte';
-  import CalendarLink from '@connectors/calendar/app/CalendarLink.svelte';
+  import CalendarFile from '@connectors/calendar/app/CalendarFile.svelte';
   import TileWebhooks from '../components/TileWebhooks.svelte';
   import TileOutHooks from '../components/TileOutHooks.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
@@ -155,9 +155,7 @@
     }),
   );
 
-  /** Calendars feeding this tile: linked on the server, or seen on imported events. */
-  let linkedFeeds = $state<string[]>([]);
-  let calLink = $state<ReturnType<typeof CalendarLink>>();
+  let calLink = $state<ReturnType<typeof CalendarFile>>();
   /** This tile's own trash: its events deleted one by one. */
   const trashed = $derived(existing ? app.deletedEvents.filter((e) => e.tile_id === existing.id) : []);
   async function emptyOwnTrash() {
@@ -165,16 +163,6 @@
     await db.write('emptyTrash', existing.id);
     toast(t('settings.trash.emptied'), { icon: '🔥' });
   }
-  const sumCalendar = $derived.by(() => {
-    const names = new Set(linkedFeeds);
-    if (existing)
-      for (const e of entries.events) {
-        const src = readSource(e.source);
-        if (src) names.add(src.cal);
-      }
-    return names.size ? [...names].join(', ') : t('calendar.sum.none');
-  });
-
   /** What the imports and readers brought to this tile: entries and last arrival, per kind of source. */
   const brought = $derived.by(() => {
     const by: Record<string, { n: number; last: string }> = {};
@@ -183,7 +171,7 @@
         for (const { key: origin } of originsOf(e, () => '')) {
           // Forge accounts and calendars are sources like the others: one button each.
           const key = origin.startsWith('forge:') ? 'forge' : origin.startsWith('cal:') ? 'calendar' : origin;
-          if (key !== 'calendar' && !BROUGHT.some((b) => b.key === key)) continue;
+          if (!BROUGHT.some((b) => b.key === key)) continue;
           const b = (by[key] ??= { n: 0, last: '' });
           b.n++;
           if ((e.created_at ?? '') > b.last) b.last = e.created_at ?? '';
@@ -198,9 +186,8 @@
   const BROUGHT = sourceButtons().map((m) => ({ key: m.id, icon: m.icon, label: m.origin as 'health.origin' }));
   /** External data: the calendars and forge accounts that feed the tile. */
   const sumSources = $derived.by(() => {
-    const cal = sumCalendar === t('calendar.sum.none') ? '' : t('sources.sum.calendar', { names: sumCalendar });
     const others = BROUGHT.filter((b) => brought[b.key]).map((b) => t(b.label));
-    return [cal, ...others].filter(Boolean).join(' · ') || t('sources.sum.none');
+    return others.join(' · ') || t('sources.sum.none');
   });
   /** Which source's settings are open under the row of source buttons. */
   // svelte-ignore state_referenced_locally
@@ -208,10 +195,8 @@
     asked === 'forges' || asked === 'forge' ? 'forge' : asked === 'calendar' ? 'calendar' : null,
   );
   const togglePanel = (p: NonNullable<typeof panel>) => (panel = panel === p ? null : p);
-  const calLinked = $derived(sumCalendar !== t('calendar.sum.none'));
   /** Every source button, in the order they show: what the tile reads (calendars, forges) and what it was brought. */
   const SOURCES = $derived([
-    { key: 'calendar', icon: '📆', label: t('sources.calendar'), on: calLinked || !!brought.calendar },
     ...BROUGHT.map((b) => ({
       key: b.key,
       icon: lookOf(b.key)?.icon || b.icon,
@@ -219,7 +204,7 @@
       on: !!brought[b.key],
     })),
   ]);
-  const fed = $derived(Object.keys(brought).length > 0 || sumCalendar !== t('calendar.sum.none'));
+  const fed = $derived(Object.keys(brought).length > 0);
   /** Entries also typed by hand (the +1 button). */
   // svelte-ignore state_referenced_locally
   let tags = $state<string[]>(existing ? tagsOf(existing) : []);
@@ -601,15 +586,11 @@
                     ⚙️ {t('source.settings')}
                   </button>
                 </div>
-                {#if b.key === 'calendar'}
-                  <CalendarLink
-                    bind:this={calLink}
-                    tile={existing}
-                    onfeeds={(names) => (linkedFeeds = names)}
-                    onlinked={linked}
-                  />
-                {:else if GENERIC.includes(b.key)}
+                {#if GENERIC.includes(b.key)}
                   <ConnectorLinks connector={b.key} tile={existing} onlinked={linked} />
+                  {#if b.key === 'calendar'}
+                    <CalendarFile bind:this={calLink} tile={existing} onlinked={linked} />
+                  {/if}
                 {:else if !brought[b.key]}
                   <p class="small muted">{t(`sources.${b.key}.none` as 'sources.health.none')}</p>
                 {/if}

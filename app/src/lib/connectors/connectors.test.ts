@@ -72,7 +72,7 @@ describe('connector manifests', () => {
   });
 
   it('knows which connectors keep accounts from the manifest alone', () => {
-    expect(accountConnectors().map((m) => m.id)).toEqual(['forge', 'lichess', 'steam']);
+    expect(accountConnectors().map((m) => m.id)).toEqual(['forge', 'lichess', 'steam', 'calendar']);
   });
 
   it('is coherent: where it runs, dedupe ranks, tags', () => {
@@ -105,7 +105,7 @@ describe('connector manifests', () => {
 
   it('lists every connector in the priority order, and the source buttons in it', () => {
     expect([...PRIORITY].sort()).toEqual(Object.keys(MANIFESTS).sort());
-    expect(sourceButtons().map((m) => m.id)).toEqual(['forge', 'health', 'strava', 'lichess', 'steam']);
+    expect(sourceButtons().map((m) => m.id)).toEqual(['forge', 'health', 'strava', 'lichess', 'steam', 'calendar']);
   });
 
   it('has account forms that are consistent and fully translated', () => {
@@ -177,11 +177,13 @@ describe('connector manifests', () => {
 
   it('builds the body of a form from its values: without a `body`, every field goes under its own key', () => {
     const settings = MANIFESTS.calendar.settings!;
-    expect(settings.submit).toMatchObject({ method: 'PATCH', path: '/api/v1/calendars/{id}/settings' });
-    expect(formDefaults(settings)).toEqual({ include_past: true, title_filter: '' });
-    expect(submitBody(settings, { include_past: false, title_filter: '  Opéra ' })).toEqual({
+    expect(settings.submit).toMatchObject({ method: 'PATCH', path: '/api/v1/connectors/calendar/links/{id}/settings' });
+    expect(formDefaults(settings)).toEqual({ include_past: true, title_filter: '', calendar: '', name: '' });
+    expect(submitBody(settings, { include_past: false, title_filter: '  Opéra ', calendar: 'c', name: 'N' })).toEqual({
       include_past: false,
       title_filter: 'Opéra',
+      calendar: 'c',
+      name: 'N',
     });
   });
 
@@ -194,6 +196,7 @@ describe('connector manifests', () => {
       server: '',
       username: '',
       password: '',
+      url: '',
     });
   });
 

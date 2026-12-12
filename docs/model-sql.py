@@ -12,7 +12,6 @@ START, END = "<!-- sql:start -->", "<!-- sql:end -->"
 
 # Links that cannot be told from the column name alone: (table, column) -> table.
 LINKS = {
-    ("calendar_feed", "account_id"): "caldav_account",
     ("connector_link", "account_id"): "connector_account",
     ("out_delivery", "hook_id"): "out_hook",
     ("attachment", "sha256"): "blob",

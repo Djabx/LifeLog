@@ -19,6 +19,7 @@
   import SourceRow from './SourceRow.svelte';
   import StreamTicks from './StreamTicks.svelte';
   import ReadEvery from './ReadEvery.svelte';
+  import DiscoveredTicks from './DiscoveredTicks.svelte';
 
   /**
    * The accounts of the connectors that are described by their manifest alone (Steam…), as rows of
@@ -186,7 +187,9 @@
     >
       {#snippet settings()}
         <ReadEvery kind={m.id} />
-        {#if m.streams?.length}
+        {#if m.discover}
+          <DiscoveredTicks {m} account={a.id} links={a.links} onchanged={load} />
+        {:else if m.streams?.length}
           <StreamTicks
             streams={m.streams}
             feeding={Object.fromEntries(m.streams.map((st) => [st.key, linkOf(m, a, st)?.tile_id]))}

@@ -61,6 +61,15 @@ pub struct Link {
     pub created_at: String,
 }
 
+/// A stream an account offers beyond the manifest's fixed ones (a calendar of a CalDAV account):
+/// ticking it makes a link with these `settings`.
+#[derive(Debug, Clone, Serialize)]
+pub struct Discovered {
+    pub key: String,
+    pub name: String,
+    pub settings: Map<String, Value>,
+}
+
 /// An account that passed [`Reader::check`].
 pub struct Checked {
     pub name: String,
@@ -79,6 +88,15 @@ pub trait Reader: Send + Sync + 'static {
         settings: Map<String, Value>,
         secrets: &Map<String, Value>,
     ) -> impl Future<Output = Result<Checked>> + Send;
+
+    /// The streams this account offers beyond the manifest's (none by default).
+    fn streams(
+        _state: &AppState,
+        _account: &Account,
+        _secrets: &Map<String, Value>,
+    ) -> impl Future<Output = Result<Vec<Discovered>>> + Send {
+        async { Ok(Vec::new()) }
+    }
 
     /// Whether a link whose settings change reads again from the start (the new settings may match
     /// older data), keeping only its `epoch`. Otherwise it keeps its cursor.
@@ -115,6 +133,18 @@ macro_rules! readers {
             match connector {
                 $($id => <$r as Reader>::check(state, settings, secrets).await,)*
                 _ => Err(anyhow!("unknown connector")),
+            }
+        }
+
+        async fn streams_with(
+            connector: &str,
+            state: &AppState,
+            account: &Account,
+            secrets: &Map<String, Value>,
+        ) -> Result<Vec<Discovered>> {
+            match connector {
+                $($id => <$r as Reader>::streams(state, account, secrets).await,)*
+                _ => Ok(Vec::new()),
             }
         }
 
@@ -353,6 +383,23 @@ async fn owned(
         .ok_or(AppError::NotFound)
 }
 
+/// GET /api/v1/connectors/{id}/accounts/{account}/streams — what the account offers besides the
+/// manifest's streams (the calendars of a CalDAV account), asked of the service.
+pub async fn account_streams(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path((connector, id)): Path<(String, String)>,
+) -> Result<Json<Value>, AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    let acc = owned(&state, &uid, &connector, &id).await?;
+    let secrets = open_secrets(&state, &acc).map_err(bad)?;
+    let streams = streams_with(&connector, &state, &acc, &secrets)
+        .await
+        .map_err(bad)?;
+    Ok(Json(json!({ "streams": streams })))
+}
+
 /// POST /api/v1/connectors/{id}/accounts/{account}/sync — reads it now, in the background.
 pub async fn sync_account(
     State(state): State<AppState>,
@@ -373,9 +420,16 @@ pub async fn sync_account(
 
 /// What an event of this connector says in its `source` to name the account it came from: the
 /// connector's id is the key, the account's id the value.
-fn from_account(connector: &str, account: &str) -> impl Fn(&Value) -> bool {
+fn from_account(connector: &str, account: &str, link: Option<&str>) -> impl Fn(&Value) -> bool {
     let (connector, account) = (connector.to_string(), account.to_string());
-    move |s| s.get(&connector).and_then(Value::as_str) == Some(account.as_str())
+    let link = link.map(str::to_string);
+    move |s| {
+        s.get(&connector).and_then(Value::as_str) == Some(account.as_str())
+            // An event that names the link it came from (`feed`) goes with that link only.
+            && link.as_deref().is_none_or(|l| {
+                s.get("feed").and_then(Value::as_str).is_none_or(|f| f == l)
+            })
+    }
 }
 
 /// DELETE /api/v1/connectors/{id}/accounts/{account} — removes it and its links. What it brought
@@ -393,7 +447,7 @@ pub async fn remove_account(
     state.engine.forget(&connector, &id);
     let trashed = if q.trash() {
         state
-            .trash_sourced(&uid, None, from_account(&connector, &id))
+            .trash_sourced(&uid, None, from_account(&connector, &id, None))
             .await?
     } else {
         0
@@ -432,12 +486,23 @@ pub async fn add_link(
     let settings = clean_settings(&connector, b.get("settings").unwrap_or(&Value::Null))
         .map_err(AppError::BadRequest)?;
     check_link_with(&connector, &acc, &settings).map_err(bad)?;
-    if connector == "forge" && state.db.source_kind(&uid, &tile).await? == Some("calendar") {
-        return Err(Coded::new(
-            "tile.follows_calendar",
-            "this tile already follows a calendar: unlink it first",
-        )
-        .into());
+    // A tile follows either forges or calendars, not both.
+    match (connector.as_str(), state.db.source_kind(&uid, &tile).await?) {
+        ("forge", Some("calendar")) => {
+            return Err(Coded::new(
+                "tile.follows_calendar",
+                "this tile already follows a calendar: unlink it first",
+            )
+            .into())
+        }
+        ("calendar", Some("forge")) => {
+            return Err(Coded::new(
+                "tile.follows_forge",
+                "this tile already follows commits: unlink them first",
+            )
+            .into())
+        }
+        _ => {}
     }
     let link = state
         .db
@@ -536,7 +601,7 @@ pub async fn remove_link(
             .trash_sourced(
                 &uid,
                 Some(&link.tile_id),
-                from_account(&connector, &link.account_id),
+                from_account(&connector, &link.account_id, Some(&link.id)),
             )
             .await?
     } else {

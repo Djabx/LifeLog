@@ -1,43 +1,21 @@
 <script lang="ts">
-  import { lastError } from '../../lib/server-errors';
-  import { isTrashed, tileName } from '../../lib/account-names';
   import { t } from '../../lib/i18n/index.svelte';
-  import { app, toast } from '../../lib/state.svelte';
-  import { api } from '../../lib/sync/client';
-  import { go } from '../../lib/router.svelte';
-  import { calName, caldavName, type CaldavAccount, type RemoteCalendar } from '@connectors/calendar/app/caldav';
-  import CaldavAccountForm from '@connectors/calendar/app/CaldavAccountForm.svelte';
+  import { toast } from '../../lib/state.svelte';
   import LichessPanel from '@connectors/lichess/app/LichessPanel.svelte';
   import { readAccount } from '@connectors/lichess/app/account';
   import { sync } from '../../lib/sync/sync.svelte';
-  import { lookOf } from '../../lib/sources.svelte';
   import ImportedSources from './ImportedSources.svelte';
   import ConnectorAccounts from './ConnectorAccounts.svelte';
   import AccountForm from './AccountForm.svelte';
   import { accountConnectors, MANIFESTS } from '../../lib/connectors/manifest';
   import type { Key } from '../../lib/i18n/fr';
-  import SourceRow from './SourceRow.svelte';
-  import ReadEvery from './ReadEvery.svelte';
-  import CalendarTicks from './CalendarTicks.svelte';
-  import { fmtDateTime } from '../../lib/i18n/index.svelte';
 
   /**
    * The external accounts of the user (general settings): each is set once, with its token,
    * and can then feed several tiles. Each tile says which ones it uses.
    */
-  let calAccounts = $state<CaldavAccount[]>([]);
-  let feeds = $state<
-    {
-      id: string;
-      tile_id: string;
-      account_id: string | null;
-      name: string;
-      last_error: string | null;
-      last_sync_at?: string | null;
-    }[]
-  >([]);
   /** `conn:<id>`: a connector that is described by its manifest alone (Steam…). */
-  let adding = $state<'pick' | 'caldav' | 'lichess' | `conn:${string}` | null>(null);
+  let adding = $state<'pick' | 'lichess' | `conn:${string}` | null>(null);
   const connectors = accountConnectors();
   /** Changes when such an account was added, so the list is read again. */
   let connectorsStamp = $state(0);
@@ -46,54 +24,6 @@
   const server = $derived(sync.mode === 'server' && !!sync.user);
   /** Without a server, Lichess is read by this device: it shows once an account is set. */
   let soloLichess = $state(!!readAccount().username);
-
-  /** « Read on 10/12 at 08:30 », from the last reading of the links of an account. */
-  const readSub = (used: { last_sync_at?: string | null }[]) => {
-    const last = used.reduce<string>((m, l) => (l.last_sync_at && l.last_sync_at > m ? l.last_sync_at : m), '');
-    return !used.length
-      ? t('accounts.unused')
-      : last
-        ? t('accounts.lastRead', { when: fmtDateTime(last) })
-        : t('accounts.neverRead');
-  };
-
-  async function load() {
-    try {
-      const [a, f] = await Promise.all([
-        api<{ accounts: CaldavAccount[] }>('/api/v1/caldav-accounts'),
-        api<{ calendars: typeof feeds }>('/api/v1/calendars'),
-      ]);
-      calAccounts = a.accounts;
-      feeds = f.calendars;
-    } catch {
-      /* offline, or a server without CalDAV accounts */
-    }
-  }
-  $effect(() => {
-    if (server) void load();
-  });
-
-  function calCreated(a: CaldavAccount, calendars: RemoteCalendar[]) {
-    adding = null;
-    toast(t('accounts.addedCaldav', { name: calName(a), calendars: calendars.length }), { icon: '📆' });
-    void load();
-  }
-
-  /** The tiles an account feeds, each named once. */
-  const tilesOf = (used: { tile_id: string }[]) => [...new Set(used.map((l) => tileName(l.tile_id)))].join(', ');
-
-  /** Asks twice: remove the account, then what to do with the entries it brought. */
-  async function remove(path: string, msg: string, name: string) {
-    if (!confirm(msg)) return;
-    const trash = confirm(t('origin.trashAsk', { name }));
-    try {
-      await api(trash ? `${path}?entries=trash` : path, { method: 'DELETE' });
-      toast(t('accounts.removed'));
-      await load();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), {}, 6000);
-    }
-  }
 </script>
 
 <p class="small muted" style="margin-top:0">{server ? t('accounts.help') : t('accounts.helpSolo')}</p>
@@ -101,48 +31,9 @@
 {#if server}<p class="small muted" style="margin:0 0 8px">{t('accounts.live.help')}</p>{/if}
 {#if server}
   <ul class="list card accounts">
-    {#each calAccounts as a (a.id)}
-      {@const used = feeds.filter((f) => f.account_id === a.id)}
-      <SourceRow
-        lookKey={`caldav:${a.id}`}
-        icon={lookOf(`caldav:${a.id}`)?.icon || '📆'}
-        name={lookOf(`caldav:${a.id}`)?.label || calName(a)}
-        sub={readSub(used)}
-        feeds={used.map((f) => ({
-          id: f.tile_id,
-          name: `${tileName(f.tile_id)} · ${f.name}`,
-          error: lastError(f.last_error),
-        }))}
-        defaultName={calName(a)}
-        defaultIcon="📆"
-      >
-        {#snippet settings()}
-          <ReadEvery kind="calendar" />
-          <CalendarTicks account={a.id} {feeds} onchanged={load} />
-          {#each used.filter((f) => !isTrashed(f.tile_id)) as f (f.id)}
-            <button class="btn small" onclick={() => go(`t/${f.tile_id}/edit?fold=calendar`)}>
-              ✏️ {tileName(f.tile_id)}
-            </button>
-          {/each}
-          <button
-            class="btn small danger"
-            onclick={() =>
-              remove(
-                `/api/v1/caldav-accounts/${a.id}`,
-                used.length
-                  ? t('accounts.removeConfirmCaldavUsed', { name: calName(a), tiles: tilesOf(used) })
-                  : t('accounts.removeConfirmCaldav', { name: calName(a) }),
-                calName(a),
-              )}
-          >
-            {t('accounts.remove')}
-          </button>
-        {/snippet}
-      </SourceRow>
-    {/each}
     <ConnectorAccounts reload={connectorsStamp} bind:count={connectorCount} />
   </ul>
-  {#if !calAccounts.length && !connectorCount && !adding}
+  {#if !connectorCount && !adding}
     <p class="small muted">{t('forge.overview.none')}</p>
   {/if}
 {:else if soloLichess || adding === 'lichess'}
@@ -166,16 +57,9 @@
       oncancel={() => (adding = null)}
     />
   </div>
-{:else if adding === 'caldav'}
-  <div class="card add"><CaldavAccountForm oncreated={calCreated} oncancel={() => (adding = null)} /></div>
 {:else if adding === 'pick'}
   <div class="pick add" role="group" aria-label={t('accounts.pick')}>
     <p class="small muted" style="margin:0">{t('accounts.pick')}</p>
-    {#if server}
-      <button class="opt" onclick={() => (adding = 'caldav')}>
-        📆 <span><b>{t('accounts.kind.caldav')}</b><small>{t('accounts.kind.caldav.help')}</small></span>
-      </button>
-    {/if}
     {#if server}
       {#each connectors as m (m.id)}
         <button class="opt" onclick={() => (adding = `conn:${m.id}`)}>

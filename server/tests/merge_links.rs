@@ -40,9 +40,15 @@ impl World {
         v
     }
 
+    /// Links of a tile; "calendar_link" counts the calendar ones, "connector_link" the others.
     async fn ids(&self, table: &str, tile: &str) -> usize {
+        let (table, filter) = match table {
+            "calendar_link" => ("connector_link", "connector = 'calendar'"),
+            "connector_link" => ("connector_link", "connector <> 'calendar'"),
+            t => (t, "1 = 1"),
+        };
         sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT id FROM {table} WHERE user_id = $1 AND tile_id = $2"
+            "SELECT id FROM {table} WHERE user_id = $1 AND tile_id = $2 AND {filter}"
         )))
         .bind(&self.uid)
         .bind(tile)
@@ -69,13 +75,28 @@ impl World {
             .unwrap();
     }
 
+    /// A calendar link that follows the calendar named `hint` of a CalDAV account.
     async fn feed(&self, tile: &str, hint: &str) {
-        sqlx::query("INSERT INTO calendar_feed (id, user_id, tile_id, kind, name, hint, secret, created_at) VALUES ($1, $2, $3, 'link', 'Cal', $4, 's', 'now')")
-            .bind(uuid::Uuid::now_v7().to_string())
-            .bind(&self.uid)
-            .bind(tile)
-            .bind(hint)
-            .execute(&self.state.db.pool)
+        let db = &self.state.db;
+        let known = sqlx::query(
+            "SELECT id FROM connector_account WHERE user_id = $1 AND connector = 'calendar'",
+        )
+        .bind(&self.uid)
+        .fetch_optional(&db.pool)
+        .await
+        .unwrap();
+        let account = match known {
+            Some(r) => sqlx::Row::get::<String, _>(&r, "id"),
+            None => {
+                db.insert_connector_account(&self.uid, "calendar", "Cal", &Map::new(), None)
+                    .await
+                    .unwrap()
+                    .id
+            }
+        };
+        let mut settings = Map::new();
+        settings.insert("calendar".into(), json!(hint));
+        db.insert_connector_link(&self.uid, &account, "calendar", tile, &settings)
             .await
             .unwrap();
     }
@@ -135,8 +156,8 @@ async fn forges_and_calendars_move_but_a_tile_never_follows_both() {
         assert_eq!(r["skipped"], json!(1));
         assert_eq!(w.ids("connector_link", "keep").await, 1);
         // The calendar stays with the trashed tile.
-        assert_eq!(w.ids("calendar_feed", "b").await, 1);
-        assert_eq!(w.ids("calendar_feed", "keep").await, 0);
+        assert_eq!(w.ids("calendar_link", "b").await, 1);
+        assert_eq!(w.ids("calendar_link", "keep").await, 0);
     }
 }
 
@@ -152,7 +173,7 @@ async fn calendars_move_and_the_same_calendar_is_not_doubled() {
             (r["moved"].clone(), r["duplicates"].clone()),
             (json!(1), json!(1))
         );
-        assert_eq!(w.ids("calendar_feed", "keep").await, 2);
+        assert_eq!(w.ids("calendar_link", "keep").await, 2);
     }
 }
 
@@ -203,7 +224,7 @@ async fn unmerging_puts_the_moved_links_back() {
             .await;
         assert_eq!((s.as_u16(), v["back"].clone()), (200u16, json!(2)));
         assert_eq!(w.ids("connector_link", "a").await, 1);
-        assert_eq!(w.ids("calendar_feed", "b").await, 1);
+        assert_eq!(w.ids("calendar_link", "b").await, 1);
         assert_eq!(w.ids("connector_link", "keep").await, 0);
         // Again: nothing is on the kept tile any more.
         let (_, v, _) =
@@ -255,11 +276,11 @@ async fn unmerging_does_not_send_a_link_to_a_tile_that_is_not_the_users() {
             "POST",
             "/api/v1/tiles/unmerge-links",
             Some(json!({ "target": "keep", "moves": [
-                { "table": "calendar_feed", "col": "tile_id", "id": "x", "from": "someone-elses" }
+                { "table": "calendar_feed_gone", "col": "tile_id", "id": "x", "from": "someone-elses" }
             ]})),
             None,
         )
         .await;
     assert_eq!(v["back"], json!(0));
-    assert_eq!(w.ids("calendar_feed", "keep").await, 1);
+    assert_eq!(w.ids("calendar_link", "keep").await, 1);
 }

@@ -77,6 +77,8 @@ export interface FormField {
   placeholder?: string;
   /** Monospace text (addresses, tokens). */
   mono?: boolean;
+  /** Kept with the values (it says which stream a link feeds) but never shown. */
+  hidden?: boolean;
   /** Under the field. */
   help?: string;
   /** Instead of `help` when a secret is already kept by the server (leave empty to keep it). */
@@ -163,6 +165,8 @@ export interface Manifest {
   stats?: string;
   /** Shown as a source button in a tile's form when the tile holds entries from it. */
   tile_button?: boolean;
+  /** The streams of an account are asked of the service (the calendars of a CalDAV account), not listed in `streams`. */
+  discover?: boolean;
   /** What the source reads, one stream per kind of entries, with the tile made for it (see `lib/connectors/streams.ts`). */
   streams?: Stream[];
   /** The tag given to the tiles holding this source's entries (null: none). */

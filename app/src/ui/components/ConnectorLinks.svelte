@@ -21,6 +21,11 @@
     name: string;
     links: Link[];
   }
+  interface Discovered {
+    key: string;
+    name: string;
+    settings: Record<string, string>;
+  }
   interface Link {
     id: string;
     tile_id: string;
@@ -75,6 +80,23 @@
   /** The stream this tile will hold (a connector with several: the user picks one; it fixes some of the settings). */
   let streamKey = $state(m.streams?.[0]?.key ?? '');
   const stream = $derived(m.streams?.find((s) => s.key === streamKey));
+  /** For a connector that asks the service for its streams (the calendars of an account): those of the account picked. */
+  let found = $state<Discovered[]>([]);
+  let foundKey = $state('');
+  $effect(() => {
+    found = [];
+    foundKey = '';
+    if (!m.discover || !adding || !accountId) return;
+    const id = accountId;
+    void api<{ streams: Discovered[] }>(`/api/v1/connectors/${connector}/accounts/${id}/streams`)
+      .then((r) => {
+        if (id !== accountId) return;
+        found = r.streams;
+        foundKey = r.streams[0]?.key ?? '';
+      })
+      .catch((e) => (error = e instanceof Error ? e.message : String(e)));
+  });
+  const chosen = $derived(found.find((d) => d.key === foundKey));
   /** What is left to choose once the stream is: the settings it fixes are not asked again. */
   const rest = $derived<Form>({
     ...settings,
@@ -93,7 +115,7 @@
         json: {
           account_id: accountId,
           tile_id: tile.id,
-          settings: submitBody(settings, { ...values, ...stream?.settings }),
+          settings: submitBody(settings, { ...values, ...stream?.settings, ...chosen?.settings }),
         },
       });
       toast(t('connector.linked'), { icon: m.icon });
@@ -170,7 +192,7 @@
       <div class="link">
         <div class="head">
           <span aria-hidden="true">{m.icon}</span>
-          <b>{l.account}</b>
+          <b>{l.settings.name || l.account}</b>
           <span class="small muted">{summary(l)}</span>
         </div>
         {#if editing === l.id}
@@ -209,6 +231,15 @@
             {/each}
           </div>
         {/if}
+        {#if found.length > 1}
+          <div class="segmented" role="group" aria-label={t('connector.stream')}>
+            {#each found as d (d.key)}
+              <button type="button" aria-pressed={foundKey === d.key} onclick={() => (foundKey = d.key)}>
+                {d.name}
+              </button>
+            {/each}
+          </div>
+        {/if}
         {#if (m.streams?.length ?? 0) > 1}
           <div class="segmented" role="group" aria-label={t('connector.stream')}>
             {#each m.streams! as st (st.key)}
@@ -221,7 +252,12 @@
         {/if}
         <ConnectorForm form={rest} bind:values />
         <div class="row">
-          <button type="button" class="btn small primary" disabled={busy || !accountId} onclick={add}>
+          <button
+            type="button"
+            class="btn small primary"
+            disabled={busy || !accountId || (!!m.discover && !chosen)}
+            onclick={add}
+          >
             {t('connector.link')}
           </button>
           <button type="button" class="btn small" onclick={() => (adding = false)}>{t('common.cancel')}</button>

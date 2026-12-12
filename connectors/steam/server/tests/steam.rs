@@ -205,7 +205,7 @@ async fn the_account_is_checked_with_steam_and_its_key_stays_sealed() {
         .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     let (s, _, _) = c
-        .req("GET", "/api/v1/connectors/calendar/accounts", None, None)
+        .req("GET", "/api/v1/connectors/strava/accounts", None, None)
         .await;
     assert_eq!(
         s,
