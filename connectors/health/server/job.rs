@@ -220,7 +220,7 @@ fn tracker_rows(
         ("sort_order", json!(order)),
         ("archived_at", Value::Null),
         ("achievements", Value::Null),
-        ("tile", Value::Null),
+        ("size", Value::Null),
         ("show_next", Value::Null),
         ("span", if span { json!(1) } else { Value::Null }),
         ("display", Value::Null),

@@ -126,7 +126,7 @@ describe('tracker form', () => {
       goal_count: 5,
       goal_period: 'day',
       achievements: 0,
-      tile: null,
+      size: null,
       grp: 'Sport',
       pinned: 1,
     });

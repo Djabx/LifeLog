@@ -568,7 +568,7 @@ describe('Store', () => {
     });
     expect(a.getTracker(t.id)!.achievements).toBe(1);
     // The tile size arrives the same way on an old database.
-    expect(a.getTracker(t.id)!.tile).toBeNull();
+    expect(a.getTracker(t.id)!.size).toBeNull();
   });
 
   it('enregistre et synchronise la taille de la tuile, et ignore une valeur inconnue', async () => {
@@ -583,17 +583,17 @@ describe('Store', () => {
       goal_count: null,
       goal_period: null,
     };
-    const t = a.saveTracker({ ...input, tile: 'small' });
+    const t = a.saveTracker({ ...input, size: 'small' });
     const b = await newStore();
     b.merge(a.snapshot());
-    expect(b.getTracker(t.id)!.tile).toBe('small');
+    expect(b.getTracker(t.id)!.size).toBe('small');
     a.saveTracker({ ...input, id: t.id });
-    expect(a.getTracker(t.id)!.tile).toBe('small');
+    expect(a.getTracker(t.id)!.size).toBe('small');
     const snap = a.snapshot();
-    snap.tracker[0].tile = 'géante';
+    snap.tracker[0].size = 'géante';
     snap.tracker[0].updated_at = 'z' + snap.tracker[0].updated_at;
     b.merge(snap);
-    expect(b.getTracker(t.id)!.tile).toBeNull();
+    expect(b.getTracker(t.id)!.size).toBeNull();
   });
 
   it('enregistre et synchronise le compte à rebours du prochain prévu', async () => {

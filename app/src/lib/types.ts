@@ -29,7 +29,7 @@ export interface Tracker extends SyncMeta {
   /** Trophies: null = by tracker type, 0 = no, 1 = yes. */
   achievements?: number | null;
   /** Tile size: null = automatic (by type). */
-  tile?: TileSize | null;
+  size?: TileSize | null;
   /** Show the next planned event big on the tile (a countdown), rather than the past. */
   show_next?: number | null;
   /** Tracks periods, with a start and an end (sleep, fasting): 1. Instant events otherwise. */
@@ -113,7 +113,7 @@ export type TrackerInput = Pick<
   | 'goal_count'
   | 'goal_period'
   | 'achievements'
-  | 'tile'
+  | 'size'
   | 'show_next'
   | 'span'
   | 'display'

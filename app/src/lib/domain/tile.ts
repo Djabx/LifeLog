@@ -12,8 +12,8 @@ export const TALLY_MAX = 15;
  * time, spans and the last measure (with its curve), tall for a small goal
  * (the sticks), normal otherwise.
  */
-export function tileSize(tracker: Pick<Tracker, 'tile' | 'goal_count' | 'span'>, display: Display): TileSize {
-  if (tracker.tile && TILE_SIZES.includes(tracker.tile)) return tracker.tile;
+export function tileSize(tracker: Pick<Tracker, 'size' | 'goal_count' | 'span'>, display: Display): TileSize {
+  if (tracker.size && TILE_SIZES.includes(tracker.size)) return tracker.size;
   if (display.kind === 'since' || display.kind === 'span') return 'wide';
   if (display.kind === 'measure' && display.agg !== 'sum') return 'wide';
   if (
