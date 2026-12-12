@@ -1457,9 +1457,10 @@ export function readJsonExport(data: unknown): ChangeSet {
   if (!d || d.format !== 'lifelog') throw new Error("Ce fichier n'est pas un export LifeLog.");
   if ((d.schema_version ?? 0) > SCHEMA_VERSION)
     throw new Error("Ce fichier vient d'une version plus récente de LifeLog.");
-  // Files of version 1 say tracker where we say tile, and keep the tile size under `tile`.
-  const old = (d.schema_version ?? 0) < 2;
+  // Files of version 1 say tracker where we say tile, and keep the tile size under `tile`. Builds
+  // made while the rename was under way wrote `tiles` but still said version 1: the keys decide.
   const legacy = d as { trackers?: Row[]; tracker_fields?: Row[] };
+  const old = (d.schema_version ?? 0) < 2 && !d.tiles && !!legacy.trackers;
   const upgrade = (rows: Row[], size = false): Row[] =>
     !old
       ? rows

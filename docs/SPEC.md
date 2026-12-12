@@ -267,7 +267,7 @@ The server's SQLite backend uses the same schema (`REAL` and `INTEGER` instead o
 - The tables that carry the data are `meta`, `tile`, `tile_field` and `event`. They are what an import reads.
 - A **readable layer** sits next to them, for SQL and third-party tools: `tile_tag` (one row per tag), `event_measure` (one row per value, with its field and unit), `attachment` (the rows, not the files: those are in the `.zip` archive), `source_look`, and the view `v_event` (tile name, local time, duration of a period). It is built by a single SQL file, `exports/derived.sql`, which the app and the server both run, and it is ignored on import. Nothing in the trash goes into it.
 - It opens with `sqlite3`, DB Browser, Datasette, Python, etc.
-- `meta.schema_version` lets an old file be migrated on import.
+- `meta.schema_version` lets an old file be migrated on import. Version 1 files (counters were called trackers: `trackers`, `tracker_id`, the tile size under `tile`) still import. In JSON the keys decide, not the version: some builds made during the rename wrote `tiles` while still saying version 1.
 - **Partial export**: the app can export only chosen tiles (Organize > Export). The file is built from their live rows and files only: no trash, no deletion markers, no source names.
 - **Adding a format**: an entry in `EXPORT_FORMATS` (app, `lib/io/export.ts`) and a variant of `Format` (server, `export.rs`).
 
@@ -276,7 +276,7 @@ The server's SQLite backend uses the same schema (`REAL` and `INTEGER` instead o
 ```json
 {
   "format": "lifelog",
-  "schema_version": 1,
+  "schema_version": 2,
   "exported_at": "2026-11-25T07:40:00.000Z",
   "tiles": [ { "id": "…", "name": "Cigarette", "…": "…" } ],
   "events":   [ { "id": "…", "tile_id": "…", "occurred_at": "…", "…": "…" } ]
