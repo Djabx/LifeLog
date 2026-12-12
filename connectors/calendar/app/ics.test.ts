@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calendarEventId, calendarItems, parseIcs, readSource } from './ics';
+import { importCalendar } from './import';
 import { Store } from '@app/lib/db/store';
 import { memorySql } from '@app/test/sqlite';
 
@@ -84,9 +85,9 @@ describe('ics', () => {
     });
     const now = Date.parse('2026-11-28T12:00:00Z');
     const items = async (text: string) => calendarItems(t.id, parseIcs(text, 'UTC'), { now });
-    const first = s.importCalendar(t.id, 'Nos spectacles', await items(SAMPLE), now);
+    const first = importCalendar(s, t.id, 'Nos spectacles', await items(SAMPLE), now);
     expect(first).toEqual({ added: 2, updated: 0, removed: 0, upcoming: 1, past: 1 });
-    expect(s.importCalendar(t.id, 'Nos spectacles', await items(SAMPLE), now)).toMatchObject({ added: 0, updated: 0 });
+    expect(importCalendar(s, t.id, 'Nos spectacles', await items(SAMPLE), now)).toMatchObject({ added: 0, updated: 0 });
 
     const [lion] = s.listEvents(t.id).filter((e) => e.note?.startsWith('Le Roi Lion'));
     expect(readSource(lion.source)).toEqual({
@@ -102,14 +103,14 @@ describe('ics', () => {
 
     // Le Roi Lion moves, Muse is renamed.
     const moved = SAMPLE.replace('20261212T200000', '20261213T200000').replace('SUMMARY:Muse', 'SUMMARY:Muse (live)');
-    expect(s.importCalendar(t.id, 'Nos spectacles', await items(moved), now)).toMatchObject({ added: 0, updated: 2 });
+    expect(importCalendar(s, t.id, 'Nos spectacles', await items(moved), now)).toMatchObject({ added: 0, updated: 2 });
     expect(s.getEvent(lion.id)!.occurred_at).toBe('2026-12-13T19:00:00.000Z');
     expect(s.getEvent(muse.id)).toMatchObject({ note: 'Génial', measures: { f: 9 } });
 
     // Cancelled: to the trash, and it stays there.
     const cancelled = moved.replace('SUMMARY:Le Roi Lion', 'SUMMARY:Le Roi Lion\r\nSTATUS:CANCELLED');
-    expect(s.importCalendar(t.id, 'Nos spectacles', await items(cancelled), now).removed).toBe(1);
-    expect(s.importCalendar(t.id, 'Nos spectacles', await items(moved), now)).toMatchObject({ added: 0, updated: 0 });
+    expect(importCalendar(s, t.id, 'Nos spectacles', await items(cancelled), now).removed).toBe(1);
+    expect(importCalendar(s, t.id, 'Nos spectacles', await items(moved), now)).toMatchObject({ added: 0, updated: 0 });
     expect(s.getEvent(lion.id)!.deleted_at).not.toBeNull();
   });
 

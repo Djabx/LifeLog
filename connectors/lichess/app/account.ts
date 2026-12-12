@@ -72,7 +72,7 @@ export interface Backend {
   saveTile(input: TileInput & { id?: string }, fields: FieldInput[]): Promise<{ id: string }>;
   importLichess(
     tileId: string,
-    items: Parameters<import('@app/lib/db/store').Store['importLichess']>[1],
+    items: Parameters<typeof import('./import').importLichess>[2],
   ): Promise<{ added: number; unchanged: number; skipped: number }>;
 }
 

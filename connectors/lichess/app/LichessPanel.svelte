@@ -31,7 +31,8 @@
     getTile: (id) => db.call('getTile', id),
     listFields: (id) => db.call('listFields', id),
     saveTile: (input, fields) => db.write('saveTile', input, fields),
-    importLichess: (id, items) => db.write('importLichess', id, items),
+    importLichess: async (id, items) =>
+      (await db.write('importFrom', 'lichess', id, items)) as { added: number; unchanged: number; skipped: number },
   };
 
   function save() {

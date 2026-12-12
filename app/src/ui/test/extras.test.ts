@@ -87,7 +87,7 @@ describe('entry dialog for periods', () => {
     const user = userEvent.setup();
     const m = await detail((api) => {
       const t = api.saveTile({ ...base, name: 'Shows', span: null }, []);
-      api.importCalendar(t.id, 'Gigs', [
+      api.importFrom('calendar', t.id, 'Gigs', [
         {
           id: '0190a0c0-0000-7000-8000-000000000001',
           uid: 'u1',

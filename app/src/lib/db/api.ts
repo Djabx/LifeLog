@@ -4,9 +4,7 @@ import { MemoryBlobs, type BlobStore } from './blobs';
 import { Store, readJsonExport, readSqliteExport } from './store';
 import { toCsv } from '../io/csv';
 import type { ChangeSet, EventInput, FieldInput, TileInput } from '../types';
-import type { HealthItem } from '@connectors/health/app/plan';
 import type { TraceItem } from '../io/trace-import';
-import type { CalendarItem } from '@connectors/calendar/app/ics';
 import type { DemoTile } from '../demo';
 import type { MergeSource, MergeUndo } from '../domain/merge';
 
@@ -87,10 +85,8 @@ export function createApi(
     linkedEvents: (id: string) => store.linkedEvents(id),
     linkCandidates: (id: string) => store.linkCandidates(id),
     loadDemo: (demo: DemoTile[]) => store.loadDemo(demo),
-    importCalendar: (tileId: string, cal: string, items: CalendarItem[]) => store.importCalendar(tileId, cal, items),
+    importFrom: (connector: string, ...args: unknown[]) => store.importFrom(connector, ...args),
     importTraces: (tileId: string, items: TraceItem[], dryRun?: boolean) => store.importTraces(tileId, items, dryRun),
-    importLichess: (tileId: string, items: Parameters<Store['importLichess']>[1]) => store.importLichess(tileId, items),
-    importHealth: (tileId: string, items: HealthItem[], dryRun?: boolean) => store.importHealth(tileId, items, dryRun),
     listDeletedEvents: () => store.listDeletedEvents(),
     restoreEvent: (id: string) => store.restoreEvent(id),
     purgeEvent: (id: string) => erasing(() => store.purgeEvent(id)),

@@ -3,7 +3,7 @@
   import { fmtDate, fmtDateTime, t } from '@app/lib/i18n/index.svelte';
   import { MANIFESTS, formDefaults } from '@app/lib/connectors/manifest';
   import ConnectorForm from '@app/ui/components/ConnectorForm.svelte';
-  import { calendarItems, parseIcs, type Calendar } from './ics';
+  import { calendarItems, parseIcs, type Calendar, type CalendarImportSummary } from './ics';
   import { toast } from '@app/lib/state.svelte';
   import type { Tile } from '@app/lib/types';
 
@@ -89,7 +89,7 @@
     run(async () => {
       if (!file) return;
       const items = await calendarItems(tile.id, file.cal, { includePast, titleFilter: filter });
-      const s = await db.write('importCalendar', tile.id, file.name, items);
+      const s = (await db.write('importFrom', 'calendar', tile.id, file.name, items)) as CalendarImportSummary;
       toast(t('calendar.imported', { added: s.added, updated: s.updated, removed: s.removed }), { icon: '📆' });
       onlinked?.();
       file = null;

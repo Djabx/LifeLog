@@ -75,7 +75,7 @@ describe('tile page', () => {
     await open((api) => {
       const t = api.saveTile({ ...base }, []);
       api.saveEvent({ tile_id: t.id, occurred_at: ago(HOUR), note: 'typed' });
-      api.importHealth(t.id, [
+      api.importFrom('health', t.id, [
         {
           id: 'e1',
           key: 'bp',
