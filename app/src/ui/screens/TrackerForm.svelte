@@ -70,7 +70,7 @@
   let trophies = $state<number | null>(existing?.achievements ?? tpl?.achievements ?? null);
   const trophiesOn = $derived(achievementsEnabled({ achievements: trophies, polarity }));
   /** Tile size: null = automatic. */
-  let tile = $state<TileSize | null>(existing?.tile ?? null);
+  let size = $state<TileSize | null>(existing?.size ?? null);
 
   // svelte-ignore state_referenced_locally
   let hideLog = $state(existing?.hide_log === 1);
@@ -97,7 +97,7 @@
     goal_period: goalKind ? goalPeriod : null,
     span: span ? 1 : null,
     achievements: trophies,
-    tile,
+    size,
     display: formatDisplay(display),
     hide_log: hideLog ? 1 : null,
   });
@@ -120,7 +120,7 @@
   const preview = $derived(viewOf(draft, clock.now, draftFields, undefined, entries.events));
   /** The choice, while it still makes sense (a removed goal or measure falls back to Auto). */
   const chosen = $derived(display && formatDisplay(preview.display) === formatDisplay(display) ? display : null);
-  const autoTile = $derived(tileSize({ ...draft, tile: null }, preview.display));
+  const autoTile = $derived(tileSize({ ...draft, size: null }, preview.display));
 
   // ---------- folds: one open at a time, each closed one sums up its settings ----------
   /** `?fold=goal`: the setting a greyed-out display choice of the tile needs (see DisplayPicker); `?fold=webhook` from the outgoing webhooks overview, `?fold=forges` from the forge accounts one. */
@@ -154,7 +154,7 @@
       what: chosen
         ? displayLabel(chosen, preview)
         : t('form.sum.auto', { what: displayLabel(preview.display, preview).toLocaleLowerCase() }),
-      size: t(`form.tile.${tile ?? 'auto'}`).toLocaleLowerCase(),
+      size: t(`form.tile.${size ?? 'auto'}`).toLocaleLowerCase(),
     }),
   );
 
@@ -285,7 +285,7 @@
           goal_count: draft.goal_count,
           span: draft.span,
           achievements: trophies,
-          tile,
+          size,
           show_next: draft.show_next,
           display: formatDisplay(chosen),
           manual: manual ? null : 0,
@@ -371,9 +371,9 @@
 
   {#key template}
     <form onsubmit={save}>
-      <div class="preview {autoTile}" class:fixed={tile} inert aria-hidden="true">
+      <div class="preview {autoTile}" class:fixed={size} inert aria-hidden="true">
         <span class="label">{t('form.preview')}</span>
-        <div class="tile {tile ?? autoTile}"><TrackerCard view={preview} now={clock.now} onlog={() => {}} /></div>
+        <div class="tile {size ?? autoTile}"><TrackerCard view={preview} now={clock.now} onlog={() => {}} /></div>
       </div>
 
       <div class="folds">
@@ -542,7 +542,7 @@
             <span>{t('display.size')}</span>
             <div class="sizes">
               {#each [null, ...TILE_SIZES] as sz (sz ?? 'auto')}
-                <button type="button" class="size" aria-pressed={tile === sz} onclick={() => (tile = sz)}>
+                <button type="button" class="size" aria-pressed={size === sz} onclick={() => (size = sz)}>
                   <span class="mini" aria-hidden="true">
                     {#each { length: 12 } as _, i (i)}<b class:x={MINI[sz ?? autoTile].includes(i)}></b>{/each}
                   </span>
@@ -551,7 +551,7 @@
               {/each}
             </div>
             <span class="small muted">
-              {tile ? t('form.tile.help') : t('form.tile.autoHelp', { size: t(`form.tile.${autoTile}`).toLowerCase() })}
+              {size ? t('form.tile.help') : t('form.tile.autoHelp', { size: t(`form.tile.${autoTile}`).toLowerCase() })}
             </span>
           </div>
           <label class="toggle pin">

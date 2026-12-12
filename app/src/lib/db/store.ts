@@ -249,7 +249,7 @@ export class Store {
       sort_order: existing?.sort_order ?? this.nextSortOrder(),
       archived_at: existing?.archived_at ?? null,
       achievements: input.achievements === undefined ? (existing?.achievements ?? null) : input.achievements,
-      tile: input.tile === undefined ? (existing?.tile ?? null) : input.tile,
+      size: input.size === undefined ? (existing?.size ?? null) : input.size,
       show_next: input.show_next === undefined ? (existing?.show_next ?? null) : input.show_next ? 1 : null,
       span: input.span === undefined ? (existing?.span ?? null) : input.span ? 1 : null,
       display: input.display === undefined ? (existing?.display ?? null) : validDisplay(input.display),
@@ -1691,8 +1691,8 @@ function sanitize(table: SyncTable, raw: Row): Row | null {
   if (table === 'tracker' && row.sort_order === null) row.sort_order = 0;
   if (table === 'tracker' && row.achievements !== null && row.achievements !== 0 && row.achievements !== 1)
     row.achievements = null;
-  if (table === 'tracker' && row.tile !== null && !(TILE_SIZES as readonly unknown[]).includes(row.tile))
-    row.tile = null;
+  if (table === 'tracker' && row.size !== null && !(TILE_SIZES as readonly unknown[]).includes(row.size))
+    row.size = null;
   if (table === 'tracker' && row.span !== null && row.span !== 0 && row.span !== 1) row.span = null;
   if (
     table === 'event' &&

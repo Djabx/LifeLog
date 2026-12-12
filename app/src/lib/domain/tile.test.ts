@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tileSize } from './tile';
 
-const base = { tile: null, goal_count: null, span: null };
+const base = { size: null, goal_count: null, span: null };
 
 describe('tileSize', () => {
   it('choisit automatiquement selon ce que la tuile affiche', () => {
@@ -15,7 +15,7 @@ describe('tileSize', () => {
     expect(tileSize(base, { kind: 'next' })).toBe('normal');
   });
   it('respecte le choix de l’utilisateur', () => {
-    expect(tileSize({ ...base, tile: 'small' }, { kind: 'measure' })).toBe('small');
-    expect(tileSize({ ...base, tile: 'normal' }, { kind: 'since' })).toBe('normal');
+    expect(tileSize({ ...base, size: 'small' }, { kind: 'measure' })).toBe('small');
+    expect(tileSize({ ...base, size: 'normal' }, { kind: 'since' })).toBe('normal');
   });
 });

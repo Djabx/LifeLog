@@ -19,7 +19,7 @@ export const COLUMNS: Record<SyncTable, readonly string[]> = {
     'sort_order',
     'archived_at',
     'achievements',
-    'tile',
+    'size',
     'show_next',
     'span',
     'display',
@@ -83,7 +83,7 @@ CREATE TABLE IF NOT EXISTS tracker (
   -- Trophies: NULL = by tracker type, 0 = no, 1 = yes.
   achievements INTEGER,
   -- Tile size: NULL = automatic, otherwise small, normal, wide or tall.
-  tile         TEXT,
+  size         TEXT,
   -- Highlight the next planned event (countdown): NULL or 0 = no, 1 = yes.
   show_next    INTEGER,
   -- Span tracker, with a start and an end (sleep, fasting): NULL or 0 = no, 1 = yes.
@@ -144,7 +144,7 @@ CREATE INDEX IF NOT EXISTS event_by_updated ON event(updated_at);
 /** Columns added after the schema was created: added to existing databases. */
 export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[] = [
   { table: 'tracker', column: 'achievements', type: 'INTEGER' },
-  { table: 'tracker', column: 'tile', type: 'TEXT' },
+  { table: 'tracker', column: 'size', type: 'TEXT' },
   { table: 'tracker', column: 'show_next', type: 'INTEGER' },
   { table: 'tracker', column: 'span', type: 'INTEGER' },
   { table: 'event', column: 'ended_at', type: 'TEXT' },

@@ -63,7 +63,7 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
             ("sort_order", Real),
             ("archived_at", OptText),
             ("achievements", OptInt),
-            ("tile", OptText),
+            ("size", OptText),
             ("show_next", OptInt),
             ("span", OptInt),
             ("display", OptText),

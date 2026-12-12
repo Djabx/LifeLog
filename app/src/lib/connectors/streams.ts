@@ -43,7 +43,7 @@ export async function makeTracker(stream: Stream, db: Maker): Promise<{ id: stri
     goal_count: null,
     goal_period: null,
     achievements: null,
-    tile: null,
+    size: null,
     show_next: null,
     span: null,
     display: null,

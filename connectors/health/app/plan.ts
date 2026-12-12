@@ -72,7 +72,7 @@ export function newTracker(
     goal_count: null,
     goal_period: null,
     achievements: null,
-    tile: null,
+    size: null,
     show_next: null,
     span: span ? 1 : null,
     display: null,

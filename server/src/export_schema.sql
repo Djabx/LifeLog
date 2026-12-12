@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS tracker (
   archived_at  TEXT,
   achievements INTEGER,
   -- Taille de la tuile : NULL = automatique, sinon small, normal, wide ou tall.
-  tile         TEXT,
+  size         TEXT,
   -- Mettre en avant le prochain événement prévu (compte à rebours) : NULL ou 0 = non, 1 = oui.
   show_next    INTEGER,
   -- Compteur de périodes, avec un début et une fin (sommeil, jeûne) : NULL ou 0 = non, 1 = oui.
