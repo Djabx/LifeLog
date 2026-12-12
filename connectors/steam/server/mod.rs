@@ -13,7 +13,7 @@
 //! game and the achievement or the moment), and entries in the trash or erased for good stay out.
 
 use crate::accounts::{Account, Checked, Link, Reader};
-use crate::connector::{self, entry_row, Entry, NewEntry};
+use crate::connector::{self, event_row, EventInput, NewEvent};
 use crate::error::coded;
 use crate::AppState;
 use anyhow::Result;
@@ -216,7 +216,7 @@ async fn write(
     state: &AppState,
     account: &Account,
     link: &Link,
-    entries: Vec<NewEntry>,
+    entries: Vec<NewEvent>,
 ) -> Result<(u32, u32)> {
     // The first pass brings the past (a big library takes several rounds): only what comes after
     // it calls the tile's webhooks.
@@ -263,10 +263,10 @@ async fn read_playtime(
         let uid = format!("{}:{}:{}", g.appid, g.last_played, g.minutes);
         let id = event_id(&link.tile_id, "playtime", &uid);
         let source = json!({ "steam": "playtime", "uid": uid, "game": g.name });
-        entries.push(NewEntry {
-            row: entry_row(
+        entries.push(NewEvent {
+            row: event_row(
                 state,
-                &Entry {
+                &EventInput {
                     tile: &link.tile_id,
                     id: &id,
                     at_ms: at,
@@ -366,10 +366,10 @@ async fn read_achievements(
                     let id = event_id(&link.tile_id, "achievement", &uid);
                     let title = a["name"].as_str().unwrap_or(api);
                     let source = json!({ "steam": "achievement", "uid": uid, "game": g.name });
-                    entries.push(NewEntry {
-                        row: entry_row(
+                    entries.push(NewEvent {
+                        row: event_row(
                             state,
-                            &Entry {
+                            &EventInput {
                                 tile: &link.tile_id,
                                 id: &id,
                                 at_ms: at * 1000,

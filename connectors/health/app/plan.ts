@@ -5,7 +5,7 @@
 import { nameUuid } from '@app/lib/db/ids';
 import type { FieldInput, TileField, TileInput } from '@app/lib/types';
 import { defaultAggregation, iconOf, kindOfKey, slotsOf, type Aggregation } from './catalog';
-import type { HealthEntry } from './collect';
+import type { HealthEvent } from './collect';
 
 /** What is remembered for a type between two imports (meta `health.rules`). */
 export interface Rule {
@@ -109,7 +109,7 @@ export interface HealthItem {
 export async function healthItems(
   tileId: string,
   key: string,
-  entries: HealthEntry[],
+  entries: HealthEvent[],
   fields: Record<string, string | null>,
   span: boolean,
 ): Promise<HealthItem[]> {

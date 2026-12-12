@@ -13,7 +13,7 @@
 
 pub mod routes;
 
-use crate::connector::{self, Live, NewEntry};
+use crate::connector::{self, Live, NewEvent};
 use crate::db::{now, Db, Row};
 use crate::error::{coded, Coded};
 use crate::iso;
@@ -223,7 +223,7 @@ fn note_of(i: &Item, lang: &str) -> String {
     parts.join(" · ")
 }
 
-fn entry_row(
+fn event_row(
     state: &AppState,
     acc: &Account,
     tile: &str,
@@ -436,9 +436,9 @@ async fn add(
     let now_s = iso(Utc::now());
     let entries = items
         .iter()
-        .map(|i| NewEntry {
+        .map(|i| NewEvent {
             id: event_id(tile, i.kind, &i.uid),
-            row: entry_row(state, acc, tile, &fields, i, &now_s),
+            row: event_row(state, acc, tile, &fields, i, &now_s),
         })
         .collect();
     connector::append(state, &acc.user_id, tile, entries, notify).await

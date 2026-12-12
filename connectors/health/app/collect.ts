@@ -47,7 +47,7 @@ export class Scanner {
 }
 
 /** One entry before it reaches a tile. `values` are keyed by slot id. */
-export interface HealthEntry {
+export interface HealthEvent {
   /** Stable text identifying the sample (the id is derived from it). */
   uid: string;
   start: string;
@@ -66,7 +66,7 @@ export interface Filter {
 }
 
 export interface Collected {
-  entries: HealthEntry[];
+  entries: HealthEvent[];
   /** Samples left out (double recorded sleep, incomplete blood pressure…). */
   ignored: number;
 }
@@ -125,7 +125,7 @@ export class Collector {
   }
 
   private workoutEntries(key: string): Collected {
-    const entries = (this.workouts.get(key) ?? []).map<HealthEntry>((w) => {
+    const entries = (this.workouts.get(key) ?? []).map<HealthEvent>((w) => {
       const values: Record<string, number> = {};
       if (w.distanceKm !== null) values.distance = round(w.distanceKm);
       if (w.durationMin !== null) values.duration = round(w.durationMin);
@@ -154,7 +154,7 @@ export class Collector {
       else e.dia = v;
       by.set(id, e);
     }
-    const entries: HealthEntry[] = [];
+    const entries: HealthEvent[] = [];
     let ignored = 0;
     for (const e of by.values()) {
       if (e.sys === undefined || e.dia === undefined) ignored++;
@@ -172,7 +172,7 @@ export class Collector {
   }
 
   private categories(key: string): Collected {
-    const entries = (this.records.get(key) ?? []).map<HealthEntry>((r) => ({
+    const entries = (this.records.get(key) ?? []).map<HealthEvent>((r) => ({
       uid: `cat|${r.type}|${r.start}|${r.end}|${r.source}`,
       start: r.start,
       end: r.end !== r.start ? r.end : null,
@@ -213,7 +213,7 @@ export class Collector {
       bySource.set(r.source, cur);
       days.set(r.day, bySource);
     }
-    const entries: HealthEntry[] = [];
+    const entries: HealthEvent[] = [];
     let ignored = 0;
     for (const [day, bySource] of days) {
       const all = [...bySource.values()];

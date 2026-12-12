@@ -94,7 +94,7 @@ impl Scanner {
 
 /// One entry before it reaches a tile. `values` are keyed by slot id, in the order of the slots.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Entry {
+pub struct HealthEvent {
     /// Stable text identifying the sample (the id is derived from it).
     pub uid: String,
     pub start: String,
@@ -115,7 +115,7 @@ pub struct Filter {
 
 #[derive(Debug, Default)]
 pub struct Collected {
-    pub entries: Vec<Entry>,
+    pub entries: Vec<HealthEvent>,
     /// Samples left out (double recorded sleep, incomplete blood pressure…).
     pub ignored: u64,
 }
@@ -155,7 +155,7 @@ pub struct Collector {
     workouts: HashMap<String, Vec<Workout>>,
     /// key → day → source → what was counted.
     days: HashMap<String, BTreeMap<String, BTreeMap<String, Day>>>,
-    each: HashMap<String, Vec<Entry>>,
+    each: HashMap<String, Vec<HealthEvent>>,
 }
 
 impl Collector {
@@ -209,7 +209,7 @@ impl Collector {
                 };
                 let n = normalize(v, &r.unit);
                 if agg == Aggregation::Each {
-                    self.each.entry(key).or_default().push(Entry {
+                    self.each.entry(key).or_default().push(HealthEvent {
                         uid: format!("q|{}|{}|{}|{}", r.r#type, r.start, r.end, r.source),
                         start: r.start,
                         end: None,
@@ -234,7 +234,7 @@ impl Collector {
                 }
             }
             Kind::Category => {
-                self.each.entry(key).or_default().push(Entry {
+                self.each.entry(key).or_default().push(HealthEvent {
                     uid: format!("cat|{}|{}|{}|{}", r.r#type, r.start, r.end, r.source),
                     end: (r.end != r.start).then(|| r.end.clone()),
                     note: category_label(r.value.as_deref()),
@@ -283,7 +283,7 @@ impl Collector {
                 if let Some(e) = w.energy_kcal {
                     values.push(("energy", e.round()));
                 }
-                Entry {
+                HealthEvent {
                     uid: format!("workout|{}|{}|{}|{}", w.activity, w.start, w.end, w.source),
                     start: w.start,
                     end: Some(w.end),
@@ -316,7 +316,7 @@ impl Collector {
                 all.iter().map(|d| d.sum).sum::<f64>() / total_n as f64
             };
             let tz = all[0].tz;
-            out.entries.push(Entry {
+            out.entries.push(HealthEvent {
                 uid: format!("day|{key}|{day}"),
                 start: noon(&day, tz),
                 end: None,
@@ -372,7 +372,7 @@ fn pressure(records: &[Record]) -> Collected {
     for id in order {
         let e = &by[&id];
         match (e.sys, e.dia) {
-            (Some(s), Some(d)) => out.entries.push(Entry {
+            (Some(s), Some(d)) => out.entries.push(HealthEvent {
                 uid: format!("bp|{}|{}", e.start, e.source),
                 start: e.start.clone(),
                 end: None,
@@ -464,7 +464,7 @@ pub fn sleep_nights(records: &[Record]) -> Collected {
     kept.sort_by_key(|n| n.start);
     out.entries = kept
         .into_iter()
-        .map(|n| Entry {
+        .map(|n| HealthEvent {
             uid: format!("sleep|{}|{}|{}", iso_ms(n.start), iso_ms(n.end), n.source),
             start: iso_ms(n.start),
             end: Some(iso_ms(n.end)),

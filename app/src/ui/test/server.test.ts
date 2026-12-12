@@ -902,7 +902,7 @@ describe('outgoing webhooks', () => {
 
     // History: open, close, and empty.
     await user.click(within(card('n8n')).getByRole('button', { name: 'History' }));
-    expect(await within(card('n8n')).findByText(/Entry created|New event · try 2/)).toBeInTheDocument();
+    expect(await within(card('n8n')).findByText(/New event · try 2/)).toBeInTheDocument();
     expect(within(card('n8n')).getByText('connexion impossible')).toBeInTheDocument();
     expect(within(card('n8n')).getByText('502 · 300 ms')).toBeInTheDocument();
     await user.click(within(card('n8n')).getByRole('button', { name: 'History' }));

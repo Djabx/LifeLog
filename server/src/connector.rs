@@ -181,14 +181,14 @@ pub async fn run<L: Live>(state: AppState, live: L) {
 }
 
 /// An entry to add: its id, and the whole row.
-pub struct NewEntry {
+pub struct NewEvent {
     pub id: String,
     pub row: Row,
 }
 
 /// An entry a connector brings, at `at_ms`: `measures` go to the tile's `fields` in their order (a
 /// missing one leaves its field empty), `source` is the entry's `event.source`.
-pub struct Entry<'a> {
+pub struct EventInput<'a> {
     pub tile: &'a str,
     pub id: &'a str,
     pub at_ms: i64,
@@ -198,10 +198,10 @@ pub struct Entry<'a> {
     pub source: &'a Value,
 }
 
-/// The row of an [`Entry`].
-pub fn entry_row(state: &AppState, e: &Entry) -> Row {
+/// The row of an [`EventInput`].
+pub fn event_row(state: &AppState, e: &EventInput) -> Row {
     use chrono::{Offset, TimeZone};
-    let Entry {
+    let EventInput {
         tile,
         id,
         at_ms,
@@ -293,7 +293,7 @@ pub async fn append(
     state: &AppState,
     user_id: &str,
     tile_id: &str,
-    entries: Vec<NewEntry>,
+    entries: Vec<NewEvent>,
     notify: bool,
 ) -> Result<(u32, u32)> {
     let existing = state.db.tile_event_ids(user_id, tile_id).await?;

@@ -353,7 +353,7 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
     let purged = state.db.purged_event_ids(&uid).await?;
     let mut keys: Vec<String> = targets.keys().cloned().collect();
     keys.sort();
-    let mut all: Vec<(String, Vec<super::collect::Entry>)> = Vec::new();
+    let mut all: Vec<(String, Vec<super::collect::HealthEvent>)> = Vec::new();
     for key in keys {
         let out = collector.entries(&key);
         set(job, |p| {
@@ -383,7 +383,7 @@ async fn write_type(
     tile: &str,
     fields: &HashMap<String, Option<String>>,
     span: bool,
-    entries: Vec<super::collect::Entry>,
+    entries: Vec<super::collect::HealthEvent>,
 ) -> Result<()> {
     debug_assert!(kind_of_key(key) != Kind::Sleep || slots_of(key).is_empty());
     // Entries a merge moved here keep their old id: found by the sample they come from.
@@ -391,7 +391,7 @@ async fn write_type(
     for chunk in entries.chunks(BATCH) {
         let items: Vec<(
             String,
-            &super::collect::Entry,
+            &super::collect::HealthEvent,
             String,
             Option<String>,
             String,
