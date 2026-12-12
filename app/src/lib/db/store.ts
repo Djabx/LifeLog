@@ -25,15 +25,7 @@ import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
 import EXPORT_DERIVED from './export-derived.sql?raw';
 import { MANIFESTS, sourceKindSql } from '../connectors/manifest';
-import { readHealthSource, type HealthImportSummary, type HealthItem } from '@connectors/health/app/plan';
 import { readTraceSource, type TraceItem } from '../io/trace-import';
-import type { LichessItem } from '@connectors/lichess/app/io';
-import {
-  readSource,
-  type CalendarImportSummary,
-  type CalendarItem,
-  type EventSource,
-} from '@connectors/calendar/app/ics';
 import type {
   ChangeSet,
   EventInput,
@@ -59,6 +51,15 @@ export interface JsonExport {
 }
 
 const nowIso = () => new Date().toISOString();
+
+const importers = import.meta.glob<{ importItems: (store: Store, ...args: never[]) => unknown }>(
+  '../../../../connectors/*/app/import.ts',
+  { eager: true },
+);
+/** The import each connector brings, by connector id. */
+const IMPORTERS: Record<string, (store: Store, ...args: unknown[]) => unknown> = Object.fromEntries(
+  Object.entries(importers).map(([path, m]) => [path.split('/').slice(-3)[0], m.importItems as never]),
+);
 
 /**
  * Old marker of permanently deleted tiles (rows emptied but kept).
@@ -103,7 +104,7 @@ export class Store {
   readonly deviceId: string;
   readonly hlc: Hlc;
 
-  constructor(private readonly sql: Sql) {
+  constructor(readonly sql: Sql) {
     upgradeLegacyTables(sql);
     sql.exec(DATA_SCHEMA);
     sql.exec(LOCAL_SCHEMA);
@@ -196,15 +197,15 @@ export class Store {
     return t ?? null;
   }
 
-  /** The tile, or a throw when it is missing or in the trash. */
-  private liveTile(id: string): Tile {
+  /** The tile, or a throw when it is missing or in the trash. (also used by the connectors' importers). */
+  liveTile(id: string): Tile {
     const t = this.getTile(id);
     if (!t) throw new Error('Tuile introuvable');
     return t;
   }
 
-  /** `row` with `patch` applied and stamped as changed now by this device. */
-  private stamp<T extends object>(row: T, patch: Record<string, unknown> = {}): Row {
+  /** `row` with `patch` applied and stamped as changed now by this device. (also used by the connectors' importers). */
+  stamp<T extends object>(row: T, patch: Record<string, unknown> = {}): Row {
     return { ...row, ...patch, updated_at: this.hlc.now(), device_id: this.deviceId } as unknown as Row;
   }
 
@@ -673,167 +674,13 @@ export class Store {
   }
 
   /**
-   * Brings the events of a calendar file into a tile (see `connectors/calendar/app/ics.ts`). The calendar owns
-   * the date, the end (span tiles) and the note while nobody edited it; measures and a
-   * note written in LifeLog stay. A cancelled future event goes to the trash, and an event
-   * in the trash stays there. Events missing from the file are left alone: a file may hold
-   * only part of a calendar.
+   * Runs the import of a connector (`connectors/<id>/app/import.ts`, `importItems`): the store does not know
+   * which connectors there are, nor what they bring.
    */
-  importCalendar(tileId: string, cal: string, items: CalendarItem[], now = Date.now()): CalendarImportSummary {
-    const tile = this.liveTile(tileId);
-    const span = !!tile.span;
-    const sum: CalendarImportSummary = { added: 0, updated: 0, removed: 0, upcoming: 0, past: 0 };
-    const seen = new Set<string>();
-    this.tx(() => {
-      for (const it of items) {
-        if (seen.has(it.id)) continue;
-        seen.add(it.id);
-        const [row] = this.sql.all<Row>('SELECT * FROM event WHERE id = ?', [it.id]);
-        if (row && this.isPurged(row)) continue;
-        const future = Date.parse(it.start) > now;
-        if (it.cancelled) {
-          if (row && !row.deleted_at && future) {
-            this.upsert('event', this.stamp(row, { deleted_at: nowIso() }));
-            sum.removed++;
-          }
-          continue;
-        }
-        if (future) sum.upcoming++;
-        else sum.past++;
-        const prev = readSource(row?.source as string | null);
-        const source = JSON.stringify({
-          feed: prev?.feed ?? null,
-          cal,
-          uid: it.uid,
-          note: it.note,
-        } satisfies EventSource);
-        const ended = span ? it.end : null;
-        if (!row) {
-          this.upsert('event', {
-            id: it.id,
-            tile_id: tileId,
-            occurred_at: it.start,
-            tz_offset: it.tz_offset,
-            measures: null,
-            note: it.note,
-            ended_at: ended,
-            source,
-            created_at: nowIso(),
-            updated_at: this.hlc.now(),
-            deleted_at: null,
-            device_id: this.deviceId,
-          });
-          sum.added++;
-          continue;
-        }
-        if (row.deleted_at) continue;
-        const edited = row.note !== null && row.note !== (prev?.note ?? null);
-        const next: Row = { ...row, occurred_at: it.start, tz_offset: it.tz_offset, source };
-        if (span) next.ended_at = ended;
-        if (!edited) next.note = it.note;
-        const sameTime = (a: unknown, b: unknown) =>
-          (a == null && b == null) || (a != null && b != null && Date.parse(String(a)) === Date.parse(String(b)));
-        const same =
-          sameTime(row.occurred_at, next.occurred_at) &&
-          sameTime(row.ended_at, next.ended_at) &&
-          row.tz_offset === next.tz_offset &&
-          row.note === next.note &&
-          JSON.stringify(readSource(row.source as string)) === JSON.stringify(readSource(source));
-        if (!same) {
-          this.upsert('event', this.stamp(next));
-          sum.updated++;
-        }
-      }
-    });
-    return sum;
-  }
-
-  /**
-   * Brings entries read from an Apple Health export into a tile. An entry is recognised by
-   * its id (derived from the sample, see `health/plan.ts`): importing the same file again adds
-   * nothing, a newer export adds only what is new, and a sample the file now reads
-   * differently updates its entry. Entries in the trash or erased for good stay out. With
-   * `dryRun` nothing is written: the summary says what would happen.
-   */
-  importHealth(tileId: string, items: HealthItem[], dryRun = false): HealthImportSummary {
-    const tile = this.liveTile(tileId);
-    const sum: HealthImportSummary = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
-    const seen = new Set<string>();
-    // Samples already in this tile, by origin, read once (a lookup per item would scan the
-    // whole tile each time: minutes for a big export).
-    let byOrigin: Map<string, string> | null = null;
-    const origins = () => {
-      if (!byOrigin) {
-        byOrigin = new Map();
-        for (const r of this.sql.all<{ id: string; k: string; u: string }>(
-          `SELECT id, json_extract(source, '$.health') AS k, json_extract(source, '$.uid') AS u FROM event WHERE tile_id = ? AND source IS NOT NULL`,
-          [tileId],
-        )) {
-          if (r.k != null && r.u != null) byOrigin.set(`${r.k}\n${r.u}`, r.id);
-        }
-      }
-      return byOrigin;
-    };
-    this.tx(() => {
-      for (const it of items) {
-        if (seen.has(it.id)) continue;
-        seen.add(it.id);
-        let [row] = this.sql.all<Row>('SELECT * FROM event WHERE id = ?', [it.id]);
-        // An entry moved here by a merge keeps its old id: recognise it by the sample it comes from.
-        if (!row) {
-          const movedId = origins().get(`${it.key}\n${it.uid}`);
-          if (movedId) [row] = this.sql.all<Row>('SELECT * FROM event WHERE id = ?', [movedId]);
-        }
-        const source = JSON.stringify({ health: it.key, uid: it.uid, h: it.hash });
-        const measures = it.measures ? JSON.stringify(it.measures) : null;
-        if (!row) {
-          if (this.sql.all('SELECT 1 FROM purge WHERE id = ?', [it.id]).length) {
-            sum.skipped++;
-            continue;
-          }
-          sum.added++;
-          if (!dryRun) {
-            this.upsert('event', {
-              id: it.id,
-              tile_id: tileId,
-              occurred_at: it.start,
-              tz_offset: it.tz_offset,
-              measures,
-              note: it.note,
-              ended_at: it.end,
-              source,
-              created_at: nowIso(),
-              updated_at: this.hlc.now(),
-              deleted_at: null,
-              device_id: this.deviceId,
-            });
-          }
-          continue;
-        }
-        if (row.deleted_at) {
-          sum.skipped++;
-          continue;
-        }
-        if (readHealthSource(row.source as string | null)?.h === it.hash) {
-          sum.unchanged++;
-          continue;
-        }
-        sum.updated++;
-        if (!dryRun) {
-          this.upsert('event', {
-            ...row,
-            occurred_at: it.start,
-            tz_offset: it.tz_offset,
-            measures,
-            ended_at: it.end,
-            source,
-            updated_at: this.hlc.now(),
-            device_id: this.deviceId,
-          });
-        }
-      }
-    });
-    return sum;
+  importFrom(connector: string, ...args: unknown[]): unknown {
+    const run = IMPORTERS[connector];
+    if (!run) throw new Error(`no importer for ${connector}`);
+    return run(this, ...args);
   }
 
   /**
@@ -892,51 +739,6 @@ export class Store {
             this.stamp(row, { occurred_at: it.start, tz_offset: it.tz_offset, measures, ended_at: it.end, source }),
           );
         }
-      }
-    });
-    return out;
-  }
-
-  /**
-   * Brings Lichess games or puzzles into a tile, `items` already mapped to the tile's fields
-   * (`measures`) with their note. Only adds: an entry already there (also in the trash, or erased for
-   * good) stays as it is, so reading the same history again changes nothing.
-   */
-  importLichess(
-    tileId: string,
-    items: (Pick<LichessItem, 'id' | 'lichess' | 'uid' | 'user' | 'start' | 'tz_offset'> & {
-      measures: Record<string, number> | null;
-      note: string | null;
-    })[],
-  ): { added: number; unchanged: number; skipped: number } {
-    this.liveTile(tileId);
-    const out = { added: 0, unchanged: 0, skipped: 0 };
-    this.tx(() => {
-      for (const it of items) {
-        const [row] = this.sql.all<Row>('SELECT deleted_at FROM event WHERE id = ?', [it.id]);
-        if (row) {
-          out[row.deleted_at ? 'skipped' : 'unchanged']++;
-          continue;
-        }
-        if (this.sql.all('SELECT 1 FROM purge WHERE id = ?', [it.id]).length) {
-          out.skipped++;
-          continue;
-        }
-        out.added++;
-        this.upsert('event', {
-          id: it.id,
-          tile_id: tileId,
-          occurred_at: it.start,
-          tz_offset: it.tz_offset,
-          measures: it.measures ? JSON.stringify(it.measures) : null,
-          note: it.note,
-          ended_at: null,
-          source: JSON.stringify({ lichess: it.lichess, uid: it.uid, user: it.user }),
-          created_at: nowIso(),
-          updated_at: this.hlc.now(),
-          deleted_at: null,
-          device_id: this.deviceId,
-        });
       }
     });
     return out;
@@ -1466,13 +1268,14 @@ export class Store {
     return s;
   }
 
-  /** Has the row, or its tile, been erased permanently? */
-  private isPurged(row: Row): boolean {
+  /** Has the row, or its tile, been erased permanently? (also used by the connectors' importers). */
+  isPurged(row: Row): boolean {
     const ids = [row.id, row.tile_id].filter((v): v is string => typeof v === 'string');
     return this.sql.all(`SELECT 1 FROM purge WHERE id IN (${ids.map(() => '?').join(', ')})`, ids).length > 0;
   }
 
-  private upsert(table: SyncTable, row: Row): void {
+  /** Also used by the connectors' importers. */
+  upsert(table: SyncTable, row: Row): void {
     const cols = COLUMNS[table];
     const set = cols
       .filter((c) => c !== 'id')
@@ -1486,7 +1289,8 @@ export class Store {
   }
 
   private depth = 0;
-  private tx(fn: () => void): void {
+  /** Also used by the connectors' importers. */
+  tx(fn: () => void): void {
     if (this.depth > 0) {
       fn();
       return;

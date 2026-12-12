@@ -317,7 +317,7 @@ describe('tile form', () => {
     const user = userEvent.setup();
     await edit((api) => {
       const t = api.saveTile({ ...base, name: 'Tension' }, []);
-      api.importHealth(t.id, [
+      api.importFrom('health', t.id, [
         {
           id: 'e1',
           key: 'bp',
@@ -345,7 +345,7 @@ describe('tile form', () => {
     const user = userEvent.setup();
     await edit((api) => {
       const t = api.saveTile({ ...base, name: 'Tension' }, []);
-      api.importHealth(t.id, [
+      api.importFrom('health', t.id, [
         {
           id: 'e1',
           key: 'bp',
@@ -374,7 +374,7 @@ describe('tile form', () => {
     const user = userEvent.setup();
     await edit((api) => {
       const t = api.saveTile({ ...base, name: 'Shows' }, []);
-      api.importCalendar(t.id, 'Spectacles', [
+      api.importFrom('calendar', t.id, 'Spectacles', [
         { id: 'a', uid: 'a', start: '2026-01-01T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
       ]);
       return t;

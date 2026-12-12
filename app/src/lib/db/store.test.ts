@@ -9,6 +9,48 @@ async function newStore() {
 }
 
 describe('Store', () => {
+  it('runs the import of a connector by its id, and refuses an unknown one', async () => {
+    const s = await newStore();
+    expect(() => s.importFrom('nope')).toThrow(/no importer/);
+  });
+
+  it('has an importer that is a function for every connector that brings one', () => {
+    const files = import.meta.glob<{ importItems: unknown }>('../../../../connectors/*/app/import.ts', { eager: true });
+    expect(Object.keys(files).length).toBeGreaterThanOrEqual(3);
+    for (const [path, m] of Object.entries(files)) expect(typeof m.importItems, path).toBe('function');
+  });
+
+  it('reads Lichess games through the importer of the connector, adding only', async () => {
+    const s = await newStore();
+    const t = s.saveTile(
+      {
+        ...{
+          name: 'Games',
+          icon: null,
+          color: null,
+          polarity: 'neutral' as const,
+          display_mode: 'frequency' as const,
+          goal_kind: null,
+          goal_count: null,
+          goal_period: null,
+        },
+      },
+      [],
+    );
+    const it = {
+      id: 'l1',
+      lichess: 'game',
+      uid: 'g1',
+      user: 'me',
+      start: '2026-12-01T10:00:00Z',
+      tz_offset: 0,
+      measures: null,
+      note: null,
+    };
+    expect(s.importFrom('lichess', t.id, [it])).toEqual({ added: 1, unchanged: 0, skipped: 0 });
+    expect(s.importFrom('lichess', t.id, [it])).toEqual({ added: 0, unchanged: 1, skipped: 0 });
+  });
+
   it('crée une tuile avec des mesures et des événements', async () => {
     const s = await newStore();
     const t = s.saveTile(
@@ -158,7 +200,7 @@ describe('Store', () => {
       },
       [],
     );
-    s.importCalendar(t.id, 'Spectacles', [
+    s.importFrom('calendar', t.id, 'Spectacles', [
       { id: 'a', uid: 'a', start: '2026-01-01T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
       { id: 'b', uid: 'b', start: '2026-01-02T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
     ]);
@@ -1036,155 +1078,6 @@ describe('Store', () => {
   });
 });
 
-describe('Store.importHealth', () => {
-  const item = (
-    id: string,
-    extra: Partial<import('@connectors/health/app/plan').HealthItem> = {},
-  ): import('@connectors/health/app/plan').HealthItem => ({
-    id,
-    key: 'bp',
-    uid: id,
-    start: '2026-12-02T07:00:00.000Z',
-    end: null,
-    tz_offset: 60,
-    measures: null,
-    note: null,
-    hash: 'h1',
-    ...extra,
-  });
-  const setup = async () => {
-    const s = await newStore();
-    const t = s.saveTile(
-      {
-        name: 'Tension',
-        icon: null,
-        color: null,
-        polarity: 'neutral',
-        display_mode: 'frequency',
-        goal_kind: null,
-        goal_count: null,
-        goal_period: null,
-      },
-      [{ name: 'Sys', unit: 'mmHg' }],
-    );
-    return { s, t, f: s.listFields(t.id)[0].id };
-  };
-
-  it('gives each tile one tag per source feeding it, next to its own tags', async () => {
-    const { s, t } = await setup();
-    const mine = s.saveTile(
-      {
-        name: 'Pas',
-        icon: null,
-        color: null,
-        polarity: 'neutral',
-        display_mode: 'frequency',
-        goal_kind: null,
-        goal_count: null,
-        goal_period: null,
-        grp: 'Sport',
-      },
-      [],
-    );
-    const hand = s.saveTile(
-      {
-        name: 'Eau',
-        icon: null,
-        color: null,
-        polarity: 'neutral',
-        display_mode: 'frequency',
-        goal_kind: null,
-        goal_count: null,
-        goal_period: null,
-      },
-      [],
-    );
-    s.importHealth(t.id, [item('g1')]);
-    s.importHealth(mine.id, [item('g2')]);
-    const e = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T10:00:00Z' });
-    (s as unknown as { sql: { run(q: string, p: unknown[]): void } }).sql.run(
-      'UPDATE event SET source = ? WHERE id = ?',
-      [JSON.stringify({ trace: 'gpx', uid: 'strava:1', from: 'strava', h: '' }), e.id],
-    );
-    const tags = { health: 'Apple Health', strava: 'Strava', lichess: 'Lichess' };
-    expect(s.tagSources(tags)).toBe(2);
-    expect(tagsOf(s.getTile(t.id)!)).toEqual(['Apple Health', 'Strava']);
-    expect(tagsOf(s.getTile(mine.id)!)).toEqual(['Sport', 'Apple Health']);
-    expect(tagsOf(s.getTile(hand.id)!)).toEqual([]);
-    expect(s.tagSources(tags)).toBe(0);
-  });
-
-  it('adds the entries with their origin, and adds nothing the second time', async () => {
-    const { s, t, f } = await setup();
-    const items = [item('e1', { measures: { x: 1 } }), item('e2')];
-    items[0].measures = { [f]: 122 };
-    expect(s.importHealth(t.id, items)).toEqual({ added: 2, updated: 0, unchanged: 0, skipped: 0 });
-    const [a] = s.listEvents(t.id).filter((e) => e.id === 'e1');
-    expect(a.measures).toEqual({ [f]: 122 });
-    expect(JSON.parse(a.source!)).toEqual({ health: 'bp', uid: 'e1', h: 'h1' });
-    expect(s.importHealth(t.id, [...items, items[0]])).toEqual({ added: 0, updated: 0, unchanged: 2, skipped: 0 });
-    expect(s.listEvents(t.id)).toHaveLength(2);
-  });
-
-  it('corrects an entry the file reads differently, and keeps its note', async () => {
-    const { s, t, f } = await setup();
-    s.importHealth(t.id, [item('e1', { measures: { [f]: 122 } })]);
-    const [e] = s.listEvents(t.id);
-    s.saveEvent({ id: e.id, tile_id: t.id, note: 'after coffee', occurred_at: e.occurred_at });
-    expect(s.importHealth(t.id, [item('e1', { measures: { [f]: 125 }, hash: 'h2' })])).toMatchObject({ updated: 1 });
-    const [after] = s.listEvents(t.id);
-    expect(after.measures).toEqual({ [f]: 125 });
-    expect(after.note).toBe('after coffee');
-  });
-
-  it('imports a big batch in linear time', async () => {
-    const { s, t } = await setup();
-    const many = (n: number) =>
-      Array.from({ length: n }, (_, i) =>
-        item(`b${i}`, { start: new Date(Date.UTC(2020, 0, 1) + i * 60_000).toISOString() }),
-      );
-    const t0 = performance.now();
-    s.importHealth(t.id, many(1000));
-    const small = performance.now() - t0;
-    const t1 = performance.now();
-    s.importHealth(t.id, many(5000).slice(1000));
-    const big = performance.now() - t1;
-    expect(s.listEvents(t.id)).toHaveLength(5000);
-    // 4x more rows into a table that grows to 5x: linear is ~4x, a scan per row is ~20x
-    expect(big).toBeLessThan(small * 10);
-  }, 60_000);
-
-  it('counts without writing on a dry run', async () => {
-    const { s, t } = await setup();
-    expect(s.importHealth(t.id, [item('e1')], true).added).toBe(1);
-    expect(s.listEvents(t.id)).toHaveLength(0);
-    s.importHealth(t.id, [item('e1')]);
-    expect(s.importHealth(t.id, [item('e1', { hash: 'h2' })], true).updated).toBe(1);
-    expect(s.listEvents(t.id)[0].source).toContain('"h":"h1"');
-  });
-
-  it('does not bring back what is in the trash or erased for good', async () => {
-    const { s, t } = await setup();
-    s.importHealth(t.id, [item('e1'), item('e2')]);
-    s.deleteEvent('e1');
-    expect(s.importHealth(t.id, [item('e1', { hash: 'h2' })])).toEqual({
-      added: 0,
-      updated: 0,
-      unchanged: 0,
-      skipped: 1,
-    });
-    s.deleteEvent('e2');
-    s.purgeEvent('e2');
-    expect(s.importHealth(t.id, [item('e2')])).toMatchObject({ added: 0, skipped: 1 });
-    expect(s.listEvents(t.id)).toHaveLength(0);
-  });
-
-  it('refuses an unknown tile', async () => {
-    const { s } = await setup();
-    expect(() => s.importHealth('nope', [])).toThrow();
-  });
-});
-
 describe('Store: merging tiles', () => {
   const base = {
     icon: null,
@@ -1273,7 +1166,7 @@ describe('Store: merging tiles', () => {
       note: null,
       hash: 'h',
     });
-    const first = s.importHealth(hike.id, [item('a', { [hf[0].id]: 12 })]);
+    const first = s.importFrom('health', hike.id, [item('a', { [hf[0].id]: 12 })]) as { added: number };
     expect(first.added).toBe(1);
     s.mergeTiles(walk.id, [{ id: hike.id, fields: { [hf[0].id]: wf[0].id, [hf[1].id]: null } }]);
     const rules = JSON.parse(s.getMeta('health.rules')!);
@@ -1284,7 +1177,7 @@ describe('Store: merging tiles', () => {
     });
     expect(rules.other.tile).toBeNull();
     // Same sample, but its id now derives from the target: found by its uid, not added again.
-    const again = s.importHealth(walk.id, [item('a', { [wf[0].id]: 12 })]);
+    const again = s.importFrom('health', walk.id, [item('a', { [wf[0].id]: 12 })]);
     expect(again).toMatchObject({ added: 0, unchanged: 1 });
     s.undoMerge(s.mergeTiles(walk.id, []).undo);
   });

@@ -105,7 +105,7 @@ describe('settings', () => {
     const user = userEvent.setup();
     await loadApp('#/settings', (api) => {
       const t = api.saveTile({ ...base }, []);
-      api.importHealth(t.id, [
+      api.importFrom('health', t.id, [
         {
           id: 'e1',
           key: 'bp',

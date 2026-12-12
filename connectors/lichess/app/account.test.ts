@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '@app/lib/db/store';
 import { memorySql } from '@app/test/sqlite';
 import { forgetAccount, noteOf, readAccount, saveAccount, syncLichess, type Backend } from './account';
+import { importLichess } from './import';
 import { parseDisplay } from '@app/lib/domain/display';
 
 const game = (id: string, createdAt: number, winner: 'white' | 'black' | undefined) => ({
@@ -23,7 +24,7 @@ async function setup() {
     getTile: async (id) => store.getTile(id),
     listFields: async (id) => store.listFields(id),
     saveTile: async (input, fields) => store.saveTile(input as never, fields),
-    importLichess: async (id, items) => store.importLichess(id, items),
+    importLichess: async (id, items) => importLichess(store, id, items),
   };
   return { store, db };
 }
