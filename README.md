@@ -128,6 +128,19 @@ For an OIDC provider, the callback URL to register is `https://<server>/auth/oid
 - **Docker**: `nix build .#docker && docker load < result`, then see [`docs/docker-compose.yml`](docs/docker-compose.yml).
 - **Binary**: `nix build .#server` gives `result/bin/lifelog-server`, PWA included. Configure it with `LIFELOG_*` variables or a TOML file ([example](docs/lifelog.example.toml)). `lifelog-server --check` validates the configuration.
 
+### Recreating the server database
+
+Some releases change the schema in place and say so (a breaking change in the changelog): the old database is then no longer accepted, and the server refuses to start on it. Recreate it:
+
+1. **Export first**: in the app, Settings → Export (the `.zip` or JSON file keeps your tiles and events). Stop the server.
+2. **Remove the database.**
+   - NixOS with `database.createLocally = true`: `sudo systemctl stop lifelog && sudo -u postgres dropdb lifelog && sudo -u postgres createdb -O lifelog lifelog`.
+   - SQLite (the NixOS default, Docker): delete `lifelog.db` (`/var/lib/lifelog/` or the mounted `/data`), with its `-wal` and `-shm` files. The secret key file next to it can go too: accounts are added again anyway.
+   - Another PostgreSQL: drop and recreate the database named in `LIFELOG_DATABASE_URL`.
+3. **Start the server**: it creates the tables itself. `lifelog-server --check` validates the result.
+4. **Sign up again** (passkey or OIDC; allow registration for that first sign-in), then import your export in Settings, or sync from a device that still holds the data.
+5. **Add the external accounts again** (Settings → Account → External accounts): forges, calendars, Steam, Lichess. They are read again, and what you erased for good stays erased only if you import the export.
+
 ### Solo mode on GitHub Pages
 
 The `.github/workflows/pages.yml` workflow publishes the PWA on every push to `main`. Once, in the GitHub repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
