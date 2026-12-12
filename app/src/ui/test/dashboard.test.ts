@@ -381,7 +381,7 @@ describe('home screen', () => {
           moved: 2,
           duplicates: 0,
           skipped: 1,
-          moves: [{ table: 'forge_link', col: 'tile_id', id: 'f1', from: 'x' }],
+          moves: [{ table: 'connector_link', col: 'tile_id', id: 'f1', from: 'x' }],
         }),
         {
           headers: { 'content-type': 'application/json' },
@@ -416,7 +416,7 @@ describe('home screen', () => {
     await waitFor(() => expect(unmerged).toHaveLength(1));
     expect(unmerged[0]).toMatchObject({
       target: body.target,
-      moves: [{ table: 'forge_link', col: 'tile_id', id: 'f1', from: 'x' }],
+      moves: [{ table: 'connector_link', col: 'tile_id', id: 'f1', from: 'x' }],
     });
     sync.mode = 'solo';
     sync.user = null;

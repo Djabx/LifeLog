@@ -812,7 +812,6 @@ export const en: Record<CoreKey, string> = {
   'sources.sum.none': 'None',
   'sources.sum.calendar': 'calendar: {names}',
   'sources.intro': "This tile's events can come from elsewhere.",
-  'sources.commits': 'Commits',
   'sources.health.count':
     'Apple Health: {n} events imported, last import on {date}. To add more, import a file in Settings > Data.',
   'sources.health.none':
@@ -862,16 +861,12 @@ export const en: Record<CoreKey, string> = {
   'accounts.removeConfirm': 'Remove {name}? The token is forgotten.',
   'accounts.removeConfirmUsed': 'Remove {name}? The token is forgotten and these tiles stop following it: {tiles}.',
   'accounts.removed': 'Account removed',
-  'forge.pickAccount': 'Account',
   'forge.newAccount': 'New account',
   'forge.firstAccountHelp':
     'Add your account: it is kept in Settings → Account → External accounts and can feed other tiles too.',
-  'forge.newAccountHelp': 'The new account joins Settings → Account → External accounts.',
   'forge.new.commits': 'Commits',
-  'forge.fold': 'Commits (GitHub, GitLab, Forgejo)',
   'forge.intro':
     'Each commit you make becomes an event of this tile. Your server reads your accounts every 30 minutes, on the main branch of each repository. A commit pushed to two forges counts once.',
-  'forge.needServer': 'Commits go through the server: sign in under Settings → Account.',
   'forge.kind.github': 'GitHub',
   'forge.kind.gitlab': 'GitLab',
   'forge.kind.forgejo': 'Forgejo / Gitea',
@@ -890,12 +885,8 @@ export const en: Record<CoreKey, string> = {
   'forge.sincePlaceholder': '2026-01-01 (empty: all the history)',
   'forge.emails': 'Addresses of your commits',
   'forge.emailsHelp': 'Only commits made with these addresses count (git config user.email).',
-  'forge.addEmail': 'Add an address',
   'forge.history': 'History',
   'forge.history.since': 'Since…',
-  'forge.notePreview': 'Each event gets the note “repository: commit title”.',
-  'forge.link': 'Link the account',
-  'forge.linking': 'Linking the account…',
   'forge.linkedToast': 'Account {name} linked: first reading under way',
   'forge.another': 'Link another account',
   'forge.reading': '⏳ Reading…',

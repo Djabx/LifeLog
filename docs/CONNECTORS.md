@@ -56,7 +56,7 @@ imports from Settings (`fileImport`: which files are its own, its screen) and ho
      values of a choice) and `variants` (a different label, help, link or `required` for given values of a
      choice). A link is a fixed `url` or a named `hook` (`app/src/lib/connectors/form-hooks.ts`). With `submit`
      (path, body as `field` or `field|transform`, `override` for values a choice fixes, busy text, fields to clear) the form creates the account with
-     one request: `AccountForm.svelte` does it, see `ForgeAccountForm.svelte`. Texts are i18n keys, add them in
+     one request: `AccountForm.svelte` does it. Texts are i18n keys, add them in
      `connectors/<id>/i18n/{fr,en}.json`.
    - `settings`: same shape as `form`, for what can be chosen for each thing the connector reads (a linked
      calendar: past events, title filter). The server checks what it receives against these fields

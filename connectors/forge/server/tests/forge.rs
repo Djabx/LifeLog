@@ -915,3 +915,43 @@ async fn the_engine_reads_forge_accounts_and_waits_after_failures() {
     );
     assert!(state.engine.due("forge", id));
 }
+
+#[tokio::test]
+async fn new_settings_start_over_but_keep_the_epoch_and_erasing_the_tile_unlinks_it() {
+    let server = forges().await;
+    let (state, c) = signed_in(&server).await;
+    let fj = account(&c, forgejo(&server)).await;
+    let l = link(&c, "t1", &fj, json!({})).await;
+    let id = lid(&l);
+    let state_of = || async {
+        state
+            .db
+            .connector_links_of(fj["id"].as_str().unwrap())
+            .await
+            .unwrap()
+            .remove(0)
+            .state
+    };
+    assert!(state_of().await["resume_at"].is_string());
+    // A reimport moves to the next epoch.
+    let (s, _) = post(&c, &format!("{LINKS}/{id}/reimport"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    let a = read_after(&c, fj["id"].as_str().unwrap(), 1, &l["last_sync_at"]).await;
+    assert_eq!(state_of().await["epoch"], 1);
+    // New settings: the reading starts over (no `resume_at` until it ends) and the epoch stays.
+    let (s, _) = patch(
+        &c,
+        &format!("{LINKS}/{id}/settings"),
+        json!({ "since": "2026-11-01" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    read_after(&c, fj["id"].as_str().unwrap(), 1, &a["last_sync_at"]).await;
+    assert_eq!(state_of().await["epoch"], 1);
+
+    // Erasing the tile for good takes its link with it.
+    let purge = json!({ "changes": { "purge": [{ "id": "t1", "tbl": "tile", "updated_at": "1895600000000-0000-dev1", "device_id": "dev1" }] } });
+    c.req("POST", "/api/v1/changes", Some(purge), None).await;
+    let (_, v, _) = c.req("GET", LINKS, None, None).await;
+    assert_eq!(v["links"], json!([]));
+}

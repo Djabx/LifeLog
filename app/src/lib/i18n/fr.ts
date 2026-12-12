@@ -820,7 +820,6 @@ export const fr = {
   'sources.sum.none': 'Aucune',
   'sources.sum.calendar': 'calendrier : {names}',
   'sources.intro': "Les événements de cette tuile peuvent venir d'ailleurs.",
-  'sources.commits': 'Commits',
   'sources.health.count':
     'Apple Santé : {n} événements importés, dernier import le {date}. Pour en ajouter, importe un fichier dans Réglages > Données.',
   'sources.health.none':
@@ -871,16 +870,12 @@ export const fr = {
   'accounts.removeConfirm': 'Supprimer {name} ? Le jeton est oublié.',
   'accounts.removeConfirmUsed': 'Supprimer {name} ? Le jeton est oublié et ces tuiles ne le suivront plus : {tiles}.',
   'accounts.removed': 'Compte supprimé',
-  'forge.pickAccount': 'Compte',
   'forge.newAccount': 'Nouveau compte',
   'forge.firstAccountHelp':
     "Ajoute ton compte : il est gardé dans Réglages → Compte → Comptes externes et pourra servir à d'autres tuiles.",
-  'forge.newAccountHelp': 'Le nouveau compte rejoint Réglages → Compte → Comptes externes.',
   'forge.new.commits': 'Commits',
-  'forge.fold': 'Commits (GitHub, GitLab, Forgejo)',
   'forge.intro':
     "Chaque commit que tu fais devient un événement de cette tuile. Ton serveur relit tes comptes toutes les 30 minutes, sur la branche principale de chaque dépôt. Un commit poussé sur deux forges ne compte qu'une fois.",
-  'forge.needServer': 'Les commits passent par le serveur : connecte-toi dans Réglages → Compte.',
   'forge.kind.github': 'GitHub',
   'forge.kind.gitlab': 'GitLab',
   'forge.kind.forgejo': 'Forgejo / Gitea',
@@ -899,12 +894,8 @@ export const fr = {
   'forge.sincePlaceholder': '2026-01-01 (vide : tout l’historique)',
   'forge.emails': 'Adresses de tes commits',
   'forge.emailsHelp': 'Seuls les commits signés avec ces adresses comptent (git config user.email).',
-  'forge.addEmail': 'Ajouter une adresse',
   'forge.history': 'Historique',
   'forge.history.since': 'Depuis le…',
-  'forge.notePreview': 'Chaque événement aura pour note « dépôt : titre du commit ».',
-  'forge.link': 'Lier le compte',
-  'forge.linking': 'Liaison du compte…',
   'forge.linkedToast': 'Compte {name} lié : première lecture en cours',
   'forge.another': 'Lier un autre compte',
   'forge.reading': '⏳ Lecture en cours…',
