@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/Djabx/LifeLog/compare/v0.34.0...v0.35.0) (2026-12-13)
+
+
+### Features
+
+* lift an erasure for good, offered when an import brings erased items ([db1d55b](https://github.com/Djabx/LifeLog/commit/db1d55b194941fb1d0a55b26072704da940a5d20))
+
 ## [0.34.0](https://github.com/Djabx/LifeLog/compare/v0.33.1...v0.34.0) (2026-12-12)
 
 
