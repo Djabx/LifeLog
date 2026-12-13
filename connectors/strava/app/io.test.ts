@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildMapping, defaultChoices, isStravaExport, run, status, upload } from './io';
+import { MANIFESTS } from '@app/lib/connectors/manifest';
+import { buildMapping, defaultChoices, iconOfType, isStravaExport, run, status, upload } from './io';
 
 const slot = (_: string, f: string) => f;
 
@@ -28,7 +29,11 @@ describe('Strava export', () => {
       { id: 'f2', tile_id: 't2', name: 'Distance', unit: 'km' },
     ];
     const m = buildMapping(
-      { Run: { kind: 'tile', id: 't1' }, Ride: { kind: 'new', name: ' ' }, Yoga: { kind: 'skip' } },
+      {
+        Run: { kind: 'tile', id: 't1' },
+        Ride: { kind: 'new', name: ' ' },
+        Yoga: { kind: 'skip' },
+      },
       fields,
       (id) => id === 't1',
       slot,
@@ -40,10 +45,33 @@ describe('Strava export', () => {
     expect(m.Run.fields?.distance).toEqual({ id: 'f1', factor: 1000 });
     expect(m.Ride.create).toEqual({
       name: 'Ride',
-      icon: '🗺️',
+      icon: '🚴',
       group: 'Strava',
       fields: ['Distance', 'Duration', 'Elevation gain'],
     });
+  });
+});
+
+describe('icons by activity type', () => {
+  it("picks the icon of the type, in English or French, else Strava's own", () => {
+    expect(iconOfType('Run')).toBe('🏃');
+    expect(iconOfType('Course à pied')).toBe('🏃');
+    expect(iconOfType('  sortie a velo ')).toBe('🚴');
+    expect(iconOfType('Natation')).toBe('🏊');
+    expect(iconOfType('Underwater Basket Weaving')).toBe(MANIFESTS.strava.icon);
+  });
+  it('gives each new tile the icon of its type', () => {
+    const m = buildMapping(
+      {
+        Swim: { kind: 'new', name: 'Swim' },
+        Odd: { kind: 'new', name: 'Odd' },
+      },
+      [],
+      () => false,
+      slot,
+    );
+    expect(m.Swim.create?.icon).toBe('🏊');
+    expect(m.Odd.create?.icon).toBe('🟧');
   });
 });
 
@@ -74,7 +102,11 @@ describe('server calls', () => {
     vi.stubGlobal('XMLHttpRequest', FakeXhr);
     const seen: number[] = [];
     const p = upload(new Blob(['x']), (f) => seen.push(f));
-    FakeXhr.last.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 4 });
+    FakeXhr.last.upload.onprogress?.({
+      lengthComputable: true,
+      loaded: 1,
+      total: 4,
+    });
     FakeXhr.last.onload?.();
     expect((await p).id).toBe('j');
     expect(seen).toEqual([0.25]);
@@ -83,7 +115,10 @@ describe('server calls', () => {
   it('reports the server error, a lost network and an abort', async () => {
     vi.stubGlobal('XMLHttpRequest', FakeXhr);
     const a = upload(new Blob(['x']), () => {});
-    Object.assign(FakeXhr.last, { status: 400, responseText: '{"error":"not a Strava export"}' });
+    Object.assign(FakeXhr.last, {
+      status: 400,
+      responseText: '{"error":"not a Strava export"}',
+    });
     FakeXhr.last.onload?.();
     await expect(a).rejects.toThrow('not a Strava export');
     const b = upload(new Blob(['x']), () => {});
@@ -104,7 +139,10 @@ describe('server calls', () => {
     );
     vi.stubGlobal('fetch', f);
     await run('j', {}, false);
-    expect(JSON.parse(f.mock.calls[0][1]!.body as string)).toEqual({ mapping: {}, keep_files: false });
+    expect(JSON.parse(f.mock.calls[0][1]!.body as string)).toEqual({
+      mapping: {},
+      keep_files: false,
+    });
     expect((await status('j')).state).toBe('done');
     vi.stubGlobal('fetch', async () => new Response('{"error":"already started"}', { status: 409 }));
     await expect(run('j', {}, true)).rejects.toThrow('already started');

@@ -60,6 +60,7 @@ became (or `null`).
    - `source.match`: the rule that recognises the connector's `event.source` JSON (`has`, `any`, `absent`,
      `in`, `equals`, `differs`; only text values count);
    - `tag`, `icon`, `origin` (i18n key of the default name), `tile_button`;
+   - `types` (optional): the kinds of things an import brings (Strava: run, ride, swim...), each `{key, icon, match}` where `match` lists the labels the service uses for it in every language it exports. When an import makes a tile for a type, the tile gets that icon (`iconForType` in `lib/connectors/manifest.ts`: label compared ignoring case, accents and spacing); an unknown label gets the connector's `icon`. The connector's own `icon` is the source's badge, so keep it the service's brand, not an activity;
    - `streams`: what the source reads, one stream per kind of events (`key`, `name`, `icon`, `group`, `fields`, `display`, and the link `settings` that feed it, which are keys of the `settings` form). The tile is made from it, both when a stream is ticked in the source's settings and when a source is linked from a tile (the stream is picked, the settings it fixes are not asked again). A connector with one stream needs no `settings`.
    - `dedupe: { group, rank }` to merge with other connectors that see the same thing (same `group`, the
      higher `rank` is the main event, the other is linked to it as the same fact

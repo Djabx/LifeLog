@@ -43,7 +43,7 @@ describe('originOf', () => {
     const s = (from?: string) => ({
       source: JSON.stringify({ trace: 'gpx', uid: 'u', h: '', ...(from ? { from } : {}) }),
     });
-    expect(originOf(s('strava'), kind)).toMatchObject({ key: 'strava', icon: '🚴' });
+    expect(originOf(s('strava'), kind)).toMatchObject({ key: 'strava', icon: '🟧' });
     expect(originOf(s(), kind).key).toBe('trace');
   });
   it('shows every source of an entry the server merged', () => {
@@ -52,13 +52,13 @@ describe('originOf', () => {
     });
     const o = originOf(src(['health']), kind);
     expect(o.key).toBe('strava');
-    expect(o.icon).toBe('🚴❤️');
+    expect(o.icon).toBe('🟧❤️');
     expect(o.label).toMatch(/ \+ /);
     // Unknown kinds, the entry's own kind and a bad value change nothing.
-    expect(originOf(src(['x', 'strava']), kind).icon).toBe('🚴');
-    expect(originOf(src('health'), kind).icon).toBe('🚴');
+    expect(originOf(src(['x', 'strava']), kind).icon).toBe('🟧');
+    expect(originOf(src('health'), kind).icon).toBe('🟧');
     expect(originOf({ source: '{"also":["health"]}' }, kind).key).toBe('hand');
-    expect(originOf(src(['health', 'health']), kind).icon).toBe('🚴❤️');
+    expect(originOf(src(['health', 'health']), kind).icon).toBe('🟧❤️');
     // The look the user chose for a source still applies to each part of a merged badge.
     const look = (k: string) => (k === 'strava' ? { icon: '🏃', label: 'Sport' } : undefined);
     expect(originOf(src(['health']), kind, look)).toMatchObject({
@@ -102,7 +102,7 @@ describe('originsOf', () => {
   it('gives one origin per source that saw the entry, hand-typed ones included', () => {
     expect(originsOf({ source: null }, kind).map((o) => o.key)).toEqual(['hand']);
     const both = { source: JSON.stringify({ trace: 'gpx', uid: 'u', h: '', from: 'strava', also: ['health'] }) };
-    expect(originsOf(both, kind).map((o) => o.icon)).toEqual(['🚴', '❤️']);
+    expect(originsOf(both, kind).map((o) => o.icon)).toEqual(['🟧', '❤️']);
   });
   it('keeps the default of the part of a look the user left empty', () => {
     const e = { source: JSON.stringify({ health: 'steps', uid: 'u', h: '' }) };

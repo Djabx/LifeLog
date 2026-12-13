@@ -1,7 +1,17 @@
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import { hasKey } from '../i18n/index.svelte';
-import { accountConnectors, connectorsOf, formDefaults, MANIFESTS, matches, PRIORITY, sourceButtons } from './manifest';
+import {
+  accountConnectors,
+  iconForType,
+  typeOf,
+  connectorsOf,
+  formDefaults,
+  MANIFESTS,
+  matches,
+  PRIORITY,
+  sourceButtons,
+} from './manifest';
 import { fixtures } from './fixtures';
 import schema from './manifest.schema.json';
 import { LINK_HOOKS, submitBody, TRANSFORMS } from './form-hooks';
@@ -41,6 +51,27 @@ describe('connector manifests', () => {
       ['a form field without a type', { ...lichess, form: { fields: [{ key: 'a', label: 'x' }] } }],
     ] as const) {
       expect(check(JSON.parse(JSON.stringify(bad))), what).toBe(false);
+    }
+  });
+
+  it('matches activity types ignoring case, accents and spacing', () => {
+    const m = { icon: '🟧', types: [{ key: 'run', icon: '🏃', match: ['Course à pied', 'Run'] }] };
+    expect(typeOf(m, ' COURSE  a pied')?.key).toBe('run');
+    expect(typeOf(m, 'Swim')).toBeUndefined();
+    expect(typeOf({}, 'Run')).toBeUndefined();
+    expect(iconForType(m, 'run')).toBe('🏃');
+    expect(iconForType(m, 'Swim')).toBe('🟧');
+  });
+
+  it('declares each type once with labels not shared with another type', () => {
+    for (const m of Object.values(MANIFESTS)) {
+      const seen = new Map<string, string>();
+      for (const ty of m.types ?? [])
+        for (const l of ty.match) {
+          const k = l.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+          expect(seen.get(k) ?? ty.key, `${m.id}: ${l}`).toBe(ty.key);
+          seen.set(k, ty.key);
+        }
     }
   });
 

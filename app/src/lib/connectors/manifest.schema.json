@@ -20,6 +20,26 @@
       "items": { "enum": ["live", "import"] }
     },
     "icon": { "type": "string", "minLength": 1 },
+    "types": {
+      "type": "array",
+      "description": "The kinds of things the source brings (Strava: run, ride, swim...), each with its own icon for the tile made when the user lets the import create one. A label from the service is matched, ignoring case, accents and spaces, against `match`; no match gives the connector's `icon`.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "icon", "match"],
+        "properties": {
+          "key": { "type": "string", "minLength": 1, "description": "Stable id of the type inside the connector." },
+          "icon": { "type": "string", "minLength": 1 },
+          "match": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "The labels the service uses for it, in every language it exports."
+          }
+        }
+      }
+    },
     "origin": {
       "type": ["string", "null"],
       "description": "i18n key of the name shown when the user did not name the source (null: named per account)."

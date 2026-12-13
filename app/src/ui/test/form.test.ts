@@ -390,8 +390,8 @@ describe('tile form', () => {
     const user = userEvent.setup();
     await edit((api) => api.saveTile({ ...base }, []));
     await user.click(fold('External data'));
-    for (const n of ['🚴 Strava', '♟️ Lichess']) expect(screen.getByRole('button', { name: n })).not.toHaveClass('on');
-    await user.click(screen.getByRole('button', { name: '🚴 Strava' }));
+    for (const n of ['🟧 Strava', '♟️ Lichess']) expect(screen.getByRole('button', { name: n })).not.toHaveClass('on');
+    await user.click(screen.getByRole('button', { name: '🟧 Strava' }));
     expect(screen.getByText(/Strava activities arrive from an export/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: '♟️ Lichess' }));
     expect(screen.getByRole('button', { name: '♟️ Lichess' })).toHaveAttribute('aria-expanded', 'true');

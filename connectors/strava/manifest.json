@@ -2,7 +2,167 @@
   "$schema": "../manifest.schema.json",
   "id": "strava",
   "kinds": ["import"],
-  "icon": "🚴",
+  "icon": "🟧",
+  "types": [
+    {
+      "key": "run",
+      "icon": "🏃",
+      "match": [
+        "Run",
+        "Trail Run",
+        "Virtual Run",
+        "Course à pied",
+        "Course à pied virtuelle",
+        "Course sur sentier",
+        "Trail"
+      ]
+    },
+    {
+      "key": "ride",
+      "icon": "🚴",
+      "match": [
+        "Ride",
+        "Sortie à vélo",
+        "Gravel Ride",
+        "Sortie gravel",
+        "Mountain Bike Ride",
+        "Sortie VTT",
+        "E-Bike Ride",
+        "E-Mountain Bike Ride",
+        "Sortie à vélo électrique",
+        "Handcycle",
+        "Velomobile"
+      ]
+    },
+    {
+      "key": "virtual_ride",
+      "icon": "🚲",
+      "match": ["Virtual Ride", "Vélo virtuel", "Sortie à vélo virtuelle"]
+    },
+    {
+      "key": "swim",
+      "icon": "🏊",
+      "match": ["Swim", "Natation"]
+    },
+    {
+      "key": "walk",
+      "icon": "🚶",
+      "match": ["Walk", "Marche"]
+    },
+    {
+      "key": "hike",
+      "icon": "🥾",
+      "match": ["Hike", "Randonnée"]
+    },
+    {
+      "key": "workout",
+      "icon": "🏋️",
+      "match": [
+        "Workout",
+        "Séance d'entraînement",
+        "Entraînement",
+        "Weight Training",
+        "Musculation",
+        "Crossfit",
+        "HIIT",
+        "Elliptical",
+        "Elliptique",
+        "Stair Stepper"
+      ]
+    },
+    {
+      "key": "yoga",
+      "icon": "🧘",
+      "match": ["Yoga", "Pilates"]
+    },
+    {
+      "key": "ski",
+      "icon": "⛷️",
+      "match": [
+        "Alpine Ski",
+        "Ski alpin",
+        "Backcountry Ski",
+        "Ski de randonnée",
+        "Nordic Ski",
+        "Ski de fond",
+        "Roller Ski",
+        "Ski à roulettes"
+      ]
+    },
+    {
+      "key": "snowboard",
+      "icon": "🏂",
+      "match": ["Snowboard"]
+    },
+    {
+      "key": "snowshoe",
+      "icon": "❄️",
+      "match": ["Snowshoe", "Raquettes"]
+    },
+    {
+      "key": "skate",
+      "icon": "⛸️",
+      "match": [
+        "Ice Skate",
+        "Patinage sur glace",
+        "Inline Skate",
+        "Roller",
+        "Skateboard"
+      ]
+    },
+    {
+      "key": "water",
+      "icon": "🛶",
+      "match": [
+        "Kayaking",
+        "Kayak",
+        "Canoeing",
+        "Canoë",
+        "Rowing",
+        "Aviron",
+        "Stand Up Paddling",
+        "Stand-up paddle",
+        "Surfing",
+        "Surf",
+        "Kitesurf",
+        "Windsurf",
+        "Sail",
+        "Voile"
+      ]
+    },
+    {
+      "key": "climb",
+      "icon": "🧗",
+      "match": ["Rock Climbing", "Escalade"]
+    },
+    {
+      "key": "racket",
+      "icon": "🎾",
+      "match": [
+        "Tennis",
+        "Badminton",
+        "Squash",
+        "Pickleball",
+        "Racquetball",
+        "Table Tennis"
+      ]
+    },
+    {
+      "key": "golf",
+      "icon": "⛳",
+      "match": ["Golf"]
+    },
+    {
+      "key": "soccer",
+      "icon": "⚽",
+      "match": ["Soccer", "Football"]
+    },
+    {
+      "key": "wheelchair",
+      "icon": "♿",
+      "match": ["Wheelchair", "Fauteuil roulant"]
+    }
+  ],
   "origin": "strava.origin",
   "import": {
     "server": true,
