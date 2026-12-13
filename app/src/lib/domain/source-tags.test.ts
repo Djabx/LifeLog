@@ -7,14 +7,14 @@ const text = (k: string) =>
 describe('source tags', () => {
   it('knows the three tagging sources and their default icons', () => {
     expect(SOURCE_TAGS.map((s) => s.kind)).toEqual(['health', 'strava', 'lichess']);
-    expect(sourceIcon('strava')).toBe('🚴');
+    expect(sourceIcon('strava')).toBe('🟧');
   });
   it('recognises a source tag whatever its case, and not a plain tag', () => {
     expect(sourceOfTag('apple health', text)?.kind).toBe('health');
     expect(sourceOfTag('Drinks', text)).toBeNull();
   });
   it('shows the icon the user chose for the source, else its default, else nothing', () => {
-    expect(tagIcon('Strava', text, () => undefined)).toBe('🚴');
+    expect(tagIcon('Strava', text, () => undefined)).toBe('🟧');
     expect(tagIcon('Strava', text, (k) => (k === 'strava' ? { icon: '🏃' } : undefined))).toBe('🏃');
     expect(tagIcon('Drinks', text, () => ({ icon: 'x' }))).toBe('');
   });

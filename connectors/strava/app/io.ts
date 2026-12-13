@@ -6,6 +6,7 @@ import { t } from '@app/lib/i18n/index.svelte';
 import { uploadFile } from '@app/lib/io/upload';
 import type { ZipEntry } from '@app/lib/io/zip';
 import type { Tile, TileField } from '@app/lib/types';
+import { iconForType, MANIFESTS } from '@app/lib/connectors/manifest';
 import { matchTraceFields, TRACE_SLOTS, type FieldTarget, type TraceSlot } from '@app/lib/io/trace-import';
 
 /** An export has `activities.csv` and an `activities/` folder. */
@@ -48,7 +49,12 @@ export type Choice = { kind: 'skip' } | { kind: 'new'; name: string } | { kind: 
 export interface MappingEntry {
   tile_id?: string;
   fields?: Partial<Record<TraceSlot, FieldTarget | null>>;
-  create?: { name: string; icon: string | null; group: string | null; fields: [string, string, string] };
+  create?: {
+    name: string;
+    icon: string | null;
+    group: string | null;
+    fields: [string, string, string];
+  };
   span?: boolean;
 }
 
@@ -65,6 +71,9 @@ export function defaultChoices(
   return out;
 }
 
+/** The icon of the tile made for an activity type: the manifest's (run, ride...), else Strava's own. */
+export const iconOfType = (type: string): string => iconForType(MANIFESTS.strava, type);
+
 /** The body of `/run`. */
 export function buildMapping(
   choices: Record<string, Choice>,
@@ -78,7 +87,14 @@ export function buildMapping(
     if (c.kind === 'skip') continue;
     if (c.kind === 'new') {
       const names = TRACE_SLOTS.map((s) => slotName(s.id, s.name)) as [string, string, string];
-      out[type] = { create: { name: c.name.trim() || type, icon: '🗺️', group, fields: names } };
+      out[type] = {
+        create: {
+          name: c.name.trim() || type,
+          icon: iconOfType(type),
+          group,
+          fields: names,
+        },
+      };
     } else {
       out[type] = {
         tile_id: c.id,

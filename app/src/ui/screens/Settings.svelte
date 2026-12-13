@@ -300,7 +300,7 @@
             <span class="formats">
               <i>💾 {t('settings.import.fmt.backup')}</i><i>❤️ {t('settings.import.fmt.health')}</i><i>
                 🗺️ {t('settings.import.fmt.trace')}
-              </i><i>🚴 {t('settings.import.fmt.strava')}</i>
+              </i><i>🟧 {t('settings.import.fmt.strava')}</i>
             </span>
             <!-- No accept attribute: iOS does not know the .sqlite extension and greys the file out in its picker.
                  What the file is gets read from its content. -->

@@ -5,7 +5,7 @@ import type { Key } from '../i18n/fr';
  */
 export const SOURCE_TAGS = [
   { kind: 'health', icon: '❤️', tag: 'health.group' },
-  { kind: 'strava', icon: '🚴', tag: 'strava.group' },
+  { kind: 'strava', icon: '🟧', tag: 'strava.group' },
   { kind: 'lichess', icon: '♟️', tag: 'lichess.origin' },
 ] as const;
 

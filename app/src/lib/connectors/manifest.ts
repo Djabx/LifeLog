@@ -141,6 +141,14 @@ export interface Stream {
   display?: { field: number; agg: 'sum' | 'avg'; period: 'day' | 'week' | 'month' } | null;
 }
 
+/** One kind of thing a source brings (an activity type), with the icon of the tile made for it. */
+export interface TypeIcon {
+  key: string;
+  icon: string;
+  /** The labels the service uses for it, in every language it exports. */
+  match: string[];
+}
+
 export interface Manifest {
   /** Points editors at `manifest.schema.json`. */
   $schema?: string;
@@ -151,6 +159,8 @@ export interface Manifest {
   settings?: Form;
   kinds: Kind[];
   icon: string;
+  /** The kinds of things it brings, each with its icon (see `iconForType`). */
+  types?: TypeIcon[];
   /** i18n key of the name shown for this source when the user did not name it (null: named per account). */
   origin: string | null;
   live?: Where;
@@ -271,3 +281,22 @@ export function formDefaults(form: Form): Record<string, string | boolean> {
   }
   return out;
 }
+
+/** A label compared without case, accents or spacing ("Course à pied" = "course a  pied"). */
+const squash = (s: string): string =>
+  s
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[\s_-]+/g, ' ')
+    .trim();
+
+/** The type of a manifest a service label belongs to (`Run`, `Course à pied`...), if it declares it. */
+export function typeOf(m: Pick<Manifest, 'types'>, label: string): TypeIcon | undefined {
+  const want = squash(label);
+  return m.types?.find((t) => t.match.some((x) => squash(x) === want));
+}
+
+/** The icon for a label of the service: its type's, else the connector's own. */
+export const iconForType = (m: Pick<Manifest, 'types' | 'icon'>, label: string): string =>
+  typeOf(m, label)?.icon ?? m.icon;

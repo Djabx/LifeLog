@@ -4,7 +4,17 @@
   import { app, toast } from '@app/lib/state.svelte';
   import { db } from '@app/lib/db/client';
   import { fmtDate, t, tOr } from '@app/lib/i18n/index.svelte';
-  import { buildMapping, defaultChoices, run, status, upload, type Choice, type Progress, type Summary } from './io';
+  import {
+    buildMapping,
+    defaultChoices,
+    iconOfType,
+    run,
+    status,
+    upload,
+    type Choice,
+    type Progress,
+    type Summary,
+  } from './io';
 
   /** Import of a Strava export: the zip goes to the server, which reads it; here, each type of activity gets its tile. */
   let { file, onclose }: { file: File; onclose: () => void } = $props();
@@ -79,7 +89,7 @@
             unchanged: progress.unchanged,
             skipped: progress.skipped,
           }),
-          { icon: '🚴' },
+          { icon: '🟧' },
           8000,
         );
         // The server wrote the entries: the next sync brings them here.
@@ -95,7 +105,7 @@
 </script>
 
 <section class="strava" aria-label={t('strava.title')}>
-  <h3>🚴 {t('strava.title')}</h3>
+  <h3>🟧 {t('strava.title')}</h3>
   {#if error}
     <p class="small danger">{error}</p>
     <button class="btn" onclick={onclose}>{t('common.close')}</button>
@@ -136,7 +146,8 @@
       {#each summary.types as ty (ty.type)}
         {@const c = choices[ty.type]}
         <li>
-          <b>{ty.type}</b> <span class="small muted">{t('strava.count', { n: ty.count, files: ty.with_file })}</span>
+          <span aria-hidden="true">{iconOfType(ty.type)}</span> <b>{ty.type}</b>
+          <span class="small muted">{t('strava.count', { n: ty.count, files: ty.with_file })}</span>
           <select
             aria-label={ty.type}
             value={c.kind === 'tile' ? c.id : c.kind}
