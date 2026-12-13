@@ -504,6 +504,16 @@ pub async fn add_link(
         }
         _ => {}
     }
+    // Asking twice for the same thing (a double tap, a retry) is one link, not two feeds of the tile.
+    let same = state
+        .db
+        .connector_links_of_user(&uid, &connector)
+        .await?
+        .into_iter()
+        .find(|l| l.account_id == acc.id && l.tile_id == tile && l.settings == settings);
+    if let Some(link) = same {
+        return Ok((StatusCode::OK, Json(json!({ "link": link }))));
+    }
     let link = state
         .db
         .insert_connector_link(&uid, &acc.id, &connector, &tile, &settings)

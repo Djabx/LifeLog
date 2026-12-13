@@ -296,3 +296,92 @@ describe('ConnectorForm placeholders', () => {
     expect(screen.getByPlaceholderText('Leave empty for every game')).toBeInTheDocument();
   });
 });
+
+describe('Settings: a Lichess account with two streams', () => {
+  const setup = () => {
+    const lichess = {
+      id: 'a1',
+      connector: 'lichess',
+      name: 'magnus',
+      last_sync_at: null,
+      last_error: null,
+      stored: [],
+      links: [] as object[],
+    };
+    const gate: { release: () => void; wait: Promise<void> | null } = { release: () => {}, wait: null };
+    server.handlers.unshift(async ({ url, method, body }) => {
+      if (!url.pathname.startsWith('/api/v1/connectors/lichess/')) return undefined;
+      if (method === 'GET' && url.pathname.endsWith('/accounts')) return json({ accounts: [lichess] });
+      sent.push({ method, path: url.pathname, body });
+      await gate.wait;
+      const b = body as { tile_id: string; settings: object };
+      lichess.links.push(
+        link({ id: `l${sent.length}`, connector: 'lichess', tile_id: b.tile_id, settings: b.settings }),
+      );
+      return json({ link: {} }, 201);
+    });
+    return { lichess, gate };
+  };
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    render(ConnectorAccounts, {});
+    await screen.findByText(/magnus/);
+    await user.click(screen.getByRole('button', { name: 'Source settings' }));
+  };
+  const games = () => screen.getByRole('checkbox', { name: /games/i });
+  const puzzles = () => screen.getByRole('checkbox', { name: /puzzles/i });
+
+  it('ticks both streams in turn, one link each', async () => {
+    setup();
+    const api = await rawApi();
+    const user = userEvent.setup();
+    await open(user);
+    await user.click(games());
+    await waitFor(() => expect(games()).toBeChecked());
+    await user.click(puzzles());
+    await waitFor(() => expect(puzzles()).toBeChecked());
+    expect(games()).toBeChecked();
+    expect(sent.map((x) => (x.body as { settings: object }).settings)).toEqual([
+      { what: 'games' },
+      { what: 'puzzles' },
+    ]);
+    expect(api.listTiles().filter((x) => /games/i.test(x.name))).toHaveLength(1);
+  });
+
+  it('keeps a stream ticked while it is made, and makes it once, whatever is tapped meanwhile', async () => {
+    const { gate } = setup();
+    gate.wait = new Promise((r) => (gate.release = r));
+    const api = await rawApi();
+    const user = userEvent.setup();
+    await open(user);
+    await user.click(games());
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // Still being made: the box shows what it is becoming, and cannot be tapped again.
+    expect(games()).toBeChecked();
+    expect(games()).toBeDisabled();
+    await user.click(puzzles());
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(games()).toBeChecked();
+    expect(puzzles()).toBeChecked();
+    await user.click(games());
+    expect(sent).toHaveLength(2);
+    gate.release();
+    await waitFor(() => expect(games()).not.toBeDisabled());
+    await waitFor(() => expect(puzzles()).not.toBeDisabled());
+    expect(games()).toBeChecked();
+    expect(puzzles()).toBeChecked();
+    expect(sent).toHaveLength(2);
+    expect(api.listTiles().filter((x) => /games/i.test(x.name))).toHaveLength(1);
+  });
+
+  it('still lists the account when two links feed the same tile', async () => {
+    const { lichess } = setup();
+    lichess.links = [
+      link({ id: 'l1', connector: 'lichess', tile_id: 't9', settings: { what: 'games' } }),
+      link({ id: 'l2', connector: 'lichess', tile_id: 't9', settings: { what: 'games' } }),
+    ];
+    app.tiles = [{ id: 't9', name: 'Games', icon: null, archived_at: null } as Tile];
+    render(ConnectorAccounts, {});
+    expect(await screen.findByText(/magnus/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Games/ })).toHaveLength(1);
+  });
+});
