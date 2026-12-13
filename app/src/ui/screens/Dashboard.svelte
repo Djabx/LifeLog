@@ -22,6 +22,7 @@
   import { originLabels } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
   import type { ForgeKind } from '../../lib/forges';
+  import { tagIcon } from '../../lib/domain/source-tags';
   import { tagsOf } from '../../lib/domain/tags';
   import {
     defaultViewMode,
@@ -30,8 +31,6 @@
     UNTAGGED,
     tagNames,
     showsUntagged,
-    isUntagged,
-    inTag,
     inView,
     resolveView,
     searchTiles,
@@ -40,6 +39,7 @@
     sortTiles,
     splitHome,
     type HomeMode,
+    type HomeView,
     type SortMode,
   } from '../../lib/domain/groups';
   import { tileSize } from '../../lib/domain/tile';
@@ -75,6 +75,25 @@
           ? UNTAGGED
           : home.name,
   );
+  /** The home chips, in order. The same list feeds the filter bar and the quick ticks in Organize. */
+  const chips = $derived.by(() => {
+    const tiles = allViews.map((v) => v.tile);
+    const list: { key: string; view: HomeView; label: string; icon: string; count: number; on: boolean }[] = [];
+    const add = (key: string, view: HomeView, label: string, icon: string) =>
+      list.push({
+        key,
+        view,
+        label,
+        icon,
+        count: inView(tiles, view).length,
+        on: home.kind === view.kind && (view.kind !== 'tag' || (home.kind === 'tag' && home.name === view.name)),
+      });
+    if (hasPinned) add(FAVORITES, { kind: 'favorites' }, t('dash.favorites'), '⭐');
+    for (const g of groups) add(g, { kind: 'tag', name: g }, g, tagIcon(g, t, lookOf));
+    if (hasUntagged) add(UNTAGGED, { kind: 'untagged' }, t('dash.untagged'), '');
+    add(EVERYTHING, { kind: 'all' }, t('dash.all'), '');
+    return list;
+  });
   const visible = $derived.by(() => {
     const ids = new Set(
       inView(
@@ -110,6 +129,11 @@
   }
   function pickAll(on: boolean) {
     picked = on ? order.filter((id) => byId.has(id)) : [];
+  }
+  /** Ticks every tile a home chip shows, on top of what is ticked already. */
+  function pickChip(view: HomeView) {
+    const ids = new Set(inView(app.tiles, view).map((tr) => tr.id));
+    picked = [...new Set([...picked, ...order.filter((id) => ids.has(id) && byId.has(id))])];
   }
   let grouping = $state(false);
   /** A batch is running: the bar shows it and ignores further taps (30 tiles with their entries take a moment). */
@@ -557,6 +581,16 @@
       <button class="link" onclick={() => pickAll(true)}>{t('dash.select.all')}</button>
       <button class="link" disabled={!picked.length} onclick={() => pickAll(false)}>{t('dash.select.none')}</button>
     </div>
+    {#if chips.length > 1}
+      <nav class="chips pickchips" aria-label={t('dash.select.by')}>
+        {#each chips.filter((c) => c.view.kind !== 'all') as c (c.key)}
+          <button class="chip" onclick={() => pickChip(c.view)}>
+            {#if c.icon}<span aria-hidden="true">{c.icon}</span>
+            {/if}{c.label} <small>{c.count}</small>
+          </button>
+        {/each}
+      </nav>
+    {/if}
     <div class="modebar">
       <select class="sort grow" bind:value={orgSort} aria-label={t('dash.sort')}>
         {#each SORT_MODES as m (m)}<option value={m}>{t(`dash.sort.${m}`)}</option>{/each}
@@ -630,50 +664,12 @@
     {/if}
     {#if (groups.length || hasPinned) && !searchActive}
       <nav class="chips" aria-label={t('form.tags')}>
-        {#if hasPinned}
-          <button
-            class="chip"
-            class:on={home.kind === 'favorites'}
-            aria-pressed={home.kind === 'favorites'}
-            onclick={() => pickGroup(FAVORITES)}
-          >
-            ⭐ {t('dash.favorites')} <small>{allViews.filter((v) => v.tile.pinned === 1).length}</small>
-          </button>
-        {/if}
-        {#each groups as g (g)}
-          <button
-            class="chip"
-            class:on={home.kind === 'tag' && home.name === g}
-            aria-pressed={home.kind === 'tag' && home.name === g}
-            onclick={() => pickGroup(g)}
-          >
-            {g}
-            <small>
-              {inTag(
-                allViews.map((v) => v.tile),
-                g,
-              ).length}
-            </small>
+        {#each chips as c (c.key)}
+          <button class="chip" class:on={c.on} aria-pressed={c.on} onclick={() => pickGroup(c.key)}>
+            {#if c.icon}<span aria-hidden="true">{c.icon}</span>
+            {/if}{c.label} <small>{c.count}</small>
           </button>
         {/each}
-        {#if hasUntagged}
-          <button
-            class="chip"
-            class:on={home.kind === 'untagged'}
-            aria-pressed={home.kind === 'untagged'}
-            onclick={() => pickGroup(UNTAGGED)}
-          >
-            {t('dash.untagged')} <small>{allViews.filter((v) => isUntagged(v.tile)).length}</small>
-          </button>
-        {/if}
-        <button
-          class="chip"
-          class:on={home.kind === 'all'}
-          aria-pressed={home.kind === 'all'}
-          onclick={() => pickGroup(EVERYTHING)}
-        >
-          {t('dash.all')} <small>{views.length}</small>
-        </button>
       </nav>
       <div class="modebar">
         <div class="seg" role="group" aria-label={t('dash.mode')}>
@@ -833,6 +829,9 @@
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
+  }
+  .pickchips {
+    margin-bottom: 8px;
   }
   .chip small {
     color: var(--muted);

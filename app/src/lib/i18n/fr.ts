@@ -145,6 +145,7 @@ export const fr = {
   'dash.sort.keep': 'Garder cet ordre',
   'dash.select.all': 'Tout',
   'dash.select.none': 'Rien',
+  'dash.select.by': 'Cocher toutes les tuiles d’une puce',
   'dash.select.count': '{n} sélectionné(s)',
   'dash.busy': 'Traitement de {n} tuile(s)…',
   'dash.select.trash': 'Corbeille',

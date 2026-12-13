@@ -1,3 +1,4 @@
+import { SOURCE_TAGS } from './domain/source-tags';
 import { db } from './db/client';
 import { t } from './i18n/index.svelte';
 import { rememberHolder } from './storage';
@@ -190,7 +191,7 @@ db.onDisplaced = () => (app.displaced = true);
 
 /** Gives each tile the tags of the sources feeding it (Apple Health, Strava, Lichess). */
 export async function tagSources() {
-  await db.write('tagSources', { health: t('health.group'), strava: t('strava.group'), lichess: t('lichess.origin') });
+  await db.write('tagSources', Object.fromEntries(SOURCE_TAGS.map((s) => [s.kind, t(s.tag)])));
 }
 
 export async function init() {
