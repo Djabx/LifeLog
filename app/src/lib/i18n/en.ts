@@ -147,6 +147,7 @@ export const en: Record<CoreKey, string> = {
   'dash.sort.keep': 'Keep this order',
   'dash.select.all': 'All',
   'dash.select.none': 'None',
+  'dash.select.by': 'Tick all the tiles of a chip',
   'dash.select.count': '{n} selected',
   'dash.busy': 'Working on {n} tile(s)…',
   'dash.select.trash': 'Trash',

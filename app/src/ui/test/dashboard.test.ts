@@ -209,6 +209,30 @@ describe('home screen', () => {
     spy.mockRestore();
   });
 
+  it('shows the source icon on a source chip and ticks all its tiles from Organize', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const user = userEvent.setup();
+    await loadApp('#/', (api) => {
+      void api.saveTile({ ...base, name: 'Steps', polarity: 'neutral', manual: 0, grp: 'Apple Health' }, []);
+      void api.saveTile({ ...base, name: 'Weight', polarity: 'neutral', manual: 0, grp: 'Apple Health' }, []);
+      void api.saveTile({ ...base, name: 'Coffee', polarity: 'neutral', grp: 'Drinks' }, []);
+    });
+    const chip = await screen.findByRole('button', { name: /Apple Health/ });
+    expect(chip.textContent).toContain('❤️');
+    expect(screen.getByRole('button', { name: /^Drinks/ }).textContent).not.toMatch(/❤️/);
+    await user.click(await screen.findByRole('button', { name: 'Organize tiles' }));
+    const quick = within(screen.getByRole('navigation', { name: 'Tick all the tiles of a chip' }));
+    await user.click(quick.getByRole('button', { name: /Apple Health/ }));
+    expect(screen.getByRole('checkbox', { name: 'Select Steps' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select Weight' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select Coffee' })).not.toBeChecked();
+    // Chips add up; None clears everything.
+    await user.click(quick.getByRole('button', { name: /^Drinks/ }));
+    expect(screen.getByRole('checkbox', { name: 'Select Coffee' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'None' }));
+    expect(screen.getByRole('checkbox', { name: 'Select Steps' })).not.toBeChecked();
+  });
+
   it('ticks several tiles in Organize and sends them to the trash, with undo', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     const user = userEvent.setup();

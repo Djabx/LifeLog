@@ -3,6 +3,7 @@
   import { fmtDateTime, t } from '../../lib/i18n/index.svelte';
   import { app } from '../../lib/state.svelte';
   import { lookOf } from '../../lib/sources.svelte';
+  import { sourceIcon } from '../../lib/domain/source-tags';
   import SourceRow from './SourceRow.svelte';
 
   /**
@@ -19,8 +20,8 @@
       .catch(() => {});
   });
   const KINDS = [
-    { kind: 'health', icon: '❤️', label: 'health.origin' },
-    { kind: 'strava', icon: '🚴', label: 'strava.origin' },
+    { kind: 'health', icon: sourceIcon('health'), label: 'health.origin' },
+    { kind: 'strava', icon: sourceIcon('strava'), label: 'strava.origin' },
     { kind: 'trace', icon: '🗺️', label: 'trace.origin' },
   ] as const;
   const of = (kind: string) => rows.find((r) => r.kind === kind);
