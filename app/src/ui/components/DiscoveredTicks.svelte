@@ -28,7 +28,9 @@
 
   let found = $state<Discovered[] | null>(null);
   let failed = $state(false);
-  let busy = $state<string | null>(null);
+  let busy = $state<string[]>([]);
+  const hold = (k: string) => (busy = [...busy, k]);
+  const release = (k: string) => (busy = busy.filter((x) => x !== k));
 
   $effect(() => {
     void api<{ streams: Discovered[] }>(`/api/v1/connectors/${m.id}/accounts/${account}/streams`)
@@ -53,7 +55,8 @@
   const form = m.settings as Form;
 
   async function tick(s: Stream) {
-    busy = s.key;
+    if (busy.includes(s.key)) return;
+    hold(s.key);
     try {
       const made = await makeTile(s, {
         saveTile: (input, fields) => db.write('saveTile', input, fields),
@@ -74,13 +77,14 @@
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), {}, 6000);
     } finally {
-      busy = null;
+      release(s.key);
     }
   }
   async function untick(s: Stream) {
     const l = linkOf(s.key);
     if (!l || !confirm(t('connector.unlinkConfirm'))) return;
-    busy = s.key;
+    if (busy.includes(s.key)) return;
+    hold(s.key);
     try {
       await api(`/api/v1/connectors/${m.id}/links/${l.id}`, { method: 'DELETE' });
       toast(t('connector.unlinked'));
@@ -88,7 +92,7 @@
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), {}, 6000);
     } finally {
-      busy = null;
+      release(s.key);
     }
   }
 </script>

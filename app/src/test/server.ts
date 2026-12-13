@@ -9,7 +9,11 @@ import type { ChangeSet, Row } from '../lib/types';
 import type { Health, Identity } from '../lib/sync/sync.svelte';
 
 type Table = keyof ChangeSet;
-type Handler = (req: { method: string; url: URL; body: unknown }) => Response | Promise<Response> | undefined;
+type Handler = (req: {
+  method: string;
+  url: URL;
+  body: unknown;
+}) => Response | undefined | Promise<Response | undefined>;
 
 export const json = (body: unknown, status = 200) =>
   new Response(status === 204 ? null : JSON.stringify(body), {

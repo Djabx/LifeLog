@@ -11,15 +11,15 @@
   let {
     streams,
     feeding,
-    busy = null,
+    busy = [],
     ontick,
     onuntick,
   }: {
     streams: Stream[];
     /** The tile each stream feeds on this account (by stream key), when it does. */
     feeding: Record<string, string | undefined>;
-    /** The key of the stream being changed. */
-    busy?: string | null;
+    /** The keys of the streams being changed (several can be at once: each is shown as it will be, and cannot be asked twice). */
+    busy?: string[];
     ontick: (s: Stream) => void;
     onuntick: (s: Stream) => void;
   } = $props();
@@ -29,14 +29,15 @@
   <legend class="small muted">{t('connector.streams')}</legend>
   {#each streams as st (st.key)}
     {@const to = feeding[st.key]}
+    {@const pending = busy.includes(st.key)}
     <label class="stream">
       <input
         type="checkbox"
-        checked={!!to}
-        disabled={busy === st.key}
+        checked={pending ? !to : !!to}
+        disabled={pending}
         onchange={(e) => {
-          // The box shows what is true (a tile is fed): it follows once the action is done, not before.
-          e.currentTarget.checked = !!to;
+          // The box shows what is true (a tile is fed), or what it is becoming while the change runs.
+          e.currentTarget.checked = pending ? !to : !!to;
           if (to) onuntick(st);
           else ontick(st);
         }}

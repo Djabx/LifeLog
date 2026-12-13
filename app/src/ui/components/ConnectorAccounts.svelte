@@ -95,7 +95,10 @@
   }
 
   // ----- the streams of an account: ticking one makes its tile and feeds it -----
-  let busy = $state<string | null>(null);
+  /** The streams being ticked or unticked (`<account>/<stream>`): several at once, each only once. */
+  let busy = $state<string[]>([]);
+  const hold = (k: string) => (busy = [...busy, k]);
+  const release = (k: string) => (busy = busy.filter((x) => x !== k));
   /** The tile made for a stream whose link failed: a retry feeds it instead of making a second one. */
   const made: Record<string, string> = {};
   /** The link that feeds a stream: the one whose settings are the stream's (a connector with one stream has no settings to tell). */
@@ -103,10 +106,11 @@
     a.links.find((l) => (m.streams!.length === 1 ? true : streamOfLink(m, l.settings ?? {})?.key === s.key));
   /** Makes the tile of a stream, sends it to the server and links it. */
   async function tick(m: Manifest, a: Account, s: Stream) {
-    busy = `${a.id}/${s.key}`;
+    const key = `${a.id}/${s.key}`;
+    if (busy.includes(key)) return;
+    hold(key);
     try {
       const settings = submitBody(m.settings as Form, { ...formDefaults(m.settings as Form), ...s.settings });
-      const key = `${a.id}/${s.key}`;
       made[key] ??= (
         await makeTile(s, {
           saveTile: (input, fields) => db.write('saveTile', input, fields),
@@ -125,14 +129,16 @@
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), {}, 6000);
     } finally {
-      busy = null;
+      release(`${a.id}/${s.key}`);
     }
   }
   /** Stops feeding the tile; what it holds stays. */
   async function untick(m: Manifest, a: Account, s: Stream) {
     const l = linkOf(m, a, s);
     if (!l || !confirm(t('connector.unlinkConfirm'))) return;
-    busy = `${a.id}/${s.key}`;
+    const key = `${a.id}/${s.key}`;
+    if (busy.includes(key)) return;
+    hold(key);
     try {
       await api(`/api/v1/connectors/${m.id}/links/${l.id}`, { method: 'DELETE' });
       toast(t('connector.unlinked'));
@@ -140,7 +146,7 @@
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), {}, 6000);
     } finally {
-      busy = null;
+      release(`${a.id}/${s.key}`);
     }
   }
 
@@ -181,7 +187,7 @@
       icon={lookOf(lookKey(m, a))?.icon || m.icon}
       name={nameOf(m, a)}
       sub={sub(m, a)}
-      feeds={a.links.map((l) => ({ id: l.tile_id, name: tileName(l.tile_id), error }))}
+      feeds={[...new Set(a.links.map((l) => l.tile_id))].map((id) => ({ id, name: tileName(id), error }))}
       defaultName={defaultName(m, a)}
       defaultIcon={m.icon}
     >
@@ -193,7 +199,7 @@
           <StreamTicks
             streams={m.streams}
             feeding={Object.fromEntries(m.streams.map((st) => [st.key, linkOf(m, a, st)?.tile_id]))}
-            busy={busy?.startsWith(`${a.id}/`) ? busy.slice(a.id.length + 1) : null}
+            busy={busy.filter((k) => k.startsWith(`${a.id}/`)).map((k) => k.slice(a.id.length + 1))}
             ontick={(st) => tick(m, a, st)}
             onuntick={(st) => untick(m, a, st)}
           />
