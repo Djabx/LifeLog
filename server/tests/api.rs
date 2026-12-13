@@ -279,6 +279,75 @@ async fn purge_erases_rows_for_good() {
     }
 }
 
+async fn live_tiles(c: &common::Client) -> usize {
+    let (_, v, _) = c.req("GET", "/api/v1/export?format=json", None, None).await;
+    v["tiles"].as_array().unwrap().len()
+}
+
+#[tokio::test]
+async fn an_erasure_can_be_lifted_and_made_again() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let post = |changes: serde_json::Value| {
+            let c = &c;
+            async move {
+                c.req(
+                    "POST",
+                    "/api/v1/changes",
+                    Some(json!({ "changes": changes })),
+                    None,
+                )
+                .await
+            }
+        };
+        let purge = |at: &str, lifted: i64| json!({ "purge": [{"id": "t1", "tbl": "tile", "updated_at": at, "device_id": "dev1", "lifted": lifted}] });
+        let rows = |at: &str| json!({ "tile": [tile("t1", "Cigarette", at)] });
+        post(rows("1795600000000-0000-dev1")).await;
+        post(purge("1795600000010-0000-dev1", 0)).await;
+        assert_eq!(live_tiles(&c).await, 0, "{url}");
+
+        // Erased: the row does not come back.
+        post(rows("1795600000020-0000-dev1")).await;
+        assert_eq!(live_tiles(&c).await, 0, "{url}");
+
+        // A lift older than the erasure changes nothing.
+        let (_, v, _) = post(purge("1795600000005-0000-dev1", 1)).await;
+        assert_eq!(v["summary"]["ignored"], 1, "{url}");
+        post(rows("1795600000021-0000-dev1")).await;
+        assert_eq!(live_tiles(&c).await, 0, "{url}");
+
+        // Lifted: the other devices hear about it, and the row comes back.
+        let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+        let before = v["cursor"].as_i64().unwrap();
+        post(purge("1795600000030-0000-dev1", 1)).await;
+        let (_, v, _) = c
+            .req(
+                "GET",
+                &format!("/api/v1/changes?since={before}"),
+                None,
+                None,
+            )
+            .await;
+        assert_eq!(v["changes"]["purge"][0]["lifted"], 1, "{url}");
+        post(rows("1795600000031-0000-dev1")).await;
+        assert_eq!(live_tiles(&c).await, 1, "{url}");
+
+        // Erased again: gone for good, and every device hears about that too.
+        post(purge("1795600000040-0000-dev1", 0)).await;
+        assert_eq!(live_tiles(&c).await, 0, "{url}");
+        post(rows("1795600000041-0000-dev1")).await;
+        assert_eq!(live_tiles(&c).await, 0, "{url}");
+        let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
+        let uid = me["user"]["id"].as_str().unwrap().to_string();
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM purge WHERE user_id = $1")
+            .bind(&uid)
+            .fetch_one(&state.db.pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 1, "{url}: one row per erased id");
+    }
+}
+
 #[tokio::test]
 async fn tokens_webhooks_export_import() {
     for (url, state) in backends().await {

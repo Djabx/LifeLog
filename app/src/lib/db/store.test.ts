@@ -324,6 +324,86 @@ describe('Store', () => {
     expect(read.event[0].tile_id).toBe('t');
   });
 
+  it('lifts an erasure, and erases again', async () => {
+    const stamp = { created_at: 'x', device_id: 'd', deleted_at: null };
+    const tile = (at: string) => ({
+      id: 't',
+      name: 'Run',
+      polarity: 'good',
+      display_mode: 'frequency',
+      updated_at: at,
+      ...stamp,
+    });
+    const event = (at: string) => ({ id: 'e', tile_id: 't', occurred_at: 'x', tz_offset: 0, updated_at: at, ...stamp });
+    const a = await newStore();
+    a.merge({ tile: [tile('1000-0000-d')], event: [event('1000-0000-d')] });
+    a.purgeTile('t'); // not in the trash: nothing happens
+    a.deleteTile('t');
+    a.purgeTile('t');
+    expect(a.listTiles({ includeArchived: true })).toHaveLength(0);
+
+    // The file is refused, and says what it would bring back.
+    const file = { tile: [tile('2000-0000-d')], event: [event('2000-0000-d')] };
+    const refused = a.merge(file);
+    expect(refused.inserted).toBe(0);
+    const groups = a.erasedIn(file);
+    expect(groups).toEqual([{ tile_id: 't', name: 'Run', events: 1, ids: ['t'] }]);
+
+    // Lifted: the file goes in, and the lift travels to another device as one newer purge row.
+    const b = await newStore();
+    b.merge(a.changesSince(''));
+    expect(a.liftErasures(['t', 'nope'])).toBe(1);
+    expect(a.merge(file).inserted).toBe(2);
+    const lift = a.changesSince('');
+    expect(lift.purge).toHaveLength(1);
+    expect(lift.purge![0].lifted).toBe(1);
+    b.merge(lift);
+    expect(b.isErased('t')).toBe(false);
+    expect(b.listTiles({ includeArchived: true })).toHaveLength(1);
+
+    // Erased again: the same row, erased once more, everywhere.
+    a.deleteTile('t');
+    a.purgeTile('t');
+    expect(a.isErased('t')).toBe(true);
+    expect(a.sql.all('SELECT * FROM purge')).toHaveLength(1);
+    b.merge(a.changesSince(''));
+    expect(b.isErased('t')).toBe(true);
+    expect(b.listTiles({ includeArchived: true })).toHaveLength(0);
+    // An older lift does not undo it.
+    b.merge({ purge: [{ id: 't', tbl: 'tile', updated_at: '1-0000-d', device_id: 'd', lifted: 1 }] });
+    expect(b.isErased('t')).toBe(true);
+  });
+
+  it('names the tile of an event that was erased alone', async () => {
+    const s = await newStore();
+    const t = s.saveTile(
+      {
+        name: 'Run',
+        icon: null,
+        color: null,
+        polarity: 'good',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      },
+      [],
+    );
+    const e = s.saveEvent({ tile_id: t.id });
+    const file = s.changesSince('');
+    s.deleteEvent(e.id);
+    s.purgeEvent(e.id);
+    expect(s.erasedIn({ event: file.event })).toEqual([{ tile_id: t.id, name: 'Run', events: 1, ids: [e.id] }]);
+  });
+
+  it('adds the lifted column to a purge table made before it', async () => {
+    const sql = await memorySql();
+    sql.exec(`CREATE TABLE purge (id TEXT PRIMARY KEY, tbl TEXT NOT NULL CHECK (tbl IN ('tile','tile_field','event','attachment')), updated_at TEXT NOT NULL, device_id TEXT NOT NULL);
+      INSERT INTO purge VALUES ('p', 'event', 'x', 'd')`);
+    const s = new Store(sql);
+    expect(s.isErased('p')).toBe(true);
+  });
+
   it('says why rows were skipped', async () => {
     const s = await newStore();
     const stamp = { created_at: 'x', updated_at: 'x', deleted_at: null, device_id: 'd' };

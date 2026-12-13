@@ -563,6 +563,12 @@ export const fr = {
     'Fichier non reconnu : choisis une sauvegarde LifeLog (.lifelog.zip, .lifelog.sqlite, .json), un export Apple Santé (export.zip), un export Strava ou des fichiers GPX/TCX/FIT.',
   'settings.import.done': 'Import terminé : {inserted} ajout(s), {updated} mise(s) à jour, {ignored} ignoré(s).',
   'settings.import.reasons': 'Raisons : {reasons}',
+  'settings.restore.title': 'Éléments supprimés définitivement',
+  'settings.restore.help':
+    'Ce fichier contient des éléments que tu avais supprimés définitivement. Choisis ceux à restaurer : ils reviendront aussi sur tes autres appareils et sur le serveur.',
+  'settings.restore.events': '{n} événement(s)',
+  'settings.restore.go': 'Restaurer et importer',
+  'settings.restore.cancel': 'Laisser supprimés',
   'settings.archived': 'Tuiles archivées',
   'settings.trash': 'Corbeille',
   'settings.trash.help':

@@ -93,6 +93,15 @@ export interface ChangeSet {
   source_look?: Row[];
 }
 
+/** What a file brings that had been erased for good, for one tile. */
+export interface ErasedGroup {
+  tile_id: string;
+  name: string;
+  events: number;
+  /** The erased ids to lift to bring it back. */
+  ids: string[];
+}
+
 export interface MergeSummary {
   inserted: number;
   updated: number;
@@ -102,6 +111,8 @@ export interface MergeSummary {
   byTable: Record<string, { inserted: number; updated: number; ignored: number }>;
   /** Why rows were skipped, with how many each: invalid, erased, same-or-newer, or the database's error. */
   reasons?: Record<string, number>;
+  /** Erased for good and brought by the file, to offer to restore. */
+  erased?: ErasedGroup[];
 }
 
 export type TileInput = Pick<

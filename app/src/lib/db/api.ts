@@ -127,7 +127,7 @@ export function createApi(
       ),
 
     /** Imports a file (SQLite or JSON) by merging. */
-    importFile: (bytes: Uint8Array) => {
+    importFile: async (bytes: Uint8Array) => {
       const isSqlite = new TextDecoder().decode(bytes.slice(0, 15)) === 'SQLite format 3';
       let changes: ChangeSet;
       if (isSqlite) {
@@ -146,8 +146,13 @@ export function createApi(
         }
         changes = readJsonExport(data);
       }
-      return erasing(() => store.merge(changes));
+      const summary = await erasing(() => store.merge(changes));
+      const erased = store.erasedIn(changes);
+      return erased.length ? { ...summary, erased } : summary;
     },
+
+    /** Lifts the erasure of these ids (what an import was refused for), so that the file can be imported again. */
+    liftErasures: (ids: string[]) => erasing(() => store.liftErasures(ids)),
 
     // Synchronization
     changesSince: (hlc: string) => store.changesSince(hlc),

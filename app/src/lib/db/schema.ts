@@ -155,13 +155,15 @@ export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[]
  * Synced, but never exported: an export contains only data.
  */
 export const PURGE_TABLES = ['tile', 'tile_field', 'event', 'attachment'] as const;
-export const PURGE_COLUMNS = ['id', 'tbl', 'updated_at', 'device_id'] as const;
+export const PURGE_COLUMNS = ['id', 'tbl', 'updated_at', 'device_id', 'lifted'] as const;
 export const PURGE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS purge (
   id         TEXT PRIMARY KEY,
   tbl        TEXT NOT NULL CHECK (tbl IN ('tile','tile_field','event','attachment')),
   updated_at TEXT NOT NULL,
-  device_id  TEXT NOT NULL
+  device_id  TEXT NOT NULL,
+  -- 1: the erasure was lifted (what a file brings back may be kept); 0: erased for good.
+  lifted     INTEGER NOT NULL DEFAULT 0
 );
 `;
 

@@ -26,7 +26,7 @@ export function importLichess(
         out[row.deleted_at ? 'skipped' : 'unchanged']++;
         continue;
       }
-      if (store.sql.all('SELECT 1 FROM purge WHERE id = ?', [it.id]).length) {
+      if (store.isErased(it.id)) {
         out.skipped++;
         continue;
       }

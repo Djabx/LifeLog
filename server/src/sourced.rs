@@ -95,10 +95,11 @@ impl Db {
 
     /// The events the user erased for good (the ids the server remembers).
     pub async fn purged_event_ids(&self, user_id: &str) -> Result<HashSet<String>> {
-        let rows = sqlx::query("SELECT id FROM purge WHERE user_id = $1 AND tbl = 'event'")
-            .bind(user_id)
-            .fetch_all(&self.pool)
-            .await?;
+        let rows =
+            sqlx::query("SELECT id FROM purge WHERE user_id = $1 AND tbl = 'event' AND lifted = 0")
+                .bind(user_id)
+                .fetch_all(&self.pool)
+                .await?;
         rows.iter()
             .map(|r| Ok(r.try_get::<String, _>("id")?))
             .collect()

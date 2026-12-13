@@ -32,6 +32,7 @@ import type {
   FieldInput,
   LifeEvent,
   MergeSummary,
+  ErasedGroup,
   Row,
   Tile,
   TileField,
@@ -125,9 +126,13 @@ export class Store {
     if (purgeDef && !purgeDef.sql.includes("'attachment'")) {
       sql.exec(`ALTER TABLE purge RENAME TO purge_old`);
       sql.exec(PURGE_SCHEMA);
-      sql.exec(`INSERT INTO purge SELECT id, tbl, updated_at, device_id FROM purge_old`);
+      sql.exec(
+        `INSERT INTO purge (id, tbl, updated_at, device_id) SELECT id, tbl, updated_at, device_id FROM purge_old`,
+      );
       sql.exec(`DROP TABLE purge_old`);
     }
+    const purgeCols = sql.all<{ name: string }>('PRAGMA table_info(purge)').map((c) => c.name);
+    if (!purgeCols.includes('lifted')) sql.exec('ALTER TABLE purge ADD COLUMN lifted INTEGER NOT NULL DEFAULT 0');
     for (const { table, column, type } of ADDED_COLUMNS) {
       const cols = sql.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name);
       if (!cols.includes(column)) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
@@ -707,7 +712,7 @@ export class Store {
         const source = JSON.stringify({ trace: it.trace, uid: it.uid, h: it.hash });
         const measures = it.measures ? JSON.stringify(it.measures) : null;
         if (!row) {
-          if (this.sql.all('SELECT 1 FROM purge WHERE id = ?', [it.id]).length) {
+          if (this.isErased(it.id)) {
             out.push({ id: it.id, status: 'skipped' });
             continue;
           }
@@ -897,7 +902,9 @@ export class Store {
   private erase(tbl: (typeof PURGE_TABLES)[number], id: string): void {
     this.tx(() => {
       this.sql.run(
-        'INSERT INTO purge (id, tbl, updated_at, device_id) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING',
+        `INSERT INTO purge (id, tbl, updated_at, device_id, lifted) VALUES (?, ?, ?, ?, 0)
+         ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at, device_id = excluded.device_id, lifted = 0
+         WHERE purge.lifted = 1`,
         [id, tbl, this.hlc.now(), this.deviceId],
       );
       this.applyPurge(tbl, id);
@@ -1107,16 +1114,20 @@ export class Store {
       const p = { inserted: 0, updated: 0, ignored: 0 };
       for (const raw of changes.purge ?? []) {
         const row = sanitizePurge(raw);
-        const [known] = row ? this.sql.all<Row>('SELECT id FROM purge WHERE id = ?', [row.id]) : [];
-        if (!row || known) {
+        const [known] = row ? this.sql.all<Row>('SELECT updated_at FROM purge WHERE id = ?', [row.id]) : [];
+        // One row per erased id: a newer one (a lift, or an erasure again) replaces the older.
+        if (!row || (known && String(known.updated_at) >= String(row.updated_at))) {
           p.ignored++;
           continue;
         }
         this.sql.run(
-          `INSERT INTO purge (${PURGE_COLUMNS.join(', ')}) VALUES (${PURGE_COLUMNS.map(() => '?').join(', ')})`,
+          `INSERT INTO purge (${PURGE_COLUMNS.join(', ')}) VALUES (${PURGE_COLUMNS.map(() => '?').join(', ')})
+           ON CONFLICT(id) DO UPDATE SET ${PURGE_COLUMNS.filter((c) => c !== 'id')
+             .map((c) => `${c} = excluded.${c}`)
+             .join(', ')}`,
           PURGE_COLUMNS.map((c) => row[c]),
         );
-        this.applyPurge(String(row.tbl), String(row.id));
+        if (row.lifted !== 1) this.applyPurge(String(row.tbl), String(row.id));
         this.hlc.receive(String(row.updated_at));
         p.inserted++;
       }
@@ -1260,7 +1271,67 @@ export class Store {
   /** Has the row, or its tile, been erased permanently? (also used by the connectors' importers). */
   isPurged(row: Row): boolean {
     const ids = [row.id, row.tile_id].filter((v): v is string => typeof v === 'string');
-    return this.sql.all(`SELECT 1 FROM purge WHERE id IN (${ids.map(() => '?').join(', ')})`, ids).length > 0;
+    return (
+      this.sql.all(`SELECT 1 FROM purge WHERE lifted = 0 AND id IN (${ids.map(() => '?').join(', ')})`, ids).length > 0
+    );
+  }
+
+  /**
+   * What a file brings that was erased for good, by tile: the name, how many events, and the
+   * erased ids to lift to bring it back (the tile's own, and its events').
+   */
+  erasedIn(changes: Partial<ChangeSet>): ErasedGroup[] {
+    const groups = new Map<string, ErasedGroup>();
+    const group = (tileId: string): ErasedGroup => {
+      let g = groups.get(tileId);
+      if (!g) groups.set(tileId, (g = { tile_id: tileId, name: '', events: 0, ids: [] }));
+      return g;
+    };
+    for (const t of changes.tile ?? []) {
+      const g = group(String(t.id));
+      g.name = String(t.name ?? '');
+      if (this.isErased(String(t.id))) g.ids.push(String(t.id));
+    }
+    for (const t of ['tile_field', 'event'] as const) {
+      for (const r of changes[t] ?? []) {
+        const id = String(r.id);
+        if (!this.isErased(id) && !(typeof r.tile_id === 'string' && this.isErased(r.tile_id))) continue;
+        const g = group(String(r.tile_id));
+        if (this.isErased(id)) g.ids.push(id);
+        if (this.isErased(String(r.tile_id)) && !g.ids.includes(String(r.tile_id))) g.ids.push(String(r.tile_id));
+        if (t === 'event') g.events++;
+      }
+    }
+    return [...groups.values()]
+      .filter((g) => g.ids.length > 0)
+      .map((g) => ({
+        ...g,
+        // An event erased alone: its tile is not in the file, so name it from this device.
+        name:
+          g.name || this.sql.all<{ name: string }>('SELECT name FROM tile WHERE id = ?', [g.tile_id])[0]?.name || '',
+      }));
+  }
+
+  /** Lifts the erasure of these ids: what a file brings can be added again. Propagates like any change. */
+  liftErasures(ids: string[]): number {
+    let n = 0;
+    this.tx(() => {
+      for (const id of ids) {
+        if (!this.isErased(id)) continue;
+        this.sql.run('UPDATE purge SET lifted = 1, updated_at = ?, device_id = ? WHERE id = ?', [
+          this.hlc.now(),
+          this.deviceId,
+          id,
+        ]);
+        n++;
+      }
+    });
+    return n;
+  }
+
+  /** Has this id been erased for good (and not lifted since)? */
+  isErased(id: string): boolean {
+    return this.sql.all('SELECT 1 FROM purge WHERE lifted = 0 AND id = ?', [id]).length > 0;
   }
 
   /** Also used by the connectors' importers. */
@@ -1451,7 +1522,7 @@ function upgradeLegacyTables(sql: Sql): void {
     // The kinds a purge row can name are checked by the table itself: rebuild it.
     sql.exec('ALTER TABLE purge RENAME TO purge_old');
     sql.exec(PURGE_SCHEMA);
-    sql.exec(`INSERT INTO purge SELECT id, CASE tbl WHEN 'tracker' THEN 'tile' WHEN 'tracker_field' THEN 'tile_field' ELSE tbl END,
+    sql.exec(`INSERT INTO purge (id, tbl, updated_at, device_id) SELECT id, CASE tbl WHEN 'tracker' THEN 'tile' WHEN 'tracker_field' THEN 'tile_field' ELSE tbl END,
       updated_at, device_id FROM purge_old`);
     sql.exec('DROP TABLE purge_old');
   }
@@ -1511,11 +1582,11 @@ function sanitizeAttachment(raw: Row): Row | null {
 
 function sanitizePurge(raw: Row): Row | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { id, tbl, updated_at, device_id } = raw;
+  const { id, tbl, updated_at, device_id, lifted } = raw;
   if (typeof id !== 'string' || !id || typeof updated_at !== 'string' || !updated_at || typeof device_id !== 'string')
     return null;
   if (!PURGE_TABLES.includes(tbl as (typeof PURGE_TABLES)[number])) return null;
-  return { id, tbl, updated_at, device_id };
+  return { id, tbl, updated_at, device_id, lifted: lifted === 1 ? 1 : 0 };
 }
 
 function isTagList(s: string): boolean {

@@ -174,7 +174,9 @@ describe('attachments in the sync', () => {
     );
     const store = new Store(sql);
     expect(sql.all('SELECT id FROM purge')).toEqual([{ id: 'p1' }]);
-    sql.run(`INSERT INTO purge VALUES ('p2', 'attachment', '1795600000001-0000-dev1', 'dev1')`);
+    sql.run(
+      `INSERT INTO purge (id, tbl, updated_at, device_id) VALUES ('p2', 'attachment', '1795600000001-0000-dev1', 'dev1')`,
+    );
     const [old] = sql.all<{ updated_at: string; device_id: string; held: number; uploaded: number }>(
       `SELECT * FROM attachment WHERE id = 'a1'`,
     );
