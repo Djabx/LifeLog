@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.36.1](https://github.com/Djabx/LifeLog/compare/v0.36.0...v0.36.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **app:** tick the streams of an account one by one without duplicate links ([0b6a58d](https://github.com/Djabx/LifeLog/commit/0b6a58d6c9c58420bf8c047ba1400f510b8155ba))
+* **calendar:** give iCloud accounts the Apple CalDAV server ([33dc35b](https://github.com/Djabx/LifeLog/commit/33dc35b20ac05ebf0b190dd9d8168d3e1f0a84ac))
+
 ## [0.36.0](https://github.com/Djabx/LifeLog/compare/v0.35.0...v0.36.0) (2026-12-13)
 
 
