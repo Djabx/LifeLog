@@ -88,6 +88,7 @@ describe('Apple Health import through the server', () => {
       req.mapping['workout:HKWorkoutActivityTypeRunning'].create.fields.map((f: { slot: string }) => f.slot),
     ).toEqual(['distance', 'duration', 'energy']);
     expect(req.filter).toEqual({ from: '2026-12-02', to: undefined, sources: [] });
+    expect(req.restore_erased).toBeUndefined();
     expect(await screen.findByText(/Import done: 4 events added/, { selector: '.banner' })).toBeInTheDocument();
     expect(screen.getByText(/2 ignored/)).toBeInTheDocument();
     // The choices are remembered for the next import, with the tiles the server made.
@@ -99,6 +100,19 @@ describe('Apple Health import through the server', () => {
     ]);
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(onclose).toHaveBeenCalled();
+  });
+
+  it('asks the server to lift the erasures when the box is ticked', async () => {
+    const user = userEvent.setup();
+    render(HealthImport, { file, onclose: vi.fn() });
+    await screen.findByText(/What do you want to import/);
+    // The earlier import is remembered: Steps may come ticked already.
+    const steps = screen.getByRole('checkbox', { name: 'Steps' }) as HTMLInputElement;
+    if (!steps.checked) await user.click(steps);
+    await user.click(screen.getByRole('checkbox', { name: /Also bring back the samples I had erased for good/ }));
+    await user.click(screen.getByRole('button', { name: /^Import \d+ type/ }));
+    await waitFor(() => expect(api.run).toHaveBeenCalled());
+    expect(api.run.mock.calls[0][1].restore_erased).toBe(true);
   });
 
   it('feeds an existing tile of the same name through the fields chosen, and follows a run still going', async () => {
@@ -139,9 +153,9 @@ describe('Apple Health import through the server', () => {
     const user = userEvent.setup();
     render(HealthImport, { file, onclose: () => {} });
     await user.click(await screen.findByRole('button', { name: 'Select all' }));
-    for (const b of screen.getAllByRole('checkbox')) expect(b).toBeChecked();
+    for (const b of screen.getAllByRole('checkbox', { name: /^(?!Also bring back)/ })) expect(b).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Select none' }));
-    for (const b of screen.getAllByRole('checkbox')) expect(b).not.toBeChecked();
+    for (const b of screen.getAllByRole('checkbox', { name: /^(?!Also bring back)/ })) expect(b).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: 'iPhone' }));
     expect(screen.getByRole('button', { name: 'iPhone' })).toHaveAttribute('aria-pressed', 'false');
     await user.click(screen.getByRole('button', { name: 'iPhone' }));

@@ -29,6 +29,7 @@
   let sources = $state<string[]>([]);
   let from = $state('');
   let to = $state('');
+  let restoreErased = $state(false);
   let result = $state<Progress | null>(null);
   const cancel = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -127,7 +128,11 @@
           };
         }
       }
-      await runImport(id, { mapping, filter: { from: from || undefined, to: to || undefined, sources } });
+      await runImport(id, {
+        mapping,
+        filter: { from: from || undefined, to: to || undefined, sources },
+        restore_erased: restoreErased || undefined,
+      });
       step = 'running';
       busyText = t('health.importing');
       progress = 0;
@@ -231,6 +236,11 @@
       <label class="small">{t('health.from')} <input type="date" bind:value={from} /></label>
       <label class="small">{t('health.to')} <input type="date" bind:value={to} /></label>
     </div>
+    <label class="small restore">
+      <input type="checkbox" bind:checked={restoreErased} />
+      {t('health.restoreErased')}
+    </label>
+    <p class="small muted">{t('health.restoreErasedHelp')}</p>
     <h3>{t('health.choose')}</h3>
     <div class="row all">
       <button class="btn small" onclick={() => setAll(true)}>{t('health.selectAll')}</button>

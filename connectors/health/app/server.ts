@@ -49,6 +49,8 @@ export interface MappingEntry {
 export interface RunRequest {
   mapping: Record<string, MappingEntry>;
   filter: { from?: string; to?: string; sources: string[] };
+  /** Also bring back the samples erased for good (lifts their erasure). */
+  restore_erased?: boolean;
 }
 
 /** An Apple Health export is a zip holding `export.xml`, or that XML alone. */

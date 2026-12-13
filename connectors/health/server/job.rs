@@ -166,6 +166,9 @@ pub struct RunRequest {
     pub mapping: HashMap<String, Mapping>,
     #[serde(default)]
     pub filter: FilterRequest,
+    /// Bring back the samples the person had erased for good (their erasure is lifted).
+    #[serde(default)]
+    pub restore_erased: bool,
 }
 
 // ---------- the import itself ----------
@@ -350,7 +353,7 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
     })
     .await??;
     set(job, |p| p.phase = "writing".into());
-    let purged = state.db.purged_event_ids(&uid).await?;
+    let mut purged = state.db.purged_event_ids(&uid).await?;
     let mut keys: Vec<String> = targets.keys().cloned().collect();
     keys.sort();
     let mut all: Vec<(String, Vec<super::collect::HealthEvent>)> = Vec::new();
@@ -363,6 +366,13 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
         all.push((key, out.entries));
     }
     drop(collector);
+    if req.restore_erased && !purged.is_empty() {
+        let tiles = targets
+            .iter()
+            .map(|(k, t)| (k.clone(), t.0.clone()))
+            .collect();
+        purged = lift_erased(state, &uid, &tiles, &all, purged).await?;
+    }
     for (key, entries) in all {
         let (tile, fields, span) = &targets[&key];
         write_type(
@@ -371,6 +381,54 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
         .await?;
     }
     Ok(())
+}
+
+/// Lifts the erasure of the entries this file would make (the ones the person chose to bring
+/// back), so that they are written like any other. Returns the ids still erased.
+async fn lift_erased(
+    state: &AppState,
+    uid: &str,
+    tiles: &HashMap<String, String>,
+    all: &[(String, Vec<super::collect::HealthEvent>)],
+    purged: HashSet<String>,
+) -> Result<HashSet<String>> {
+    let mut lift = Vec::new();
+    for (key, entries) in all {
+        let tile = &tiles[key];
+        for e in entries {
+            let id = event_id(tile, &e.uid);
+            if purged.contains(&id) {
+                lift.push(id);
+            }
+        }
+    }
+    lift.sort();
+    lift.dedup();
+    // Newer than every erasure it lifts, whatever the clock of the device that erased.
+    if let Some(stamp) = state.db.erasure_stamp(uid).await? {
+        state.hlc.receive(&stamp);
+    }
+    let at = state.hlc.now();
+    // In batches, like the writes: one huge transaction would hold the sequence lock too long.
+    for chunk in lift.chunks(BATCH) {
+        let mut changes = ChangeSet::default();
+        for id in chunk {
+            let mut r = Row::new();
+            for (k, v) in [
+                ("id", json!(id)),
+                ("tbl", json!("event")),
+                ("updated_at", json!(at)),
+                ("device_id", json!(crate::hlc::SERVER_DEVICE)),
+                ("lifted", json!(1)),
+            ] {
+                r.insert(k.into(), v);
+            }
+            changes.purge.push(r);
+        }
+        state.db.apply_with(uid, &changes, false).await?;
+    }
+    let lifted: HashSet<String> = lift.into_iter().collect();
+    Ok(purged.into_iter().filter(|i| !lifted.contains(i)).collect())
 }
 
 #[allow(clippy::too_many_arguments)]

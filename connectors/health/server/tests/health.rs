@@ -284,5 +284,33 @@ async fn an_entry_in_the_trash_or_erased_for_good_is_not_brought_back() {
             (Some(0), Some(2)),
             "{url} {p}"
         );
+
+        // Asked to bring back what was erased: the erased sample returns (its erasure is lifted
+        // and the lift reaches the devices), the one in the trash stays where it is.
+        let (_, v) = send(&c, zip_of(XML)).await;
+        let id3 = v["id"].as_str().unwrap().to_string();
+        let restore = json!({ "mapping": { MASS: { "tile_id": tid, "fields": { "value": fid }, "aggregation": "each" } }, "restore_erased": true });
+        c.req(
+            "POST",
+            &format!("/api/v1/import/health/{id3}/run"),
+            Some(restore),
+            None,
+        )
+        .await;
+        let p = wait_done(&c, &id3).await;
+        assert_eq!(
+            (p["added"].as_u64(), p["skipped"].as_u64()),
+            (Some(1), Some(1)),
+            "{url} {p}"
+        );
+        let ch = pull(&c).await;
+        let lifted: Vec<_> = ch["purge"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["lifted"] == 1)
+            .collect();
+        assert_eq!(lifted.len(), 1, "{url} {}", ch["purge"]);
+        assert_eq!(lifted[0]["id"], events[1]["id"], "{url}");
     }
 }
