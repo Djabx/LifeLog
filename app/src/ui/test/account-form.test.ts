@@ -86,7 +86,7 @@ describe('AccountForm', () => {
     await user.click(screen.getByRole('button', { name: 'Add the account' }));
     await waitFor(() => expect(created).toHaveBeenCalledTimes(2));
     expect(sent).toEqual([
-      { service: 'icloud', server: 'https://caldav.icloud.com/', username: 'me@icloud.com', password: 'abcd', url: '' },
+      { service: 'icloud', server: '', username: 'me@icloud.com', password: 'abcd', url: '' },
       { kind: 'forgejo', instance: 'https://git.example.org', token: 'fj' },
     ]);
   });
