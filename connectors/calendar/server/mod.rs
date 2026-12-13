@@ -271,6 +271,17 @@ fn text<'a>(m: &'a Map<String, Value>, k: &str) -> &'a str {
     m.get(k).and_then(Value::as_str).unwrap_or("")
 }
 
+/// The CalDAV server of iCloud, fixed by the `icloud` choice of the account form.
+const ICLOUD_SERVER: &str = "https://caldav.icloud.com/";
+
+/// The `server` field is only shown (and so only kept) for "other CalDAV servers": for iCloud,
+/// the server is the one of Apple, whatever the client sent.
+fn fix_server(settings: &mut Map<String, Value>) {
+    if text(settings, "service") == "icloud" {
+        settings.insert("server".into(), json!(ICLOUD_SERVER));
+    }
+}
+
 /// How an account is read: a published link, or a CalDAV login.
 enum Access {
     Link { url: String },
@@ -413,6 +424,7 @@ impl Reader for Calendar {
                 settings,
             });
         }
+        fix_server(&mut settings);
         let acc = fetch::Account {
             server: text(&settings, "server"),
             username: text(&settings, "username"),
@@ -547,6 +559,19 @@ impl Db {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icloud_accounts_get_the_apple_server() {
+        let mut s = json!({ "service": "icloud", "username": "me@gmail.com" });
+        let m = s.as_object_mut().unwrap();
+        fix_server(m);
+        assert_eq!(text(m, "server"), ICLOUD_SERVER);
+        assert!(fetch::check_url(text(m, "server")).is_ok());
+        let mut o = json!({ "service": "other", "server": "https://dav.example.org/" });
+        let m = o.as_object_mut().unwrap();
+        fix_server(m);
+        assert_eq!(text(m, "server"), "https://dav.example.org/");
+    }
 
     #[test]
     fn stable_ids() {

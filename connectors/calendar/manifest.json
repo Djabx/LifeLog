@@ -157,17 +157,6 @@
         "password": "password|trim",
         "url": "url|trim"
       },
-      "override": [
-        {
-          "when": {
-            "field": "service",
-            "in": ["icloud"]
-          },
-          "body": {
-            "server": "https://caldav.icloud.com/"
-          }
-        }
-      ],
       "busy": "calendar.dav.checking",
       "clear": ["password", "url"]
     },
