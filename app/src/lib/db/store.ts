@@ -39,7 +39,7 @@ import type {
   TileInput,
 } from '../types';
 
-export const APP_VERSION = '0.34.0'; // x-release-please-version
+export const APP_VERSION = '0.35.0'; // x-release-please-version
 
 /** JSON export format. */
 export interface JsonExport {
