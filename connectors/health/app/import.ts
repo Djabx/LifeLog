@@ -43,7 +43,7 @@ export function importHealth(store: Store, tileId: string, items: HealthItem[], 
       const source = JSON.stringify({ health: it.key, uid: it.uid, h: it.hash });
       const measures = it.measures ? JSON.stringify(it.measures) : null;
       if (!row) {
-        if (store.sql.all('SELECT 1 FROM purge WHERE id = ?', [it.id]).length) {
+        if (store.isErased(it.id)) {
           sum.skipped++;
           continue;
         }

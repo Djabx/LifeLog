@@ -39,6 +39,8 @@ const PURGE_COLUMNS: &[(&str, Ty)] = &[
     ("tbl", Ty::Text),
     ("updated_at", Ty::Text),
     ("device_id", Ty::Text),
+    // 1: the erasure was lifted (the row may come back); 0 or absent: erased.
+    ("lifted", Ty::OptInt),
 ];
 
 fn columns(table: &str) -> &'static [(&'static str, Ty)] {
@@ -316,6 +318,7 @@ const PG_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/postgres/0024_connector_link_orphans.sql"),
     include_str!("../migrations/postgres/0025_source_schedule.sql"),
     include_str!("../migrations/postgres/0026_event_same_as.sql"),
+    include_str!("../migrations/postgres/0027_purge_lifted.sql"),
 ];
 const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0001_init.sql"),
@@ -344,6 +347,7 @@ const SQLITE_MIGRATIONS: &[&str] = &[
     include_str!("../migrations/sqlite/0024_connector_link_orphans.sql"),
     include_str!("../migrations/sqlite/0025_source_schedule.sql"),
     include_str!("../migrations/sqlite/0026_event_same_as.sql"),
+    include_str!("../migrations/sqlite/0027_purge_lifted.sql"),
 ];
 
 impl Db {
@@ -465,9 +469,14 @@ impl Db {
             };
             let s = |c: &str| row[c].as_str().unwrap_or_default().to_string();
             let (id, tbl) = (s("id"), s("tbl"));
+            let lifted = i64::from(row["lifted"].as_i64().unwrap_or(0) == 1);
             let seq = next_seq(&mut tx).await?;
+            // One row per erased id. A newer row (an erasure again, or a lift) replaces the older
+            // one and gets a new sequence number, so that every device hears about it.
             let done = sqlx::query(
-                "INSERT INTO purge (user_id, id, tbl, updated_at, device_id, server_seq) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (user_id, id) DO NOTHING",
+                "INSERT INTO purge (user_id, id, tbl, updated_at, device_id, server_seq, lifted) VALUES ($1, $2, $3, $4, $5, $6, $7) \
+                 ON CONFLICT (user_id, id) DO UPDATE SET updated_at = excluded.updated_at, device_id = excluded.device_id, \
+                 server_seq = excluded.server_seq, lifted = excluded.lifted WHERE excluded.updated_at > purge.updated_at",
             )
             .bind(user_id)
             .bind(&id)
@@ -475,11 +484,17 @@ impl Db {
             .bind(s("updated_at"))
             .bind(s("device_id"))
             .bind(seq)
+            .bind(lifted)
             .execute(&mut *tx)
             .await?
             .rows_affected();
             if done == 0 {
                 sum.ignored += 1;
+                continue;
+            }
+            if lifted == 1 {
+                // Nothing to delete: the rows may simply come back.
+                sum.updated += 1;
                 continue;
             }
             if tbl == "event" {
@@ -590,7 +605,7 @@ impl Db {
                     .and_then(Value::as_str)
                     .unwrap_or(id);
                 let purged =
-                    sqlx::query("SELECT id FROM purge WHERE user_id = $1 AND (id = $2 OR id = $3)")
+                    sqlx::query("SELECT id FROM purge WHERE user_id = $1 AND lifted = 0 AND (id = $2 OR id = $3)")
                         .bind(user_id)
                         .bind(id)
                         .bind(parent)

@@ -9,6 +9,8 @@
   import { traceFormat } from '../../lib/io/track';
   import { importerOf } from '../../lib/connectors/registry';
   import GpxImport from '../components/GpxImport.svelte';
+  import RestoreErased from '../components/RestoreErased.svelte';
+  import type { ErasedGroup } from '../../lib/types';
   import { importBackup, isBackup } from '../../lib/io/backup';
   import { EXPORT_FORMATS, exportAs as exportData, type ExportKind } from '../../lib/io/export';
   import { readZipEntries, type ZipEntry } from '../../lib/io/zip';
@@ -26,6 +28,8 @@
   import { sync } from '../../lib/sync/sync.svelte';
 
   let busy = $state(false);
+  /** An import that was refused for erased items, to offer to restore them. */
+  let restore = $state<{ bytes: Uint8Array; groups: ErasedGroup[] } | null>(null);
   let persisted = $state<boolean | null>(null);
   const host = location.host;
   /** Where the data lives: only this browser, or the server too. */
@@ -149,14 +153,36 @@
     }
     busy = true;
     try {
-      const sum = await db.write('importFile', new Uint8Array(await file.arrayBuffer()));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const sum = await db.write('importFile', bytes);
+      if (sum.erased?.length) restore = { bytes, groups: sum.erased };
       toast(
         t('settings.import.done', { inserted: sum.inserted, updated: sum.updated, ignored: sum.ignored }),
         {},
         8000,
       );
       if (sum.stillDeleted) toast(t('settings.import.stillDeleted', { n: sum.stillDeleted }), { icon: '🗑️' }, 12000);
-      reportSkipped(sum.reasons);
+      if (!sum.erased?.length) reportSkipped(sum.reasons);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), {}, 8000);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Lifts the erasure of the chosen items, then imports the same file again. */
+  async function restoreErased(ids: string[]) {
+    if (!restore) return;
+    busy = true;
+    try {
+      await db.write('liftErasures', ids);
+      const sum = await db.write('importFile', restore.bytes);
+      toast(
+        t('settings.import.done', { inserted: sum.inserted, updated: sum.updated, ignored: sum.ignored }),
+        {},
+        8000,
+      );
+      restore = null;
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), {}, 8000);
     } finally {
@@ -260,7 +286,9 @@
             </select>
           </label>
         </div>
-        {#if connectorFile}
+        {#if restore}
+          <RestoreErased groups={restore.groups} {busy} onrestore={restoreErased} oncancel={() => (restore = null)} />
+        {:else if connectorFile}
           <connectorFile.Screen file={connectorFile.file} onclose={() => (connectorFile = null)} />
         {:else if traceFiles}
           <GpxImport files={traceFiles} onclose={() => (traceFiles = null)} />
@@ -280,7 +308,7 @@
           </label>
           <div class="demo-row"><DemoButton /></div>
         {/if}
-        {#if !connectorFile && !traceFiles}
+        {#if !restore && !connectorFile && !traceFiles}
           <h3>{t('settings.export')}</h3>
           <div class="row">
             {#each EXPORT_FORMATS as f (f.id)}

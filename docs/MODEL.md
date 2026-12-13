@@ -38,7 +38,7 @@ Where this is stored today: the measures are declared on the tile (`tile_field`)
 
 ## Synced data
 
-These tables travel through the sync (last writer wins per row, by hybrid clock `updated_at`), live in the app's local database and on the server, and make up the export file. A deleted row stays with its `deleted_at` (the trash) until it is erased for good, which removes it and writes a `purge` row so that no device or source brings it back.
+These tables travel through the sync (last writer wins per row, by hybrid clock `updated_at`), live in the app's local database and on the server, and make up the export file. A deleted row stays with its `deleted_at` (the trash) until it is erased for good, which removes it and writes a `purge` row so that no device or source brings it back. The erasure can be lifted: importing a file that brings erased tiles offers to restore the ones the person chooses, which sets `purge.lifted` to 1 with a newer `updated_at` (the row is replaced, never added to, and the lift reaches every device and the server). Erasing again sets it back to 0.
 
 ```mermaid
 erDiagram
@@ -91,6 +91,9 @@ erDiagram
     purge {
         text id PK
         text tbl "tile, tile_field, event, attachment"
+        text updated_at
+        text device_id
+        integer lifted "1: erasure lifted, 0: erased"
     }
 ```
 
@@ -252,6 +255,7 @@ erDiagram
         text updated_at
         text device_id
         integer server_seq
+        integer lifted
     }
     seq_counter {
         integer id PK

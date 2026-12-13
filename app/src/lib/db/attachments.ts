@@ -233,12 +233,10 @@ export class Attachments {
     if (!a) return;
     const stamp = this.stamp();
     // The row is erased for good, and the erasure travels so that the other devices forget it too.
-    this.sql.run('INSERT INTO purge (id, tbl, updated_at, device_id) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING', [
-      id,
-      'attachment',
-      stamp.updated_at,
-      stamp.device_id,
-    ]);
+    this.sql.run(
+      'INSERT INTO purge (id, tbl, updated_at, device_id) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at, device_id = excluded.device_id, lifted = 0 WHERE purge.lifted = 1',
+      [id, 'attachment', stamp.updated_at, stamp.device_id],
+    );
     this.sql.run('DELETE FROM attachment WHERE id = ?', [id]);
     await this.dropIfUnused(a.sha256);
   }

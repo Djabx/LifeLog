@@ -172,6 +172,51 @@ describe('settings', () => {
     expect(m.app.deleted).toHaveLength(1);
   });
 
+  it('offers to restore what a file brings back from the erased, and imports it once chosen', async () => {
+    const user = userEvent.setup();
+    let json = '';
+    const m = await loadApp('#/settings', (api) => {
+      const a = api.saveTile({ ...base, name: 'Wine' }, []);
+      api.saveEvent({ tile_id: a.id });
+      api.saveEvent({ tile_id: a.id });
+      const b = api.saveTile({ ...base, name: 'Tea' }, []);
+      api.saveEvent({ tile_id: b.id });
+      json = JSON.stringify(api.exportJson());
+      for (const t of [a, b]) {
+        api.deleteTile(t.id);
+        api.purgeTile(t.id);
+      }
+    });
+    await user.click(await screen.findByRole('button', { name: /^Data/ }));
+    await user.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, new File([json], 'export.json'));
+    expect(await screen.findByText('Items erased for good')).toBeInTheDocument();
+    expect(screen.getByText('2 event(s)')).toBeInTheDocument();
+    expect(m.app.tiles).toHaveLength(0);
+
+    // Keep Tea erased, restore Wine.
+    await user.click(screen.getByRole('checkbox', { name: /Tea/ }));
+    await user.click(screen.getByRole('button', { name: 'Restore and import' }));
+    expect(await screen.findByText(/Import done: 3 added/)).toBeInTheDocument();
+    await waitFor(() => expect(m.app.tiles.map((t) => t.name)).toEqual(['Wine']));
+    expect(screen.queryByText('Items erased for good')).toBeNull();
+  });
+
+  it('keeps the items erased when the person declines', async () => {
+    const user = userEvent.setup();
+    let json = '';
+    const m = await loadApp('#/settings', (api) => {
+      const a = api.saveTile({ ...base, name: 'Wine' }, []);
+      json = JSON.stringify(api.exportJson());
+      api.deleteTile(a.id);
+      api.purgeTile(a.id);
+    });
+    await user.click(await screen.findByRole('button', { name: /^Data/ }));
+    await user.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, new File([json], 'export.json'));
+    await user.click(await screen.findByRole('button', { name: 'Keep them erased' }));
+    expect(screen.queryByText('Items erased for good')).toBeNull();
+    expect(m.app.tiles).toHaveLength(0);
+  });
+
   it('restores archived tiles and empties the trash', async () => {
     const user = userEvent.setup();
     const m = await loadApp('#/settings', (api) => {

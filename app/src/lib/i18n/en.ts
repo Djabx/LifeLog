@@ -559,6 +559,12 @@ export const en: Record<CoreKey, string> = {
     'Unrecognized file: choose a LifeLog backup (.lifelog.zip, .lifelog.sqlite, .json) an Apple Health export (export.zip), a Strava export or GPX/TCX/FIT files.',
   'settings.import.done': 'Import done: {inserted} added, {updated} updated, {ignored} skipped.',
   'settings.import.reasons': 'Reasons: {reasons}',
+  'settings.restore.title': 'Items erased for good',
+  'settings.restore.help':
+    'This file has items you had erased for good. Choose the ones to restore: they come back on your other devices and the server too.',
+  'settings.restore.events': '{n} event(s)',
+  'settings.restore.go': 'Restore and import',
+  'settings.restore.cancel': 'Keep them erased',
   'settings.archived': 'Archived tiles',
   'settings.trash': 'Trash',
   'settings.trash.help':
