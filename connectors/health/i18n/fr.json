@@ -10,6 +10,8 @@
   "health.elements": "éléments",
   "health.sources": "Sources prises en compte",
   "health.from": "Du",
+  "health.restoreErased": "Remettre aussi les échantillons que j'avais supprimés définitivement",
+  "health.restoreErasedHelp": "Sans cette case, un échantillon supprimé définitivement n'est jamais rajouté. Cocher la case lève cette suppression, aussi sur tes autres appareils. Ce qui est dans la corbeille reste dans la corbeille.",
   "health.to": "au",
   "health.choose": "Que veux-tu importer ?",
   "health.selectAll": "Tout sélectionner",

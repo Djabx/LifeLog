@@ -10,6 +10,8 @@
   "health.elements": "elements",
   "health.sources": "Sources taken into account",
   "health.from": "From",
+  "health.restoreErased": "Also bring back the samples I had erased for good",
+  "health.restoreErasedHelp": "Without this, a sample erased for good is never added again. Ticking it lifts that erasure on your other devices too. What is in the trash stays in the trash.",
   "health.to": "to",
   "health.choose": "What do you want to import?",
   "health.selectAll": "Select all",

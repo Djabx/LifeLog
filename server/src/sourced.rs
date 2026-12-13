@@ -93,6 +93,17 @@ impl Db {
         rows.iter().map(|r| crate::db::decode("event", r)).collect()
     }
 
+    /// The newest stamp among the erasures in force: a lift must be newer than it to win.
+    pub async fn erasure_stamp(&self, user_id: &str) -> Result<Option<String>> {
+        let row = sqlx::query(
+            "SELECT MAX(updated_at) AS at FROM purge WHERE user_id = $1 AND tbl = 'event' AND lifted = 0",
+        )
+        .bind(user_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(row.try_get::<Option<String>, _>("at")?)
+    }
+
     /// The events the user erased for good (the ids the server remembers).
     pub async fn purged_event_ids(&self, user_id: &str) -> Result<HashSet<String>> {
         let rows =
