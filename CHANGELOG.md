@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.36.0](https://github.com/Djabx/LifeLog/compare/v0.35.0...v0.36.0) (2026-12-13)
+
+
+### Features
+
+* **app:** source icons on home chips and quick ticks by chip in Organize ([4997e95](https://github.com/Djabx/LifeLog/commit/4997e95db7fe756aadcc650e57e0e459f3f9bbf4))
+* **health:** bring back samples erased for good, on request ([273934e](https://github.com/Djabx/LifeLog/commit/273934e11a82955cf529a785a48665a76b47f9a3))
+* icon per activity type declared in connector manifests ([d0625b0](https://github.com/Djabx/LifeLog/commit/d0625b020b920cf237d4a6930963c94f486b6dec))
+
 ## [0.35.0](https://github.com/Djabx/LifeLog/compare/v0.34.0...v0.35.0) (2026-12-13)
 
 
