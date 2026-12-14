@@ -68,7 +68,6 @@ export class OpfsBlobs implements BlobStore {
 
   async list() {
     const names: string[] = [];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for await (const name of (this.dir as any).keys()) names.push(name as string);
     return names;
   }

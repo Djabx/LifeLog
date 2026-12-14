@@ -1,4 +1,6 @@
 import type { Api } from './api';
+import { errorText } from '../errors';
+import { t } from '../i18n/index.svelte';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
@@ -23,7 +25,7 @@ class DbClient {
       const p = this.pending.get(msg.data.id);
       if (!p) return;
       this.pending.delete(msg.data.id);
-      if (msg.data.error !== undefined) p.reject(new Error(msg.data.error));
+      if (msg.data.error !== undefined) p.reject(new Error(errorText(msg.data.error, t)));
       else p.resolve(msg.data.result);
     };
   }

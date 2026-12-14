@@ -1,3 +1,4 @@
+import { coded } from '../errors';
 import type { DemoTile } from '../demo';
 import {
   ADDED_COLUMNS,
@@ -170,7 +171,7 @@ export class Store {
   /** The tile, or a throw when it is missing or in the trash. (also used by the connectors' importers). */
   liveTile(id: string): Tile {
     const t = this.getTile(id);
-    if (!t) throw new Error('Tuile introuvable');
+    if (!t) throw coded('err.tile_unknown');
     return t;
   }
 
@@ -658,12 +659,12 @@ export class Store {
   saveEvent(input: EventInput): LifeEvent {
     const existing = input.id ? this.getEvent(input.id) : null;
     const occurred = input.occurred_at ? new Date(input.occurred_at) : new Date();
-    if (Number.isNaN(occurred.getTime())) throw new Error('Date invalide');
+    if (Number.isNaN(occurred.getTime())) throw coded('err.date_invalid');
     const measures = input.measures && Object.keys(input.measures).length ? input.measures : null;
     const endRaw = input.ended_at === undefined ? (existing?.ended_at ?? null) : input.ended_at;
     const ended = endRaw ? new Date(endRaw) : null;
     if (ended && (Number.isNaN(ended.getTime()) || ended.getTime() < occurred.getTime()))
-      throw new Error('La fin doit suivre le début');
+      throw coded('err.end_before_start');
     const e: LifeEvent = {
       id: existing?.id ?? input.id ?? uuidv7(occurred.getTime() <= Date.now() ? Date.now() : occurred.getTime()),
       tile_id: input.tile_id,

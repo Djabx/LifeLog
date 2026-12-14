@@ -24,7 +24,6 @@ const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastCh
  * retry for a few seconds (the time it takes to close it, or for the previous tab to finish
  * closing on reload). A sleeping tab may not answer: we then give up.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function openPool(sqlite3: any) {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -70,7 +69,6 @@ const ready = (async () => {
 })();
 
 /** Another tab has just opened LifeLog: we close the database to leave it to that tab. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function handOver(db: any, pool: any) {
   if (displaced) return;
   displaced = true;
@@ -88,7 +86,6 @@ self.onmessage = async (msg: MessageEvent<Req>) => {
   try {
     const api = await ready;
     if (displaced) throw new Error(DISPLACED);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const result = await (api[method] as any)(...args);
     self.postMessage({ id, result });
   } catch (e) {

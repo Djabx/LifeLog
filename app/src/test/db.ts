@@ -41,7 +41,6 @@ export class FakeWorker {
     void rawApi().then(async (a) => {
       let reply: { id: number; result?: unknown; error?: string };
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         reply = { id, result: await (a[method] as any)(...args) };
       } catch (e) {
         reply = { id, error: e instanceof Error ? e.message : String(e) };

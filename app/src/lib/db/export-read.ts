@@ -1,4 +1,5 @@
 /** Reading exports (SQLite or JSON, every version) and checking each row before it is merged. */
+import { coded } from '../errors';
 import {
   ATTACHMENT_COLUMNS,
   COLUMNS,
@@ -38,11 +39,10 @@ export function readSqliteExport(src: Sql): ChangeSet {
     }
     return readSqliteExport(src);
   }
-  if (!tables.has('tile') || !tables.has('event')) throw new Error("Ce fichier n'est pas un export LifeLog.");
+  if (!tables.has('tile') || !tables.has('event')) throw coded('err.not_lifelog');
   if (tables.has('meta')) {
     const [v] = src.all<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
-    if (v && Number(v.value) > SCHEMA_VERSION)
-      throw new Error("Ce fichier vient d'une version plus récente de LifeLog.");
+    if (v && Number(v.value) > SCHEMA_VERSION) throw coded('err.newer_file');
   }
   const out = {} as ChangeSet;
   for (const t of SYNC_TABLES) {
@@ -79,9 +79,8 @@ export function upgradeLegacyTables(sql: Sql): void {
 /** Reads a JSON export. */
 export function readJsonExport(data: unknown): ChangeSet {
   const d = data as Partial<JsonExport>;
-  if (!d || d.format !== 'lifelog') throw new Error("Ce fichier n'est pas un export LifeLog.");
-  if ((d.schema_version ?? 0) > SCHEMA_VERSION)
-    throw new Error("Ce fichier vient d'une version plus récente de LifeLog.");
+  if (!d || d.format !== 'lifelog') throw coded('err.not_lifelog');
+  if ((d.schema_version ?? 0) > SCHEMA_VERSION) throw coded('err.newer_file');
   // Files of version 1 say tracker where we say tile, and keep the tile size under `tile`. Builds
   // made while the rename was under way wrote `tiles` but still said version 1: the keys decide.
   const legacy = d as { trackers?: Row[]; tracker_fields?: Row[] };
