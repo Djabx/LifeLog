@@ -120,6 +120,19 @@ export function periodSeries(
     const k = periodKey(evDay(e), period);
     counts.set(k, (counts.get(k) ?? 0) + weight(e));
   }
+  return periodWindow(counts, period, n, now, tzOffset, offset, lead);
+}
+
+/** The window of `periodSeries` over totals already summed per period key (see `periodTotals`). */
+export function periodWindow(
+  counts: ReadonlyMap<string, number>,
+  period: ChartPeriod,
+  n: number,
+  now: number,
+  tzOffset: number,
+  offset = 0,
+  lead = 0,
+): { key: string; count: number }[] {
   const out: { key: string; count: number }[] = [];
   let k = periodKey(dayKey(now, tzOffset), period);
   for (let i = 0; i < lead - offset * n; i++) k = nextPeriod(k, period);

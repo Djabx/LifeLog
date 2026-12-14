@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createFolds } from '../../lib/folds.svelte';
-  import { app, clock, tileEvents, viewOf } from '../../lib/state.svelte';
+  import { app, clock, previewView, viewOf } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
   import { tagNames } from '../../lib/domain/groups';
   import { tagsOf } from '../../lib/domain/tags';
@@ -21,7 +21,6 @@
   import { sync } from '../../lib/sync/sync.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { APPS } from '../../lib/connectors/registry';
-  import { originsOf } from '../../lib/origin';
   import { accountConnectors, sourceButtons } from '../../lib/connectors/manifest';
   import ConnectorLinks from '../components/ConnectorLinks.svelte';
   import { lookOf } from '../../lib/sources.svelte';
@@ -112,8 +111,11 @@
         device_id: '',
       })),
   );
-  const entries = tileEvents(() => existing?.id);
-  const preview = $derived(viewOf(draft, clock.now, draftFields, undefined, entries.events));
+  // The saved entries stay in the worker, which reads them with the draft settings (ADR 0002).
+  const read = previewView(() => [draft, draftFields, existing?.id ?? null]);
+  const preview = $derived(
+    read.value ? { ...read.value, tile: draft, fields: draftFields } : viewOf(draft, clock.now, draftFields),
+  );
   /** The choice, while it still makes sense (a removed goal or measure falls back to Auto). */
   const chosen = $derived(display && formatDisplay(preview.display) === formatDisplay(display) ? display : null);
   const autoTile = $derived(tileSize({ ...draft, size: null }, preview.display));
@@ -164,20 +166,16 @@
     toast(t('settings.trash.emptied'), { icon: '🔥' });
   }
   /** What the imports and readers brought to this tile: entries and last arrival, per kind of source. */
-  const brought = $derived.by(() => {
-    const by: Record<string, { n: number; last: string }> = {};
-    if (existing)
-      for (const e of entries.events) {
-        for (const { key: origin } of originsOf(e, () => '')) {
-          // Forge accounts and calendars are sources like the others: one button each.
-          const key = origin.startsWith('forge:') ? 'forge' : origin.startsWith('cal:') ? 'calendar' : origin;
-          if (!BROUGHT.some((b) => b.key === key)) continue;
-          const b = (by[key] ??= { n: 0, last: '' });
-          b.n++;
-          if ((e.created_at ?? '') > b.last) b.last = e.created_at ?? '';
-        }
-      }
-    return by;
+  let brought = $state.raw<Record<string, { n: number; last: string }>>({});
+  $effect(() => {
+    void app.rev;
+    const tid = existing?.id;
+    if (!tid) return;
+    let live = true;
+    void db.call('broughtIn', tid).then((b) => {
+      if (live) brought = b;
+    });
+    return () => (live = false);
   });
   /** The connectors whose accounts and links are described by their manifest alone. */
   const GENERIC = accountConnectors().map((m) => m.id);

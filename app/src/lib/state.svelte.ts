@@ -4,7 +4,7 @@ import { t } from './i18n/index.svelte';
 import { rememberHolder } from './storage';
 import type { LifeEvent, Tile, TileField } from './types';
 import { type Achievement } from './domain/achievements';
-import { localOffset, type DeletedEvent } from './db/store';
+import { localOffset, type DeletedEvent, type TileDetail } from './db/store';
 import { buildView, type TileView } from './domain/view';
 
 export type { TileView };
@@ -60,39 +60,72 @@ export function viewOf(
 }
 
 /**
- * The entries of one tile, loaded from the worker and loaded again after every refresh. For
- * the screens that work on a single tile; call it while the component is being set up.
+ * Something read from the worker, read again after every change and whenever what `args`
+ * reads changes; the last answer wins. Call it while the component is being set up.
  */
-export function tileEvents(id: () => string | undefined) {
-  let events = $state.raw<LifeEvent[]>([]);
+function fromWorker<A, T>(args: () => A | undefined, read: (a: A) => Promise<T>, empty: T) {
+  let value = $state.raw<T>(empty);
   let loaded = $state(false);
   let ticket = 0;
-  let current: string | undefined;
   $effect(() => {
     void app.rev;
-    const tid = id();
-    if (tid !== current) loaded = false;
-    current = tid;
-    if (!tid) {
-      events = [];
+    const a = args();
+    const mine = ++ticket;
+    if (a === undefined) {
+      value = empty;
       loaded = true;
       return;
     }
-    const mine = ++ticket;
-    void db.call('listEvents', tid).then((list) => {
+    void read(a).then((v) => {
       if (mine !== ticket) return;
-      events = list;
+      value = v;
       loaded = true;
     });
   });
   return {
-    get events() {
-      return events;
+    get value() {
+      return value;
     },
     get loaded() {
       return loaded;
     },
   };
+}
+
+/**
+ * What a tile's screen shows, computed in the worker from the tile's entries, which the page
+ * never holds (ADR 0002): see `Store.tileDetail`. `hide`: origin groups switched off in the statistics.
+ */
+export function tileDetail(id: () => string | undefined, hide: () => string[]) {
+  return fromWorker(
+    () => {
+      const tid = id();
+      return tid ? ([tid, clock.now, hide()] as const) : undefined;
+    },
+    ([tid, now, h]) => db.call('tileDetail', tid, now, [...h]),
+    null as TileDetail | null,
+  );
+}
+
+/** The newest `limit()` past entries of a tile (the journal), read from the worker. */
+export function pastEvents(id: () => string | undefined, limit: () => number) {
+  return fromWorker(
+    () => {
+      const tid = id();
+      return tid ? ([tid, clock.now, limit()] as const) : undefined;
+    },
+    ([tid, now, n]) => db.call('pastEvents', tid, now, n),
+    [] as LifeEvent[],
+  );
+}
+
+/** The view of a tile being edited, with its saved entries read in the worker (see `Store.previewView`). */
+export function previewView(draft: () => [Tile, TileField[], string | null]) {
+  return fromWorker(
+    () => [...draft(), clock.now] as const,
+    ([d, f, id, now]) => db.call('previewView', $state.snapshot(d) as Tile, $state.snapshot(f) as TileField[], id, now),
+    null as TileView | null,
+  );
 }
 
 /** The tile summary of a tile (see `AppState.summaries`), or an empty view while it is being computed. */

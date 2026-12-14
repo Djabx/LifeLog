@@ -5,7 +5,7 @@
   import { HAND, originOf, originsOf, type Origin } from '../../lib/origin';
   import { loadSources, lookOf } from '../../lib/sources.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
-  import { app, clock, tileEvents, viewOf } from '../../lib/state.svelte';
+  import { app, clock, pastEvents, tileDetail } from '../../lib/state.svelte';
   import {
     clockDuration,
     fmtMinuteOfDay,
@@ -23,14 +23,14 @@
   } from '../../lib/i18n/index.svelte';
   import { back, go } from '../../lib/router.svelte';
   import { figureOf, spanFigure } from '../../lib/figure';
+  import { evDay, leadPeriods, periodSeries, periodWindow } from '../../lib/domain/stats';
   import {
-    evDay,
-    eventsInRange,
-    fieldSummaries,
-    leadPeriods,
-    measureSeries,
-    periodSeries,
-  } from '../../lib/domain/stats';
+    daysInRange,
+    fieldSummariesOfDays,
+    measureSeriesOfDays,
+    periodTotals,
+    type DayWeight,
+  } from '../../lib/domain/days';
   import { dayKey, periodKey } from '../../lib/domain/time';
   import { localOffset } from '../../lib/db/store';
   import { PALETTE, unitLabel } from '../../lib/templates';
@@ -50,8 +50,12 @@
   let { id }: { id: string } = $props();
 
   const tile = $derived(app.tiles.find((x) => x.id === id) ?? app.archived.find((x) => x.id === id));
-  const entries = tileEvents(() => id);
-  const view = $derived(tile && entries.loaded ? viewOf(tile, clock.now, undefined, undefined, entries.events) : null);
+  // The tile's entries stay in the worker: the page reads views without entries and day totals (ADR 0002).
+  const detail = tileDetail(
+    () => id,
+    () => hiddenGroups,
+  );
+  const view = $derived(tile && detail.value ? { ...detail.value.view, tile } : null);
   const color = $derived(tile?.color ?? 'var(--accent)');
 
   const originOfEvent = (e: LifeEvent) => originOf(e, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf);
@@ -68,27 +72,45 @@
 
   /** Origins seen in the entries (by hand, a forge account, a calendar), when there are several. */
   const origins = $derived.by(() => {
-    const seen = new Map<string, Origin & { n: number }>();
-    for (const e of [...(view?.events ?? []), ...(view?.upcoming ?? [])]) {
-      const o = originOfEvent(e);
+    const seen = new Map<string, Origin & { n: number; groups: string[] }>();
+    for (const g of detail.value?.origins ?? []) {
+      const o = originOfEvent({ source: g.source } as LifeEvent);
       const known = seen.get(o.key);
-      if (known) known.n++;
-      else seen.set(o.key, { ...o, label: o.key === HAND.key ? t('origin.hand') : o.label || t('origin.forge'), n: 1 });
+      if (known) {
+        known.n += g.n;
+        known.groups.push(g.group);
+      } else
+        seen.set(o.key, {
+          ...o,
+          label: o.key === HAND.key ? t('origin.hand') : o.label || t('origin.forge'),
+          n: g.n,
+          groups: [g.group],
+        });
     }
     return seen.size > 1 ? [...seen.values()].sort((a, b) => b.n - a.n) : [];
   });
   /** Origins switched off in the statistics. */
   let hiddenOrigins = $state<string[]>([]);
-  const fromShown = (e: LifeEvent) => !hiddenOrigins.includes(originOfEvent(e).key);
   const toggleOrigin = (key: string) =>
     (hiddenOrigins = hiddenOrigins.includes(key) ? hiddenOrigins.filter((k) => k !== key) : [...hiddenOrigins, key]);
+  /**
+   * Origin groups switched off (see `originGroup`), a group that arrives later included. Kept as
+   * one string, so that a refresh bringing the same groups does not ask the worker again.
+   */
+  const hiddenKey = $derived(
+    JSON.stringify(
+      origins
+        .filter((o) => hiddenOrigins.includes(o.key))
+        .flatMap((o) => o.groups)
+        .sort(),
+    ),
+  );
+  const hiddenGroups = $derived(JSON.parse(hiddenKey) as string[]);
 
   /** What the statistics tab shows: the same view, without the origins switched off. */
-  const sv = $derived(
-    (tile && hiddenOrigins.length
-      ? viewOf(tile, clock.now, undefined, fromShown, entries.events)
-      : view) as NonNullable<typeof view>,
-  );
+  const sv = $derived((tile && detail.value ? { ...detail.value.stats, tile } : null) as NonNullable<typeof view>);
+  /** The shown entries' totals per day: what the charts and the calendar read. */
+  const days = $derived(detail.value?.days ?? []);
 
   let chartPeriod = $state<ChartPeriod>('week');
   /** Number of windows gone back into the past (0 = up to the current period). */
@@ -98,20 +120,20 @@
   });
   /** Span tiles chart hours per period; the others count events. */
   const hours = (e: LifeEvent) => durationOf(e) / 3_600_000;
+  const barWeight = $derived<DayWeight>(sv?.span ? 'hours' : 'count');
   /** Up to half the chart goes to the periods ahead that hold planned events. */
   const lead = $derived(
     sv ? leadPeriods(sv.upcoming, chartPeriod, clock.now, localOffset(), Math.floor(CHART_WINDOW[chartPeriod] / 2)) : 0,
   );
   const series = $derived(
     sv
-      ? periodSeries(
-          sv.events,
+      ? periodWindow(
+          periodTotals(days, chartPeriod, barWeight),
           chartPeriod,
           CHART_WINDOW[chartPeriod],
           clock.now,
           localOffset(),
           chartOffset,
-          sv.span ? hours : undefined,
           lead,
         )
       : [],
@@ -148,8 +170,8 @@
     shownFields.map((f, i) => ({
       name: f.name + (f.unit ? ` (${unitLabel(f.unit)})` : ''),
       color: lineColors[i % lineColors.length],
-      points: measureSeries(
-        sv?.events ?? [],
+      points: measureSeriesOfDays(
+        days,
         f.id,
         chartPeriod,
         series.map((d) => d.key),
@@ -159,13 +181,12 @@
   /** Average, min, max and total of each measure over the displayed range. */
   const rangeSummaries = $derived(
     sv && series.length
-      ? fieldSummaries(sv.fields, eventsInRange(sv.events, chartPeriod, series[0].key, series[series.length - 1].key))
+      ? fieldSummariesOfDays(sv.fields, daysInRange(days, chartPeriod, series[0].key, series[series.length - 1].key))
       : [],
   );
   /** There are events left before the displayed window. */
   const hasOlder = $derived(
-    chartOffset < 0 ||
-      (!!sv && !!series.length && sv.events.some((e) => periodKey(evDay(e), chartPeriod) < series[0].key)),
+    chartOffset < 0 || (!!series.length && !!days.length && periodKey(days[0].day, chartPeriod) < series[0].key),
   );
   /** Later periods: back towards today, or ahead to the planned events. */
   const hasNewer = $derived(
@@ -180,11 +201,7 @@
   }
   /** The calendar follows the measure picked for the chart; « all measures » keeps the count. */
   const calField = $derived(sv?.fields.find((f) => f.id === chartShow) ?? null);
-  const calWeight = $derived.by(() => {
-    const f = calField;
-    if (f) return (e: LifeEvent) => e.measures?.[f.id] ?? 0;
-    return sv?.span ? hours : undefined;
-  });
+  const calWeight = $derived<DayWeight>(calField ? { field: calField.id } : sv?.span ? 'hours' : 'count');
 
   /** One line about an event in the calendar's day list: when, how long, its measures and note. */
   function eventLine(e: LifeEvent): string {
@@ -194,8 +211,13 @@
       : fmtTime(start);
     return [when, measureText(e), e.note].filter(Boolean).join(' · ');
   }
-  const history = $derived(view ? [...view.events].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)) : []);
   let shown = $state(10);
+  /** The journal: the newest past entries, one more than shown to know whether there are more. */
+  const journal = pastEvents(
+    () => id,
+    () => shown + 1,
+  );
+  const history = $derived(journal.value);
   /** Journal first: what is coming and what just happened, then the statistics. */
   let tab = $state<'journal' | 'stats' | 'achievements'>('journal');
   /** The entry dialog opens on « planned » (the hero's Plan button). */
@@ -633,7 +655,8 @@
         <h2>{t('detail.calendar')}</h2>
         <div class="card">
           <StatsCalendar
-            events={sv.events}
+            {days}
+            loadDay={(day) => db.call('dayEvents', id, day, [...hiddenGroups])}
             upcoming={sv.upcoming}
             todayKey={dayKey(clock.now, localOffset())}
             {color}
