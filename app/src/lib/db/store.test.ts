@@ -260,6 +260,58 @@ describe('Store', () => {
     expect(again.inserted + again.updated).toBe(0);
   });
 
+  describe('columns a writer does not know (ADR 0001)', () => {
+    const water = {
+      name: 'Water',
+      icon: null,
+      color: null,
+      polarity: 'good' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
+
+    it('keeps a column an older writer leaves out, and clears one sent as null', async () => {
+      const a = await newStore();
+      const t = a.saveTile(water);
+      a.setPinned([t.id], true);
+      const b = await newStore();
+      b.merge(a.snapshot());
+      // An older app renames it: its row has no `pinned`.
+      const { pinned: _p, ...old } = { ...b.getTile(t.id)!, name: 'Water (old)', updated_at: '9999999999999-0000-old' };
+      a.merge({ tile: [old as never] });
+      expect(a.getTile(t.id)).toMatchObject({ name: 'Water (old)', pinned: 1 });
+      a.merge({ tile: [{ ...old, pinned: null, updated_at: '9999999999999-0001-old' } as never] });
+      expect(a.getTile(t.id)!.pinned).toBeNull();
+    });
+
+    it('records the columns it adds to an older database, then fills them from the next sync', async () => {
+      const sql = await memorySql();
+      const first = new Store(sql);
+      const t = first.saveTile(water);
+      expect(first.refill()).toEqual([]);
+      // The database of an older app: no `hide_log` yet.
+      sql.exec('ALTER TABLE tile DROP COLUMN hide_log');
+      const s = new Store(sql);
+      expect(s.refill()).toEqual(['tile.hide_log']);
+      const local = s.getTile(t.id)!;
+      // The server holds the same row, with the value another device wrote.
+      const server = { ...local, hide_log: 1, pinned: 1 };
+      expect(s.merge({ tile: [server as never] }).updated).toBe(0);
+      expect(s.getTile(t.id)!.hide_log).toBeNull();
+      const sum = s.merge({ tile: [server as never] }, { fill: s.refill() });
+      expect(sum.updated).toBe(1);
+      // Only the columns being refilled, never the others.
+      expect(s.getTile(t.id)).toMatchObject({ hide_log: 1, pinned: null });
+      // A local value is never replaced by the refill.
+      s.merge({ tile: [{ ...server, hide_log: 0 } as never] }, { fill: ['tile.hide_log'] });
+      expect(s.getTile(t.id)!.hide_log).toBe(1);
+      s.setRefill([]);
+      expect(new Store(sql).refill()).toEqual([]);
+    });
+  });
+
   it('exporte et réimporte un fichier SQLite et du JSON', async () => {
     const a = await newStore();
     const t = a.saveTile(

@@ -294,6 +294,8 @@ The model is **last-writer-wins per row**, ordered by a **hybrid logical clock**
 - `updated_at` = `"<13-digit UTC ms>-<4-digit counter>-<device_id>"`, comparable as a plain string.
 - An HLC stays monotonic even if a phone's clock is off by a few minutes, and breaks ties between two writes in the same millisecond.
 - Merging an incoming row: keep it if its `updated_at` is greater than the local row's, otherwise ignore it.
+- A column the incoming row leaves out keeps its stored value; only an explicit `null` clears it. An older app (a cached PWA) does not know the newest columns, so its rows never erase what newer devices wrote ([ADR 0001](adr/0001-sync-keeps-unknown-columns.md)).
+- When an app update adds synced columns to the local tables, the next sync first pulls everything from the start and fills those columns where they are empty locally, then pushes.
 
 Why this is enough here:
 - Events are essentially **append-only**. Two devices each adding an event never conflict (different UUIDs).

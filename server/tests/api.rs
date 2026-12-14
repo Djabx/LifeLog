@@ -97,6 +97,79 @@ async fn sync_push_pull_merge() {
     }
 }
 
+/// ADR 0001: an older app leaves out the columns it does not know; they stay as stored.
+#[tokio::test]
+async fn a_column_left_out_is_kept() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let mut t = tile("t1", "Course", "1795600000000-0000-dev1");
+        t["tags"] = json!("[\"sport\"]");
+        t["pinned"] = json!(1);
+        let (s, _, _) = c
+            .req(
+                "POST",
+                "/api/v1/changes",
+                Some(json!({ "changes": { "tile": [t] } })),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::OK, "{url}");
+
+        // An older app renames the tile: its row has no `tags` and no `pinned`.
+        let mut old = tile("t1", "Course à pied", "1795700000000-0000-dev2");
+        let o = old.as_object_mut().unwrap();
+        o.remove("tags");
+        o.remove("pinned");
+        let (_, v, _) = c
+            .req(
+                "POST",
+                "/api/v1/changes",
+                Some(json!({ "changes": { "tile": [old] } })),
+                None,
+            )
+            .await;
+        assert_eq!(v["summary"]["updated"], 1, "{url}");
+        let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+        let got = &v["changes"]["tile"][0];
+        assert_eq!(got["name"], "Course à pied", "{url}");
+        assert_eq!(got["tags"], "[\"sport\"]", "{url}");
+        assert_eq!(got["pinned"], 1, "{url}");
+
+        // An explicit null still clears.
+        let mut clear = tile("t1", "Course à pied", "1795800000000-0000-dev1");
+        clear["tags"] = Value::Null;
+        c.req(
+            "POST",
+            "/api/v1/changes",
+            Some(json!({ "changes": { "tile": [clear] } })),
+            None,
+        )
+        .await;
+        let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+        assert_eq!(v["changes"]["tile"][0]["tags"], Value::Null, "{url}");
+        assert_eq!(v["changes"]["tile"][0]["pinned"], 1, "{url}");
+
+        // A new row without the column gets nothing in it.
+        let mut fresh = tile("t2", "Vélo", "1795800000001-0000-dev2");
+        fresh.as_object_mut().unwrap().remove("tags");
+        c.req(
+            "POST",
+            "/api/v1/changes",
+            Some(json!({ "changes": { "tile": [fresh] } })),
+            None,
+        )
+        .await;
+        let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+        let t2 = v["changes"]["tile"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == "t2")
+            .unwrap();
+        assert_eq!(t2["tags"], Value::Null, "{url}");
+    }
+}
+
 #[tokio::test]
 async fn source_looks_sync_and_are_not_erasable() {
     for (url, state) in backends().await {
