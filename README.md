@@ -238,6 +238,7 @@ app/       PWA (Svelte, TypeScript)
 server/    Sync server (Rust)
 nix/       Packages, Docker image and NixOS module
 docs/      Specification, configuration examples, audit process
+audit/     Living audit findings (UX, security, architecture)
 flake.nix  Nix entry point
 ```
 
