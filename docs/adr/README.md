@@ -27,3 +27,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0005](0005-every-server-test-on-postgresql.md) | Every server test also runs on PostgreSQL | implemented |
 | [0006](0006-core-knows-no-connector.md) | The core names no connector | implemented |
 | [0007](0007-one-derived-sql-file.md) | One file for the readable export layer | implemented |
+| [0008](0008-store-and-screens-in-parts.md) | The local store and the largest screens in parts | implemented |
