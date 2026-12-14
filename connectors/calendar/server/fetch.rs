@@ -11,32 +11,32 @@ const MAX_BYTES: usize = 20 * 1024 * 1024;
 
 async fn body(res: reqwest::Response) -> Result<String> {
     if res.content_length().is_some_and(|n| n as usize > MAX_BYTES) {
-        return Err(coded("calendar.too_big", "calendrier trop gros"));
+        return Err(coded("calendar.too_big", "calendar too big"));
     }
     let bytes = res.bytes().await.map_err(|e| hide(e, "read"))?;
     if bytes.len() > MAX_BYTES {
-        return Err(coded("calendar.too_big", "calendrier trop gros"));
+        return Err(coded("calendar.too_big", "calendar too big"));
     }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// A network error, without its URL: a calendar link is a secret, and errors are shown and logged.
 fn hide(e: reqwest::Error, step: &str) -> anyhow::Error {
-    let (why, fr) = if e.is_timeout() {
-        ("timeout", "délai dépassé")
+    let (why, text) = if e.is_timeout() {
+        ("timeout", "timed out")
     } else if e.is_connect() {
-        ("connect", "connexion impossible")
+        ("connect", "cannot connect")
     } else if e.is_redirect() {
-        ("redirect", "trop de redirections")
+        ("redirect", "too many redirects")
     } else {
-        ("network", "erreur réseau")
+        ("network", "network error")
     };
     let what = match step {
-        "read" => "lecture du calendrier",
-        "caldav" => "serveur CalDAV injoignable",
-        _ => "calendrier injoignable",
+        "read" => "reading the calendar",
+        "caldav" => "CalDAV server unreachable",
+        _ => "calendar unreachable",
     };
-    Coded::new("calendar.network", format!("{what} ({fr})"))
+    Coded::new("calendar.network", format!("{what} ({text})"))
         .with("step", step)
         .with("why", why)
         .into()
@@ -46,15 +46,15 @@ fn http_error(status: StatusCode) -> anyhow::Error {
     match status.as_u16() {
         401 | 403 => coded(
             "calendar.access_refused",
-            "accès refusé : vérifie l'identifiant et le mot de passe",
+            "access refused: check the user name and password",
         ),
         404 | 410 => coded(
             "calendar.not_found",
-            "calendrier introuvable (lien désactivé ?)",
+            "calendar not found (link disabled?)",
         ),
         s => Coded::new(
             "calendar.status",
-            format!("le serveur du calendrier a répondu {s}"),
+            format!("the calendar server answered {s}"),
         )
         .with("status", s)
         .into(),
@@ -72,7 +72,7 @@ pub async fn link(http: &reqwest::Client, url: &str) -> Result<String> {
     if !text.trim_start().starts_with("BEGIN:VCALENDAR") {
         return Err(coded(
             "calendar.not_ics",
-            "ce lien ne donne pas un calendrier",
+            "this link does not give a calendar",
         ));
     }
     Ok(text)
@@ -144,7 +144,7 @@ pub async fn list(http: &reqwest::Client, acc: &Account<'_>) -> Result<Vec<Remot
         match dav(http, acc, "PROPFIND", &start, "0", who).await {
             Ok((at, xml)) => {
                 let doc = roxmltree::Document::parse(&xml)
-                    .map_err(|_| coded("calendar.unreadable", "réponse CalDAV illisible"))?;
+                    .map_err(|_| coded("calendar.unreadable", "unreadable CalDAV answer"))?;
                 if let Some(h) = first_href(&doc, "current-user-principal") {
                     principal = Some(at.join(&h)?);
                     break;
@@ -161,22 +161,22 @@ pub async fn list(http: &reqwest::Client, acc: &Account<'_>) -> Result<Vec<Remot
         }
     }
     let principal =
-        principal.ok_or_else(|| coded("calendar.unsupported", "ce serveur ne propose pas CalDAV"))?;
+        principal.ok_or_else(|| coded("calendar.unsupported", "this server does not offer CalDAV"))?;
     // 2. Where are my calendars?
     let home = r#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-home-set/></d:prop></d:propfind>"#;
     let (at, xml) = dav(http, acc, "PROPFIND", &principal, "0", home).await?;
     let doc = roxmltree::Document::parse(&xml)
-        .map_err(|_| coded("calendar.unreadable", "réponse CalDAV illisible"))?;
+        .map_err(|_| coded("calendar.unreadable", "unreadable CalDAV answer"))?;
     let home = at.join(
         &first_href(&doc, "calendar-home-set")
-            .ok_or_else(|| coded("calendar.no_calendar", "aucun calendrier"))?,
+            .ok_or_else(|| coded("calendar.no_calendar", "no calendar"))?,
     )?;
     check_url(home.as_str())?;
     // 3. Which ones hold events?
     let props = r#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop><d:displayname/><d:resourcetype/><c:supported-calendar-component-set/><a:calendar-color/></d:prop></d:propfind>"#;
     let (at, xml) = dav(http, acc, "PROPFIND", &home, "1", props).await?;
     let doc = roxmltree::Document::parse(&xml)
-        .map_err(|_| coded("calendar.unreadable", "réponse CalDAV illisible"))?;
+        .map_err(|_| coded("calendar.unreadable", "unreadable CalDAV answer"))?;
     let mut out = Vec::new();
     for resp in doc
         .descendants()
@@ -234,7 +234,7 @@ pub async fn events(
     let query = r#"<?xml version="1.0"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"/></c:comp-filter></c:filter></c:calendar-query>"#;
     let (_, xml) = dav(http, acc, "REPORT", &url, "1", query).await?;
     let doc = roxmltree::Document::parse(&xml)
-        .map_err(|_| coded("calendar.unreadable", "réponse CalDAV illisible"))?;
+        .map_err(|_| coded("calendar.unreadable", "unreadable CalDAV answer"))?;
     Ok(doc
         .descendants()
         .filter(|n| n.has_tag_name((CALDAV, "calendar-data")))

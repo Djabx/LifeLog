@@ -58,25 +58,25 @@ pub fn describe(e: &anyhow::Error) -> String {
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
-    #[error("non authentifié")]
+    #[error("not signed in")]
     Unauthorized,
-    #[error("interdit : {0}")]
+    #[error("forbidden: {0}")]
     Forbidden(String),
-    #[error("introuvable")]
+    #[error("not found")]
     NotFound,
-    #[error("requête invalide : {0}")]
+    #[error("bad request: {0}")]
     BadRequest(String),
     #[error("{}", .0.text)]
     Coded(Coded),
-    #[error("conflit : {0}")]
+    #[error("conflict: {0}")]
     Conflict(String),
-    #[error("fichier trop gros (limite : {0} octets)")]
+    #[error("file too big (limit: {0} bytes)")]
     TooLarge(u64),
-    #[error("espace plein : la limite des fichiers joints est atteinte")]
+    #[error("space full: the attached files limit is reached")]
     QuotaFull,
-    #[error("trop de requêtes")]
+    #[error("too many requests")]
     TooManyRequests,
-    #[error("erreur interne : {0}")]
+    #[error("internal error: {0}")]
     Internal(String),
 }
 
@@ -118,7 +118,7 @@ impl IntoResponse for AppError {
             tracing::error!("{self}");
         }
         let msg = match &self {
-            AppError::Internal(_) => "erreur interne".to_string(),
+            AppError::Internal(_) => "internal error".to_string(),
             other => other.to_string(),
         };
         let body = match &self {
@@ -138,13 +138,13 @@ mod tests {
     #[test]
     fn a_coded_failure_is_described_with_its_code_and_values() {
         let e = anyhow::Error::from(
-            Coded::new("lichess.status", "Lichess a répondu 500").with("status", 500),
+            Coded::new("lichess.status", "Lichess answered 500").with("status", 500),
         )
         .context("while reading");
         let d: serde_json::Value = serde_json::from_str(&describe(&e)).unwrap();
         assert_eq!(d["code"], "lichess.status");
         assert_eq!(d["args"]["status"], 500);
-        assert_eq!(d["text"], "Lichess a répondu 500");
+        assert_eq!(d["text"], "Lichess answered 500");
     }
 
     #[test]

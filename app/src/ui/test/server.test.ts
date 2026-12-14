@@ -551,7 +551,7 @@ describe('outgoing webhooks', () => {
                     at,
                     status: null,
                     duration_ms: null,
-                    error: 'connexion impossible',
+                    error: 'cannot connect',
                     attempt: 1,
                   },
                 ]
@@ -640,10 +640,10 @@ describe('outgoing webhooks', () => {
     // History: open, close, and empty.
     await user.click(within(card('n8n')).getByRole('button', { name: 'History' }));
     expect(await within(card('n8n')).findByText(/New event · try 2/)).toBeInTheDocument();
-    expect(within(card('n8n')).getByText('connexion impossible')).toBeInTheDocument();
+    expect(within(card('n8n')).getByText('cannot connect')).toBeInTheDocument();
     expect(within(card('n8n')).getByText('502 · 300 ms')).toBeInTheDocument();
     await user.click(within(card('n8n')).getByRole('button', { name: 'History' }));
-    expect(within(card('n8n')).queryByText('connexion impossible')).not.toBeInTheDocument();
+    expect(within(card('n8n')).queryByText('cannot connect')).not.toBeInTheDocument();
     await user.click(within(card('Discord')).getByRole('button', { name: 'History' }));
     expect(await within(card('Discord')).findByText('Nothing sent yet.')).toBeInTheDocument();
 

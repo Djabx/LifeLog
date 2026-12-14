@@ -106,7 +106,7 @@ pub fn instance(kind: Kind, raw: &str) -> Result<Url> {
     let raw = raw.trim();
     let raw = if raw.is_empty() {
         kind.default_url()
-            .ok_or_else(|| coded("forge.instance_missing", "indique l'adresse de l'instance"))?
+            .ok_or_else(|| coded("forge.instance_missing", "give the instance address"))?
             .to_string()
     } else if raw.contains("://") {
         raw.to_string()
@@ -161,14 +161,14 @@ pub fn title(message: &str) -> String {
 
 /// A network error without its URL (paths name private repositories).
 fn hide(e: reqwest::Error) -> anyhow::Error {
-    let (why, fr) = if e.is_timeout() {
-        ("timeout", "délai dépassé")
+    let (why, text) = if e.is_timeout() {
+        ("timeout", "timed out")
     } else if e.is_connect() {
-        ("connect", "connexion impossible")
+        ("connect", "cannot connect")
     } else {
-        ("network", "erreur réseau")
+        ("network", "network error")
     };
-    Coded::new("forge.unreachable", format!("forge injoignable ({fr})"))
+    Coded::new("forge.unreachable", format!("forge unreachable ({text})"))
         .with("why", why)
         .into()
 }
@@ -203,12 +203,12 @@ impl Remote<'_> {
                 let v: Value = res
                     .json()
                     .await
-                    .map_err(|_| coded("forge.unreadable", "réponse de la forge illisible"))?;
+                    .map_err(|_| coded("forge.unreadable", "unreadable answer from the forge"))?;
                 Ok(Some(v))
             }
             StatusCode::UNAUTHORIZED => Err(coded(
                 "forge.token_refused",
-                "jeton refusé : vérifie-le ou crées-en un nouveau",
+                "token refused: check it or create a new one",
             )),
             StatusCode::CONFLICT | StatusCode::NOT_FOUND => Ok(None),
             StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS
@@ -219,12 +219,12 @@ impl Remote<'_> {
             {
                 Err(coded(
                     "forge.rate_limited",
-                    "limite de requêtes de la forge atteinte, nouvel essai plus tard",
+                    "the forge's request limit is reached, trying again later",
                 ))
             }
             StatusCode::FORBIDDEN => Ok(None),
             s => Err(
-                Coded::new("forge.status", format!("la forge a répondu {}", s.as_u16()))
+                Coded::new("forge.status", format!("the forge answered {}", s.as_u16()))
                     .with("status", s.as_u16())
                     .into(),
             ),
@@ -273,7 +273,7 @@ impl Remote<'_> {
         let user = self.get("/user", &[]).await?.ok_or_else(|| {
             coded(
                 "forge.token_no_access",
-                "jeton refusé : il ne donne pas accès au compte",
+                "token refused: it gives no access to the account",
             )
         })?;
         let login_key = if self.kind == Kind::Gitlab {
@@ -283,7 +283,7 @@ impl Remote<'_> {
         };
         let login = text(&user[login_key])
             .filter(|s| !s.is_empty())
-            .ok_or_else(|| coded("forge.unreadable", "réponse de la forge illisible"))?;
+            .ok_or_else(|| coded("forge.unreadable", "unreadable answer from the forge"))?;
         let mut emails: Vec<String> = ["email", "commit_email", "public_email"]
             .iter()
             .filter_map(|k| text(&user[*k]))

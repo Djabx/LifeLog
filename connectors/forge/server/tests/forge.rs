@@ -554,7 +554,7 @@ async fn forge_errors() {
         ),
         (
             json!({ "kind": "forgejo", "instance": "", "token": "x" }),
-            "adresse de l'instance",
+            "instance address",
         ),
         (
             json!({ "kind": "forgejo", "instance": "http://git.example.org", "token": "x" }),
@@ -566,15 +566,15 @@ async fn forge_errors() {
         ),
         (
             json!({ "kind": "forgejo", "instance": fj, "token": "wrong" }),
-            "jeton refusé",
+            "token refused",
         ),
         (
             json!({ "kind": "gitlab", "instance": server.url("ghe.example.org", "/nothing"), "token": "x" }),
-            "jeton refusé",
+            "token refused",
         ),
         (
             json!({ "kind": "forgejo", "instance": "https://git.example.org:1", "token": "x" }),
-            "injoignable",
+            "unreachable",
         ),
     ] {
         let (s, v) = post(&c, ACCOUNTS, body.clone()).await;

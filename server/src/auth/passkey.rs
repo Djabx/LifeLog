@@ -26,7 +26,7 @@ pub enum Pending {
 pub fn build(public_url: &url::Url) -> anyhow::Result<Webauthn> {
     let rp_id = public_url
         .host_str()
-        .ok_or_else(|| anyhow::anyhow!("LIFELOG_PUBLIC_URL sans hôte"))?;
+        .ok_or_else(|| anyhow::anyhow!("LIFELOG_PUBLIC_URL has no host"))?;
     let mut origin = public_url.clone();
     origin.set_path("");
     Ok(WebauthnBuilder::new(rp_id, &origin)?
@@ -50,7 +50,7 @@ pub async fn register_start(
     body: Option<Json<RegisterStart>>,
 ) -> Result<Json<Value>, AppError> {
     if !state.config.passkey.enabled {
-        return Err(AppError::Forbidden("passkeys désactivées".into()));
+        return Err(AppError::Forbidden("passkeys disabled".into()));
     }
     let display_name = body
         .and_then(|b| b.0.display_name)
@@ -68,15 +68,14 @@ pub async fn register_start(
                 .map(|p| p.cred_id().clone())
                 .collect::<Vec<_>>();
             (
-                Uuid::parse_str(uid)
-                    .map_err(|_| AppError::Internal("identifiant utilisateur".into()))?,
+                Uuid::parse_str(uid).map_err(|_| AppError::Internal("user id".into()))?,
                 false,
                 Some(creds),
             )
         }
         None => {
             if !may_register(&state, None) {
-                return Err(AppError::Forbidden("inscription fermée".into()));
+                return Err(AppError::Forbidden("sign-up closed".into()));
             }
             (Uuid::now_v7(), true, None)
         }
@@ -118,7 +117,9 @@ pub async fn register_finish(
         state: reg,
     }) = state.webauthn_pending.take(&body.key)
     else {
-        return Err(AppError::BadRequest("défi expiré, recommence".into()));
+        return Err(AppError::BadRequest(
+            "challenge expired, start again".into(),
+        ));
     };
     // Adding to an existing account always requires the same session.
     if !new_user
@@ -132,7 +133,7 @@ pub async fn register_finish(
         .map_err(|e| AppError::BadRequest(e.to_string()))?;
     let subject = cred_subject(passkey.cred_id());
     if state.db.find_identity(PROVIDER, &subject).await?.is_some() {
-        return Err(AppError::BadRequest("passkey déjà enregistrée".into()));
+        return Err(AppError::BadRequest("passkey already registered".into()));
     }
     let uid = user_id.to_string();
     if new_user {
@@ -163,7 +164,7 @@ pub async fn register_finish(
 
 pub async fn login_start(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
     if !state.config.passkey.enabled {
-        return Err(AppError::Forbidden("passkeys désactivées".into()));
+        return Err(AppError::Forbidden("passkeys disabled".into()));
     }
     let (options, auth) = state
         .webauthn
@@ -188,7 +189,9 @@ pub async fn login_finish(
     Json(body): Json<LoginFinish>,
 ) -> Result<(CookieJar, Json<Value>), AppError> {
     let Some(Pending::Login(auth)) = state.webauthn_pending.take(&body.key) else {
-        return Err(AppError::BadRequest("défi expiré, recommence".into()));
+        return Err(AppError::BadRequest(
+            "challenge expired, start again".into(),
+        ));
     };
     let (user_uuid, cred_id) = state
         .webauthn
