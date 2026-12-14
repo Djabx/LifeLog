@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.38.0](https://github.com/Djabx/LifeLog/compare/v0.37.1...v0.38.0) (2026-12-14)
+
+
+### Features
+
+* **app:** versioned upgrade steps for the local database ([5491f5b](https://github.com/Djabx/LifeLog/commit/5491f5bebd5cb44eb26a5ffc87c7325d9b563b7e))
+* **connectors:** order and exclusions come from the manifests ([487c03a](https://github.com/Djabx/LifeLog/commit/487c03a3361ed00cf2775147695ede2b7b204d73))
+
+
+### Bug Fixes
+
+* **app:** say the data layer's errors in the screen's language ([57a776b](https://github.com/Djabx/LifeLog/commit/57a776b81d23550351ee8a441d3f51ffe91fd7c8))
+* **server:** find migrations from their file names and run each whole ([be679cb](https://github.com/Djabx/LifeLog/commit/be679cba3448f72e8d08018ab93381cd911dcd23))
+* **server:** write errors and logs in English ([14fb5f3](https://github.com/Djabx/LifeLog/commit/14fb5f3446ddc2b1c0493b026986234877862ee1))
+* **sync:** keep columns an older app leaves out ([fc1d333](https://github.com/Djabx/LifeLog/commit/fc1d333ee6d11ba0a738e4a2d1d1861a059b9c6d))
+
+
+### Performance Improvements
+
+* **app:** compute a tile's screen in the worker from day totals ([fb162df](https://github.com/Djabx/LifeLog/commit/fb162df307c71f2627da5a1b26a2f9cfccafb9ff))
+* **sync:** push local changes in pages and fold only the entries in hand ([d99b3d9](https://github.com/Djabx/LifeLog/commit/d99b3d915915b2e77ae57da6c96fcb78ce8ce98f))
+
 ## [0.37.1](https://github.com/Djabx/LifeLog/compare/v0.37.0...v0.37.1) (2026-12-14)
 
 
