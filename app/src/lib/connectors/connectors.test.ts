@@ -1,6 +1,7 @@
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import { hasKey } from '../i18n/index.svelte';
+import { CONNECTOR_IDS } from '../i18n/fr';
 import {
   accountConnectors,
   iconForType,
@@ -9,8 +10,8 @@ import {
   formDefaults,
   MANIFESTS,
   matches,
-  PRIORITY,
   sourceButtons,
+  byPriority,
 } from './manifest';
 import { fixtures } from './fixtures';
 import schema from './manifest.schema.json';
@@ -99,6 +100,10 @@ describe('connector manifests', () => {
       for (const k of Object.keys(strings)) expect(k.startsWith(`${id}.`) || k.startsWith(`serr.${id}.`), k).toBe(true);
     }
     expect(Object.keys(byId)).toContain('steam');
+    // `t()` only types the namespaces listed in `CONNECTOR_IDS` (i18n/fr.ts).
+    expect([...CONNECTOR_IDS].sort(), 'add the connector to CONNECTOR_IDS in i18n/fr.ts').toEqual(
+      Object.keys(byId).sort(),
+    );
     for (const [id, langs] of Object.entries(byId)) expect(langs.fr, id).toEqual(langs.en);
   });
 
@@ -135,7 +140,15 @@ describe('connector manifests', () => {
   });
 
   it('lists every connector in the priority order, and the source buttons in it', () => {
-    expect([...PRIORITY].sort()).toEqual(Object.keys(MANIFESTS).sort());
+    expect(byPriority().map((m) => m.id)).toEqual([
+      'forge',
+      'health',
+      'strava',
+      'trace',
+      'lichess',
+      'steam',
+      'calendar',
+    ]);
     expect(sourceButtons().map((m) => m.id)).toEqual(['forge', 'health', 'strava', 'lichess', 'steam', 'calendar']);
   });
 
