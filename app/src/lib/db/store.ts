@@ -29,6 +29,7 @@ import * as tileMerge from './tile-merge';
 import * as trash from './trash';
 import * as sameFact from './same-fact';
 import { upgradeLegacyTables } from './export-read';
+import { upgrade } from './upgrades';
 export { readSqliteExport, readJsonExport } from './export-read';
 import {
   nowIso,
@@ -83,20 +84,7 @@ export class Store {
     const attCols = sql.all<{ name: string }>('PRAGMA table_info(attachment)').map((c) => c.name);
     for (const { column, type } of ATTACHMENT_ADDED)
       if (!attCols.includes(column)) sql.exec(`ALTER TABLE attachment ADD COLUMN ${column} ${type}`);
-    // A purge table made before attachments existed does not accept them: rebuild it.
-    const [purgeDef] = sql.all<{ sql: string }>(
-      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'purge'",
-    );
-    if (purgeDef && !purgeDef.sql.includes("'attachment'")) {
-      sql.exec(`ALTER TABLE purge RENAME TO purge_old`);
-      sql.exec(PURGE_SCHEMA);
-      sql.exec(
-        `INSERT INTO purge (id, tbl, updated_at, device_id) SELECT id, tbl, updated_at, device_id FROM purge_old`,
-      );
-      sql.exec(`DROP TABLE purge_old`);
-    }
-    const purgeCols = sql.all<{ name: string }>('PRAGMA table_info(purge)').map((c) => c.name);
-    if (!purgeCols.includes('lifted')) sql.exec('ALTER TABLE purge ADD COLUMN lifted INTEGER NOT NULL DEFAULT 0');
+    upgrade(sql);
     const added: string[] = [];
     for (const { table, column, type } of ADDED_COLUMNS) {
       const cols = sql.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name);
