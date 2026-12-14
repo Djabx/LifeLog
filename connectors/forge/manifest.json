@@ -23,7 +23,8 @@
     "key": "forge:<account>",
     "match": {
       "has": ["sha", "forge"]
-    }
+    },
+    "per": ["forge"]
   },
   "streams": [
     {

@@ -59,12 +59,17 @@ became (or `null`).
    - `ids`: how an event's id is derived (namespace + parts, hashed: the same recipe in TS and Rust);
    - `source.match`: the rule that recognises the connector's `event.source` JSON (`has`, `any`, `absent`,
      `in`, `equals`, `differs`; only text values count);
+   - `source.per` (optional): the fields of that JSON that tell the connector's sources apart (an account,
+     a calendar), the first one present counts. The statistics' origin filter and the home search group entries
+     by connector and this value (`originGroup`, `originGroupSql`);
    - `tag`, `icon`, `origin` (i18n key of the default name), `tile_button`;
    - `types` (optional): the kinds of things an import brings (Strava: run, ride, swim...), each `{key, icon, match}` where `match` lists the labels the service uses for it in every language it exports. When an import makes a tile for a type, the tile gets that icon (`iconForType` in `lib/connectors/manifest.ts`: label compared ignoring case, accents and spacing); an unknown label gets the connector's `icon`. The connector's own `icon` is the source's badge, so keep it the service's brand, not an activity;
    - `streams`: what the source reads, one stream per kind of events (`key`, `name`, `icon`, `group`, `fields`, `display`, and the link `settings` that feed it, which are keys of the `settings` form). The tile is made from it, both when a stream is ticked in the source's settings and when a source is linked from a tile (the stream is picked, the settings it fixes are not asked again). A connector with one stream needs no `settings`.
    - `dedupe: { group, rank }` to merge with other connectors that see the same thing (same `group`, the
      higher `rank` is the main event, the other is linked to it as the same fact
-     (`event.same_as`) and its measures complete the main one);
+     (`event.same_as`) and its measures complete the main one). The server finds the candidates from the
+     manifests alone (the `has` keys of `source.match`, `manifest::deduped`): a new connector in a group is
+     deduplicated without any code;
    - `form`: the account form, drawn by `ConnectorForm.svelte`. Fields: `text`, `secret`, `checkbox`, `choice`
      (buttons; an option can `set` other values, like a default instance) and `note` (text, or a warning banner).
      Rules: `required`, `needs` (a checkbox that wants a secret), `at_least_one`, `show_when` (only for given

@@ -242,6 +242,48 @@ pub fn connector_of(source: Option<&str>) -> Option<(&'static str, Option<Dedupe
         .map(|m| (m.id, m.dedupe))
 }
 
+/// A connector whose entries can be duplicates of another's (see [`Dedupe`]), with a necessary
+/// condition, in SQL on `event.source`, for an entry to be its own: each key its rule requires is
+/// there. It narrows what the server reads; the exact rule is checked on the rows read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deduped {
+    pub id: &'static str,
+    pub dedupe: Dedupe,
+    pub sql: String,
+}
+
+/// The deduplicated connectors of `manifests`, from their manifest alone (no connector named in code).
+pub fn deduped_in(manifests: &[Manifest]) -> Vec<Deduped> {
+    manifests
+        .iter()
+        .filter_map(|m| {
+            let dedupe = m.dedupe?;
+            let keys: Vec<String> = m
+                .source
+                .rule
+                .has
+                .iter()
+                .map(|k| format!("source LIKE '%\"{}\":%'", k.replace('\'', "''")))
+                .collect();
+            let sql = if keys.is_empty() {
+                "source IS NOT NULL".to_string()
+            } else {
+                keys.join(" AND ")
+            };
+            Some(Deduped {
+                id: m.id,
+                dedupe,
+                sql,
+            })
+        })
+        .collect()
+}
+
+/// [`deduped_in`] for the connectors of this build.
+pub fn deduped() -> Vec<Deduped> {
+    deduped_in(all())
+}
+
 /// The same, for the connectors that are deduplicated.
 pub fn dedupe_of(source: Option<&str>) -> Option<(&'static str, Dedupe)> {
     let (id, d) = connector_of(source)?;
@@ -258,6 +300,32 @@ mod tests {
     }
     fn obj(v: Value) -> Map<String, Value> {
         v.as_object().cloned().unwrap()
+    }
+
+    #[test]
+    fn the_deduplicated_connectors_come_from_the_manifests() {
+        let fake: Vec<Manifest> = [
+            json!({"id": "garmin", "source": {"key": "garmin", "match": {"has": ["garmin", "uid"]}},
+                   "dedupe": {"group": "outing", "rank": 3}}),
+            json!({"id": "notes", "source": {"key": "notes", "match": {"has": ["notes"]}}, "dedupe": null}),
+            json!({"id": "loose", "source": {"key": "loose", "match": {"any": ["a", "b"]}},
+                   "dedupe": {"group": "outing", "rank": 0}}),
+        ]
+        .into_iter()
+        .map(|v| serde_json::from_str(Box::leak(v.to_string().into_boxed_str())).unwrap())
+        .collect();
+        let d = deduped_in(&fake);
+        assert_eq!(d.len(), 2);
+        assert_eq!(d[0].id, "garmin");
+        assert_eq!(d[0].dedupe.group, "outing");
+        assert_eq!(
+            d[0].sql,
+            r#"source LIKE '%"garmin":%' AND source LIKE '%"uid":%'"#
+        );
+        assert_eq!(d[1].sql, "source IS NOT NULL");
+        // This build: Apple Health, GPS files and Strava are one group.
+        let ids: Vec<&str> = deduped().iter().map(|d| d.id).collect();
+        assert_eq!(ids, ["health", "strava", "trace"]);
     }
 
     #[test]

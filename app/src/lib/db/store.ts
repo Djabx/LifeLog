@@ -28,7 +28,7 @@ import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
 import EXPORT_DERIVED from './export-derived.sql?raw';
-import { MANIFESTS, sourceKindSql } from '../connectors/manifest';
+import { MANIFESTS, originGroupSql, sourceKindSql } from '../connectors/manifest';
 import { readTraceSource, type TraceItem } from '../io/trace-import';
 import type {
   ChangeSet,
@@ -692,15 +692,13 @@ export class Store {
   }
 
   /**
-   * One entry per tile and origin (calendar, forge account, Apple Health type): enough to
+   * One entry per tile and origin group (a calendar, a forge account, Apple Health: see `originGroup`): enough to
    * name where a tile's entries come from without reading them all.
    */
   originSamples(): { tile_id: string; source: string }[] {
     return this.sql.all<{ tile_id: string; source: string }>(
       `SELECT tile_id, source FROM event WHERE deleted_at IS NULL AND source IS NOT NULL
-       GROUP BY tile_id, CASE WHEN json_valid(source)
-         THEN COALESCE(json_extract(source, '$.forge'), json_extract(source, '$.feed'), json_extract(source, '$.cal'), json_extract(source, '$.health'), '')
-         ELSE '' END`,
+       GROUP BY tile_id, ${originGroupSql()}`,
     );
   }
 

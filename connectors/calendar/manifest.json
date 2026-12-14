@@ -29,7 +29,8 @@
       "has": ["uid"],
       "any": ["cal", "feed"],
       "absent": ["health"]
-    }
+    },
+    "per": ["feed", "cal"]
   },
   "tag": null,
   "dedupe": null,
