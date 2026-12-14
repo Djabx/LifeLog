@@ -155,6 +155,9 @@ async fn with_games(server: &Server, c: &Client, extra: Value) -> String {
     let (s, v) = add(c, server, extra).await;
     assert_eq!(s, StatusCode::CREATED, "{v}");
     let id = v["account"]["id"].as_str().unwrap().to_string();
+    // Adding an account reads it once: let that reading end, so the one the link starts is the
+    // only one that sees the games (a slower database could otherwise show either).
+    settled(c).await;
     assert_eq!(link(c, &id, "games", "games").await, StatusCode::CREATED);
     id
 }
@@ -171,6 +174,7 @@ async fn games_and_puzzles_become_events_with_their_rates() {
         "the token stays on the server"
     );
     let id = v["account"]["id"].as_str().unwrap().to_string();
+    settled(&c).await;
     assert_eq!(link(&c, &id, "games", "games").await, StatusCode::CREATED);
     assert_eq!(
         link(&c, &id, "puzzles", "puzzles").await,

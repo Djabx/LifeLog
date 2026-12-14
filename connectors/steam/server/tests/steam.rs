@@ -235,12 +235,14 @@ async fn the_account_is_checked_with_steam_and_its_key_stays_sealed() {
 async fn achievements_become_dated_entries_once() {
     let (steam, _state, c) = setup().await;
     let a = account(&c).await;
+    // Adding the account read it once, before the link: wait for the reading the link starts.
+    let first = settled(&c, None).await;
     let l = link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
     assert_eq!(
         l["settings"]["what"], "achievements",
         "the manifest's default"
     );
-    let acc = settled(&c, None).await;
+    let acc = settled(&c, first["last_sync_at"].as_str()).await;
     assert_eq!(acc["last_error"], Value::Null);
     let evs = events(&c, "ach").await;
     assert_eq!(evs.len(), 2, "{evs:?}");
@@ -338,6 +340,7 @@ async fn settings_filter_the_games_and_follow_the_manifest() {
     let (_steam, _state, c) = setup().await;
     let a = account(&c).await;
     let aid = a["id"].as_str().unwrap();
+    let first = settled(&c, None).await;
     let l = link(
         &c,
         aid,
@@ -345,7 +348,7 @@ async fn settings_filter_the_games_and_follow_the_manifest() {
         json!({ "what": "playtime", "title_filter": " portal " }),
     )
     .await;
-    settled(&c, None).await;
+    settled(&c, first["last_sync_at"].as_str()).await;
     assert!(
         events(&c, "play").await.is_empty(),
         "first reading: totals only"
