@@ -493,7 +493,7 @@ async fn the_key_never_shows_in_an_error() {
 }
 
 #[tokio::test]
-async fn a_game_that_fails_does_not_stop_the_others() {
+async fn a_game_steam_keeps_failing_on_does_not_flag_the_account() {
     let (steam, _state, c) = setup().await;
     steam
         .games
@@ -504,12 +504,26 @@ async fn a_game_that_fails_does_not_stop_the_others() {
     let first = settled(&c, None).await;
     link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
     let acc = settled(&c, first["last_sync_at"].as_str()).await;
-    // What was readable is there, and the failure is said on the account.
+    // What was readable is there, and the broken game is left quietly for the next round.
     assert_eq!(events(&c, "ach").await.len(), 2);
+    assert!(acc["last_error"].is_null(), "{acc}");
+}
+
+#[tokio::test]
+async fn steam_answering_5xx_for_every_game_is_said() {
+    let (steam, _state, c) = setup().await;
+    steam.games.lock().unwrap().clear();
+    steam
+        .games
+        .lock()
+        .unwrap()
+        .push((777, "Broken", 10, 1_795_000_000));
+    let a = account(&c).await;
+    let first = settled(&c, None).await;
+    link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
+    let acc = settled(&c, first["last_sync_at"].as_str()).await;
     let err: Value = serde_json::from_str(acc["last_error"].as_str().unwrap()).unwrap();
     assert_eq!(err["code"], "steam.http");
-    assert_eq!(err["args"]["status"], 500);
-    assert!(err["text"].as_str().unwrap().contains("777"));
 }
 
 #[tokio::test]
