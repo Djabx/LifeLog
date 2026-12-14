@@ -191,7 +191,7 @@ describe('Settings: accounts of a connector described by its manifest', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     const [made] = api.listTiles().filter((x) => x.name === 'Steam playtime');
     expect(made.icon).toBe('⏱️');
-    expect(api.listFields(made.id).map((f) => [f.name, f.unit])).toEqual([['Minutes', 'min']]);
+    expect(api.listFields(made.id).map((f) => [f.name, f.unit])).toEqual([['Time played', 'min']]);
     expect(sent[0]).toMatchObject({
       method: 'POST',
       path: '/api/v1/connectors/steam/links',
