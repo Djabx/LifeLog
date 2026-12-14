@@ -1,6 +1,8 @@
 {
   "$schema": "../manifest.schema.json",
   "id": "forge",
+  "priority": 10,
+  "excludes": ["calendar"],
   "kinds": ["live"],
   "icon": "🧑‍💻",
   "origin": "forge.origin",

@@ -24,7 +24,8 @@ pub struct MergedLinks {
     /// Links left on the trashed tile because the kept one already has the same stream of the
     /// same account.
     pub duplicates: usize,
-    /// Links left on the trashed tile: a tile follows forges or calendars, never both.
+    /// Links left on the trashed tile: their connector excludes one already feeding the kept
+    /// tile (manifest `excludes`, as forges and calendars).
     pub skipped: usize,
     /// What was moved, to put it back (`POST /tiles/unmerge-links`).
     pub moves: Vec<Move>,
@@ -105,98 +106,69 @@ impl Db {
     ) -> Result<MergedLinks> {
         let mut out = MergedLinks::default();
         let mut tx = self.pool.begin().await?;
-        // The kind of outside data the kept tile follows, if any.
-        let mut kind: Option<&str> = None;
-        for (table, filter, k) in [
-            ("connector_link", " AND connector = 'calendar'", "calendar"),
-            ("connector_link", " AND connector = 'forge'", "forge"),
-        ] {
-            let found = sqlx::query(sqlx::AssertSqlSafe(format!(
-                "SELECT id FROM {table} WHERE user_id = $1 AND tile_id = $2{filter} LIMIT 1"
-            )))
-            .bind(user_id)
-            .bind(target)
-            .fetch_optional(&mut *tx)
-            .await?;
-            if found.is_some() {
-                kind = Some(k);
-            }
-        }
+        let rank = |c: &str| crate::manifest::all().iter().position(|m| m.id == c);
+        // The links of a tile: (id, connector, what makes two links the same stream), best
+        // connector first, so that between two that exclude each other the first one wins.
+        const SQL: &str = "SELECT id, connector, CAST(account_id AS TEXT) || '\u{1f}' || \
+                           CAST(settings AS TEXT) AS k FROM connector_link \
+                           WHERE user_id = $1 AND tile_id = $2";
+        let links = |rows: Vec<sqlx::any::AnyRow>| {
+            let mut v: Vec<(String, String, String)> = rows
+                .iter()
+                .map(|r| {
+                    (
+                        r.get("id"),
+                        r.get("connector"),
+                        normal(&r.get::<String, _>("k")),
+                    )
+                })
+                .collect();
+            v.sort_by_key(|(_, c, _)| rank(c));
+            v
+        };
+        let mut have = links(
+            sqlx::query(SQL)
+                .bind(user_id)
+                .bind(target)
+                .fetch_all(&mut *tx)
+                .await?,
+        );
         for src in sources.iter().filter(|s| s.as_str() != target) {
-            // (table, which rows, columns that make two links the same stream, the kind it brings)
-            for (table, only, same, brings) in [
-                (
-                    "connector_link",
-                    " AND connector NOT IN ('forge', 'calendar')",
-                    &["account_id", "settings"][..],
-                    None,
-                ),
-                (
-                    "connector_link",
-                    " AND connector = 'forge'",
-                    &["account_id", "settings"][..],
-                    Some("forge"),
-                ),
-                (
-                    "connector_link",
-                    " AND connector = 'calendar'",
-                    &["account_id", "settings"][..],
-                    Some("calendar"),
-                ),
-            ] {
-                let sql = format!(
-                    "SELECT id, {} AS k FROM {table} WHERE user_id = $1 AND tile_id = $2{only}",
-                    same.iter()
-                        .map(|c| format!("CAST({c} AS TEXT)"))
-                        .collect::<Vec<_>>()
-                        .join(" || '\u{1f}' || ")
-                );
-                let mut have: Vec<String> = sqlx::query(sqlx::AssertSqlSafe(sql.clone()))
-                    .bind(user_id)
-                    .bind(target)
-                    .fetch_all(&mut *tx)
-                    .await?
-                    .iter()
-                    .map(|r| normal(&r.get::<String, _>("k")))
-                    .collect();
-                let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
-                    .bind(user_id)
-                    .bind(src)
-                    .fetch_all(&mut *tx)
-                    .await?;
-                for r in rows {
-                    let (id, k): (String, String) = (r.get("id"), r.get("k"));
-                    let k = normal(&k);
-                    if have.contains(&k) {
-                        // Left where it is: it keeps feeding the trashed tile, nothing is lost
-                        // and undoing the merge has nothing to put back.
-                        out.duplicates += 1;
-                        continue;
-                    }
-                    if let Some(b) = brings {
-                        if kind.is_some_and(|have| have != b) {
-                            out.skipped += 1;
-                            continue;
-                        }
-                        kind = Some(b);
-                    }
-                    sqlx::query(sqlx::AssertSqlSafe(format!(
-                        "UPDATE {table} SET tile_id = $1 WHERE user_id = $2 AND id = $3"
-                    )))
-                    .bind(target)
-                    .bind(user_id)
-                    .bind(&id)
-                    .execute(&mut *tx)
-                    .await?;
-                    have.push(k);
-                    out.moved += 1;
-                    out.moves.push(Move {
-                        table: table.into(),
-                        col: "tile_id".into(),
-                        id,
-                        from: src.clone(),
-                    });
+            let rows = sqlx::query(SQL)
+                .bind(user_id)
+                .bind(src)
+                .fetch_all(&mut *tx)
+                .await?;
+            for (id, connector, k) in links(rows) {
+                if have.iter().any(|(_, c, hk)| *c == connector && *hk == k) {
+                    // Left where it is: it keeps feeding the trashed tile, nothing is lost
+                    // and undoing the merge has nothing to put back.
+                    out.duplicates += 1;
+                    continue;
                 }
+                if have
+                    .iter()
+                    .any(|(_, c, _)| crate::manifest::exclusive(c, &connector))
+                {
+                    out.skipped += 1;
+                    continue;
+                }
+                sqlx::query(
+                    "UPDATE connector_link SET tile_id = $1 WHERE user_id = $2 AND id = $3",
+                )
+                .bind(target)
+                .bind(user_id)
+                .bind(&id)
+                .execute(&mut *tx)
+                .await?;
+                out.moved += 1;
+                out.moves.push(Move {
+                    table: "connector_link".into(),
+                    col: "tile_id".into(),
+                    id: id.clone(),
+                    from: src.clone(),
+                });
+                have.push((id, connector, k));
             }
         }
         tx.commit().await?;

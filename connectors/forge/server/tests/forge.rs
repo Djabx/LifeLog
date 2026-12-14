@@ -691,10 +691,9 @@ async fn one_kind_of_external_data_per_tile() {
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    assert!(v["error"].as_str().unwrap().contains("commits"), "{v}");
     assert_eq!(
-        (v["code"].as_str(), v["args"].is_object()),
-        (Some("tile.follows_forge"), true),
+        (v["code"].as_str(), v["args"]["connector"].as_str()),
+        (Some("forge.tile_follows"), Some("forge")),
         "{v}"
     );
 

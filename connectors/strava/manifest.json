@@ -1,6 +1,7 @@
 {
   "$schema": "../manifest.schema.json",
   "id": "strava",
+  "priority": 30,
   "kinds": ["import"],
   "icon": "🟧",
   "types": [

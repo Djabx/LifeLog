@@ -58,23 +58,17 @@ impl AppState {
 }
 
 impl Db {
-    /// The kind of external data already feeding a tile, if any: `calendar` or `forge`.
-    /// A tile takes one kind only (several accounts or calendars of it are fine).
-    pub async fn source_kind(&self, user_id: &str, tile_id: &str) -> Result<Option<&'static str>> {
-        for (connector, kind) in [("calendar", "calendar"), ("forge", "forge")] {
-            let found = sqlx::query(
-                "SELECT id FROM connector_link WHERE user_id = $1 AND tile_id = $2 AND connector = $3 LIMIT 1",
-            )
-            .bind(user_id)
-            .bind(tile_id)
-            .bind(connector)
-            .fetch_optional(&self.pool)
-            .await?;
-            if found.is_some() {
-                return Ok(Some(kind));
-            }
-        }
-        Ok(None)
+    /// Whether a link of `connector` feeds this tile.
+    pub async fn tile_fed_by(&self, user_id: &str, tile_id: &str, connector: &str) -> Result<bool> {
+        Ok(sqlx::query(
+            "SELECT id FROM connector_link WHERE user_id = $1 AND tile_id = $2 AND connector = $3 LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(tile_id)
+        .bind(connector)
+        .fetch_optional(&self.pool)
+        .await?
+        .is_some())
     }
 
     /// Live events that came from outside, of one tile or of all.

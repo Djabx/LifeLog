@@ -635,7 +635,7 @@ async fn a_tile_follows_calendars_or_forges_not_both() {
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
-    assert_eq!(v["code"], "tile.follows_forge");
+    assert_eq!(v["code"], "forge.tile_follows");
 }
 
 #[tokio::test]

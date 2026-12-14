@@ -214,17 +214,21 @@ fn every_manifest_is_embedded() {
     assert_eq!(manifests().len(), lifelog_server::manifest::all().len());
 }
 
-/// The order that settles an ambiguous source is the app's.
+/// Cargo cannot find test targets outside `tests/`: each connector's server tests need their
+/// `[[test]]` entry, and this says which one is missing.
 #[test]
-fn the_priority_is_the_apps() {
-    let ts = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../app/src/lib/connectors/manifest.ts"),
-    )
-    .unwrap();
-    let line = ts
-        .lines()
-        .find(|l| l.contains("export const PRIORITY"))
-        .expect("PRIORITY in manifest.ts");
-    let ids: Vec<&str> = line.split('\'').skip(1).step_by(2).collect();
-    assert_eq!(ids, lifelog_server::manifest::PRIORITY);
+fn every_connector_test_has_its_test_target() {
+    let cargo =
+        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"))
+            .unwrap();
+    for e in std::fs::read_dir(dir()).unwrap().flatten() {
+        let id = e.file_name().to_string_lossy().into_owned();
+        if !e.path().join(format!("server/tests/{id}.rs")).is_file() {
+            continue;
+        }
+        let entry = format!(
+            "[[test]]\nname = \"{id}\"\npath = \"../connectors/{id}/server/tests/{id}.rs\""
+        );
+        assert!(cargo.contains(&entry), "add to server/Cargo.toml:\n{entry}");
+    }
 }

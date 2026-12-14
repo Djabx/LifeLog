@@ -153,6 +153,10 @@ export interface Manifest {
   /** Points editors at `manifest.schema.json`. */
   $schema?: string;
   id: string;
+  /** Smaller first: settles a source that matches several connectors, orders the source buttons. */
+  priority: number;
+  /** Connectors that cannot feed the same tile as this one (the server refuses the link). */
+  excludes?: string[];
   /** The form to add or edit an account, for a connector that has accounts. */
   form?: Form;
   /** What can be chosen for each thing it reads (a linked calendar): shown when adding it, and to change it later. */
@@ -209,24 +213,24 @@ export function matches(m: Match, source: Record<string, unknown>): boolean {
 }
 
 /**
- * Which connector wins when a source matches several (a malformed one): the order the entries were
- * recognised in before manifests, and the order of the source buttons in a tile's form.
+ * Which connector wins when a source matches several (a malformed one), and the order of the source
+ * buttons in a tile's form: the manifests' `priority`, smaller first (the server sorts the same way).
  */
-export const PRIORITY = ['forge', 'health', 'strava', 'trace', 'lichess', 'steam', 'calendar'];
-const rank = (id: string) => PRIORITY.indexOf(id);
-const byPriority = (a: Manifest, b: Manifest) => rank(a.id) - rank(b.id);
+const rankOrder = (a: Manifest, b: Manifest) => a.priority - b.priority || a.id.localeCompare(b.id);
+/** Every connector, in priority order. */
+export const byPriority = (): Manifest[] => Object.values(MANIFESTS).sort(rankOrder);
 
 /** The sources that get a button in a tile's form (next to the calendar and forge ones), in order. */
 export const sourceButtons = (): Manifest[] =>
   Object.values(MANIFESTS)
     .filter((m) => m.tile_button && m.origin)
-    .sort(byPriority);
+    .sort(rankOrder);
 
 /** The connectors whose accounts the server keeps for them from the manifest alone (see `accounts.rs`): one account form, one `settings` form per link. */
 export const accountConnectors = (): Manifest[] =>
   Object.values(MANIFESTS)
     .filter((m) => m.form?.submit?.path.startsWith('/api/v1/connectors/') && m.settings)
-    .sort(byPriority);
+    .sort(rankOrder);
 
 /** The connectors whose `source` shape matches this entry source (exactly one for a well-formed one), best first. */
 export function connectorsOf(raw: string | null | undefined): Manifest[] {
@@ -240,7 +244,7 @@ export function connectorsOf(raw: string | null | undefined): Manifest[] {
   if (!s || typeof s !== 'object') return [];
   return Object.values(MANIFESTS)
     .filter((m) => matches(m.source.match, s as Record<string, unknown>))
-    .sort(byPriority);
+    .sort(rankOrder);
 }
 
 /** The SQL (SQLite) that tells, from a `source` column, which connector an entry comes from: its id, or NULL. Same rules as `matches`. */
@@ -249,7 +253,7 @@ export function sourceKindSql(column = 'source'): string {
   const type = (k: string) => `json_type(${column}, '$.${k}')`;
   const lit = (v: string) => `'${v.replace(/'/g, "''")}'`;
   const cases = Object.values(MANIFESTS)
-    .sort(byPriority)
+    .sort(rankOrder)
     .map((m) => {
       const r = m.source.match;
       const all = [

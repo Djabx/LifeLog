@@ -1,6 +1,7 @@
 {
   "$schema": "../manifest.schema.json",
   "id": "lichess",
+  "priority": 50,
   "kinds": ["live"],
   "icon": "♟️",
   "origin": "lichess.origin",
