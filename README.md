@@ -210,7 +210,8 @@ pnpm coverage                   # tests + coverage (HTML report in app/coverage/
 
 cd server
 cargo run                       # server on http://localhost:8080, local SQLite database
-cargo test                      # LIFELOG_TEST_PG=postgres://… to also test PostgreSQL
+cargo test                      # LIFELOG_TEST_PG=postgres://… to also test PostgreSQL where both are compared
+LIFELOG_TEST_DB=pg cargo test   # every test on PostgreSQL (each on a new lifelog_t_… database; the role needs CREATEDB)
 cargo llvm-cov --ignore-filename-regex 'main\.rs'   # tests + coverage
 
 nix build .#server              # server + PWA

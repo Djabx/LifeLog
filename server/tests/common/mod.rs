@@ -18,8 +18,8 @@ pub async fn backends() -> Vec<(String, AppState)> {
     let mut out = Vec::new();
     let dir = tempfile::tempdir().unwrap().keep();
     let mut urls = vec![format!("sqlite://{}/t.db?mode=rwc", dir.display())];
-    if let Ok(pg) = std::env::var("LIFELOG_TEST_PG") {
-        urls.push(pg);
+    if std::env::var("LIFELOG_TEST_PG").is_ok() {
+        urls.push(fresh_pg().await);
     }
     for url in urls {
         let file = FileConfig {
@@ -39,6 +39,35 @@ pub async fn backends() -> Vec<(String, AppState)> {
     out
 }
 
+/// A new, empty PostgreSQL database on the server of `LIFELOG_TEST_PG`, so that tests running
+/// at the same time never see each other's rows (as with their own SQLite file). They are named
+/// `lifelog_t_…`; CI drops the server, locally drop them when you like.
+pub async fn fresh_pg() -> String {
+    use sqlx::Executor;
+    let base = std::env::var("LIFELOG_TEST_PG").expect("LIFELOG_TEST_PG");
+    sqlx::any::install_default_drivers();
+    let name = format!("lifelog_t_{}", uuid::Uuid::new_v4().simple());
+    let admin = sqlx::AnyPool::connect(&base)
+        .await
+        .expect("LIFELOG_TEST_PG");
+    admin
+        .execute(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
+        .await
+        .expect("CREATE DATABASE (the test role needs CREATEDB)");
+    admin.close().await;
+    let (head, tail) = match base.split_once('?') {
+        Some((h, t)) => (h, format!("?{t}")),
+        None => (base.as_str(), String::new()),
+    };
+    let root = head.rsplit_once('/').map(|(r, _)| r).unwrap_or(head);
+    format!("{root}/{name}{tail}")
+}
+
+/// One state on the database the tests run on: SQLite, or PostgreSQL with `LIFELOG_TEST_DB=pg`.
+pub fn on_pg() -> bool {
+    std::env::var("LIFELOG_TEST_DB").as_deref() == Ok("pg")
+}
+
 pub struct Client {
     pub app: axum::Router,
     pub cookie: Option<String>,
@@ -55,9 +84,19 @@ pub async fn state_with_http(
     http: reqwest::Client,
 ) -> AppState {
     let dir = tempfile::tempdir().unwrap().keep();
+    let url = if std::env::var("LIFELOG_TEST_DB").as_deref() == Ok("pg") {
+        fresh_pg().await
+    } else {
+        format!("sqlite://{}/t.db?mode=rwc", dir.display())
+    };
     let mut file = FileConfig {
-        database_url: Some(format!("sqlite://{}/t.db?mode=rwc", dir.display())),
+        database_url: Some(url),
         public_url: Some("https://lifelog.example.org".into()),
+        // Next to the SQLite file by default; a PostgreSQL URL has no folder, so name one.
+        attachments: lifelog_server::config::AttachmentsConfig {
+            dir: Some(dir.join("attachments")),
+            max_per_user: None,
+        },
         ..Default::default()
     };
     edit(&mut file);

@@ -111,3 +111,67 @@ fn a_server_row_fills_every_column() {
     assert_eq!(row["name"], "Run");
     assert_eq!(row["tags"], Value::Null);
 }
+
+/// Every table and column, as each backend's migrations make them (names only: the types are
+/// written in each dialect).
+async fn schema_of(url: &str, state: &lifelog_server::AppState) -> BTreeMap<String, Vec<String>> {
+    let tables: Vec<String> = if url.starts_with("sqlite") {
+        sqlx::query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_sqlx%'")
+            .fetch_all(&state.db.pool)
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| r.get::<String, _>("name"))
+            .collect()
+    } else {
+        sqlx::query(
+            "SELECT CAST(table_name AS TEXT) AS name FROM information_schema.tables \
+             WHERE table_schema = current_schema() AND table_name NOT LIKE '\\_sqlx%'",
+        )
+        .fetch_all(&state.db.pool)
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get::<String, _>("name"))
+        .collect()
+    };
+    let mut out = BTreeMap::new();
+    for t in tables {
+        let cols: Vec<String> = if url.starts_with("sqlite") {
+            sqlx::query(sqlx::AssertSqlSafe(format!("PRAGMA table_info({t})")))
+                .fetch_all(&state.db.pool)
+                .await
+                .unwrap()
+                .iter()
+                .map(|r| r.get::<String, _>("name"))
+                .collect()
+        } else {
+            sqlx::query(
+                "SELECT CAST(column_name AS TEXT) AS name FROM information_schema.columns \
+                 WHERE table_schema = current_schema() AND table_name = $1",
+            )
+            .bind(&t)
+            .fetch_all(&state.db.pool)
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| r.get::<String, _>("name"))
+            .collect()
+        };
+        out.insert(t, sorted(cols));
+    }
+    out
+}
+
+/// The two migration dialects make the same tables with the same columns (ARCH-5).
+#[tokio::test]
+async fn both_dialects_make_the_same_schema() {
+    let all = backends().await;
+    if all.len() < 2 {
+        return; // PostgreSQL not set (LIFELOG_TEST_PG): nothing to compare
+    }
+    let sqlite = schema_of(&all[0].0, &all[0].1).await;
+    let pg = schema_of(&all[1].0, &all[1].1).await;
+    assert!(sqlite.contains_key("event"), "{sqlite:?}");
+    assert_eq!(sqlite, pg);
+}
