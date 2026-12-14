@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { create, get, supported } from './webauthn';
 
@@ -85,7 +86,7 @@ describe('create', () => {
 
   it('fails when the user cancels', async () => {
     stubCredentials({ create: vi.fn(async () => null) });
-    await expect(create({ publicKey: { challenge: '', user: { id: '' } } })).rejects.toThrow('Annulé');
+    await expect(create({ publicKey: { challenge: '', user: { id: '' } } })).rejects.toThrow(t('err.cancelled'));
   });
 });
 
@@ -149,6 +150,6 @@ describe('get', () => {
 
   it('fails when the user cancels', async () => {
     stubCredentials({ get: vi.fn(async () => null) });
-    await expect(get({ publicKey: { challenge: '' } })).rejects.toThrow('Annulé');
+    await expect(get({ publicKey: { challenge: '' } })).rejects.toThrow(t('err.cancelled'));
   });
 });

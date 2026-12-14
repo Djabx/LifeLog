@@ -1,3 +1,4 @@
+import { coded } from '../errors';
 import { SqliteSql, type Sql } from './sql';
 import { Attachments, type Attachment } from './attachments';
 import { MemoryBlobs, type BlobStore } from './blobs';
@@ -8,7 +9,6 @@ import type { TraceItem } from '../io/trace-import';
 import type { DemoTile } from '../demo';
 import type { MergeSource, MergeUndo } from '../domain/merge';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Sqlite3 = any;
 
 export interface SyncState {
@@ -148,7 +148,7 @@ export function createApi(
         try {
           data = JSON.parse(new TextDecoder().decode(bytes));
         } catch {
-          throw new Error('Format de fichier non reconnu : choisis un export LifeLog (.lifelog.sqlite ou .json).');
+          throw coded('err.unknown_format');
         }
         changes = readJsonExport(data);
       }

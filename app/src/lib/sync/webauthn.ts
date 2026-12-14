@@ -1,4 +1,5 @@
 // Conversion of WebAuthn options (base64url JSON from webauthn-rs) to the browser API, and back.
+import { t } from '../i18n/index.svelte';
 
 const b64urlToBuf = (s: string): ArrayBuffer => {
   const pad = '='.repeat((4 - (s.length % 4)) % 4);
@@ -14,7 +15,6 @@ const bufToB64url = (b: ArrayBuffer): string => {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
 
 export function supported(): boolean {
@@ -35,7 +35,7 @@ export async function create(options: Json): Promise<Json> {
     userVerification: 'required',
   };
   const cred = (await navigator.credentials.create({ publicKey: pk })) as PublicKeyCredential | null;
-  if (!cred) throw new Error('Annulé');
+  if (!cred) throw new Error(t('err.cancelled'));
   const r = cred.response as AuthenticatorAttestationResponse;
   return {
     id: cred.id,
@@ -56,7 +56,7 @@ export async function get(options: Json): Promise<Json> {
   pk.challenge = b64urlToBuf(pk.challenge);
   pk.allowCredentials = (pk.allowCredentials ?? []).map((c: Json) => ({ ...c, id: b64urlToBuf(c.id) }));
   const cred = (await navigator.credentials.get({ publicKey: pk })) as PublicKeyCredential | null;
-  if (!cred) throw new Error('Annulé');
+  if (!cred) throw new Error(t('err.cancelled'));
   const r = cred.response as AuthenticatorAssertionResponse;
   return {
     id: cred.id,

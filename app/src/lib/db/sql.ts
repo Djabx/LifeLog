@@ -1,3 +1,4 @@
+import { coded } from '../errors';
 import type { Row } from '../types';
 
 /** Minimal synchronous SQL access, implemented on top of SQLite WASM. */
@@ -11,9 +12,7 @@ export interface Sql {
 }
 
 // Deliberately loose typing: the oo1 API of sqlite-wasm.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Sqlite3 = any;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Oo1Db = any;
 
 export class SqliteSql implements Sql {
@@ -61,7 +60,7 @@ export class SqliteSql implements Sql {
     const rc = sqlite3.capi.sqlite3_deserialize(db.pointer, 'main', p, bytes.byteLength, bytes.byteLength, flags);
     if (rc !== 0) {
       db.close();
-      throw new Error(`Fichier SQLite illisible (code ${rc})`);
+      throw coded('err.sqlite_unreadable', { code: rc });
     }
     return new SqliteSql(sqlite3, db);
   }
