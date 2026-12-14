@@ -5,10 +5,76 @@
 //!   `impl Reader for <Type>`, that type is a connector with generic accounts
 //!   (`connector_readers.rs`, see `src/accounts.rs`); when it has `pub fn import_routes()`, they
 //!   are mounted under `/api/v1/import/<id>` (`connector_imports.rs`, see `src/imports.rs`).
+//!
+//! It also lists the SQL migrations (`migrations.rs`): `migrations/{postgres,sqlite}/NNNN_name.sql`,
+//! the version being the file's number. Both dialects must have the same files, numbered from 1
+//! without a gap, or the build fails.
 
 use std::fmt::Write as _;
 use std::path::Path;
 use std::{env, fs};
+
+/// The migrations of both dialects, checked against each other, as Rust source.
+fn migrations() -> String {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let list = |dialect: &str| -> Vec<(u32, String)> {
+        let mut v: Vec<(u32, String)> = fs::read_dir(dir.join(dialect))
+            .expect("migrations directory")
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".sql"))
+            .map(|n| {
+                let number = n
+                    .split('_')
+                    .next()
+                    .and_then(|d| d.parse().ok())
+                    .unwrap_or_else(|| panic!("migration {dialect}/{n}: no NNNN_ number"));
+                (number, n)
+            })
+            .collect();
+        v.sort();
+        for (i, (number, name)) in v.iter().enumerate() {
+            assert_eq!(
+                *number as usize,
+                i + 1,
+                "migration {dialect}/{name}: versions must go 1, 2, 3… without a gap or a twin"
+            );
+        }
+        v
+    };
+    let (pg, sqlite) = (list("postgres"), list("sqlite"));
+    let names = |v: &[(u32, String)]| v.iter().map(|m| m.1.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        names(&pg),
+        names(&sqlite),
+        "postgres and sqlite migrations must be the same files"
+    );
+    let mut out = String::new();
+    for (dialect, v) in [("PG", &pg), ("SQLITE", &sqlite)] {
+        let folder = if dialect == "PG" {
+            "postgres"
+        } else {
+            "sqlite"
+        };
+        writeln!(out, "pub const {dialect}_MIGRATIONS: &[Migration] = &[").unwrap();
+        for (number, name) in v {
+            let path = dir
+                .join(folder)
+                .join(name)
+                .canonicalize()
+                .expect("migration path");
+            writeln!(
+                out,
+                "    Migration {{ version: {number}, name: {name:?}, sql: include_str!({:?}) }},",
+                path.display().to_string()
+            )
+            .unwrap();
+        }
+        writeln!(out, "];").unwrap();
+    }
+    out
+}
 
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../connectors");
@@ -63,6 +129,7 @@ fn main() {
     let write = |name: &str, body: String| fs::write(out.join(name), body).expect("generated file");
     write("connector_manifests.rs", format!("&[\n{manifests}]"));
     write("connector_modules.rs", modules);
+    write("migrations.rs", migrations());
     write(
         "connector_imports.rs",
         format!("axum::Router::new()\n{imports}"),

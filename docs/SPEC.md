@@ -211,7 +211,7 @@ Same tables as the client, with these differences:
 | added | | `user_id TEXT NOT NULL REFERENCES app_user(id)`, primary key `(user_id, id)` |
 | added | | `server_seq BIGINT` (per-server sequence, updated on every write) |
 
-**Decided during implementation**: identifiers and dates stay `TEXT` on PostgreSQL too (UUIDs and ISO 8601 as strings). The server thus runs exactly the same SQL queries on both engines (sqlx's `Any` driver), and a row makes the client → server → export round trip without conversion. Migrations live in `server/migrations/{postgres,sqlite}`.
+**Decided during implementation**: identifiers and dates stay `TEXT` on PostgreSQL too (UUIDs and ISO 8601 as strings). The server thus runs exactly the same SQL queries on both engines (sqlx's `Any` driver), and a row makes the client → server → export round trip without conversion. Migrations live in `server/migrations/{postgres,sqlite}` as `NNNN_name.sql`: `build.rs` lists them (the version is the file's number, both dialects must have the same files, numbered from 1 without a gap), each file runs whole in one transaction, and `lifelog_migrations` keeps its checksum (a file edited after it was applied is reported in the log, not run again). The app's local database has the same for what adding a column cannot do: `db/upgrades.ts`, steps remembered by `PRAGMA user_version` ([ADR 0009](adr/0009-migrations-from-file-names.md)).
 
 Server-only tables, never exported:
 
