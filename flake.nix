@@ -25,7 +25,7 @@
         in
         {
           inherit app server;
-          # Version GitHub Pages : jamais de serveur.
+          # GitHub Pages version: never a server.
           app-solo = app.override { mode = "solo"; };
           default = server;
         }

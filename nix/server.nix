@@ -1,4 +1,4 @@
-# Serveur LifeLog, avec la PWA embarquée (servie sur la même origine).
+# The LifeLog server, with the PWA built in (served on the same origin).
 {
   lib,
   rustPlatform,
@@ -10,7 +10,7 @@
 
 rustPlatform.buildRustPackage {
   pname = "lifelog-server";
-  # Version tenue par release-please dans Cargo.toml.
+  # Version kept by release-please in Cargo.toml.
   version = (lib.importTOML ../server/Cargo.toml).package.version;
 
   src = lib.fileset.toSource {
@@ -33,12 +33,12 @@ rustPlatform.buildRustPackage {
 
   cargoLock.lockFile = ../server/Cargo.lock;
 
-  # Les tests (SQLite et PostgreSQL) tournent dans la CI GitHub (job server) ;
-  # les relancer ici recompilerait tout le projet une seconde fois.
+  # The tests (SQLite and PostgreSQL) run in the GitHub CI (server jobs);
+  # running them here would build the whole project a second time.
   doCheck = false;
 
-  # libsqlite3-sys n'embarque plus SQLite : il se lie à la bibliothèque du
-  # système (sans elle : « cannot find -lsqlite3 » avec nixpkgs 26.11).
+  # libsqlite3-sys no longer bundles SQLite: it links to the system library
+  # (without it: « cannot find -lsqlite3 » with nixpkgs 26.11).
   nativeBuildInputs = [
     makeWrapper
     pkg-config

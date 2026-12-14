@@ -1,4 +1,4 @@
-name: GitHub Pages (mode solo)
+name: GitHub Pages (solo mode)
 
 on:
   push:
@@ -10,10 +10,10 @@ permissions:
   pages: write
   id-token: write
 
-# Un seul déploiement à la fois. Les runs arrivés pendant un déploiement attendent, et seul
-# le plus récent est gardé (les intermédiaires sont abandonnés) : quand plusieurs PR sont
-# fusionnées d'affilée, seul le dernier état de main est déployé. Le déploiement en cours
-# n'est jamais coupé, pour ne pas laisser le site à moitié publié.
+# One deployment at a time. Runs that arrive during a deployment wait, and only the most
+# recent is kept (the ones in between are dropped): when several PRs are merged in a row,
+# only the last state of main is deployed. A running deployment is never cut, so the site
+# is never left half published.
 concurrency:
   group: pages
   cancel-in-progress: false

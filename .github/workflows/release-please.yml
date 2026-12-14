@@ -1,9 +1,9 @@
-# Releases à partir des Conventional Commits (https://github.com/googleapis/release-please).
-# À chaque push sur main, release-please tient à jour une PR « release » : prochaine version
-# (fix → patch, feat → mineure, ! → mineure tant qu'on est en 0.x) et CHANGELOG.md.
-# Fusionner cette PR crée le tag vX.Y.Z et la release GitHub, avec la version reportée dans
-# app/package.json, store.ts (APP_VERSION), server/Cargo.toml et server/Cargo.lock.
-# Nix lit la version dans Cargo.toml et package.json : rien à changer côté flake.
+# Releases from the Conventional Commits (https://github.com/googleapis/release-please).
+# On each push to main, release-please keeps a « release » PR up to date: next version
+# (fix → patch, feat → minor, ! → minor while in 0.x) and CHANGELOG.md.
+# Merging that PR creates the vX.Y.Z tag and the GitHub release, with the version written to
+# app/package.json, store.ts (APP_VERSION), server/Cargo.toml and server/Cargo.lock.
+# Nix reads the version from Cargo.toml and package.json: nothing to change in the flake.
 name: Release
 
 on:
@@ -14,10 +14,10 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  issues: write # étiquettes « autorelease: pending / tagged »
+  issues: write # labels « autorelease: pending / tagged »
 
-# Pas d'annulation en cours de route (on ne coupe pas la création d'un tag) ; si plusieurs
-# PR sont fusionnées d'affilée, seul le run le plus récent en attente est gardé.
+# No cancelling midway (creating a tag is never cut); when several PRs are merged in a
+# row, only the most recent waiting run is kept.
 concurrency:
   group: release-please
   cancel-in-progress: false

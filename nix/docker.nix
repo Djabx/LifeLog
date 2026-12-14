@@ -1,4 +1,4 @@
-# Image OCI : `nix build .#docker && docker load < result`.
+# OCI image: `nix build .#docker && docker load < result`.
 {
   dockerTools,
   cacert,

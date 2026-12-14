@@ -6,8 +6,8 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Un nouveau run sur la même branche (main ou une PR) annule celui en cours :
-# quand plusieurs PR sont fusionnées d'affilée, seul le dernier état de main compte.
+# A new run on the same branch (main or a PR) cancels the running one:
+# when several PRs are merged in a row, only the last state of main matters.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -54,9 +54,8 @@ jobs:
       LIFELOG_TEST_PG: postgres://lifelog:lifelog@localhost:5432/lifelog
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt, llvm-tools-preview
+      # The Rust of server/rust-toolchain.toml (that of the pinned nixpkgs), with its components.
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server
@@ -92,7 +91,7 @@ jobs:
       LIFELOG_TEST_DB: pg
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server

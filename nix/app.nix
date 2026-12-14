@@ -1,4 +1,4 @@
-# PWA LifeLog (fichiers statiques). mode = "auto" (servie par le serveur) ou "solo" (GitHub Pages).
+# The LifeLog PWA (static files). mode = "auto" (served by the server) or "solo" (GitHub Pages).
 {
   lib,
   stdenv,
@@ -13,7 +13,7 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "lifelog-app";
-  # Version tenue par release-please dans package.json.
+  # Version kept by release-please in package.json.
   version = (lib.importJSON ../app/package.json).version;
 
   # `connectors/` (manifests, strings, fixtures) is shared with the server: the app reads it with
