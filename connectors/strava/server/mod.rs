@@ -370,39 +370,25 @@ fn round(v: f64, digits: i32) -> f64 {
 fn tile_rows(state: &AppState, n: &NewTile, order: f64) -> (Row, [Row; 3], [String; 3]) {
     let now_s = iso(Utc::now());
     let tid = uuid::Uuid::now_v7().to_string();
-    let mut t = Row::new();
-    for (k, v) in [
-        ("id", json!(tid)),
-        ("name", json!(n.name)),
-        ("icon", json!(n.icon)),
-        ("color", Value::Null),
-        ("polarity", json!("neutral")),
-        ("display_mode", json!("frequency")),
-        ("goal_kind", Value::Null),
-        ("goal_count", Value::Null),
-        ("goal_period", Value::Null),
-        ("sort_order", json!(order)),
-        ("archived_at", Value::Null),
-        ("achievements", Value::Null),
-        ("size", Value::Null),
-        ("show_next", Value::Null),
-        ("span", Value::Null),
-        ("display", Value::Null),
-        ("manual", json!(0)),
-        ("grp", json!(n.group)),
-        (
-            "tags",
-            json!(n.group.as_ref().map(|g| json!([g]).to_string())),
-        ),
-        ("pinned", Value::Null),
-        ("hide_log", Value::Null),
-        ("created_at", json!(now_s)),
-        ("updated_at", json!(state.hlc.now())),
-        ("deleted_at", Value::Null),
-        ("device_id", json!(crate::hlc::SERVER_DEVICE)),
-    ] {
-        t.insert(k.into(), v);
-    }
+    let t = crate::db::server_row(
+        "tile",
+        &now_s,
+        state.hlc.now(),
+        [
+            ("id", json!(tid)),
+            ("name", json!(n.name)),
+            ("icon", json!(n.icon)),
+            ("polarity", json!("neutral")),
+            ("display_mode", json!("frequency")),
+            ("sort_order", json!(order)),
+            ("manual", json!(0)),
+            ("grp", json!(n.group)),
+            (
+                "tags",
+                json!(n.group.as_ref().map(|g| json!([g]).to_string())),
+            ),
+        ],
+    );
     let units = ["km", "min", "m"];
     let ids = [
         uuid::Uuid::now_v7().to_string(),
@@ -410,21 +396,18 @@ fn tile_rows(state: &AppState, n: &NewTile, order: f64) -> (Row, [Row; 3], [Stri
         uuid::Uuid::now_v7().to_string(),
     ];
     let field = |i: usize| {
-        let mut f = Row::new();
-        for (k, v) in [
-            ("id", json!(ids[i])),
-            ("tile_id", json!(tid)),
-            ("name", json!(n.fields[i])),
-            ("unit", json!(units[i])),
-            ("sort_order", json!(i as f64)),
-            ("created_at", json!(now_s)),
-            ("updated_at", json!(state.hlc.now())),
-            ("deleted_at", Value::Null),
-            ("device_id", json!(crate::hlc::SERVER_DEVICE)),
-        ] {
-            f.insert(k.into(), v);
-        }
-        f
+        crate::db::server_row(
+            "tile_field",
+            &now_s,
+            state.hlc.now(),
+            [
+                ("id", json!(ids[i])),
+                ("tile_id", json!(tid)),
+                ("name", json!(n.fields[i])),
+                ("unit", json!(units[i])),
+                ("sort_order", json!(i as f64)),
+            ],
+        )
     };
     (t, [field(0), field(1), field(2)], ids)
 }

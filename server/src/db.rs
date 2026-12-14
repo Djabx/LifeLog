@@ -124,6 +124,36 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
     }
 }
 
+/// The columns of a synced table (or `purge`), in order: the one list the sync, the export and
+/// the connectors read. `docs/sync-columns.json`, generated from the migrations, is checked
+/// against it by `tests/schema.rs` (ADR 0003).
+pub fn column_names(table: &str) -> Vec<&'static str> {
+    columns(table).iter().map(|(c, _)| *c).collect()
+}
+
+/// A new row written by the server (a connector creating a tile and its measures): every column
+/// of `table` empty, then the stamps, then `values`. Connectors never list the columns they leave
+/// empty, so a column added later is never forgotten.
+pub fn server_row<'a>(
+    table: &str,
+    created_at: &str,
+    updated_at: String,
+    values: impl IntoIterator<Item = (&'a str, Value)>,
+) -> Row {
+    let mut row: Row = column_names(table)
+        .into_iter()
+        .map(|c| (c.to_string(), Value::Null))
+        .collect();
+    row.insert("created_at".into(), Value::from(created_at));
+    row.insert("updated_at".into(), Value::from(updated_at));
+    row.insert("device_id".into(), Value::from(crate::hlc::SERVER_DEVICE));
+    for (k, v) in values {
+        debug_assert!(row.contains_key(k), "{table} has no column {k}");
+        row.insert(k.into(), v);
+    }
+    row
+}
+
 /// Batch of rows, per table.
 #[derive(Debug, Default, Clone, Serialize, serde::Deserialize)]
 pub struct ChangeSet {

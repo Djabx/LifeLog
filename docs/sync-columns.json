@@ -1,0 +1,82 @@
+{
+  "tile": [
+    "id",
+    "name",
+    "icon",
+    "color",
+    "polarity",
+    "display_mode",
+    "goal_kind",
+    "goal_count",
+    "goal_period",
+    "sort_order",
+    "archived_at",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "device_id",
+    "achievements",
+    "size",
+    "show_next",
+    "span",
+    "display",
+    "manual",
+    "grp",
+    "pinned",
+    "hide_log",
+    "tags"
+  ],
+  "tile_field": [
+    "id",
+    "tile_id",
+    "name",
+    "unit",
+    "sort_order",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "device_id"
+  ],
+  "event": [
+    "id",
+    "tile_id",
+    "occurred_at",
+    "tz_offset",
+    "measures",
+    "note",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "device_id",
+    "ended_at",
+    "source",
+    "same_as"
+  ],
+  "attachment": [
+    "id",
+    "event_id",
+    "kind",
+    "name",
+    "mime",
+    "size",
+    "sha256",
+    "thumb",
+    "created_at",
+    "updated_at",
+    "device_id"
+  ],
+  "source_look": [
+    "id",
+    "name",
+    "icon",
+    "updated_at",
+    "device_id"
+  ],
+  "purge": [
+    "id",
+    "tbl",
+    "updated_at",
+    "device_id",
+    "lifted"
+  ]
+}

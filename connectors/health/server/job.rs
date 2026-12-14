@@ -209,54 +209,39 @@ fn tile_rows(
 ) -> (Row, Vec<Row>, HashMap<String, String>) {
     let now = iso_now();
     let tid = uuid::Uuid::now_v7().to_string();
-    let mut t = Row::new();
-    for (k, v) in [
-        ("id", json!(tid)),
-        ("name", json!(n.name)),
-        ("icon", json!(n.icon)),
-        ("color", Value::Null),
-        ("polarity", json!("neutral")),
-        ("display_mode", json!("frequency")),
-        ("goal_kind", Value::Null),
-        ("goal_count", Value::Null),
-        ("goal_period", Value::Null),
-        ("sort_order", json!(order)),
-        ("archived_at", Value::Null),
-        ("achievements", Value::Null),
-        ("size", Value::Null),
-        ("show_next", Value::Null),
-        ("span", if span { json!(1) } else { Value::Null }),
-        ("display", Value::Null),
-        ("manual", json!(0)),
-        ("grp", json!(n.group)),
-        ("pinned", Value::Null),
-        ("hide_log", Value::Null),
-        ("created_at", json!(now)),
-        ("updated_at", json!(state.hlc.now())),
-        ("deleted_at", Value::Null),
-        ("device_id", json!(crate::hlc::SERVER_DEVICE)),
-    ] {
-        t.insert(k.into(), v);
-    }
+    let t = crate::db::server_row(
+        "tile",
+        &now,
+        state.hlc.now(),
+        [
+            ("id", json!(tid)),
+            ("name", json!(n.name)),
+            ("icon", json!(n.icon)),
+            ("polarity", json!("neutral")),
+            ("display_mode", json!("frequency")),
+            ("sort_order", json!(order)),
+            ("span", if span { json!(1) } else { Value::Null }),
+            ("manual", json!(0)),
+            ("grp", json!(n.group)),
+        ],
+    );
     let mut ids = HashMap::new();
     let mut fields = Vec::new();
     for (i, f) in n.fields.iter().enumerate() {
         let id = uuid::Uuid::now_v7().to_string();
         ids.insert(f.slot.clone(), id.clone());
-        let mut r = Row::new();
-        for (k, v) in [
-            ("id", json!(id)),
-            ("tile_id", json!(tid)),
-            ("name", json!(f.name)),
-            ("unit", json!(f.unit)),
-            ("sort_order", json!(i as f64)),
-            ("created_at", json!(now)),
-            ("updated_at", json!(state.hlc.now())),
-            ("deleted_at", Value::Null),
-            ("device_id", json!(crate::hlc::SERVER_DEVICE)),
-        ] {
-            r.insert(k.into(), v);
-        }
+        let r = crate::db::server_row(
+            "tile_field",
+            &now,
+            state.hlc.now(),
+            [
+                ("id", json!(id)),
+                ("tile_id", json!(tid)),
+                ("name", json!(f.name)),
+                ("unit", json!(f.unit)),
+                ("sort_order", json!(i as f64)),
+            ],
+        );
         fields.push(r);
     }
     (t, fields, ids)
