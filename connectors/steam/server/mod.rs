@@ -382,6 +382,8 @@ async fn read_achievements(
     let mut entries = vec![];
     let mut failed: Option<anyhow::Error> = None;
     let mut denied = 0;
+    let mut skipped = 0;
+    let tried = batch.len();
     for g in batch {
         let appid = g.appid.to_string();
         // Steam is asked politely: a library has hundreds of games.
@@ -452,6 +454,13 @@ async fn read_achievements(
                 }
             }
             reqwest::StatusCode::BAD_REQUEST => {}
+            // Steam keeps answering 5xx for some games (broken stats): that game is left for the
+            // next round, quietly, so that it does not mark the whole account as failing.
+            s if s.is_server_error() => {
+                tracing::warn!("steam: {s} for game {appid}, left for the next round");
+                skipped += 1;
+                continue;
+            }
             s => {
                 // One game that fails must not stop the others: its turn comes again next round.
                 failed.get_or_insert(
@@ -468,8 +477,12 @@ async fn read_achievements(
         denied = 0;
         seen.insert(appid, json!(g.last_played));
     }
+    // Every game of the pass answering 5xx is Steam being down, not a few broken games.
+    if tried > 0 && skipped == tried {
+        failed.get_or_insert(coded("steam.http", "Steam answered with a server error"));
+    }
     let (added, erased) = write(state, account, link, entries).await?;
-    let done = all_done && failed.is_none() || link.state.get("done") == Some(&json!(true));
+    let done = all_done && failed.is_none() && skipped == 0 || link.state.get("done") == Some(&json!(true));
     state
         .db
         .set_connector_link_state(&link.id, &json!({ "seen": seen, "done": done }))
