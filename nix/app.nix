@@ -28,7 +28,7 @@ stdenv.mkDerivation (finalAttrs: {
         ]
       ))
       ../connectors
-      # The readable layer of the SQLite export, shared with the server (linked from app/src/lib/db).
+      # The readable layer of the SQLite export, shared with the server (imported by app/src/lib/db/store.ts).
       ../exports
       # The synced columns, generated from the server migrations: a test checks the app's lists against it.
       ../docs/sync-columns.json

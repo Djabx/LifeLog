@@ -27,7 +27,7 @@ import type { MergePreviewSource, MergeResult, MergeSource } from '../domain/mer
 import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
-import EXPORT_DERIVED from './export-derived.sql?raw';
+import EXPORT_DERIVED from '../../../../exports/derived.sql?raw';
 import { MANIFESTS, originGroupSql, sourceKindSql } from '../connectors/manifest';
 import { readTraceSource, type TraceItem } from '../io/trace-import';
 import type {

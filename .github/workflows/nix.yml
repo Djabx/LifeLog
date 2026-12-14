@@ -11,6 +11,8 @@ on:
       - flake.lock
       - nix/**
       - connectors/**
+      - exports/**
+      - docs/sync-columns.json
       - app/package.json
       - app/pnpm-lock.yaml
       - app/pnpm-workspace.yaml
@@ -24,6 +26,8 @@ on:
       - flake.lock
       - nix/**
       - connectors/**
+      - exports/**
+      - docs/sync-columns.json
       - app/package.json
       - app/pnpm-lock.yaml
       - app/pnpm-workspace.yaml
