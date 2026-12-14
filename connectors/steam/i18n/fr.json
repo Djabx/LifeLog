@@ -22,7 +22,7 @@
   "serr.steam.bad_key": "Steam a refusé la clé d’API : vérifiez-la dans le compte",
   "serr.steam.rate_limited": "Steam demande de ralentir : il sera relu plus tard",
   "serr.steam.denied": "Steam a refusé la requête : nouvelle tentative plus tard",
-  "serr.steam.http": "Steam a répondu par une erreur",
+  "serr.steam.http": "Steam a répondu par une erreur ({status})",
   "serr.steam.unknown_id": "Steam ne connaît pas ce SteamID",
   "serr.steam.private": "Rends ton profil Steam et les « Détails des jeux » publics",
   "steam.stats": "{games} jeux lus, {links} tuile(s) reliée(s), {added} événements ajoutés, {erased} ignorés (corbeille)"
