@@ -23,6 +23,8 @@ struct Steam {
     /// (appid, name, minutes, last played)
     games: Arc<Mutex<Vec<Game>>>,
     private: Arc<Mutex<bool>>,
+    /// How many next calls to GetOwnedGames are refused with a bare 403 (Steam under load).
+    flaky: Arc<Mutex<u32>>,
     calls: Arc<Mutex<Vec<String>>>,
 }
 
@@ -37,7 +39,12 @@ async fn handle(
         q.get("appid").cloned().unwrap_or_default()
     ));
     if q.get("key").map(String::as_str) != Some("KEY") {
-        return StatusCode::FORBIDDEN.into_response();
+        // What Steam says of a key it does not know.
+        return (
+            StatusCode::FORBIDDEN,
+            "Access is denied. Retrying will not help. Please verify your <pre>key=</pre> parameter.",
+        )
+            .into_response();
     }
     match path.as_str() {
         "/ISteamUser/ResolveVanityURL/v1/" if q.get("vanityurl").map(String::as_str) == Some("gaben") => {
@@ -48,6 +55,13 @@ async fn handle(
             Json(json!({ "response": { "players": [{ "personaname": "Gabe" }] } })).into_response()
         }
         "/IPlayerService/GetOwnedGames/v1/" => {
+            {
+                let mut n = s.flaky.lock().unwrap();
+                if *n > 0 {
+                    *n -= 1;
+                    return StatusCode::FORBIDDEN.into_response();
+                }
+            }
             if *s.private.lock().unwrap() {
                 return Json(json!({ "response": { "game_count": 0 } })).into_response();
             }
@@ -62,6 +76,8 @@ async fn handle(
         }
         "/ISteamUserStats/GetPlayerAchievements/v1/" => match q.get("appid").map(String::as_str) {
             Some("777") => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            // A game whose details Steam refuses, with no word about the key.
+            Some("888") => StatusCode::FORBIDDEN.into_response(),
             Some("620") => Json(json!({ "playerstats": { "success": true, "achievements": [
                 { "apiname": "ACH_A", "achieved": 1, "unlocktime": 1_795_000_000, "name": "Wake up call" },
                 { "apiname": "ACH_B", "achieved": 0, "unlocktime": 0, "name": "Not yet" },
@@ -83,6 +99,7 @@ async fn setup() -> (Steam, lifelog_server::AppState, Client) {
             (999, "Never played", 0, 0),
         ])),
         private: Default::default(),
+        flaky: Default::default(),
         calls: Default::default(),
     };
     let app = Router::new()
@@ -122,7 +139,7 @@ async fn account(c: &Client) -> Value {
 
 /// The account once its reading is over (`since`: the reading must be a new one).
 async fn settled(c: &Client, since: Option<&str>) -> Value {
-    for _ in 0..300 {
+    for _ in 0..1000 {
         let (_, v, _) = c
             .req("GET", "/api/v1/connectors/steam/accounts", None, None)
             .await;
@@ -456,12 +473,6 @@ async fn steam_routes_need_a_session() {
 
 #[tokio::test]
 async fn the_key_never_shows_in_an_error() {
-    let steam = Steam {
-        games: Default::default(),
-        private: Default::default(),
-        calls: Default::default(),
-    };
-    let _ = steam;
     // Nobody listens there: the request fails, and the address (with the key) must not be said.
     let state = state_with(|f| f.steam_api = Some("https://api.steampowered.com:1".into())).await;
     let c = login(&state).await;
@@ -554,4 +565,72 @@ async fn accounts_belong_to_their_user_and_trashed_entries_stay_out() {
     .await;
     settled(&c, acc["last_sync_at"].as_str()).await;
     assert_eq!(events(&c, "ach").await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_passing_403_is_tried_again_and_the_reading_goes_on() {
+    let (steam, _state, c) = setup().await;
+    *steam.flaky.lock().unwrap() = 1;
+    account(&c).await;
+    let acc = settled(&c, None).await;
+    assert!(acc["last_error"].is_null(), "{acc}");
+}
+
+#[tokio::test]
+async fn a_403_that_does_not_blame_the_key_is_not_a_bad_key() {
+    let (steam, _state, c) = setup().await;
+    let a = account(&c).await;
+    let first = settled(&c, None).await;
+    *steam.flaky.lock().unwrap() = 2;
+    link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
+    let acc = settled(&c, first["last_sync_at"].as_str()).await;
+    let err: Value = serde_json::from_str(acc["last_error"].as_str().unwrap()).unwrap();
+    assert_eq!(err["code"], "steam.denied", "{err}");
+    // The next reading works: nothing was blocked.
+    let (s, _, _) = c
+        .req(
+            "POST",
+            &format!(
+                "/api/v1/connectors/steam/accounts/{}/sync",
+                a["id"].as_str().unwrap()
+            ),
+            None,
+            None,
+        )
+        .await;
+    assert!(s.is_success());
+    let acc = settled(&c, acc["last_sync_at"].as_str()).await;
+    assert!(acc["last_error"].is_null(), "{acc}");
+}
+
+#[tokio::test]
+async fn a_key_steam_blames_is_said_bad_when_checked() {
+    let (_steam, _state, c) = setup().await;
+    let (s, v, _) = c
+        .req(
+            "POST",
+            "/api/v1/connectors/steam/accounts",
+            Some(json!({ "steamid": "gaben", "key": "WRONG" })),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert_eq!(v["code"], "steam.bad_key");
+}
+
+#[tokio::test]
+async fn a_game_steam_denies_does_not_stop_the_others() {
+    let (steam, _state, c) = setup().await;
+    steam
+        .games
+        .lock()
+        .unwrap()
+        .insert(0, (888, "Hidden", 10, 1_795_000_000));
+    let a = account(&c).await;
+    let first = settled(&c, None).await;
+    link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
+    let acc = settled(&c, first["last_sync_at"].as_str()).await;
+    assert_eq!(events(&c, "ach").await.len(), 2);
+    let err: Value = serde_json::from_str(acc["last_error"].as_str().unwrap()).unwrap();
+    assert_eq!(err["code"], "steam.denied");
 }
