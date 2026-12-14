@@ -237,7 +237,7 @@ Versions are managed by [release-please](https://github.com/googleapis/release-p
 app/       PWA (Svelte, TypeScript)
 server/    Sync server (Rust)
 nix/       Packages, Docker image and NixOS module
-docs/      Specification, configuration examples
+docs/      Specification, configuration examples, audit process
 flake.nix  Nix entry point
 ```
 
