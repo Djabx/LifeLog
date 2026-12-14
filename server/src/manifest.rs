@@ -107,6 +107,15 @@ struct Form {
 #[derive(Debug, Deserialize)]
 pub struct Manifest {
     pub id: &'static str,
+    /// Smaller first: settles a source that matches several connectors (a malformed one).
+    pub priority: u32,
+    /// Connectors that cannot feed the same tile as this one.
+    #[serde(default)]
+    pub excludes: Vec<&'static str>,
+    /// The error code when a tile is already fed by this connector and another excludes it:
+    /// `<id>.tile_follows`, made once.
+    #[serde(skip)]
+    pub tile_follows: &'static str,
     source: Source,
     dedupe: Option<Dedupe>,
     /// The account form (what identifies the account, and its secrets).
@@ -177,6 +186,26 @@ fn manifest(connector: &str) -> Result<&'static Manifest, String> {
         .ok_or_else(|| format!("unknown connector {connector}"))
 }
 
+/// The connectors that `connector` cannot share a tile with (its manifest's `excludes`), with
+/// the error code for each.
+pub fn excluded_by(connector: &str) -> Vec<(&'static str, &'static str)> {
+    let Ok(m) = manifest(connector) else {
+        return vec![];
+    };
+    all()
+        .iter()
+        .filter(|o| m.excludes.contains(&o.id))
+        .map(|o| (o.id, o.tile_follows))
+        .collect()
+}
+
+/// Whether two connectors cannot feed the same tile (either one excludes the other).
+pub fn exclusive(a: &str, b: &str) -> bool {
+    a != b
+        && (excluded_by(a).iter().any(|(o, _)| *o == b)
+            || excluded_by(b).iter().any(|(o, _)| *o == a))
+}
+
 /// The settings sent for a connector's things (a linked calendar, a Steam link), checked against
 /// the `settings` of its manifest.
 pub fn clean_settings(connector: &str, input: &Value) -> Result<Map<String, Value>, String> {
@@ -206,26 +235,19 @@ pub fn exists(connector: &str) -> bool {
 /// The manifests of `../connectors/*/manifest.json`, found by build.rs.
 const FILES: &[&str] = include!(concat!(env!("OUT_DIR"), "/connector_manifests.rs"));
 
-/// Which connector wins when a source matches several (a malformed one): the same order as
-/// `PRIORITY` in `manifest.ts` (a test keeps them equal).
-pub const PRIORITY: [&str; 7] = [
-    "forge", "health", "strava", "trace", "lichess", "steam", "calendar",
-];
-
-/// Every connector, best first (see [`PRIORITY`]).
+/// Every connector, best first (by their `priority`, as in the app).
 pub fn all() -> &'static [Manifest] {
     static ALL: OnceLock<Vec<Manifest>> = OnceLock::new();
     ALL.get_or_init(|| {
         let mut all: Vec<Manifest> = FILES
             .iter()
-            .map(|f| serde_json::from_str(f).expect("manifest"))
+            .map(|f| {
+                let mut m: Manifest = serde_json::from_str(f).expect("manifest");
+                m.tile_follows = Box::leak(format!("{}.tile_follows", m.id).into_boxed_str());
+                m
+            })
             .collect();
-        all.sort_by_key(|m| {
-            PRIORITY
-                .iter()
-                .position(|p| *p == m.id)
-                .expect("a known connector")
-        });
+        all.sort_by_key(|m| (m.priority, m.id));
         all
     })
 }
@@ -303,12 +325,24 @@ mod tests {
     }
 
     #[test]
+    fn forges_and_calendars_exclude_each_other() {
+        assert_eq!(
+            excluded_by("forge"),
+            [("calendar", "calendar.tile_follows")]
+        );
+        assert_eq!(excluded_by("calendar"), [("forge", "forge.tile_follows")]);
+        assert!(excluded_by("steam").is_empty() && excluded_by("nope").is_empty());
+        assert!(exclusive("forge", "calendar") && exclusive("calendar", "forge"));
+        assert!(!exclusive("forge", "forge") && !exclusive("forge", "steam"));
+    }
+
+    #[test]
     fn the_deduplicated_connectors_come_from_the_manifests() {
         let fake: Vec<Manifest> = [
-            json!({"id": "garmin", "source": {"key": "garmin", "match": {"has": ["garmin", "uid"]}},
+            json!({"id": "garmin", "priority": 0, "source": {"key": "garmin", "match": {"has": ["garmin", "uid"]}},
                    "dedupe": {"group": "outing", "rank": 3}}),
-            json!({"id": "notes", "source": {"key": "notes", "match": {"has": ["notes"]}}, "dedupe": null}),
-            json!({"id": "loose", "source": {"key": "loose", "match": {"any": ["a", "b"]}},
+            json!({"id": "notes", "priority": 0, "source": {"key": "notes", "match": {"has": ["notes"]}}, "dedupe": null}),
+            json!({"id": "loose", "priority": 0, "source": {"key": "loose", "match": {"any": ["a", "b"]}},
                    "dedupe": {"group": "outing", "rank": 0}}),
         ]
         .into_iter()
@@ -372,7 +406,11 @@ mod tests {
         // Both a Strava trace and a calendar event: Strava wins, as in the app.
         let both = r#"{"trace":"gpx","uid":"strava:1","from":"strava","cal":"c"}"#;
         assert_eq!(connector_of(Some(both)).map(|c| c.0), Some("strava"));
-        assert_eq!(all().len(), PRIORITY.len());
+        let order: Vec<&str> = all().iter().map(|m| m.id).collect();
+        assert_eq!(
+            order,
+            ["forge", "health", "strava", "trace", "lichess", "steam", "calendar"]
+        );
     }
 
     #[test]

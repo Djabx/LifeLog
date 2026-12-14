@@ -1,6 +1,7 @@
 {
   "$schema": "../manifest.schema.json",
   "id": "trace",
+  "priority": 40,
   "kinds": ["import"],
   "icon": "🗺️",
   "origin": "trace.origin",

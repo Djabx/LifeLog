@@ -5,7 +5,7 @@
   "description": "What a connector declares about itself (see manifest.ts and README.md). Texts ending in a key are i18n keys.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "kinds", "icon", "origin", "auth", "mode", "ids", "source", "tag", "dedupe"],
+  "required": ["id", "priority", "kinds", "icon", "origin", "auth", "mode", "ids", "source", "tag", "dedupe"],
   "properties": {
     "$schema": { "type": "string" },
     "id": {
@@ -20,6 +20,17 @@
       "items": { "enum": ["live", "import"] }
     },
     "icon": { "type": "string", "minLength": 1 },
+    "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Order of the connectors, smaller first: settles a source that matches several, and orders the source buttons of a tile's form."
+    },
+    "excludes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string" },
+      "description": "Connectors that cannot feed the same tile as this one: linking refuses a tile they already feed, and merging tiles keeps one kind."
+    },
     "types": {
       "type": "array",
       "description": "The kinds of things the source brings (Strava: run, ride, swim...), each with its own icon for the tile made when the user lets the import create one. A label from the service is matched, ignoring case, accents and spaces, against `match`; no match gives the connector's `icon`.",

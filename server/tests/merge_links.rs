@@ -162,6 +162,38 @@ async fn forges_and_calendars_move_but_a_tile_never_follows_both() {
 }
 
 #[tokio::test]
+async fn between_two_kinds_that_exclude_each_other_the_first_by_priority_moves() {
+    for (_, state) in backends().await {
+        let w = world(state).await;
+        let acc = w.forge_account().await;
+        // A malformed tile fed by both: the forge (priority 10) goes before the calendar (70).
+        w.feed("a", "work").await;
+        w.forge_link(&acc, "a").await;
+        let r = w.merge(&["a"]).await;
+        assert_eq!(
+            (r["moved"].clone(), r["skipped"].clone()),
+            (json!(1), json!(1))
+        );
+        assert_eq!(w.ids("connector_link", "keep").await, 1);
+        assert_eq!(w.ids("calendar_link", "a").await, 1);
+        // A kept tile already fed by both takes neither kind again.
+        w.feed("keep", "home").await;
+        w.forge_link(&acc, "b").await;
+        w.feed("b", "work").await;
+        let r = w.merge(&["b"]).await;
+        // The forge link is the one already there; the calendar is another kind.
+        assert_eq!(
+            (
+                r["moved"].clone(),
+                r["duplicates"].clone(),
+                r["skipped"].clone()
+            ),
+            (json!(0), json!(1), json!(1))
+        );
+    }
+}
+
+#[tokio::test]
 async fn calendars_move_and_the_same_calendar_is_not_doubled() {
     for (_, state) in backends().await {
         let w = world(state).await;

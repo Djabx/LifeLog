@@ -29,8 +29,10 @@ connectors/steam/
 ```
 
 Only what is shared stays outside: `connectors/manifest.schema.json`, and the generic code (`accounts.rs`,
-`connector.rs`, the `Connector*` components). Three things remain by hand: the id in `ConnectorId` (`i18n/fr.ts`,
-so `t()` knows the namespace), for server tests a `[[test]]` entry in `server/Cargo.toml`, and, for a connector
+`connector.rs`, the `Connector*` components) and the helpers every connector may use (`server/src/secret.rs` seals
+tokens, `server/src/net.rs` checks that an address is not a private one). The core names no connector (ADR 0006).
+Three things remain by hand, each pointed at by a failing test: the id in `CONNECTOR_IDS` (`i18n/fr.ts`, so `t()`
+knows the namespace), for server tests a `[[test]]` entry in `server/Cargo.toml`, and, for a connector
 with its own screens, a `connectors/<id>/app/index.ts` that default-exports a `ConnectorApp`
 (`app/src/lib/connectors/registry.ts`): the core finds it by itself and never imports a connector. It can declare:
 
@@ -85,8 +87,10 @@ became (or `null`).
      (`manifest::clean_settings`) and keeps it as JSON, so a new setting is one more field here, no route or
      migration. Without `submit.body`, every field goes under its own key. It is shown when adding it and to change it later, with `submit.method`
      `PATCH` and `{id}` in `submit.path`.
-2. **Register the id**: add it to `PRIORITY` in `manifest.ts` and in `server/src/manifest.rs` (the manifest file
-   itself is found by itself). Tests fail when they differ.
+2. **Order and exclusions** in the manifest: `priority` (smaller first) settles a source that matches several
+   connectors and orders the source buttons; `excludes` lists the connectors that cannot feed the same tile (the
+   forge and the calendar exclude each other: linking answers `<other>.tile_follows`, merging tiles leaves the
+   excluded links on the trashed tile). Both sides read them; nothing else registers the id.
 3. **Event ids and fixtures**: add cases to `connectors/<id>/fixtures.json` (inputs → expected id, sample
    `source` JSON). The app and server tests replay them.
 4a. **Server, live connector with accounts** (`steam` is the example): when the connector is only a key or a
@@ -101,8 +105,9 @@ became (or `null`).
    - write events with `connector::append` (skips what is in the trash or erased for good),
    - store status with the account: `last_error` through `error::describe`, never a bare string.
    Call `state.engine.forget(ID, account)` when a person asks for a reading or removes the account.
-5. **Server, file import**: implement `imports::ImportJob` and keep your jobs in `imports::Jobs<YourJob>`
-   (upload → `analyzed` → `run` → status), as `health` and `strava` do.
+5. **Server, file import**: implement `imports::ImportJob`, take your jobs with `state.imports.of::<YourJob>()`
+   (upload → `analyzed` → `run` → status) and write `pub fn import_routes()` in `server/mod.rs`: `build.rs` mounts
+   them under `/api/v1/import/<id>`, as for `health` and `strava`.
 6. **Errors**: use coded errors (`error::coded("<id>.<what>", text)`, values in `args`) and add a
    `serr.<code>` text in both languages: the app translates them.
 7. **App**: a connector with generic accounts (4a) needs no screen: Settings → External accounts lists its

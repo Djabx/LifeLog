@@ -119,7 +119,7 @@ erDiagram
     attachment }o--|| blob : "file content by hash"
 ```
 
-- A tile follows either forges or calendars, not both (a `connector_link` of a forge or of a calendar on a tile refuses the other: `tile.follows_forge` / `tile.follows_calendar`).
+- A tile follows either forges or calendars, not both (a `connector_link` of a forge or of a calendar on a tile refuses the other: `forge.tile_follows` / `calendar.tile_follows`, from the manifests' `excludes`).
 - Merging tiles moves the links of the merged tiles to the kept one (`/api/v1/tiles/merge-links`) and can be undone (`unmerge-links`).
 - Deleting a tile for good erases its links (and its webhooks).
 

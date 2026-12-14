@@ -486,23 +486,16 @@ pub async fn add_link(
     let settings = clean_settings(&connector, b.get("settings").unwrap_or(&Value::Null))
         .map_err(AppError::BadRequest)?;
     check_link_with(&connector, &acc, &settings).map_err(bad)?;
-    // A tile follows either forges or calendars, not both.
-    match (connector.as_str(), state.db.source_kind(&uid, &tile).await?) {
-        ("forge", Some("calendar")) => {
+    // A tile is fed by one of the connectors that exclude each other (forges or calendars).
+    for (other, code) in crate::manifest::excluded_by(&connector) {
+        if state.db.tile_fed_by(&uid, &tile, other).await? {
             return Err(Coded::new(
-                "tile.follows_calendar",
-                "this tile already follows a calendar: unlink it first",
+                code,
+                format!("this tile already follows {other}: unlink it first"),
             )
-            .into())
+            .with("connector", other)
+            .into());
         }
-        ("calendar", Some("forge")) => {
-            return Err(Coded::new(
-                "tile.follows_forge",
-                "this tile already follows commits: unlink them first",
-            )
-            .into())
-        }
-        _ => {}
     }
     // Asking twice for the same thing (a double tap, a retry) is one link, not two feeds of the tile.
     let same = state
