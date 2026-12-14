@@ -94,10 +94,10 @@ pub fn to_json(data: &ChangeSet) -> Value {
 
 pub fn from_json(v: &Value) -> Result<ChangeSet> {
     if v.get("format").and_then(Value::as_str) != Some("lifelog") {
-        bail!("ce fichier n'est pas un export LifeLog");
+        bail!("this file is not a LifeLog export");
     }
     if v.get("schema_version").and_then(Value::as_i64).unwrap_or(0) > SCHEMA_VERSION {
-        bail!("ce fichier vient d'une version plus récente de LifeLog");
+        bail!("this file comes from a newer version of LifeLog");
     }
     // Files of version 1 say tracker where we say tile, and keep the tile size under `tile`.
     // Builds made while the rename was under way wrote `tiles` but still said version 1: the keys
@@ -304,7 +304,7 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
                 .collect();
         }
         if !tables.iter().any(|t| t == "tile") || !tables.iter().any(|t| t == "event") {
-            bail!("ce fichier n'est pas un export LifeLog");
+            bail!("this file is not a LifeLog export");
         }
         if tables.iter().any(|t| t == "meta") {
             if let Some(r) = sqlx::query("SELECT value FROM meta WHERE key = 'schema_version'")
@@ -313,7 +313,7 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
             {
                 let v: String = r.get("value");
                 if v.parse::<i64>().unwrap_or(0) > SCHEMA_VERSION {
-                    bail!("ce fichier vient d'une version plus récente de LifeLog");
+                    bail!("this file comes from a newer version of LifeLog");
                 }
             }
         }
@@ -371,5 +371,5 @@ pub fn parse_any(bytes: &[u8]) -> Result<Option<Value>> {
     }
     serde_json::from_slice(bytes)
         .map(Some)
-        .context("format de fichier non reconnu")
+        .context("unknown file format")
 }

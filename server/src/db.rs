@@ -120,7 +120,7 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
             ("device_id", Text),
         ],
         "purge" => PURGE_COLUMNS,
-        _ => unreachable!("table inconnue"),
+        _ => unreachable!("unknown table"),
     }
 }
 
@@ -351,7 +351,7 @@ impl Db {
         } else if url.starts_with("sqlite") {
             Backend::Sqlite
         } else {
-            anyhow::bail!("LIFELOG_DATABASE_URL doit commencer par postgres:// ou sqlite://");
+            anyhow::bail!("LIFELOG_DATABASE_URL must start with postgres:// or sqlite://");
         };
         let mut opts = AnyPoolOptions::new();
         if backend == Backend::Sqlite {
@@ -370,7 +370,10 @@ impl Db {
         } else {
             opts = opts.max_connections(10);
         }
-        let pool = opts.connect(url).await.context("connexion à la base")?;
+        let pool = opts
+            .connect(url)
+            .await
+            .context("connecting to the database")?;
         let db = Self { pool, backend };
         db.migrate().await?;
         Ok(db)

@@ -389,7 +389,7 @@ async fn oidc_refusals() {
 
     // This provider cannot create accounts.
     let to = oidc_round(&mut c, &provider, login("new")).await;
-    assert!(error(&to).contains("aucun compte"), "{to}");
+    assert!(error(&to).contains("no LifeLog account"), "{to}");
 
     // The provider said no, or the answer is incomplete or stale.
     let back = c
@@ -397,11 +397,11 @@ async fn oidc_refusals() {
         .await;
     assert!(error(back.location()).contains("access_denied"));
     let back = c.send("GET", "/auth/oidc/callback?code=x", None).await;
-    assert!(error(back.location()).contains("incomplète"));
+    assert!(error(back.location()).contains("incomplete"));
     let back = c
         .send("GET", "/auth/oidc/callback?code=x&state=unknown", None)
         .await;
-    assert!(error(back.location()).contains("expirée"));
+    assert!(error(back.location()).contains("expired"));
 
     // The code is refused, the token is not for this sign-in, or there is none.
     for bad in [

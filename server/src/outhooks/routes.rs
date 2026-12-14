@@ -70,15 +70,15 @@ fn check_format(f: &str) -> Result<(), AppError> {
     FORMATS
         .contains(&f)
         .then_some(())
-        .ok_or_else(|| AppError::BadRequest("format inconnu".into()))
+        .ok_or_else(|| AppError::BadRequest("unknown format".into()))
 }
 
 fn check_events(events: &[String]) -> Result<String, AppError> {
     if events.is_empty() {
-        return Err(AppError::BadRequest("choisis au moins un moment".into()));
+        return Err(AppError::BadRequest("choose at least one moment".into()));
     }
     if let Some(e) = events.iter().find(|e| !EVENTS.contains(&e.as_str())) {
-        return Err(AppError::BadRequest(format!("moment inconnu : {e}")));
+        return Err(AppError::BadRequest(format!("unknown moment: {e}")));
     }
     let mut list: Vec<&str> = EVENTS
         .iter()
@@ -102,7 +102,7 @@ fn secret(state: &AppState) -> Result<(String, String), AppError> {
     let sb = state
         .secrets
         .as_ref()
-        .ok_or_else(|| AppError::Internal("clé du serveur illisible".into()))?;
+        .ok_or_else(|| AppError::Internal("unreadable server key".into()))?;
     let plain = send::new_secret();
     let sealed = sb
         .seal(&plain)

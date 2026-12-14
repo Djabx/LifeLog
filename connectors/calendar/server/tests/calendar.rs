@@ -544,7 +544,10 @@ async fn caldav_account() {
 
     let (s, v) = post(&c, ACCOUNTS, caldav(&server, "alex", "wrong")).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    assert!(v["error"].as_str().unwrap().contains("accès refusé"), "{v}");
+    assert!(
+        v["error"].as_str().unwrap().contains("access refused"),
+        "{v}"
+    );
     let (s, _) = post(
         &c,
         ACCOUNTS,
@@ -578,7 +581,7 @@ async fn caldav_account() {
     let gone = json!({ "calendar": server.url("dav.example.org", "/cal/nope/"), "name": "Nope" });
     let a = link(&c, "t2", &a, gone).await;
     assert!(
-        a["last_error"].as_str().unwrap().contains("introuvable"),
+        a["last_error"].as_str().unwrap().contains("not found"),
         "{a}"
     );
 

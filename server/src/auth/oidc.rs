@@ -51,7 +51,7 @@ async fn metadata(state: &AppState, provider: &str) -> Result<CoreProviderMetada
         IssuerUrl::new(cfg.issuer.clone()).map_err(|e| AppError::Internal(e.to_string()))?;
     let m = CoreProviderMetadata::discover_async(issuer, &http())
         .await
-        .map_err(|e| AppError::Internal(format!("découverte OIDC de {provider} : {e}")))?;
+        .map_err(|e| AppError::Internal(format!("OIDC discovery of {provider}: {e}")))?;
     cache.insert(provider.to_string(), m.clone());
     Ok(m)
 }
@@ -122,7 +122,7 @@ pub async fn callback(
         },
         Ok(None) => (jar, Redirect::to("/#/settings")),
         Err(e) => {
-            tracing::warn!("échec OIDC : {e}");
+            tracing::warn!("OIDC failure: {e}");
             (jar, error_redirect(&e.to_string()))
         }
     }
@@ -137,16 +137,16 @@ fn error_redirect(msg: &str) -> Redirect {
 async fn finish(state: &AppState, q: &Callback) -> Result<Option<String>, AppError> {
     if let Some(e) = &q.error {
         return Err(AppError::BadRequest(format!(
-            "refusé par le fournisseur : {e}"
+            "refused by the provider: {e}"
         )));
     }
     let (Some(code), Some(csrf)) = (&q.code, &q.state) else {
-        return Err(AppError::BadRequest("réponse incomplète".into()));
+        return Err(AppError::BadRequest("incomplete answer".into()));
     };
     let pending = state
         .oidc_pending
         .take(csrf)
-        .ok_or_else(|| AppError::BadRequest("session de connexion expirée".into()))?;
+        .ok_or_else(|| AppError::BadRequest("sign-in session expired".into()))?;
     let cfg = state
         .config
         .oidc
@@ -168,13 +168,13 @@ async fn finish(state: &AppState, q: &Callback) -> Result<Option<String>, AppErr
         .set_pkce_verifier(pending.verifier)
         .request_async(&http())
         .await
-        .map_err(|e| AppError::BadRequest(format!("échange du code : {e}")))?;
+        .map_err(|e| AppError::BadRequest(format!("code exchange: {e}")))?;
     let id_token = token
         .id_token()
-        .ok_or_else(|| AppError::BadRequest("pas de jeton d'identité".into()))?;
+        .ok_or_else(|| AppError::BadRequest("no ID token".into()))?;
     let claims = id_token
         .claims(&client.id_token_verifier(), &pending.nonce)
-        .map_err(|e| AppError::BadRequest(format!("jeton d'identité invalide : {e}")))?;
+        .map_err(|e| AppError::BadRequest(format!("invalid ID token: {e}")))?;
     let subject = claims.subject().to_string();
     let mut email = claims.email().map(|e| e.to_string());
     let mut name = claims
@@ -201,7 +201,7 @@ async fn finish(state: &AppState, q: &Callback) -> Result<Option<String>, AppErr
                 }
                 Err(e) => tracing::warn!("userinfo OIDC : {e}"),
             },
-            Err(e) => tracing::debug!("pas de userinfo OIDC : {e}"),
+            Err(e) => tracing::debug!("no OIDC userinfo: {e}"),
         }
     }
     let name = name.or(email.clone());
@@ -224,7 +224,7 @@ async fn finish(state: &AppState, q: &Callback) -> Result<Option<String>, AppErr
     }
     if !may_register(state, Some(&provider)) {
         return Err(AppError::Forbidden(
-            "aucun compte LifeLog n'est lié à cette identité".into(),
+            "no LifeLog account is linked to this identity".into(),
         ));
     }
     let user = state.db.create_user(name.as_deref()).await?;

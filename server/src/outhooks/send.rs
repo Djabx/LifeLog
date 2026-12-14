@@ -52,8 +52,8 @@ pub fn new_secret() -> String {
 pub fn sign(secret: &str, msg_id: &str, timestamp: i64, body: &str) -> Result<String> {
     let key = base64::engine::general_purpose::STANDARD
         .decode(secret.strip_prefix("whsec_").unwrap_or(secret))
-        .context("secret de signature illisible")?;
-    let mut mac = Hmac::<Sha256>::new_from_slice(&key).map_err(|_| anyhow!("clé HMAC invalide"))?;
+        .context("unreadable signing secret")?;
+    let mut mac = Hmac::<Sha256>::new_from_slice(&key).map_err(|_| anyhow!("invalid HMAC key"))?;
     mac.update(format!("{msg_id}.{timestamp}.{body}").as_bytes());
     Ok(format!(
         "v1,{}",
@@ -105,23 +105,23 @@ impl Delivery {
 /// Refuses addresses of the local network when the server is set so
 /// (`webhooks.local_targets = false`). The name is resolved at each call.
 pub async fn check_target(state: &AppState, url: &str) -> Result<reqwest::Url> {
-    let u = reqwest::Url::parse(url.trim()).map_err(|_| anyhow!("adresse invalide"))?;
+    let u = reqwest::Url::parse(url.trim()).map_err(|_| anyhow!("invalid address"))?;
     if !matches!(u.scheme(), "http" | "https") {
-        bail!("l'adresse doit commencer par https:// ou http://");
+        bail!("the address must start with https:// or http://");
     }
     let host = u
         .host_str()
-        .ok_or_else(|| anyhow!("adresse invalide"))?
+        .ok_or_else(|| anyhow!("invalid address"))?
         .to_string();
     if !state.config.webhooks_local_targets {
         let port = u.port_or_known_default().unwrap_or(443);
         let host = host.trim_start_matches('[').trim_end_matches(']');
         let addrs = tokio::net::lookup_host((host, port))
             .await
-            .map_err(|_| anyhow!("adresse introuvable"))?;
+            .map_err(|_| anyhow!("address not found"))?;
         for a in addrs {
             if !crate::net::public(a.ip()) {
-                bail!("adresse locale refusée par la configuration du serveur");
+                bail!("local address refused by the server configuration");
             }
         }
     }
@@ -189,7 +189,7 @@ pub async fn call(
         let url = check_target(state, &t.url).await?;
         let secret = match (&t.secret, &state.secrets) {
             (Some(sealed), Some(sb)) => Some(sb.open(sealed)?),
-            (Some(_), None) => bail!("clé du serveur illisible"),
+            (Some(_), None) => bail!("unreadable server key"),
             (None, _) => None,
         };
         request(
@@ -215,11 +215,11 @@ pub async fn call(
         ),
         Err(e) => {
             let why = if e.is_timeout() {
-                "délai dépassé"
+                "timed out"
             } else if e.is_connect() {
-                "connexion impossible"
+                "cannot connect"
             } else {
-                "erreur réseau"
+                "network error"
             };
             (None, None, Some(why.to_string()))
         }

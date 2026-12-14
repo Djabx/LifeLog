@@ -60,11 +60,11 @@ pub fn parse_size(text: &str) -> Result<u64> {
         "M" | "MI" => 1024.0 * 1024.0,
         "G" | "GI" => 1024.0 * 1024.0 * 1024.0,
         "T" | "TI" => 1024.0_f64.powi(4),
-        _ => bail!("taille invalide : {text}"),
+        _ => bail!("invalid size: {text}"),
     };
     let n: f64 = num
         .parse()
-        .map_err(|_| anyhow::anyhow!("taille invalide : {text}"))?;
+        .map_err(|_| anyhow::anyhow!("invalid size: {text}"))?;
     Ok((n * mult) as u64)
 }
 
@@ -177,8 +177,8 @@ impl Config {
         let file: FileConfig = match env("LIFELOG_CONFIG") {
             Some(path) => {
                 let raw =
-                    std::fs::read_to_string(&path).with_context(|| format!("lecture de {path}"))?;
-                toml::from_str(&raw).with_context(|| format!("analyse de {path}"))?
+                    std::fs::read_to_string(&path).with_context(|| format!("reading {path}"))?;
+                toml::from_str(&raw).with_context(|| format!("parsing {path}"))?
             }
             None => FileConfig::default(),
         };
@@ -196,7 +196,7 @@ impl Config {
                 let port = listen.rsplit(':').next().unwrap_or("8080");
                 format!("http://localhost:{port}")
             });
-        let public_url = url::Url::parse(&public_url).context("LIFELOG_PUBLIC_URL invalide")?;
+        let public_url = url::Url::parse(&public_url).context("invalid LIFELOG_PUBLIC_URL")?;
         let database_url = env("LIFELOG_DATABASE_URL")
             .or(file.database_url)
             .unwrap_or_else(|| "sqlite://lifelog.db?mode=rwc".into());
@@ -208,7 +208,7 @@ impl Config {
             .unwrap_or_else(|| "UTC".into());
         let timezone: chrono_tz::Tz = tz_name
             .parse()
-            .map_err(|_| anyhow::anyhow!("fuseau horaire inconnu : {tz_name}"))?;
+            .map_err(|_| anyhow::anyhow!("unknown time zone: {tz_name}"))?;
         let steam_api = file
             .steam_api
             .unwrap_or_else(|| "https://api.steampowered.com".into());
@@ -258,13 +258,13 @@ impl Config {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
             {
-                bail!("nom de fournisseur OIDC invalide : {key}");
+                bail!("invalid OIDC provider name: {key}");
             }
             let client_secret = match (&p.client_secret, &p.client_secret_file) {
                 (Some(s), _) => Some(s.clone()),
                 (None, Some(path)) => Some(
                     std::fs::read_to_string(path)
-                        .with_context(|| format!("lecture du secret OIDC {}", path.display()))?
+                        .with_context(|| format!("reading the OIDC secret {}", path.display()))?
                         .trim()
                         .to_string(),
                 ),

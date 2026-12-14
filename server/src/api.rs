@@ -65,7 +65,7 @@ pub async fn delete_identity(
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::BadRequest(
-            "impossible de supprimer le dernier moyen de connexion".into(),
+            "cannot remove the last way to sign in".into(),
         ))
     }
 }
@@ -107,7 +107,7 @@ pub async fn push(
     let uid = require_user(&state, &jar).await?;
     if body.changes.len() > 10_000 {
         return Err(AppError::BadRequest(
-            "lot trop gros (10 000 lignes max)".into(),
+            "batch too big (10,000 rows max)".into(),
         ));
     }
     let summary = state.db.apply(&uid, &body.changes).await?;
@@ -134,7 +134,7 @@ async fn user_or_token(
             .await?
             .ok_or(AppError::Unauthorized)?;
         if t.scope != scope && !(scope == "webhook" && t.scope == "events:write") {
-            return Err(AppError::Forbidden("portée du jeton insuffisante".into()));
+            return Err(AppError::Forbidden("token scope not enough".into()));
         }
         if !state.rate_limit.check(&t.id) {
             return Err(AppError::TooManyRequests);
@@ -253,7 +253,7 @@ async fn resolve_measures(
             .iter()
             .find(|(id, name)| *id == k || name.to_lowercase() == k.to_lowercase())
         else {
-            return Err(AppError::BadRequest(format!("mesure inconnue : {k}")));
+            return Err(AppError::BadRequest(format!("unknown measure: {k}")));
         };
         into.insert(id.clone(), json!(n));
     }
@@ -295,18 +295,16 @@ async fn create_event(
             .await?;
         match (action, running) {
             (SpanAction::Start, Some(_)) => {
-                return Err(AppError::Conflict("une période est déjà en cours".into()))
+                return Err(AppError::Conflict("a span is already running".into()))
             }
-            (SpanAction::Stop, None) => {
-                return Err(AppError::Conflict("aucune période en cours".into()))
-            }
+            (SpanAction::Stop, None) => return Err(AppError::Conflict("no span running".into())),
             (SpanAction::Stop | SpanAction::Toggle, Some(row)) => {
                 return stop_span(state, user_id, tile_id, row, body).await
             }
             (SpanAction::Start | SpanAction::Toggle, None) => {
                 if body.ended_at.is_some() {
                     return Err(AppError::BadRequest(
-                        "ended_at : une période qui commence n'a pas encore de fin".into(),
+                        "ended_at: a span that starts has no end yet".into(),
                     ));
                 }
             }
@@ -321,7 +319,7 @@ async fn create_event(
             let end = parse_time("ended_at", s)?;
             if end < at {
                 return Err(AppError::BadRequest(
-                    "ended_at : la fin doit suivre le début".into(),
+                    "ended_at: the end must come after the start".into(),
                 ));
             }
             json!(iso(end))
@@ -377,7 +375,7 @@ async fn stop_span(
 ) -> Result<(StatusCode, Value), AppError> {
     if body.occurred_at.is_some() {
         return Err(AppError::BadRequest(
-            "occurred_at : pour finir une période, donner ended_at".into(),
+            "occurred_at: to end a span, give ended_at".into(),
         ));
     }
     let start = row
@@ -385,14 +383,14 @@ async fn stop_span(
         .and_then(Value::as_str)
         .map(|s| parse_time("occurred_at", s))
         .transpose()?
-        .ok_or_else(|| AppError::Internal("période sans début".into()))?;
+        .ok_or_else(|| AppError::Internal("span without a start".into()))?;
     let end = match &body.ended_at {
         Some(s) => parse_time("ended_at", s)?,
         None => chrono::Utc::now(),
     };
     if end < start {
         return Err(AppError::BadRequest(
-            "ended_at : la fin doit suivre le début".into(),
+            "ended_at: the end must come after the start".into(),
         ));
     }
     if let Some(m) = body.measures {
@@ -423,7 +421,7 @@ fn parse_body(body: &Bytes, q: EventQuery) -> Result<NewEvent, AppError> {
         NewEvent::default()
     } else {
         serde_json::from_slice(body)
-            .map_err(|e| AppError::BadRequest(format!("JSON invalide : {e}")))?
+            .map_err(|e| AppError::BadRequest(format!("invalid JSON: {e}")))?
     };
     ev.action = ev.action.or(q.action);
     Ok(ev)
@@ -441,7 +439,7 @@ pub async fn add_event(
     let (uid, tok) = user_or_token(&state, &jar, &headers, "events:write").await?;
     if let Some(t) = &tok {
         if t.scope != "events:write" {
-            return Err(AppError::Forbidden("portée du jeton insuffisante".into()));
+            return Err(AppError::Forbidden("token scope not enough".into()));
         }
     }
     let (status, ev) = create_event(&state, &uid, &tile_id, parse_body(&body, q)?).await?;
@@ -529,7 +527,7 @@ pub async fn create_token(
             Some(id)
         }
         "events:write" | "export:read" => None,
-        _ => return Err(AppError::BadRequest("portée inconnue".into())),
+        _ => return Err(AppError::BadRequest("unknown scope".into())),
     };
     let (info, token) = state
         .db

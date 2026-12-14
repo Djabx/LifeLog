@@ -284,9 +284,9 @@ impl Lines {
         }
         let res = req.send().await.map_err(|e| {
             if e.is_timeout() {
-                coded("lichess.timeout", "Lichess : délai dépassé")
+                coded("lichess.timeout", "Lichess: timed out")
             } else {
-                coded("lichess.unreachable", "Lichess injoignable")
+                coded("lichess.unreachable", "Lichess unreachable")
             }
         })?;
         match res.status().as_u16() {
@@ -294,24 +294,24 @@ impl Lines {
             404 => {
                 return Err(coded(
                     "lichess.unknown_user",
-                    "Lichess ne connaît pas ce nom d'utilisateur",
+                    "Lichess does not know this user name",
                 ))
             }
             401 | 403 => {
                 return Err(coded(
                     "lichess.token_refused",
-                    "jeton refusé par Lichess (permission puzzle:read nécessaire)",
+                    "token refused by Lichess (puzzle:read permission needed)",
                 ))
             }
             429 => {
                 return Err(coded(
                     "lichess.rate_limited",
-                    "Lichess demande de patienter : nouvelle tentative plus tard",
+                    "Lichess asks to wait: trying again later",
                 ))
             }
             s => {
                 return Err(
-                    Coded::new("lichess.status", format!("Lichess a répondu {s}"))
+                    Coded::new("lichess.status", format!("Lichess answered {s}"))
                         .with("status", s)
                         .into(),
                 )
@@ -342,17 +342,17 @@ impl Lines {
                     self.newlines += c.iter().filter(|b| **b == b'\n').count();
                     self.buf.extend_from_slice(&c);
                     if self.newlines == 0 && self.buf.len() > MAX_LINE {
-                        return Err(coded("lichess.unexpected", "réponse de Lichess inattendue"));
+                        return Err(coded("lichess.unexpected", "unexpected answer from Lichess"));
                     }
                 }
                 Ok(None) => self.done = true,
                 Err(e) if e.is_timeout() => {
-                    return Err(coded("lichess.timeout", "Lichess : délai dépassé"))
+                    return Err(coded("lichess.timeout", "Lichess: timed out"))
                 }
                 Err(_) => {
                     return Err(coded(
                         "lichess.interrupted",
-                        "réponse de Lichess interrompue",
+                        "answer from Lichess cut off",
                     ))
                 }
             }

@@ -24,7 +24,7 @@ async fn main() -> anyhow::Result<()> {
     let listen = config.listen.clone();
     let state = lifelog_server::AppState::new(config).await?;
     if cli.check {
-        println!("configuration et base OK");
+        println!("configuration and database OK");
         return Ok(());
     }
     {
@@ -32,7 +32,7 @@ async fn main() -> anyhow::Result<()> {
         tokio::spawn(async move {
             loop {
                 if let Err(e) = db.purge_sessions().await {
-                    tracing::warn!("purge des sessions : {e}");
+                    tracing::warn!("session purge: {e}");
                 }
                 tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
             }
@@ -42,7 +42,7 @@ async fn main() -> anyhow::Result<()> {
     lifelog_server::accounts::spawn_all(&state);
     let app = lifelog_server::router(state);
     let listener = tokio::net::TcpListener::bind(&listen).await?;
-    tracing::info!("LifeLog écoute sur http://{listen}");
+    tracing::info!("LifeLog listening on http://{listen}");
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

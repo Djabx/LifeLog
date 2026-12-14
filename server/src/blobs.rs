@@ -103,7 +103,7 @@ pub async fn put(
 ) -> Result<StatusCode, AppError> {
     let uid = require_user(&state, &jar).await?;
     if !is_sha256(&sha) {
-        return Err(AppError::BadRequest("empreinte invalide".into()));
+        return Err(AppError::BadRequest("invalid hash".into()));
     }
     if body.len() as u64 > MAX_FILE {
         return Err(AppError::TooLarge(MAX_FILE));
@@ -115,7 +115,7 @@ pub async fn put(
         != sha
     {
         return Err(AppError::BadRequest(
-            "le contenu ne correspond pas à l'empreinte".into(),
+            "the content does not match its hash".into(),
         ));
     }
     Ok(if store(&state, &uid, &sha, &body).await? {

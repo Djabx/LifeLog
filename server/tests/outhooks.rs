@@ -672,7 +672,7 @@ async fn the_test_button_calls_now() {
         .req("POST", &format!("/api/v1/outhooks/{id}/test"), None, None)
         .await;
     assert!(v["status"].is_null());
-    assert_eq!(v["error"], "connexion impossible");
+    assert_eq!(v["error"], "cannot connect");
 
     // Switching to JSON gives it a secret, once.
     let (_, v, _) = c
