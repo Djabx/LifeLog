@@ -1,6 +1,6 @@
 # Data model
 
-**Keep this page up to date**: any change to a table, a column, a link between objects or a word of the vocabulary changes this page in the same PR. The SQL view at the end is generated (`python3 docs/model-sql.py`) and CI fails when it is stale.
+**Keep this page up to date**: any change to a table, a column, a link between objects or a word of the vocabulary changes this page in the same PR. The SQL view at the end and `docs/sync-columns.json` (the columns of the synced tables) are generated from the SQLite migrations (`python3 docs/model-sql.py`), and CI fails when they are stale. The app and server tests check their own column lists, every backend's tables and the export file against `sync-columns.json` ([ADR 0003](adr/0003-one-list-of-synced-columns.md)); a server connector creating rows uses `db::server_row`, which fills every column.
 
 ## Words
 

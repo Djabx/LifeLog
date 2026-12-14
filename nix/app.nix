@@ -30,6 +30,8 @@ stdenv.mkDerivation (finalAttrs: {
       ../connectors
       # The readable layer of the SQLite export, shared with the server (linked from app/src/lib/db).
       ../exports
+      # The synced columns, generated from the server migrations: a test checks the app's lists against it.
+      ../docs/sync-columns.json
     ];
   };
   sourceRoot = "source/app";

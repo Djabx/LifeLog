@@ -357,61 +357,7 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
 }
 
 fn json_cols(table: &str, present: &[String]) -> String {
-    let cols: &[&str] = match table {
-        "tile" => &[
-            "id",
-            "name",
-            "icon",
-            "color",
-            "polarity",
-            "display_mode",
-            "goal_kind",
-            "goal_count",
-            "goal_period",
-            "sort_order",
-            "archived_at",
-            "achievements",
-            "size",
-            "show_next",
-            "span",
-            "display",
-            "manual",
-            "grp",
-            "tags",
-            "pinned",
-            "hide_log",
-            "created_at",
-            "updated_at",
-            "deleted_at",
-            "device_id",
-        ],
-        "tile_field" => &[
-            "id",
-            "tile_id",
-            "name",
-            "unit",
-            "sort_order",
-            "created_at",
-            "updated_at",
-            "deleted_at",
-            "device_id",
-        ],
-        _ => &[
-            "id",
-            "tile_id",
-            "occurred_at",
-            "tz_offset",
-            "measures",
-            "note",
-            "ended_at",
-            "source",
-            "same_as",
-            "created_at",
-            "updated_at",
-            "deleted_at",
-            "device_id",
-        ],
-    };
+    let cols = crate::db::column_names(table);
     cols.iter()
         .filter(|c| present.iter().any(|p| p == *c))
         .map(|c| format!("'{c}', {c}"))
