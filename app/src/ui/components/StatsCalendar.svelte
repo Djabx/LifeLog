@@ -2,7 +2,6 @@
   import {
     addMonth,
     calendarGrid,
-    dayWeights,
     futureWeeks,
     levelScale,
     monthGrid,
@@ -12,30 +11,34 @@
   import { dayNumber, keyFromDayNumber } from '../../lib/domain/time';
   import { fmtKey, t } from '../../lib/i18n/index.svelte';
   import type { LifeEvent } from '../../lib/types';
+  import { weighDay, type DayTotal, type DayWeight } from '../../lib/domain/days';
 
   let {
-    events,
+    days: totals,
     upcoming,
     todayKey,
     color,
-    weight,
+    weight = 'count',
     measure = null,
     span = false,
+    loadDay,
     describe,
     onpick,
   }: {
-    /** Past events. */
-    events: LifeEvent[];
+    /** The past entries' totals, per day, oldest first (never the entries themselves). */
+    days: DayTotal[];
     /** Planned events, still to come. */
     upcoming: LifeEvent[];
     todayKey: string;
     color: string;
-    /** What a day weighs: its number of events by default, or the length of its periods. */
-    weight?: (e: LifeEvent) => number;
+    /** What a day weighs: its number of events by default, the length of its periods, or a measure. */
+    weight?: DayWeight;
     /** The measure the colours follow (« Distance (km) »), null for the number of events. */
     measure?: string | null;
     /** Periods: the legend says shorter / longer. */
     span?: boolean;
+    /** The entries of a day (past and planned), read when the day is picked. */
+    loadDay: (day: string) => Promise<LifeEvent[]>;
     /** One line about an event in the day's list. */
     describe: (e: LifeEvent) => string;
     onpick: (e: LifeEvent) => void;
@@ -43,7 +46,7 @@
 
   const fmt = fmtKey;
 
-  const weights = $derived(dayWeights(events, weight));
+  const weights = $derived(new Map(totals.map((d) => [d.day, weighDay(d, weight)])));
   const scale = $derived(levelScale(weights.values()));
   const planned = $derived(new Set(upcoming.map(evDay)));
   /** Every day weighs the same (one concert now and then): no scale to explain. */
@@ -61,7 +64,7 @@
   const grid = $derived(calendarGrid(weights, planned, todayKey, weeks, 0, scale, page * weeks - ahead));
   const firstKey = $derived(grid.columns[0][0].key);
   const lastKey = $derived(grid.columns[grid.columns.length - 1][6].key);
-  const hasOlder = $derived(page < 0 || events.some((e) => evDay(e) < firstKey));
+  const hasOlder = $derived(page < 0 || (!!totals.length && totals[0].day < firstKey));
   const hasNewer = $derived(page > 0 || upcoming.some((e) => evDay(e) > lastKey));
   const showsToday = $derived(firstKey <= todayKey && todayKey <= lastKey);
   /** « juin – nov. 2026 », « déc. 2024 – nov. 2025 ». */
@@ -79,19 +82,28 @@
   let selected = $state<string | null>(null);
   const days = $derived(month ? monthGrid(month, weights, planned, todayKey, scale) : []);
   const firstMonth = $derived(
-    events.reduce((m, e) => (evDay(e).slice(0, 7) < m ? evDay(e).slice(0, 7) : m), todayKey.slice(0, 7)),
+    totals.length && totals[0].day.slice(0, 7) < todayKey.slice(0, 7)
+      ? totals[0].day.slice(0, 7)
+      : todayKey.slice(0, 7),
   );
   const lastMonth = $derived(
     upcoming.reduce((m, e) => (evDay(e).slice(0, 7) > m ? evDay(e).slice(0, 7) : m), todayKey.slice(0, 7)),
   );
-  const dayEvents = $derived(
-    selected
-      ? [...events, ...upcoming]
-          .filter((e) => evDay(e) === selected)
-          .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
-      : [],
-  );
-  const isPlanned = (e: LifeEvent) => upcoming.includes(e);
+  let dayEvents = $state.raw<LifeEvent[]>([]);
+  $effect(() => {
+    const day = selected;
+    void totals; // read again after a change
+    if (!day) {
+      dayEvents = [];
+      return;
+    }
+    let live = true;
+    void loadDay(day).then((list) => {
+      if (live) dayEvents = list;
+    });
+    return () => (live = false);
+  });
+  const isPlanned = (e: LifeEvent) => upcoming.some((u) => u.id === e.id);
 
   /** Weekday letters, Monday first. 2026-11-30 is a Monday. */
   const weekdays = $derived(

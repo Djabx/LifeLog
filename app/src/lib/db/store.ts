@@ -16,6 +16,10 @@ import {
 } from './schema';
 import { TILE_SIZES } from '../domain/tile';
 import { buildView, summaryOf, type TileView } from '../domain/view';
+import { dayTotals, type DayTotal } from '../domain/days';
+import { evDay } from '../domain/stats';
+import { isSpan } from '../domain/span';
+import { originGroup } from '../origin-group';
 import { displayFlags, validDisplay } from '../domain/display';
 import { unitFactor } from '../domain/units';
 import { MAX_TAG_LENGTH, normalizeTags, tagColumns, tagsOf } from '../domain/tags';
@@ -90,6 +94,14 @@ export const localOffset = (d: Date = new Date()) => -d.getTimezoneOffset();
 const MAX_LOOK_NAME = 60;
 const MAX_LOOK_ICON = 16;
 const clip = (s: string, max: number) => [...s].slice(0, max).join('');
+
+/** What a tile's screen reads (see `Store.tileDetail`). */
+export interface TileDetail {
+  view: TileView;
+  stats: TileView;
+  days: DayTotal[];
+  origins: { group: string; source: string | null; n: number }[];
+}
 
 /** What the screens keep of each event in memory: the sync stamps stay in the database. */
 const LIST_COLUMNS = 'id, tile_id, occurred_at, tz_offset, measures, note, ended_at, source, created_at';
@@ -560,10 +572,10 @@ export class Store {
    * Every non-deleted event of a tile, in no particular order, with only what a tile reads:
    * no origin, and a note only on the entries a tile can show (planned, or a period still running).
    */
-  private tileEventsOf(tileId: string, nowIso: string): LifeEvent[] {
+  private tileEventsOf(tileId: string, nowIso: string, withSource = false): LifeEvent[] {
     const rows = this.sql
       .all<Row>(
-        `SELECT id, tile_id, occurred_at, tz_offset, measures, ended_at, created_at,
+        `SELECT id, tile_id, occurred_at, tz_offset, measures, ended_at, created_at,${withSource ? ' source,' : ''}
                 CASE WHEN occurred_at > ? OR ended_at IS NULL THEN note END AS note
          FROM event WHERE tile_id = ? AND deleted_at IS NULL`,
         [nowIso, tileId],
@@ -588,6 +600,95 @@ export class Store {
     return this.listTiles().map((tr) =>
       summaryOf(buildView(tr, fields.get(tr.id) ?? [], this.tileEventsOf(tr.id, nowIso), now, tz)),
     );
+  }
+
+  /**
+   * What a tile's screen shows, computed here so that the page never holds the tile's entries
+   * (ADR 0002): the view without its entries (`view`), the same with the origins in `hide`
+   * switched off (`stats`) and its day totals (`days`), and the origins with how many entries each.
+   */
+  tileDetail(tileId: string, now: number, hide: readonly string[] = []): TileDetail | null {
+    const tile = this.getTile(tileId);
+    if (!tile) return null;
+    const fields = this.listFields(tileId);
+    const tz = localOffset(new Date(now));
+    const all = this.tileEventsOf(tileId, new Date(now).toISOString(), true);
+    const origins = new Map<string, { group: string; source: string | null; n: number }>();
+    for (const e of all) {
+      const group = originGroup(e.source);
+      const o = origins.get(group);
+      if (o) o.n++;
+      else origins.set(group, { group, source: e.source ?? null, n: 1 });
+    }
+    const view = buildView(tile, fields, all, now, tz);
+    const shown = hide.length
+      ? buildView(tile, fields, all, now, tz, (e) => !hide.includes(originGroup(e.source)))
+      : view;
+    return {
+      view: summaryOf(view),
+      stats: summaryOf(shown),
+      days: dayTotals(shown.events),
+      origins: [...origins.values()],
+    };
+  }
+
+  /**
+   * A tile's past entries (no planned ones, no period still running), newest first, `limit` at
+   * most: the journal reads them a page at a time.
+   */
+  pastEvents(tileId: string, now: number, limit: number): LifeEvent[] {
+    const nowIso = new Date(now).toISOString();
+    const tile = this.getTile(tileId);
+    const spans = !!tile && isSpan(tile);
+    const rows = this.sql.all<Row>(
+      `SELECT * FROM event WHERE tile_id = ? AND deleted_at IS NULL AND occurred_at <= ?
+       ${spans ? 'AND ended_at IS NOT NULL AND ended_at <= ?' : ''}
+       -- An entry folded into another one (see folding) is not a row of the journal: leave it
+       -- out before the limit, or a page would come out short.
+       AND NOT EXISTS (SELECT 1 FROM event r WHERE r.id = event.same_as AND r.deleted_at IS NULL
+                       AND r.same_as IS NULL AND r.tile_id = event.tile_id)
+       ORDER BY occurred_at DESC LIMIT ?`,
+      spans ? [tileId, nowIso, nowIso, Math.floor(limit)] : [tileId, nowIso, Math.floor(limit)],
+    );
+    return this.fold(rows.map(toEvent));
+  }
+
+  /** A tile's entries counted on a local day (`evDay`), past and planned, with the origins in `hide` left out. */
+  dayEvents(tileId: string, day: string, hide: readonly string[] = []): LifeEvent[] {
+    // The day of an entry depends on its time zone and, for a period, on its end: read a margin
+    // around the day, then keep the entries that fall on it.
+    const from = new Date(Date.parse(day + 'T00:00:00Z') - 2 * 86_400_000).toISOString();
+    const to = new Date(Date.parse(day + 'T00:00:00Z') + 3 * 86_400_000).toISOString();
+    const rows = this.sql.all<Row>(
+      `SELECT * FROM event WHERE tile_id = ? AND deleted_at IS NULL
+       AND ((occurred_at >= ? AND occurred_at < ?) OR (ended_at >= ? AND ended_at < ?))
+       ORDER BY occurred_at`,
+      [tileId, from, to, from, to],
+    );
+    return this.fold(rows.map(toEvent)).filter((e) => evDay(e) === day && !hide.includes(originGroup(e.source)));
+  }
+
+  /**
+   * The view of a tile being edited, without its entries: the saved entries of `tileId` read
+   * with the draft settings (the form previews its display choices).
+   */
+  previewView(draft: Tile, fields: TileField[], tileId: string | null, now: number): TileView {
+    const events = tileId ? this.tileEventsOf(tileId, new Date(now).toISOString()) : [];
+    return summaryOf(buildView(draft, fields, events, now, localOffset(new Date(now))));
+  }
+
+  /** What each source brought to a tile: entries and the last arrival, by connector id. */
+  broughtIn(tileId: string): Record<string, { n: number; last: string }> {
+    const out: Record<string, { n: number; last: string }> = {};
+    for (const kind of Object.keys(MANIFESTS)) {
+      const [r] = this.sql.all<{ n: number; last: string | null }>(
+        `SELECT COUNT(*) AS n, MAX(created_at) AS last FROM event
+         WHERE tile_id = ? AND deleted_at IS NULL AND (source_kind = ? OR source_also LIKE ?)`,
+        [tileId, kind, `%"${kind}"%`],
+      );
+      if (r?.n) out[kind] = { n: r.n, last: r.last ?? '' };
+    }
+    return out;
   }
 
   /**

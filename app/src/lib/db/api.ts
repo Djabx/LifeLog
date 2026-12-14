@@ -3,7 +3,7 @@ import { Attachments, type Attachment } from './attachments';
 import { MemoryBlobs, type BlobStore } from './blobs';
 import { Store, readJsonExport, readSqliteExport } from './store';
 import { toCsv } from '../io/csv';
-import type { ChangeSet, EventInput, FieldInput, TileInput } from '../types';
+import type { ChangeSet, EventInput, FieldInput, Tile, TileField, TileInput } from '../types';
 import type { TraceItem } from '../io/trace-import';
 import type { DemoTile } from '../demo';
 import type { MergeSource, MergeUndo } from '../domain/merge';
@@ -73,6 +73,12 @@ export function createApi(
     listEvents: (tileId: string, limit?: number) => store.listEvents(tileId, { limit }),
     listAllEvents: () => store.listAllEvents(),
     summaries: (now: number) => store.summaries(now),
+    tileDetail: (id: string, now: number, hide?: string[]) => store.tileDetail(id, now, hide),
+    pastEvents: (id: string, now: number, limit: number) => store.pastEvents(id, now, limit),
+    dayEvents: (id: string, day: string, hide?: string[]) => store.dayEvents(id, day, hide),
+    previewView: (draft: Tile, fields: TileField[], id: string | null, now: number) =>
+      store.previewView(draft, fields, id, now),
+    broughtIn: (id: string) => store.broughtIn(id),
     originSamples: () => store.originSamples(),
     importSummary: () => store.importSummary(),
     sourceLooks: () => store.sourceLooks(),

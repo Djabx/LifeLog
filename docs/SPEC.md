@@ -427,6 +427,7 @@ app/
 ```
 
 - The database runs in a **Web Worker** (OPFS requires it for synchronous access, and the UI doesn't block).
+- The page never holds the entries: the worker computes the home summaries, a tile's screen (its view without entries, totals per day for the charts and the calendar, the journal a page at a time) and pushes the sync in pages, so the page's memory does not grow with the data ([ADR 0002](adr/0002-memory-bounded-sync-and-tile-screens.md)).
 - A **Service Worker** caches the app for offline use.
 - Persistence is requested via `navigator.storage.persist()` to avoid eviction by the browser.
 
