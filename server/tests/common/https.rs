@@ -57,10 +57,7 @@ impl Server {
         let der = cert.cert.der().clone();
         let key =
             rustls::pki_types::PrivateKeyDer::try_from(cert.signing_key.serialize_der()).unwrap();
-        // The ring provider is deprecated for lacking post-quantum algorithms, which a test
-        // certificate does not need.
-        #[allow(deprecated)]
-        let provider = rustls::crypto::ring::default_provider();
+        let provider = rustls::crypto::aws_lc_rs::default_provider();
         let config = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
             .with_safe_default_protocol_versions()
             .unwrap()

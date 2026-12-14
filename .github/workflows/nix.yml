@@ -1,6 +1,6 @@
-# Vérifie le packaging Nix (flake, hash pnpm, vendoring Cargo).
-# Les tests et le build de l'app et du serveur tournent déjà dans ci.yml :
-# ce job ne se lance que si un fichier qui influence le packaging change.
+# Checks the Nix packaging (flake, pnpm hash, Cargo vendoring).
+# The app and server tests and builds already run in ci.yml:
+# this job only starts when a file that affects the packaging changes.
 name: Nix
 
 on:
@@ -37,14 +37,14 @@ on:
       - .github/workflows/nix.yml
   workflow_dispatch:
 
-# Une nouvelle poussée sur la même branche (main ou une PR) annule le build en cours.
+# A new push on the same branch (main or a PR) cancels the running build.
 concurrency:
   group: nix-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
-  actions: write # purge des anciens caches
+  actions: write # purges old caches
 
 jobs:
   check:
@@ -57,8 +57,8 @@ jobs:
           extra_nix_config: |
             keep-outputs = true
             keep-env-derivations = true
-      # Garde le store Nix entre deux exécutions (dépendances pnpm, crates
-      # vendorisées, toolchain…) : seul ce qui a changé est reconstruit.
+      # Keeps the Nix store between runs (pnpm dependencies, vendored crates,
+      # toolchain…): only what changed is rebuilt.
       - uses: nix-community/cache-nix-action@v7
         with:
           primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', 'app/pnpm-lock.yaml', 'server/Cargo.lock') }}
