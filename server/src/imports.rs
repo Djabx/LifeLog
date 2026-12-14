@@ -5,6 +5,7 @@
 
 use crate::error::AppError;
 use crate::AppState;
+use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -86,6 +87,28 @@ impl<J: ImportJob> Jobs<J> {
     pub fn status(&self, user: &str, id: &str) -> Result<J::Progress, AppError> {
         Ok(lock(&*self.find(user, id)?).progress())
     }
+}
+
+/// The jobs of every file import, one [`Jobs`] per job type: a connector asks for its own with
+/// [`Registry::of`], so the core state names none of them.
+#[derive(Default)]
+pub struct Registry(Mutex<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>);
+
+impl Registry {
+    /// The jobs of type `J`, made empty the first time they are asked for.
+    pub fn of<J: ImportJob + Send + 'static>(&self) -> Arc<Jobs<J>> {
+        let any = lock(&self.0)
+            .entry(TypeId::of::<J>())
+            .or_insert_with(|| Arc::new(Jobs::<J>::default()))
+            .clone();
+        any.downcast::<Jobs<J>>().expect("jobs of their own type")
+    }
+}
+
+/// The routes of every connector's file import, found by `build.rs`: those of `<id>` under
+/// `/import/<id>`.
+pub fn routes() -> axum::Router<AppState> {
+    include!(concat!(env!("OUT_DIR"), "/connector_imports.rs"))
 }
 
 /// Where uploaded exports wait: next to the attached files, emptied at startup.
@@ -170,5 +193,21 @@ mod tests {
         for p in [p2, p3] {
             let _ = std::fs::remove_file(p);
         }
+    }
+
+    #[test]
+    fn the_registry_keeps_one_jobs_per_type() {
+        let reg = Registry::default();
+        reg.of::<Fake>().insert(
+            "j",
+            Fake {
+                user: "u".into(),
+                path: PathBuf::from("/nowhere"),
+                state: "analyzed".into(),
+            },
+        );
+        // Asked again, the same jobs come back.
+        assert_eq!(reg.of::<Fake>().status("u", "j").unwrap(), "analyzed");
+        assert!(reg.of::<Fake>().status("v", "j").is_err());
     }
 }

@@ -3,7 +3,8 @@
 //! - `manifest.json`: embedded (`connector_manifests.rs`);
 //! - `server/mod.rs`: becomes the module `crate::<id>` (`connector_modules.rs`); when it has
 //!   `impl Reader for <Type>`, that type is a connector with generic accounts
-//!   (`connector_readers.rs`, see `src/accounts.rs`).
+//!   (`connector_readers.rs`, see `src/accounts.rs`); when it has `pub fn import_routes()`, they
+//!   are mounted under `/api/v1/import/<id>` (`connector_imports.rs`, see `src/imports.rs`).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -20,7 +21,8 @@ fn main() {
         .collect();
     ids.sort();
 
-    let (mut manifests, mut modules, mut readers) = (String::new(), String::new(), String::new());
+    let (mut manifests, mut modules, mut readers, mut imports) =
+        (String::new(), String::new(), String::new(), String::new());
     for id in &ids {
         let dir = root.canonicalize().expect("connectors path").join(id);
         println!("cargo:rerun-if-changed={}", dir.display());
@@ -47,6 +49,13 @@ fn main() {
                     .collect();
                 writeln!(readers, "    {id:?} => crate::{id}::{ty},").unwrap();
             }
+            if code.contains("pub fn import_routes()") {
+                writeln!(
+                    imports,
+                    "        .nest(\"/import/{id}\", crate::{id}::import_routes())"
+                )
+                .unwrap();
+            }
         }
     }
     let out = env::var("OUT_DIR").expect("OUT_DIR");
@@ -54,6 +63,10 @@ fn main() {
     let write = |name: &str, body: String| fs::write(out.join(name), body).expect("generated file");
     write("connector_manifests.rs", format!("&[\n{manifests}]"));
     write("connector_modules.rs", modules);
+    write(
+        "connector_imports.rs",
+        format!("axum::Router::new()\n{imports}"),
+    );
     write(
         "connector_readers.rs",
         format!("readers! {{\n{readers}}}\n"),

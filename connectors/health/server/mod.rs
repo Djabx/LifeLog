@@ -8,6 +8,15 @@ pub mod catalog;
 pub mod collect;
 pub mod job;
 pub mod routes;
+
+/// The file import's routes, mounted by the core under `/api/v1/import/health` (see `build.rs`).
+pub fn import_routes() -> axum::Router<crate::AppState> {
+    use axum::routing::{get, post};
+    axum::Router::new()
+        .route("/", post(routes::upload))
+        .route("/{id}", get(routes::status))
+        .route("/{id}/run", post(routes::start))
+}
 pub mod xml;
 
 pub use job::Job;
