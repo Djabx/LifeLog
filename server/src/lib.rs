@@ -56,9 +56,8 @@ pub struct Inner {
     pub hooks_http: reqwest::Client,
     /// Live connectors' readings in progress and failing accounts.
     pub engine: connector::Engine,
-    /// Strava exports being imported (or waiting to be), by id.
-    pub strava_jobs: imports::Jobs<strava::Job>,
-    pub health_jobs: imports::Jobs<health::Job>,
+    /// File imports being run (or waiting to be), by job type then id.
+    pub imports: imports::Registry,
 }
 
 impl std::ops::Deref for AppState {
@@ -96,8 +95,7 @@ impl AppState {
             http,
             hooks_http: outhooks::send::client(),
             engine: Default::default(),
-            strava_jobs: Default::default(),
-            health_jobs: Default::default(),
+            imports: Default::default(),
             config,
         }));
         imports::cleanup(&state);
@@ -138,12 +136,7 @@ pub fn router(state: AppState) -> Router {
         .route("/blobs", get(blobs::usage))
         .route("/blobs/{sha}", get(blobs::get).put(blobs::put))
         .route("/import", post(api::import))
-        .route("/import/strava", post(strava::routes::upload))
-        .route("/import/strava/{id}", get(strava::routes::status))
-        .route("/import/strava/{id}/run", post(strava::routes::start))
-        .route("/import/health", post(health::routes::upload))
-        .route("/import/health/{id}", get(health::routes::status))
-        .route("/import/health/{id}/run", post(health::routes::start))
+        .merge(imports::routes())
         .route("/export", get(api::export_data))
         .route("/tiles/{id}/events", post(api::add_event))
         .route("/tokens", get(api::list_tokens).post(api::create_token))

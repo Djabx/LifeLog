@@ -13,6 +13,15 @@
 
 pub mod routes;
 
+/// The file import's routes, mounted by the core under `/api/v1/import/strava` (see `build.rs`).
+pub fn import_routes() -> axum::Router<crate::AppState> {
+    use axum::routing::{get, post};
+    axum::Router::new()
+        .route("/", post(routes::upload))
+        .route("/{id}", get(routes::status))
+        .route("/{id}/run", post(routes::start))
+}
+
 use crate::db::{now, ChangeSet, Row};
 use crate::traces::{self, Stats, Trace};
 use crate::{iso, name_uuid, AppState};

@@ -24,7 +24,7 @@ pub async fn upload(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     let uid = require_user_limited(&state, &jar, "health").await?;
     // One waiting export per person: the previous one goes.
-    state.health_jobs.drop_waiting(&uid);
+    state.imports.of::<Job>().drop_waiting(&uid);
     let dir = crate::imports::dir(&state);
     tokio::fs::create_dir_all(&dir)
         .await
@@ -75,7 +75,7 @@ pub async fn upload(
         total: scanned.total as usize,
         ..Default::default()
     };
-    state.health_jobs.insert(
+    state.imports.of::<Job>().insert(
         &id,
         Job {
             user_id: uid,
@@ -97,7 +97,7 @@ pub async fn start(
     Json(req): Json<RunRequest>,
 ) -> Result<StatusCode, AppError> {
     let uid = require_user(&state, &jar).await?;
-    let job = state.health_jobs.start(&uid, &id)?;
+    let job = state.imports.of::<Job>().start(&uid, &id)?;
     tokio::spawn(run(state, job, req));
     Ok(StatusCode::ACCEPTED)
 }
@@ -109,5 +109,5 @@ pub async fn status(
     Path(id): Path<String>,
 ) -> Result<Json<Progress>, AppError> {
     let uid = require_user(&state, &jar).await?;
-    Ok(Json(state.health_jobs.status(&uid, &id)?))
+    Ok(Json(state.imports.of::<Job>().status(&uid, &id)?))
 }
