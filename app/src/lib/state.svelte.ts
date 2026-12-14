@@ -201,9 +201,11 @@ export async function init() {
     app.storageProblem = info.problem;
     if (info.persistent) rememberHolder();
     // Each data source has its tag, on every tile it feeds (done once here, then after each import).
-    if ((await db.call('getMeta', 'sources.tagged')) !== '1') {
+    // The mark lists the sources tagged: a source added later is tagged once on the tiles that already hold its entries.
+    const tagged = SOURCE_TAGS.map((s) => s.kind).join(',');
+    if ((await db.call('getMeta', 'sources.tagged')) !== tagged) {
       await tagSources();
-      await db.write('setMeta', 'sources.tagged', '1');
+      await db.write('setMeta', 'sources.tagged', tagged);
     }
     await refresh();
     db.subscribe((remote) => void refresh(!remote));

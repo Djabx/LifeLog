@@ -27,6 +27,7 @@
       "key": "achievements",
       "name": "steam.new.achievements",
       "icon": "🏆",
+      "group": "Steam",
       "settings": { "what": "achievements" },
       "fields": []
     },
@@ -34,6 +35,7 @@
       "key": "playtime",
       "name": "steam.new.playtime",
       "icon": "⏱️",
+      "group": "Steam",
       "settings": { "what": "playtime" },
       "fields": [{ "name": "steam.new.minutes", "unit": "min" }]
     }

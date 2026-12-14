@@ -120,4 +120,10 @@ describe('event.source_kind', () => {
     expect(s.tagSources({ health: 'Santé', lichess: 'Lichess' })).toBe(1);
     expect(s.getTile(t.id)?.tags).toContain('Santé');
   });
+
+  it('tags a tile holding Steam entries', async () => {
+    const { s, t } = await withSources([JSON.stringify({ steam: 'playtime', uid: '1:2:3', game: 'Valheim' })]);
+    expect(s.tagSources({ steam: 'Steam' })).toBe(1);
+    expect(s.getTile(t.id)?.tags).toContain('Steam');
+  });
 });

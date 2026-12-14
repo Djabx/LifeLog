@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { t } from '../i18n/index.svelte';
 import { Store } from '../db/store';
 import { memorySql } from '../../test/sqlite';
 import { parseDisplay } from '../domain/display';
@@ -35,12 +36,17 @@ describe('streams of a connector', () => {
     expect(streamOf({ ...steam, streams: undefined }, {})).toBeUndefined();
   });
 
+  it('files the tiles of a source under its tag', () => {
+    expect(steam.streams?.map((x) => x.group)).toEqual(['Steam', 'Steam']);
+    expect(t(steam.origin as never)).toBe('Steam');
+  });
+
   it('make the tile, with its measures and what the tile shows', async () => {
     const { store, db } = await maker();
     const plain = await makeTile(streamByKey(steam, 'playtime')!, db);
     const tr = store.getTile(plain.id)!;
     expect(tr).toMatchObject({ name: 'Steam playtime', icon: '⏱️', manual: 0, display: null });
-    expect(plain.fields.map((f) => [f.name, f.unit])).toEqual([['Minutes', 'min']]);
+    expect(plain.fields.map((f) => [f.name, f.unit])).toEqual([['Time played', 'min']]);
 
     const stream: Stream = {
       key: 'x',

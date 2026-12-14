@@ -5,8 +5,8 @@ const text = (k: string) =>
   ({ 'health.group': 'Apple Health', 'strava.group': 'Strava', 'lichess.origin': 'Lichess' })[k] ?? k;
 
 describe('source tags', () => {
-  it('knows the three tagging sources and their default icons', () => {
-    expect(SOURCE_TAGS.map((s) => s.kind)).toEqual(['health', 'strava', 'lichess']);
+  it('knows the tagging sources and their default icons', () => {
+    expect(SOURCE_TAGS.map((s) => s.kind)).toEqual(['health', 'strava', 'lichess', 'steam']);
     expect(sourceIcon('strava')).toBe('🟧');
   });
   it('recognises a source tag whatever its case, and not a plain tag', () => {
