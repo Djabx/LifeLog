@@ -1,4 +1,5 @@
-//! Encryption of calendar links and CalDAV passwords at rest.
+//! Encryption at rest of what connectors keep secret: calendar links, CalDAV passwords, forge
+//! and Lichess tokens.
 //!
 //! The key lives in a file next to the server, not in the database: a leaked database dump
 //! or backup does not give away the links or the passwords.

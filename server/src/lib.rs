@@ -15,8 +15,10 @@ pub mod imports;
 pub mod look;
 pub mod manifest;
 pub mod merge_links;
+pub mod net;
 pub mod outhooks;
 pub mod schedule;
+pub mod secret;
 pub mod sourced;
 pub mod traces;
 
@@ -46,8 +48,8 @@ pub struct Inner {
     pub oidc_pending: auth::Ephemeral<auth::oidc::Pending>,
     pub oidc_metadata: auth::oidc::MetadataCache,
     pub rate_limit: auth::RateLimiter,
-    /// Encrypts calendar links and passwords. `None` if the key file cannot be read.
-    pub secrets: Option<calendar::secret::SecretBox>,
+    /// Encrypts the connectors' links, passwords and tokens. `None` if the key file cannot be read.
+    pub secrets: Option<secret::SecretBox>,
     /// Client for reading calendars.
     pub http: reqwest::Client,
     /// Client for the outgoing webhooks (no redirects, short timeout).
@@ -68,17 +70,17 @@ impl std::ops::Deref for AppState {
 
 impl AppState {
     pub async fn new(config: config::Config) -> anyhow::Result<Self> {
-        Self::with_http(config, calendar::fetch::client()).await
+        Self::with_http(config, net::client()).await
     }
 
     /// With another HTTP client for reading calendars (the tests point it at local servers).
     pub async fn with_http(config: config::Config, http: reqwest::Client) -> anyhow::Result<Self> {
         let db = db::Db::connect(&config.database_url).await?;
         let webauthn = auth::passkey::build(&config.public_url)?;
-        let secrets = match calendar::secret::SecretBox::load_or_create(&config.secret_key_file) {
+        let secrets = match secret::SecretBox::load_or_create(&config.secret_key_file) {
             Ok(s) => Some(s),
             Err(e) => {
-                tracing::warn!("linked calendars disabled: {e:#}");
+                tracing::warn!("connector secrets disabled (calendars, forges, Lichess): {e:#}");
                 None
             }
         };

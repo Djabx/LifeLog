@@ -4,7 +4,7 @@
 //! questions. Only the default branch of each repository is read: a branch that is rebased
 //! before it is merged would otherwise count its commits twice, under two SHAs.
 
-use crate::calendar::fetch::check_url;
+use crate::net::check_url;
 use crate::error::{coded, Coded};
 use anyhow::Result;
 use chrono::{DateTime, FixedOffset, SecondsFormat, Utc};
