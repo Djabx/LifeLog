@@ -5,6 +5,7 @@
 //! one entry whose measures are both entries' measures, and the next import does not bring it back.
 
 use crate::db::{decode, Row};
+use crate::manifest::Deduped;
 use crate::AppState;
 use anyhow::Result;
 use chrono::DateTime;
@@ -150,24 +151,45 @@ fn candidate(r: &Row) -> Option<Candidate> {
 }
 
 impl crate::db::Db {
-    /// The tiles that hold a trace entry: only they can have a duplicate.
-    async fn trace_tiles(&self, user_id: &str) -> Result<Vec<String>> {
+    /// The tiles that can hold a duplicate: entries from two connectors of one group. Each
+    /// connector's entries are found by its manifest condition (see `manifest::deduped`).
+    async fn dedupe_tiles(&self, user_id: &str, deduped: &[Deduped]) -> Result<Vec<String>> {
         use sqlx::Row as _;
-        let rows = sqlx::query(
-            "SELECT DISTINCT tile_id FROM event WHERE user_id = $1 AND deleted_at IS NULL AND source LIKE '%\"trace\":%'",
-        )
-        .bind(user_id)
-        .fetch_all(&self.pool)
-        .await?;
-        rows.iter()
-            .map(|r| Ok(r.try_get::<String, _>("tile_id")?))
-            .collect()
+        let mut found = Vec::new();
+        for d in deduped {
+            let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "SELECT DISTINCT tile_id FROM event WHERE user_id = $1 AND deleted_at IS NULL AND same_as IS NULL AND ({})",
+                d.sql
+            )))
+            .bind(user_id)
+            .fetch_all(&self.pool)
+            .await?;
+            let tiles = rows
+                .iter()
+                .map(|r| r.try_get::<String, _>("tile_id"))
+                .collect::<Result<Vec<_>, _>>()?;
+            found.push((d.clone(), tiles));
+        }
+        Ok(tiles_to_scan(&found))
     }
 
-    async fn source_events(&self, user_id: &str, tile: &str) -> Result<Vec<Row>> {
-        let rows = sqlx::query(
-            "SELECT * FROM event WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL AND same_as IS NULL AND (source LIKE '%\"health\":%' OR source LIKE '%\"trace\":%')",
-        )
+    async fn source_events(
+        &self,
+        user_id: &str,
+        tile: &str,
+        deduped: &[Deduped],
+    ) -> Result<Vec<Row>> {
+        let any = deduped
+            .iter()
+            .map(|d| format!("({})", d.sql))
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        if any.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT * FROM event WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL AND same_as IS NULL AND ({any})"
+        )))
         .bind(user_id)
         .bind(tile)
         .fetch_all(&self.pool)
@@ -192,13 +214,14 @@ pub async fn merge_duplicates(
     user_id: &str,
     tiles: Option<&[String]>,
 ) -> Result<usize> {
+    let deduped = crate::manifest::deduped();
     let tiles = match tiles {
         Some(t) => t.to_vec(),
-        None => state.db.trace_tiles(user_id).await?,
+        None => state.db.dedupe_tiles(user_id, &deduped).await?,
     };
     let mut n = 0;
     for tile in tiles {
-        let rows = state.db.source_events(user_id, &tile).await?;
+        let rows = state.db.source_events(user_id, &tile, &deduped).await?;
         let cands: Vec<Candidate> = rows.iter().filter_map(candidate).collect();
         let merges = plan(&cands);
         if merges.is_empty() {
@@ -251,9 +274,46 @@ pub async fn merge_duplicates(
     Ok(n)
 }
 
+/// The tiles where two connectors of one group have entries (`found`: each connector's tiles).
+pub fn tiles_to_scan(found: &[(Deduped, Vec<String>)]) -> Vec<String> {
+    use std::collections::BTreeMap;
+    let mut seen: BTreeMap<(&str, &str), BTreeSet<&str>> = BTreeMap::new();
+    for (d, tiles) in found {
+        for t in tiles {
+            seen.entry((t.as_str(), d.dedupe.group))
+                .or_default()
+                .insert(d.id);
+        }
+    }
+    let out: BTreeSet<String> = seen
+        .into_iter()
+        .filter(|(_, ids)| ids.len() > 1)
+        .map(|((t, _), _)| t.to_string())
+        .collect();
+    out.into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn any_group_of_the_manifests_is_scanned_a_new_connector_too() {
+        let d = |id: &'static str, group: &'static str| Deduped {
+            id,
+            dedupe: crate::manifest::Dedupe { group, rank: 0 },
+            sql: String::new(),
+        };
+        let tiles = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let found = vec![
+            (d("health", "outing"), tiles(&["a", "b", "c"])),
+            (d("garmin", "outing"), tiles(&["b"])),
+            (d("strava", "outing"), tiles(&["c", "d"])),
+            (d("scale", "weight"), tiles(&["a", "e"])),
+        ];
+        assert_eq!(tiles_to_scan(&found), ["b", "c"]);
+        assert!(tiles_to_scan(&[]).is_empty());
+    }
 
     fn c(id: &str, at: &str, source: Value) -> Candidate {
         Candidate {

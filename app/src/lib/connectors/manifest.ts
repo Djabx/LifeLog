@@ -170,7 +170,8 @@ export interface Manifest {
   schedule?: { interval_min: number; overlap: string | null };
   /** The namespace (`lifelog-lichess`…) + the parts, joined with newlines, hashed: the id of an entry (see `nameUuid`). */
   ids: { namespace: string; parts: string[]; uid_prefix?: string; epoch: boolean };
-  source: { key: string; match: Match };
+  /** `per`: the fields of `event.source` that tell this connector's sources apart (an account, a calendar), the first present counts. */
+  source: { key: string; match: Match; per?: string[] };
   /** i18n key of the line saying how the last reading went, filled with the figures the reader returned. */
   stats?: string;
   /** Shown as a source button in a tile's form when the tile holds entries from it. */
@@ -262,6 +263,20 @@ export function sourceKindSql(column = 'source'): string {
       return `WHEN ${all.join(' AND ') || '1'} THEN ${lit(m.id)}`;
     });
   return `CASE WHEN json_valid(${column}) THEN CASE ${cases.join(' ')} END END`;
+}
+
+/**
+ * The SQL (SQLite) of an entry's origin group: the connector id (`source_kind`), and for a
+ * connector with several sources (`source.per`) the one it comes from. Same as `originGroup`.
+ */
+export function originGroupSql(): string {
+  const per = Object.values(MANIFESTS)
+    .filter((m) => m.source.per?.length)
+    .map(
+      (m) =>
+        `WHEN '${m.id}' THEN COALESCE(${m.source.per!.map((k) => `json_extract(source, '$.${k}')`).join(', ')}, '')`,
+    );
+  return `CASE WHEN source_kind IS NULL THEN '' ELSE source_kind || ':' || ${per.length ? `CASE source_kind ${per.join(' ')} ELSE '' END` : "''"} END`;
 }
 
 /** What a form starts with: empty text, checkboxes at their default, the first (or default) button of a choice and what it sets. */
