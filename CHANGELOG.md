@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.37.0](https://github.com/Djabx/LifeLog/compare/v0.36.1...v0.37.0) (2026-12-14)
+
+
+### Features
+
+* **steam:** date playtime at the reading so each day gets its own minutes ([5b522dd](https://github.com/Djabx/LifeLog/commit/5b522dd3d8adeb191cde0a21c7999f163c3b8490))
+
+
+### Bug Fixes
+
+* **app:** name the Steam playtime measure "Time played" and tag Steam tiles ([93b2146](https://github.com/Djabx/LifeLog/commit/93b2146574891cd1a81c7a7ab58d7d3264f186c5))
+* **steam:** tell a passing 403 from a refused key ([4cfcf15](https://github.com/Djabx/LifeLog/commit/4cfcf1583cb70fc863abac4d819a3d7cec57d1e0))
+
 ## [0.36.1](https://github.com/Djabx/LifeLog/compare/v0.36.0...v0.36.1) (2026-12-13)
 
 
