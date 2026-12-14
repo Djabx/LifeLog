@@ -30,3 +30,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0008](0008-store-and-screens-in-parts.md) | The local store and the largest screens in parts | implemented |
 | [0009](0009-migrations-from-file-names.md) | Migrations found from their file names, run whole, with a checksum | implemented |
 | [0010](0010-english-outside-the-ui-and-a-pinned-rust.md) | English outside the UI, coded app errors, a pinned Rust | implemented |
+| [0011](0011-steam-errors-name-their-cause.md) | Steam errors name their cause and one bad game never fails the account | implemented |
