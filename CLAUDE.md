@@ -15,4 +15,4 @@ Use them: they run on cheaper models.
 - Before changing code you do not know yet, run `explorer` to find where it lives (read-only, Haiku) instead of searching yourself.
 - For any visible UI change that needs captures, run `screenshots` (Haiku) to build the app and take them.
 - Before opening a PR, run `reviewer` (Sonnet, read-only) on the branch and fix what it reports.
-- Regular audits: `ux-auditor`, `security-auditor` and `architect` advise and record findings in `audit/*.md` (see `docs/AUDITS.md`); never fix without Alex's agreement, and when a PR resolves a finding, update its row in `audit/` in the same PR.
+- Regular audits: `ux-auditor`, `security-auditor`, `architect` and `process-auditor` (rules and agent definitions) advise and record findings in `audit/*.md` (see `docs/AUDITS.md`); never fix without Alex's agreement, and when a PR resolves a finding, update its row in `audit/` in the same PR.

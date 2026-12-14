@@ -1,12 +1,13 @@
 # Regular audits
 
-Three sub-agents (`.claude/agents/`) audit the project and advise. They never change code: their findings are recommendations, and nothing is fixed without the maintainer's agreement.
+Four sub-agents (`.claude/agents/`) audit the project and advise. They never change code: their findings are recommendations, and nothing is fixed without the maintainer's agreement.
 
 | Agent | Area | Living file |
 | --- | --- | --- |
 | `ux-auditor` | Usability, accessibility, consistency and mobile/PWA behaviour of the UI | `audit/ux.md` |
 | `security-auditor` | Authentication, authorization, input handling, secrets, privacy, supply chain, deployment | `audit/security.md` |
 | `architect` | Model, structure, evolvability, performance constraints, tests, documentation, technical debt | `audit/architecture.md` |
+| `process-auditor` | How we work: `CLAUDE.md` rules, the agent definitions themselves, ADR and PR practice, audit follow-up | `audit/process.md` |
 
 ## The `audit/` files
 
@@ -23,4 +24,4 @@ Ask Claude to run the agent (for example "run the `architect` agent on main"), o
 
 ## Schedule (proposed)
 
-Weekly, one audit per agent, on different days: UX on Monday, security on Wednesday, architecture on Friday. The maintainer is written to only when a run finds a new P1 or an important recommendation; otherwise the run stays silent and opens its PR.
+Weekly, one audit per agent, on different days: UX on Monday, security on Wednesday, architecture on Friday, process on the first Monday of each month. The maintainer is written to only when a run finds a new P1 or an important recommendation; otherwise the run stays silent and opens its PR.
