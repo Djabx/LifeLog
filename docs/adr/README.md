@@ -1,0 +1,22 @@
+# Architecture decision records (ADR)
+
+Every issue, evolution or significant decision is traced by an ADR: a short file that says what we do, why, and how. Write it **before** the code, in the PR that starts the work (or in a PR of its own for a large topic), and keep it up to date until the work is done.
+
+## When to write one
+
+- A new feature, a change of behaviour, a new connector or dependency.
+- A fix that needs a design choice (not for a one-line typo or obvious bug).
+- A finding of `audit/*.md` that is accepted: the ADR links it, and the audit row links the ADR.
+
+## Rules
+
+- File name: `NNNN-short-title.md`, numbered in order (copy `0000-template.md`), in English.
+- Status: `proposed` → `accepted` (Alex agrees) → `implemented` (link the PRs) → optionally `superseded by NNNN` or `rejected`. Update the status in the PR that changes it.
+- An accepted ADR is not rewritten afterwards: if the decision changes, add a new ADR that supersedes it. Progress notes and the implementation checklist may be edited.
+- Add the ADR to the index below in the same PR.
+- Keep the documentation (`README.md`, `docs/SPEC.md`, `docs/MODEL.md`, `docs/CONNECTORS.md`) in line with what is implemented, as usual.
+
+## Index
+
+| ADR | Title | Status |
+| --- | --- | --- |
