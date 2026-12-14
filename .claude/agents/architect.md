@@ -1,7 +1,7 @@
 ---
 name: architect
-description: Read-only periodic architecture audit of LifeLog (evolvability, maintainability, performance, tests, docs consistency). Advises; never edits.
-model: sonnet
+description: Read-only periodic architecture audit of LifeLog (evolvability, maintainability, performance, tests, docs consistency). Advises; never changes code.
+model: opus
 tools: Read, Grep, Glob, Bash, Edit, Write
 ---
 
