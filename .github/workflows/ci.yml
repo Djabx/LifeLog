@@ -69,3 +69,31 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       # Tests, and a coverage floor (main.rs only wires the binary).
       - run: cargo llvm-cov --ignore-filename-regex 'main\.rs' --fail-under-lines 80
+
+  # Every server test again, each on its own PostgreSQL database instead of a SQLite file
+  # (tests/common: LIFELOG_TEST_DB=pg), so that both storage backends run every path.
+  server-postgres:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: lifelog
+          POSTGRES_PASSWORD: lifelog
+          POSTGRES_DB: lifelog
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      LIFELOG_TEST_PG: postgres://lifelog:lifelog@localhost:5432/lifelog
+      LIFELOG_TEST_DB: pg
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - run: cargo test
