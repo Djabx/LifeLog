@@ -501,13 +501,19 @@ export class Store {
    * primary one. The primary wins; a secondary only fills what it lacks, oldest secondary first. Only direct, flat links
    * count: if two devices link in opposite ways (a cycle or a chain), every entry of it stays visible.
    */
-  private folding(): { hidden: Set<string>; extra: Map<string, Record<string, number>[]> } {
+  private folding(ids?: string[]): { hidden: Set<string>; extra: Map<string, Record<string, number>[]> } {
     const hidden = new Set<string>();
     const extra = new Map<string, Record<string, number>[]>();
+    // Only the links that touch the entries in hand, when they are known: the cost follows them,
+    // not every linked entry of the database.
+    const only = ids
+      ? 'AND (s.id IN (SELECT value FROM json_each(?1)) OR s.same_as IN (SELECT value FROM json_each(?1)))'
+      : '';
     const rows = this.sql.all<Row>(
       `SELECT s.id, s.same_as AS root, s.measures FROM event s
        JOIN event r ON r.id = s.same_as AND r.deleted_at IS NULL AND r.same_as IS NULL AND r.tile_id = s.tile_id
-       WHERE s.same_as IS NOT NULL AND s.deleted_at IS NULL ORDER BY s.occurred_at`,
+       WHERE s.same_as IS NOT NULL AND s.deleted_at IS NULL ${only} ORDER BY s.occurred_at`,
+      ids ? [JSON.stringify(ids)] : [],
     );
     for (const r of rows) {
       hidden.add(String(r.id));
@@ -518,8 +524,10 @@ export class Store {
     return { hidden, extra };
   }
 
-  private fold(events: LifeEvent[]): LifeEvent[] {
-    const { hidden, extra } = this.folding();
+  /** Folds the entries in hand; `all` when they are every entry (no need to name them). */
+  private fold(events: LifeEvent[], all = false): LifeEvent[] {
+    if (!events.length) return events;
+    const { hidden, extra } = this.folding(all ? undefined : events.map((e) => e.id));
     if (!hidden.size) return events;
     const out: LifeEvent[] = [];
     for (const e of events) {
@@ -544,6 +552,7 @@ export class Store {
         .all<Row>(`SELECT ${LIST_COLUMNS} FROM event WHERE deleted_at IS NULL ORDER BY occurred_at`)
         .map(toEvent)
         .filter((e) => !keep || keep.has(e.tile_id)),
+      true,
     );
   }
 
@@ -1084,6 +1093,40 @@ export class Store {
       [hlc],
     );
     return out;
+  }
+
+  /**
+   * The local changes after `hlc`, oldest first, about `limit` rows at a time: every row of
+   * the page's last timestamp comes with it, so `upTo` can be saved and the next page starts
+   * right after it. The sync pushes page by page and never holds every change at once.
+   */
+  changesPage(hlc: string, limit: number): { changes: ChangeSet; upTo: string; more: boolean } {
+    const tables = [...SYNC_TABLES, 'purge', 'attachment', 'source_look'] as const;
+    const stamps: string[] = [];
+    for (const t of tables)
+      for (const r of this.sql.all<{ u: string }>(
+        `SELECT updated_at AS u FROM ${t} WHERE updated_at > ? ORDER BY updated_at LIMIT ?`,
+        [hlc, limit + 1],
+      ))
+        stamps.push(r.u);
+    stamps.sort();
+    const more = stamps.length > limit;
+    const upTo = stamps[Math.min(limit, stamps.length) - 1] ?? hlc;
+    const cols: Record<(typeof tables)[number], string> = {
+      tile: COLUMNS.tile.join(', '),
+      tile_field: COLUMNS.tile_field.join(', '),
+      event: COLUMNS.event.join(', '),
+      purge: '*',
+      attachment: ATTACHMENT_COLUMNS.join(', '),
+      source_look: SOURCE_LOOK_COLUMNS.join(', '),
+    };
+    const changes = {} as ChangeSet;
+    for (const t of tables)
+      changes[t] = this.sql.all<Row>(
+        `SELECT ${cols[t]} FROM ${t} WHERE updated_at > ? AND updated_at <= ? ORDER BY updated_at`,
+        [hlc, upTo],
+      );
+    return { changes, upTo, more };
   }
 
   private dataSince(hlc: string): ChangeSet {

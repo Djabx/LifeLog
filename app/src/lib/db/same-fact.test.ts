@@ -110,6 +110,24 @@ describe('entries that are the same fact', () => {
   });
 });
 
+describe('same fact, read in parts', () => {
+  it('folds an entry whose linked one is on another page, reading only the links in hand', async () => {
+    const { s, t, km, kcal } = await setup();
+    const a = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:00:00Z', measures: { [km.id]: 10 } });
+    const b = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:02:00Z', measures: { [kcal.id]: 600 } });
+    const other = s.saveTile({ ...s.getTile(t.id)!, id: undefined, name: 'Other' } as never, []);
+    const c = s.saveEvent({ tile_id: other.id, occurred_at: '2026-01-02T08:00:00Z' });
+    const d = s.saveEvent({ tile_id: other.id, occurred_at: '2026-01-02T08:01:00Z' });
+    s.linkEvents(a.id, b.id);
+    s.linkEvents(c.id, d.id);
+    const first = s.listEventsPage(0, 1);
+    expect(first.events.map((e) => e.id)).toEqual([a.id]);
+    expect(first.events[0].measures).toEqual({ [km.id]: 10, [kcal.id]: 600 });
+    expect(s.listEventsPage(first.next!, 1).events).toEqual([]);
+    expect(s.listEvents(other.id).map((e) => e.id)).toEqual([c.id]);
+  });
+});
+
 describe('same fact, edge cases', () => {
   it('keeps every entry visible when two devices linked in opposite ways', async () => {
     const { s, t } = await setup();

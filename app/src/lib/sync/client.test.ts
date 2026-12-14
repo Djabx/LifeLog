@@ -246,6 +246,23 @@ describe('syncNow', () => {
     ).toEqual([2000, 101]);
   });
 
+  it('resumes a push cut short after the last page sent', async () => {
+    const m = await signedIn();
+    const api = await rawApi();
+    const t = api.saveTile({ ...tile }, []);
+    for (let i = 0; i < 2100; i++) api.saveEvent({ tile_id: t.id });
+    let posts = 0;
+    server.handlers.push(({ method, url }) =>
+      method === 'POST' && url.pathname === '/api/v1/changes' && ++posts === 2
+        ? new Response('{}', { status: 503 })
+        : undefined,
+    );
+    await m.syncNow();
+    expect(server.pushes).toHaveLength(1);
+    await m.syncNow();
+    expect(server.pushes.map((c) => c.event.length + c.tile.length)).toEqual([2000, 101]);
+  });
+
   it('pulls remote changes page by page and tells the screens', async () => {
     const m = await signedIn();
     server.seed(await remoteRows(1200));

@@ -156,6 +156,7 @@ export function createApi(
 
     // Synchronization
     changesSince: (hlc: string) => store.changesSince(hlc),
+    changesPage: (hlc: string, limit: number) => store.changesPage(hlc, limit),
     maxHlc: () => store.maxHlc(),
     merge: (changes: ChangeSet, fill?: string[]) => erasing(() => store.merge(changes, { fill })),
     /** Columns added locally that the next sync fills from the server first (ADR 0001). */
