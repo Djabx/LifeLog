@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.1](https://github.com/Djabx/LifeLog/compare/v0.37.0...v0.37.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **steam:** name the HTTP code in the steam.http error ([478dec4](https://github.com/Djabx/LifeLog/commit/478dec4093b4c53cf928d8cab71aaff9a00b4a1d))
+
 ## [0.37.0](https://github.com/Djabx/LifeLog/compare/v0.36.1...v0.37.0) (2026-12-14)
 
 
