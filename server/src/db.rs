@@ -321,64 +321,27 @@ pub struct Db {
     pub backend: Backend,
 }
 
-const PG_MIGRATIONS: &[&str] = &[
-    include_str!("../migrations/postgres/0001_init.sql"),
-    include_str!("../migrations/postgres/0002_achievements.sql"),
-    include_str!("../migrations/postgres/0003_purge.sql"),
-    include_str!("../migrations/postgres/0004_tile.sql"),
-    include_str!("../migrations/postgres/0005_show_next.sql"),
-    include_str!("../migrations/postgres/0006_span.sql"),
-    include_str!("../migrations/postgres/0007_display.sql"),
-    include_str!("../migrations/postgres/0008_calendar.sql"),
-    include_str!("../migrations/postgres/0009_outhooks.sql"),
-    include_str!("../migrations/postgres/0010_forges.sql"),
-    include_str!("../migrations/postgres/0011_manual.sql"),
-    include_str!("../migrations/postgres/0012_caldav_accounts.sql"),
-    include_str!("../migrations/postgres/0013_source_names.sql"),
-    include_str!("../migrations/postgres/0014_source_epoch.sql"),
-    include_str!("../migrations/postgres/0015_group.sql"),
-    include_str!("../migrations/postgres/0016_pinned.sql"),
-    include_str!("../migrations/postgres/0017_attachment.sql"),
-    include_str!("../migrations/postgres/0018_hide_log.sql"),
-    include_str!("../migrations/postgres/0019_lichess.sql"),
-    include_str!("../migrations/postgres/0020_tags.sql"),
-    include_str!("../migrations/postgres/0021_source_look.sql"),
-    include_str!("../migrations/postgres/0022_calendar_settings.sql"),
-    include_str!("../migrations/postgres/0023_connector_accounts.sql"),
-    include_str!("../migrations/postgres/0024_connector_link_orphans.sql"),
-    include_str!("../migrations/postgres/0025_source_schedule.sql"),
-    include_str!("../migrations/postgres/0026_event_same_as.sql"),
-    include_str!("../migrations/postgres/0027_purge_lifted.sql"),
-];
-const SQLITE_MIGRATIONS: &[&str] = &[
-    include_str!("../migrations/sqlite/0001_init.sql"),
-    include_str!("../migrations/sqlite/0002_achievements.sql"),
-    include_str!("../migrations/sqlite/0003_purge.sql"),
-    include_str!("../migrations/sqlite/0004_tile.sql"),
-    include_str!("../migrations/sqlite/0005_show_next.sql"),
-    include_str!("../migrations/sqlite/0006_span.sql"),
-    include_str!("../migrations/sqlite/0007_display.sql"),
-    include_str!("../migrations/sqlite/0008_calendar.sql"),
-    include_str!("../migrations/sqlite/0009_outhooks.sql"),
-    include_str!("../migrations/sqlite/0010_forges.sql"),
-    include_str!("../migrations/sqlite/0011_manual.sql"),
-    include_str!("../migrations/sqlite/0012_caldav_accounts.sql"),
-    include_str!("../migrations/sqlite/0013_source_names.sql"),
-    include_str!("../migrations/sqlite/0014_source_epoch.sql"),
-    include_str!("../migrations/sqlite/0015_group.sql"),
-    include_str!("../migrations/sqlite/0016_pinned.sql"),
-    include_str!("../migrations/sqlite/0017_attachment.sql"),
-    include_str!("../migrations/sqlite/0018_hide_log.sql"),
-    include_str!("../migrations/sqlite/0019_lichess.sql"),
-    include_str!("../migrations/sqlite/0020_tags.sql"),
-    include_str!("../migrations/sqlite/0021_source_look.sql"),
-    include_str!("../migrations/sqlite/0022_calendar_settings.sql"),
-    include_str!("../migrations/sqlite/0023_connector_accounts.sql"),
-    include_str!("../migrations/sqlite/0024_connector_link_orphans.sql"),
-    include_str!("../migrations/sqlite/0025_source_schedule.sql"),
-    include_str!("../migrations/sqlite/0026_event_same_as.sql"),
-    include_str!("../migrations/sqlite/0027_purge_lifted.sql"),
-];
+/// A SQL migration: `migrations/<dialect>/NNNN_name.sql`, listed by `build.rs`.
+#[derive(Debug, Clone, Copy)]
+pub struct Migration {
+    /// The file's number.
+    pub version: i64,
+    pub name: &'static str,
+    pub sql: &'static str,
+}
+
+impl Migration {
+    /// SHA-256 of the file, in hex: kept when it is applied, to notice a file edited afterwards.
+    pub fn checksum(&self) -> String {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(self.sql.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+}
+
+include!(concat!(env!("OUT_DIR"), "/migrations.rs"));
 
 impl Db {
     pub async fn connect(url: &str) -> Result<Self> {
@@ -423,47 +386,89 @@ impl Db {
         }
         let result = self.migrate_on(&mut conn).await;
         if self.backend == Backend::Postgres {
-            sqlx::query("SELECT pg_advisory_unlock(7419221)")
+            let unlocked = sqlx::query("SELECT pg_advisory_unlock(7419221)")
                 .execute(&mut *conn)
-                .await?;
+                .await;
+            // A failed migration's own error says more than a failed unlock.
+            result?;
+            unlocked?;
+            return Ok(());
         }
         result
     }
 
     async fn migrate_on(&self, conn: &mut sqlx::AnyConnection) -> Result<()> {
-        sqlx::query("CREATE TABLE IF NOT EXISTS lifelog_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)")
+        sqlx::query("CREATE TABLE IF NOT EXISTS lifelog_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL, checksum TEXT)")
             .execute(&mut *conn)
             .await?;
-        let done: Vec<i64> =
-            sqlx::query("SELECT CAST(version AS BIGINT) AS v FROM lifelog_migrations")
+        // A table made before checksums were kept.
+        if sqlx::query("SELECT checksum FROM lifelog_migrations LIMIT 1")
+            .fetch_optional(&mut *conn)
+            .await
+            .is_err()
+        {
+            sqlx::query("ALTER TABLE lifelog_migrations ADD COLUMN checksum TEXT")
+                .execute(&mut *conn)
+                .await?;
+        }
+        let done: Vec<(i64, Option<String>)> =
+            sqlx::query("SELECT CAST(version AS BIGINT) AS v, checksum FROM lifelog_migrations")
                 .fetch_all(&mut *conn)
                 .await?
                 .iter()
-                .map(|r| r.get::<i64, _>("v"))
+                .map(|r| (r.get::<i64, _>("v"), r.get::<Option<String>, _>("checksum")))
                 .collect();
         let list = match self.backend {
             Backend::Postgres => PG_MIGRATIONS,
             Backend::Sqlite => SQLITE_MIGRATIONS,
         };
-        for (i, sql) in list.iter().enumerate() {
-            let v = (i + 1) as i64;
-            if done.contains(&v) {
+        for m in list {
+            let sum = m.checksum();
+            if let Some((_, kept)) = done.iter().find(|(v, _)| *v == m.version) {
+                match kept {
+                    // Files edited in place on purpose (breaking releases, see README) are not
+                    // run again: say it, do not stop.
+                    Some(k) if *k != sum => tracing::warn!(
+                        "migration {} changed since it was applied (not run again)",
+                        m.name
+                    ),
+                    Some(_) => {}
+                    // Applied before checksums were kept: the file as it is now is the baseline.
+                    None => {
+                        sqlx::query(
+                            "UPDATE lifelog_migrations SET checksum = $1 WHERE version = $2",
+                        )
+                        .bind(&sum)
+                        .bind(m.version)
+                        .execute(&mut *conn)
+                        .await?;
+                    }
+                }
                 continue;
             }
             sqlx::query("BEGIN").execute(&mut *conn).await?;
-            for stmt in sql.split(';').map(str::trim).filter(|s| !s.is_empty()) {
-                if let Err(e) = sqlx::query(stmt).execute(&mut *conn).await {
-                    let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
-                    return Err(anyhow::Error::from(e).context(format!("migration {v} : {stmt}")));
-                }
-            }
-            sqlx::query("INSERT INTO lifelog_migrations (version, applied_at) VALUES ($1, $2)")
-                .bind(v)
+            // The whole file at once: a `;` in a literal or a trigger body is no statement end.
+            let applied = async {
+                sqlx::raw_sql(sqlx::AssertSqlSafe(m.sql))
+                    .execute(&mut *conn)
+                    .await?;
+                sqlx::query(
+                    "INSERT INTO lifelog_migrations (version, applied_at, checksum) VALUES ($1, $2, $3)",
+                )
+                .bind(m.version)
                 .bind(now())
+                .bind(&sum)
                 .execute(&mut *conn)
                 .await?;
-            sqlx::query("COMMIT").execute(&mut *conn).await?;
-            tracing::info!("migration {v} appliquée");
+                sqlx::query("COMMIT").execute(&mut *conn).await?;
+                Ok::<_, sqlx::Error>(())
+            }
+            .await;
+            if let Err(e) = applied {
+                let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+                return Err(anyhow::Error::from(e).context(format!("migration {}", m.name)));
+            }
+            tracing::info!("migration {} applied", m.name);
         }
         Ok(())
     }
