@@ -20,3 +20,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 
 | ADR | Title | Status |
 | --- | --- | --- |
+| [0001](0001-sync-keeps-unknown-columns.md) | Sync keeps the columns a writer does not know | implemented |
