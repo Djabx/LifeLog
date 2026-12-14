@@ -29,3 +29,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0007](0007-one-derived-sql-file.md) | One file for the readable export layer | implemented |
 | [0008](0008-store-and-screens-in-parts.md) | The local store and the largest screens in parts | implemented |
 | [0009](0009-migrations-from-file-names.md) | Migrations found from their file names, run whole, with a checksum | implemented |
+| [0010](0010-english-outside-the-ui-and-a-pinned-rust.md) | English outside the UI, coded app errors, a pinned Rust | implemented |
