@@ -505,6 +505,7 @@ async fn a_game_that_fails_does_not_stop_the_others() {
     assert_eq!(events(&c, "ach").await.len(), 2);
     let err: Value = serde_json::from_str(acc["last_error"].as_str().unwrap()).unwrap();
     assert_eq!(err["code"], "steam.http");
+    assert_eq!(err["args"]["status"], 500);
     assert!(err["text"].as_str().unwrap().contains("777"));
 }
 

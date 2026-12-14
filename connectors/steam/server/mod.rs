@@ -127,7 +127,9 @@ fn is_denied(e: &anyhow::Error) -> bool {
 async fn get(state: &AppState, path: &str, query: &[(&str, &str)]) -> Result<Value> {
     let (status, body) = call(state, path, query).await?;
     if !status.is_success() {
-        return Err(coded("steam.http", format!("Steam answered {status}")));
+        return Err(crate::error::Coded::new("steam.http", format!("Steam answered {status}"))
+            .with("status", status.as_u16())
+            .into());
     }
     Ok(body)
 }
@@ -452,10 +454,14 @@ async fn read_achievements(
             reqwest::StatusCode::BAD_REQUEST => {}
             s => {
                 // One game that fails must not stop the others: its turn comes again next round.
-                failed.get_or_insert(coded(
-                    "steam.http",
-                    format!("Steam answered {s} for game {appid}"),
-                ));
+                failed.get_or_insert(
+                    crate::error::Coded::new(
+                        "steam.http",
+                        format!("Steam answered {s} for game {appid}"),
+                    )
+                    .with("status", s.as_u16())
+                    .into(),
+                );
                 continue;
             }
         }
