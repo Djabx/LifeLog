@@ -25,3 +25,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0003](0003-one-list-of-synced-columns.md) | One list of synced columns, checked on both sides | implemented |
 | [0004](0004-dedupe-and-origins-from-manifests.md) | Deduplication and origin groups read from the manifests | implemented |
 | [0005](0005-every-server-test-on-postgresql.md) | Every server test also runs on PostgreSQL | implemented |
+| [0006](0006-core-knows-no-connector.md) | The core names no connector | implemented |
