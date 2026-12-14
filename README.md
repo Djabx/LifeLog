@@ -239,7 +239,7 @@ server/    Sync server (Rust)
 nix/       Packages, Docker image and NixOS module
 docs/      Specification, configuration examples, audit process
 docs/adr/  Architecture decision records (what, why, how)
-audit/     Living audit findings (UX, security, architecture)
+audit/     Living audit findings (UX, security, architecture, process)
 flake.nix  Nix entry point
 ```
 
