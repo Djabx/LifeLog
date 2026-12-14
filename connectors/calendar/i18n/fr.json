@@ -44,5 +44,6 @@
   "serr.calendar.unresolved": "Compte CalDAV non résolu",
   "serr.calendar.unsupported": "Ce serveur ne propose pas CalDAV",
   "serr.calendar.no_calendar": "Aucun calendrier",
-  "serr.calendar.unreadable": "Réponse CalDAV illisible"
+  "serr.calendar.unreadable": "Réponse CalDAV illisible",
+  "serr.calendar.tile_follows": "Cette tuile suit déjà un calendrier : délie-le d'abord"
 }

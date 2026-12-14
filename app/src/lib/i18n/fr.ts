@@ -871,49 +871,6 @@ export const fr = {
   'accounts.removeConfirm': 'Supprimer {name} ? Le jeton est oublié.',
   'accounts.removeConfirmUsed': 'Supprimer {name} ? Le jeton est oublié et ces tuiles ne le suivront plus : {tiles}.',
   'accounts.removed': 'Compte supprimé',
-  'forge.newAccount': 'Nouveau compte',
-  'forge.firstAccountHelp':
-    "Ajoute ton compte : il est gardé dans Réglages → Compte → Comptes externes et pourra servir à d'autres tuiles.",
-  'forge.new.commits': 'Commits',
-  'forge.intro':
-    "Chaque commit que tu fais devient un événement de cette tuile. Ton serveur relit tes comptes toutes les 30 minutes, sur la branche principale de chaque dépôt. Un commit poussé sur deux forges ne compte qu'une fois.",
-  'forge.kind.github': 'GitHub',
-  'forge.kind.gitlab': 'GitLab',
-  'forge.kind.forgejo': 'Forgejo / Gitea',
-  'forge.instance': "Adresse de l'instance",
-  'forge.token': "Jeton d'accès (lecture seule)",
-  'forge.tokenLink': '🔑 Créer un jeton sur {host}',
-  'forge.tokenHelp.github':
-    "Jeton « fine-grained » : choisis « All repositories » (ou « Only select repositories ») : avec « Public repositories », aucune permission n'est proposée. Puis « Add permissions » : dans les permissions de dépôt, « Contents » (accès « Read-only »). Ajoute aussi « Email addresses » (permissions de compte, « Read-only ») pour trouver tes adresses.",
-  'forge.tokenHelp.gitlab': "Portée read_api, avec une date d'expiration lointaine.",
-  'forge.tokenHelp.forgejo': 'Paramètres → Applications → Générer un jeton : read:repository et read:user suffisent.',
-  'forge.privacy':
-    "🔒 Le jeton reste chiffré sur ton serveur et n'est jamais renvoyé à l'app. Le serveur ne lit que la liste de tes dépôts et leurs commits.",
-  'forge.checking': 'Lecture du compte…',
-  'forge.origin': 'Commits',
-  'forge.emailsPlaceholder': 'Vide : les adresses du compte',
-  'forge.sincePlaceholder': '2026-01-01 (vide : tout l’historique)',
-  'forge.emails': 'Adresses de tes commits',
-  'forge.emailsHelp': 'Seuls les commits signés avec ces adresses comptent (git config user.email).',
-  'forge.history': 'Historique',
-  'forge.history.since': 'Depuis le…',
-  'forge.linkedToast': 'Compte {name} lié : première lecture en cours',
-  'forge.another': 'Lier un autre compte',
-  'forge.reading': '⏳ Lecture en cours…',
-  'forge.neverSynced': 'Pas encore lu',
-  'forge.lastSync': 'Lu {when}',
-  'forge.stats': '{repos} dépôts relus, {mine} commits à toi, {added} ajoutés',
-  'forge.sinceDate': 'Commits depuis le {date}',
-  'forge.allHistory': "Tout l'historique",
-  'forge.syncNow': '🔄 Relire maintenant',
-  'forge.editEmails': 'Adresses',
-  'forge.saveEmails': 'Enregistrer les adresses',
-  'forge.unlink': 'Délier',
-  'forge.unlinkConfirm': 'Délier {name} ? Le jeton est oublié.',
-  'forge.unlinked': 'Compte délié',
-  'forge.from': 'Commit {sha} dans {repo}.',
-  'forge.open': 'Voir le commit',
-  'forge.badgeTitle': 'Commit dans {repo}',
   'look.edit': 'Nom et icône',
   'look.name': 'Nom',
   'look.icon': 'Icône',
@@ -932,7 +889,6 @@ export const fr = {
   'erased.cal':
     '{n} événements effacés pour de bon, dont le serveur se souvient : ils ne reviennent pas. « Purger et réimporter » les oublie.',
   'reimport.done': '{name} réimporté',
-  'forge.overview.none': "Aucun compte pour l'instant.",
 
   // Apple Health import
   'serr.why.timeout': 'délai dépassé',
@@ -944,30 +900,20 @@ export const fr = {
   'serr.url.bad_scheme': "L'adresse doit commencer par https:// ou webcal://",
   'serr.tile.unknown': "Tuile inconnue (synchronise d'abord)",
   'serr.tile.gone': "La tuile n'existe plus",
-  'serr.tile.follows_calendar': "Cette tuile suit déjà un calendrier : délie-le d'abord",
-  'serr.tile.follows_forge': "Cette tuile suit déjà des commits : délie d'abord ses comptes",
   'serr.connector.busy': 'Une lecture est déjà en cours',
   'serr.secrets.unavailable': 'Clé secrète du serveur indisponible (voir les logs)',
-  'serr.forge.unknown_kind': 'Forge inconnue',
-  'serr.forge.token_missing': 'Jeton manquant',
-  'serr.forge.since_invalid': 'Date de début invalide',
-  'serr.forge.account_unknown': 'Compte de forge inconnu',
-  'serr.forge.emails_missing': 'Aucune adresse e-mail : indique celles de tes commits',
-  'serr.forge.instance_missing': "Indique l'adresse de l'instance",
-  'serr.forge.unreachable': 'Forge injoignable ({why})',
-  'serr.forge.token_refused': 'Jeton refusé : vérifie-le ou crées-en un nouveau',
-  'serr.forge.rate_limited': 'Limite de requêtes de la forge atteinte, nouvel essai plus tard',
-  'serr.forge.status': 'La forge a répondu {status}',
-  'serr.forge.token_no_access': 'Jeton refusé : il ne donne pas accès au compte',
-  'serr.forge.unreadable': 'Réponse de la forge illisible',
   'serr.accounts.no_key': 'Le serveur n’a pas de clé de chiffrement',
 } as const;
 
 /** The keys written here (the app's own). */
 export type CoreKey = keyof typeof fr;
 
-/** Connectors that bring their own strings, `connectors/<id>/i18n/{fr,en}.json` (list them here). */
-export type ConnectorId = 'steam' | 'lichess' | 'strava' | 'health' | 'calendar';
+/**
+ * Connectors that bring their own strings, `connectors/<id>/i18n/{fr,en}.json`. A type cannot be
+ * read from the files: list them here (a test in `connectors.test.ts` says which one is missing).
+ */
+export const CONNECTOR_IDS = ['steam', 'lichess', 'strava', 'health', 'calendar', 'forge'] as const;
+export type ConnectorId = (typeof CONNECTOR_IDS)[number];
 
 /** Every key of `t()`: the app's own, and the namespaces of the connectors (`<id>.*`, `serr.<id>.*`). */
 export type Key = CoreKey | `${ConnectorId}.${string}` | `serr.${ConnectorId}.${string}`;
