@@ -28,3 +28,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0006](0006-core-knows-no-connector.md) | The core names no connector | implemented |
 | [0007](0007-one-derived-sql-file.md) | One file for the readable export layer | implemented |
 | [0008](0008-store-and-screens-in-parts.md) | The local store and the largest screens in parts | implemented |
+| [0009](0009-migrations-from-file-names.md) | Migrations found from their file names, run whole, with a checksum | implemented |
