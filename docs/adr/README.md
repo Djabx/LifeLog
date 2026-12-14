@@ -23,3 +23,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0001](0001-sync-keeps-unknown-columns.md) | Sync keeps the columns a writer does not know | implemented |
 | [0002](0002-memory-bounded-sync-and-tile-screens.md) | Push in pages, fold only what is in hand, tile screens from day totals | implemented |
 | [0003](0003-one-list-of-synced-columns.md) | One list of synced columns, checked on both sides | implemented |
+| [0004](0004-dedupe-and-origins-from-manifests.md) | Deduplication and origin groups read from the manifests | implemented |
