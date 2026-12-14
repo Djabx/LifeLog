@@ -47,12 +47,23 @@ struct Game {
     last_played: i64,
 }
 
-/// One call of the Web API: the status and the JSON (empty for an answer without any).
-async fn call(
+/// A pause before the second try of a refused or failed call (Steam answers 403 and 5xx under load).
+const RETRY_AFTER: Duration = Duration::from_secs(2);
+
+/// Whether the text of a 401/403 answer is Steam's own verdict on the key ("Access is denied.
+/// Retrying will not help. Please verify your key= parameter."). Any other refusal (an empty
+/// answer, a throttling page, a private profile) says nothing about the key.
+fn says_bad_key(body: &str) -> bool {
+    let b = body.to_lowercase();
+    b.contains("access is denied") || b.contains("verify your")
+}
+
+/// One try of a call: the status and the text of the answer.
+async fn attempt(
     state: &AppState,
     path: &str,
     query: &[(&str, &str)],
-) -> Result<(reqwest::StatusCode, Value)> {
+) -> Result<(reqwest::StatusCode, String)> {
     let res = state
         .http
         .get(format!(
@@ -71,14 +82,46 @@ async fn call(
             )
         })?;
     let status = res.status();
+    Ok((status, res.text().await.unwrap_or_default()))
+}
+
+/// One call of the Web API: the status and the JSON (empty for an answer without any). A refusal
+/// (401/403) or a server error is tried once more after a pause, since Steam answers them
+/// under load too; only a refusal that blames the key says the key is bad (`steam.bad_key`), any
+/// other one is a passing `steam.denied` that never stops the account.
+async fn call(
+    state: &AppState,
+    path: &str,
+    query: &[(&str, &str)],
+) -> Result<(reqwest::StatusCode, Value)> {
+    let (mut status, mut body) = attempt(state, path, query).await?;
+    if status.is_server_error()
+        || status == reqwest::StatusCode::UNAUTHORIZED
+        || status == reqwest::StatusCode::FORBIDDEN
+    {
+        tokio::time::sleep(RETRY_AFTER).await;
+        (status, body) = attempt(state, path, query).await?;
+    }
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
         return Err(coded("steam.rate_limited", "Steam asks to slow down"));
     }
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-        return Err(coded("steam.bad_key", "Steam refused the API key"));
+        return Err(if says_bad_key(&body) {
+            coded("steam.bad_key", "Steam refused the API key")
+        } else {
+            coded(
+                "steam.denied",
+                format!("Steam denied the request ({status}): it will be read again later"),
+            )
+        });
     }
-    let body = res.json().await.unwrap_or(Value::Null);
-    Ok((status, body))
+    Ok((status, serde_json::from_str(&body).unwrap_or(Value::Null)))
+}
+
+fn is_denied(e: &anyhow::Error) -> bool {
+    e.chain()
+        .find_map(|c| c.downcast_ref::<crate::error::Coded>())
+        .is_some_and(|c| c.code == "steam.denied")
 }
 
 async fn get(state: &AppState, path: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -336,6 +379,7 @@ async fn read_achievements(
     let all_done = batch.len() == due.len();
     let mut entries = vec![];
     let mut failed: Option<anyhow::Error> = None;
+    let mut denied = 0;
     for g in batch {
         let appid = g.appid.to_string();
         // Steam is asked politely: a library has hundreds of games.
@@ -353,7 +397,17 @@ async fn read_achievements(
         .await
         {
             Ok(r) => r,
-            // The key, the network or the rate limit: stop here, keep what was read.
+            // One game that Steam denies (its details are private, say) must not stop the others:
+            // its turn comes again next round. Three denials in a row end the pass, as does
+            // anything that is not about one game (the key, the network, the rate limit).
+            Err(e) if is_denied(&e) => {
+                denied += 1;
+                failed.get_or_insert(e);
+                if denied >= 3 {
+                    break;
+                }
+                continue;
+            }
             Err(e) => {
                 failed = Some(e);
                 break;
@@ -405,6 +459,7 @@ async fn read_achievements(
                 continue;
             }
         }
+        denied = 0;
         seen.insert(appid, json!(g.last_played));
     }
     let (added, erased) = write(state, account, link, entries).await?;
