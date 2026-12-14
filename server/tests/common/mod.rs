@@ -75,7 +75,7 @@ pub struct Client {
 
 /// One SQLite state, with the configuration changed by `edit`.
 pub async fn state_with(edit: impl FnOnce(&mut FileConfig)) -> AppState {
-    state_with_http(edit, lifelog_server::calendar::fetch::client()).await
+    state_with_http(edit, lifelog_server::net::client()).await
 }
 
 /// The same, reading calendars with `http`.

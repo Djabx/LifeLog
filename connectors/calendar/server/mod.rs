@@ -18,7 +18,6 @@
 
 pub mod fetch;
 pub mod ics;
-pub mod secret;
 
 use crate::accounts::{Account, Checked, Discovered, Link, Reader};
 use crate::db::{ChangeSet, Db, Row};
@@ -413,7 +412,7 @@ impl Reader for Calendar {
     ) -> Result<Checked> {
         if text(&settings, "service") == "link" {
             let url = text(secrets, "url");
-            let host = fetch::check_url(url)?
+            let host = crate::net::check_url(url)?
                 .host_str()
                 .map(|h| format!("{h}/…"))
                 .unwrap_or_else(|| "…".into());
@@ -432,7 +431,7 @@ impl Reader for Calendar {
         };
         let calendars = fetch::list(&state.http, &acc).await?;
         tracing::info!("CalDAV account: {} calendars", calendars.len());
-        let host = fetch::check_url(acc.server)?
+        let host = crate::net::check_url(acc.server)?
             .host_str()
             .map(str::to_string)
             .unwrap_or_default();
@@ -566,7 +565,7 @@ mod tests {
         let m = s.as_object_mut().unwrap();
         fix_server(m);
         assert_eq!(text(m, "server"), ICLOUD_SERVER);
-        assert!(fetch::check_url(text(m, "server")).is_ok());
+        assert!(crate::net::check_url(text(m, "server")).is_ok());
         let mut o = json!({ "service": "other", "server": "https://dav.example.org/" });
         let m = o.as_object_mut().unwrap();
         fix_server(m);

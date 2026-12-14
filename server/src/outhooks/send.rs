@@ -120,7 +120,7 @@ pub async fn check_target(state: &AppState, url: &str) -> Result<reqwest::Url> {
             .await
             .map_err(|_| anyhow!("adresse introuvable"))?;
         for a in addrs {
-            if !crate::calendar::fetch::public(a.ip()) {
+            if !crate::net::public(a.ip()) {
                 bail!("adresse locale refusée par la configuration du serveur");
             }
         }

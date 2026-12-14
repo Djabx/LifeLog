@@ -35,8 +35,6 @@
   "serr.calendar.network.read": "Lecture du calendrier ({why})",
   "serr.calendar.network.fetch": "Calendrier injoignable ({why})",
   "serr.calendar.network.caldav": "Serveur CalDAV injoignable ({why})",
-  "serr.calendar.bad_url": "Adresse invalide",
-  "serr.calendar.local_refused": "Adresse locale refusée",
   "serr.calendar.too_big": "Calendrier trop gros",
   "serr.calendar.access_refused": "Accès refusé : vérifie l'identifiant et le mot de passe",
   "serr.calendar.not_found": "Calendrier introuvable (lien désactivé ?)",
@@ -46,6 +44,5 @@
   "serr.calendar.unresolved": "Compte CalDAV non résolu",
   "serr.calendar.unsupported": "Ce serveur ne propose pas CalDAV",
   "serr.calendar.no_calendar": "Aucun calendrier",
-  "serr.calendar.bad_scheme": "L'adresse doit commencer par https:// ou webcal://",
   "serr.calendar.unreadable": "Réponse CalDAV illisible"
 }

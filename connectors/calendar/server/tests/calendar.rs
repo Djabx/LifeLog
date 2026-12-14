@@ -475,7 +475,7 @@ async fn link_errors() {
         json!({ "service": "link", "url": "http://cal.example.org/x.ics" }),
     )
     .await;
-    assert_eq!(v["code"], "calendar.bad_scheme", "{v}");
+    assert_eq!(v["code"], "url.bad_scheme", "{v}");
     // Nothing listens there; the app builds its sentence from the step and the reason.
     let (s, v) = post(
         &c,

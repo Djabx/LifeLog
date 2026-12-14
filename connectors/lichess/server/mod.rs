@@ -577,7 +577,7 @@ impl Reader for Lichess {
         if url.is_empty() {
             settings.remove("url");
         } else {
-            let checked = crate::calendar::fetch::check_url(&url)?;
+            let checked = crate::net::check_url(&url)?;
             settings.insert(
                 "url".into(),
                 json!(checked.as_str().trim_end_matches('/')),
