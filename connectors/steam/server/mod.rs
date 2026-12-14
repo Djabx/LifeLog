@@ -5,8 +5,10 @@
 //! - `achievements`: one entry per unlocked achievement, at the moment it was unlocked, noted
 //!   "Game — Achievement";
 //! - `playtime`: Steam only says the total minutes played per game, so each reading adds an entry
-//!   per game played since the last one (at its "last played" time), with the difference in
-//!   minutes as the first measure of the tile. The first reading brings the totals so far.
+//!   per game played since the previous one, dated at the reading (readings are hourly, so the
+//!   minutes land on the right day; after a long pause, at the game's last launch), with the
+//!   difference in minutes as the first measure of the tile. The first reading only records the
+//!   totals as a starting point: Steam has no per-day history, so nothing is invented.
 //!
 //! The profile's "game details" must be public, or Steam says nothing. A title filter keeps only
 //! the games whose name contains it. Reading again never makes duplicates (ids come from the
@@ -24,6 +26,8 @@ use std::time::Duration;
 pub const ID: &str = "steam";
 /// How many games' achievements one reading looks at: a big library is read over several rounds.
 const MAX_GAMES_PER_READING: usize = 150;
+/// A gap between two readings longer than this (3 h, the default interval being 1 h) is a catch-up.
+const CATCH_UP_MS: i64 = 3 * 3_600_000;
 
 /// Id of the entry made from an achievement (`uid` = `<appid>:<apiname>`) or a stretch of play
 /// (`<appid>:<last played>`), same recipe as in the manifest.
@@ -231,6 +235,9 @@ async fn read_playtime(
     all: &[Game],
     wanted: &[&Game],
 ) -> Result<(u32, u32, Option<anyhow::Error>)> {
+    // No "minutes" in the state: this is the first reading, which only takes the totals as the
+    // starting point (Steam has no per-day history, so they cannot be told apart by day).
+    let first = link.state.get("minutes").is_none();
     let before: HashMap<u64, u64> = link
         .state
         .get("minutes")
@@ -241,21 +248,26 @@ async fn read_playtime(
                 .collect()
         })
         .unwrap_or_default();
+    let read_before = link.state.get("read_at").and_then(Value::as_i64).unwrap_or(0);
     let fields = state
         .db
         .tile_field_ids(&account.user_id, &link.tile_id)
         .await?;
     let now_ms = chrono::Utc::now().timestamp_millis();
     let mut entries = vec![];
-    for g in wanted {
+    // After a long pause (server off), what was played is dated by its last launch when that falls
+    // in the gap; otherwise it was played since the previous reading, hence today.
+    let caught_up = read_before > 0 && now_ms - read_before > CATCH_UP_MS;
+    for g in wanted.iter().filter(|_| !first) {
         let delta = g
             .minutes
             .saturating_sub(before.get(&g.appid).copied().unwrap_or(0));
         if delta == 0 {
             continue;
         }
-        let at = if g.last_played > 0 {
-            g.last_played * 1000
+        let launched = g.last_played * 1000;
+        let at = if caught_up && launched > read_before && launched <= now_ms {
+            launched
         } else {
             now_ms
         };
@@ -286,7 +298,7 @@ async fn read_playtime(
         .collect();
     state
         .db
-        .set_connector_link_state(&link.id, &json!({ "minutes": minutes, "done": true }))
+        .set_connector_link_state(&link.id, &json!({ "minutes": minutes, "read_at": now_ms, "done": true }))
         .await?;
     Ok((added, erased, None))
 }

@@ -271,20 +271,17 @@ async fn achievements_become_dated_entries_once() {
 }
 
 #[tokio::test]
-async fn playtime_brings_the_totals_then_what_was_played_since() {
+async fn playtime_starts_from_the_totals_then_adds_what_was_played_since() {
     let (steam, _state, c) = setup().await;
     let a = account(&c).await;
     let aid = a["id"].as_str().unwrap();
     let before = settled(&c, None).await;
     link(&c, aid, "play", json!({ "what": "playtime" })).await;
     let first = settled(&c, before["last_sync_at"].as_str()).await;
-    let evs = events(&c, "play").await;
-    assert_eq!(evs.len(), 2, "one per game that was played: {evs:?}");
-    assert_eq!(evs[0]["note"], "Half-Life");
-    let m: Value = serde_json::from_str(evs[1]["measures"].as_str().unwrap()).unwrap();
-    assert_eq!(m["fm"], 600.0);
+    // Steam has no history by day: the first reading invents nothing.
+    assert!(events(&c, "play").await.is_empty());
 
-    // 45 more minutes of Portal 2: one entry of 45 minutes, at the new "last played".
+    // 45 more minutes of Portal 2: one entry of 45 minutes, dated at the reading.
     steam.games.lock().unwrap()[0] = (620, "Portal 2", 645, 1_795_200_000);
     c.req(
         "POST",
@@ -295,9 +292,17 @@ async fn playtime_brings_the_totals_then_what_was_played_since() {
     .await;
     let second = settled(&c, first["last_sync_at"].as_str()).await;
     let evs = events(&c, "play").await;
-    assert_eq!(evs.len(), 3, "{evs:?}");
-    let m: Value = serde_json::from_str(evs[2]["measures"].as_str().unwrap()).unwrap();
+    assert_eq!(evs.len(), 1, "{evs:?}");
+    assert_eq!(evs[0]["note"], "Portal 2");
+    let m: Value = serde_json::from_str(evs[0]["measures"].as_str().unwrap()).unwrap();
     assert_eq!(m["fm"], 45.0);
+    let at = chrono::DateTime::parse_from_rfc3339(evs[0]["occurred_at"].as_str().unwrap())
+        .unwrap()
+        .timestamp();
+    assert!(
+        (chrono::Utc::now().timestamp() - at).abs() < 300,
+        "dated at the reading, not at the launch: {evs:?}"
+    );
 
     // Nothing played: nothing added.
     c.req(
@@ -308,7 +313,7 @@ async fn playtime_brings_the_totals_then_what_was_played_since() {
     )
     .await;
     settled(&c, second["last_sync_at"].as_str()).await;
-    assert_eq!(events(&c, "play").await.len(), 3);
+    assert_eq!(events(&c, "play").await.len(), 1);
 }
 
 #[tokio::test]
@@ -324,10 +329,9 @@ async fn settings_filter_the_games_and_follow_the_manifest() {
     )
     .await;
     settled(&c, None).await;
-    assert_eq!(
-        events(&c, "play").await.len(),
-        1,
-        "only the game whose name has the filter"
+    assert!(
+        events(&c, "play").await.is_empty(),
+        "first reading: totals only"
     );
 
     let uri = format!(
@@ -347,14 +351,14 @@ async fn settings_filter_the_games_and_follow_the_manifest() {
         .await;
     assert_eq!(s, StatusCode::OK, "{v}");
     assert_eq!(v["link"]["settings"], json!({ "what": "achievements" }));
-    // The new setting is read at once: the two achievements of Portal 2 join its playtime entry.
+    // The new setting is read at once: the two achievements of Portal 2 arrive.
     for _ in 0..200 {
-        if events(&c, "play").await.len() == 3 {
+        if events(&c, "play").await.len() == 2 {
             break;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert_eq!(events(&c, "play").await.len(), 3);
+    assert_eq!(events(&c, "play").await.len(), 2);
     let (s, _, _) = c
         .req(
             "PATCH",
@@ -411,7 +415,7 @@ async fn settings_filter_the_games_and_follow_the_manifest() {
         .req("GET", "/api/v1/connectors/steam/accounts", None, None)
         .await;
     assert_eq!(v["accounts"], json!([]));
-    assert_eq!(events(&c, "play").await.len(), 3);
+    assert_eq!(events(&c, "play").await.len(), 2);
 }
 
 #[tokio::test]
