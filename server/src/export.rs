@@ -10,8 +10,8 @@ use sqlx::Row as _;
 pub const SCHEMA_VERSION: i64 = 2;
 const EXPORT_SCHEMA: &str = include_str!("export_schema.sql");
 /// The readable layer of an export (tags, one row per measure, attachments, a view): the very file
-/// the app runs, so both produce the same layout. Importers ignore it.
-const EXPORT_DERIVED: &str = include_str!("export_derived.sql");
+/// the app runs (`exports/derived.sql`, no copy), so both produce the same layout. Importers ignore it.
+const EXPORT_DERIVED: &str = include_str!("../../exports/derived.sql");
 
 /// A way to take the account's data out. Adding one is adding a variant here and in `ALL`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
