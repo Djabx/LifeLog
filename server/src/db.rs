@@ -578,20 +578,6 @@ impl Db {
             let names: Vec<&str> = cols.iter().map(|(c, _)| *c).collect();
             let placeholders: Vec<String> =
                 (1..=names.len() + 2).map(|i| format!("${i}")).collect();
-            let set: Vec<String> = names
-                .iter()
-                .filter(|c| **c != "id")
-                .map(|c| format!("{c} = excluded.{c}"))
-                .chain(std::iter::once(
-                    "server_seq = excluded.server_seq".to_string(),
-                ))
-                .collect();
-            let sql = format!(
-                "INSERT INTO {table} (user_id, {}, server_seq) VALUES ({}) ON CONFLICT (user_id, id) DO UPDATE SET {}",
-                names.join(", "),
-                placeholders.join(", "),
-                set.join(", ")
-            );
             for raw in changes.table(table) {
                 let Some(row) = sanitize(table, raw) else {
                     sum.ignored += 1;
@@ -643,6 +629,22 @@ impl Db {
                     continue;
                 }
                 let seq = next_seq(&mut tx).await?;
+                // A column the writer left out is kept as stored (an older app does not know
+                // it): only the columns present replace the stored ones (ADR 0001).
+                let set: Vec<String> = names
+                    .iter()
+                    .filter(|c| **c != "id" && raw.contains_key(**c))
+                    .map(|c| format!("{c} = excluded.{c}"))
+                    .chain(std::iter::once(
+                        "server_seq = excluded.server_seq".to_string(),
+                    ))
+                    .collect();
+                let sql = format!(
+                    "INSERT INTO {table} (user_id, {}, server_seq) VALUES ({}) ON CONFLICT (user_id, id) DO UPDATE SET {}",
+                    names.join(", "),
+                    placeholders.join(", "),
+                    set.join(", ")
+                );
                 let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(user_id);
                 for (col, ty) in cols {
                     let v = &row[*col];

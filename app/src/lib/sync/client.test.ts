@@ -218,6 +218,23 @@ describe('syncNow', () => {
     expect(server.pushes).toHaveLength(1);
   });
 
+  it('fills the columns the app just added from the server before pushing (ADR 0001)', async () => {
+    const m = await signedIn();
+    const api = await rawApi();
+    const t = api.saveTile({ ...tile }, []);
+    const row = api.changesSince('').tile[0];
+    // Seen by the server with a value this device never had.
+    server.seed({ tile: [{ ...row, hide_log: 1 }] });
+    await m.db.call('setSyncState', { cursor: 5, pushedHlc: '', lastSyncAt: null, userId: 'u1' });
+    api.setRefill(['tile.hide_log']);
+    await m.syncNow();
+    expect(server.calls.findIndex((c) => c.startsWith('GET /api/v1/changes?since=0'))).toBeLessThan(
+      server.calls.findIndex((c) => c.startsWith('POST /api/v1/changes')),
+    );
+    expect(server.pushes[0].tile.find((r) => r.id === t.id)?.hide_log).toBe(1);
+    expect(api.refill()).toEqual([]);
+  });
+
   it('pushes in chunks of 2000 rows', async () => {
     const m = await signedIn();
     const api = await rawApi();

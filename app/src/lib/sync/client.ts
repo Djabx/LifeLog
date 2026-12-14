@@ -3,6 +3,7 @@ import { app } from '../state.svelte';
 import { sync, type Health } from './sync.svelte';
 import * as webauthn from './webauthn';
 import type { ChangeSet, Row } from '../types';
+import type { SyncState } from '../db/api';
 import { describeError } from '../server-errors';
 
 declare const __LIFELOG_MODE__: 'solo' | 'auto';
@@ -115,11 +116,37 @@ function splitChunks(c: ChangeSet): ChangeSet[] {
   return out;
 }
 
+/** Pulls the server's changes from `st.cursor` on, page by page. True if anything changed here. */
+async function pull(st: SyncState, fill?: string[]): Promise<boolean> {
+  let changed = false;
+  for (;;) {
+    const r = await api<{ changes: ChangeSet; cursor: number; has_more: boolean }>(
+      `/api/v1/changes?since=${st.cursor}&limit=1000`,
+    );
+    const sum = await db.call('merge', r.changes, fill);
+    // An erasure alone (emptied trash on another device) changes what the screens show too.
+    if (sum.inserted + sum.updated + (sum.byTable.purge?.inserted ?? 0) > 0) changed = true;
+    st.cursor = r.cursor;
+    await db.call('setSyncState', st);
+    if (!r.has_more) return changed;
+  }
+}
+
 async function syncOnce(): Promise<void> {
   const user = sync.user;
   if (!user) return;
   let st = await db.call('getSyncState');
   if (st.userId !== user.id) st = { cursor: 0, pushedHlc: '', lastSyncAt: null, userId: user.id };
+
+  let changed = false;
+  // 0. The app added columns since the last sync: fetch the server's values for them first, so
+  //    that no push sends them empty over what other devices wrote (ADR 0001).
+  const fill = await db.call('refill');
+  if (fill.length) {
+    st.cursor = 0;
+    if (await pull(st, fill)) changed = true;
+    await db.call('setRefill', []);
+  }
 
   // 1. Push local changes.
   const upTo = await db.call('maxHlc');
@@ -133,18 +160,7 @@ async function syncOnce(): Promise<void> {
   }
 
   // 2. Pull remote changes.
-  let changed = false;
-  for (;;) {
-    const r = await api<{ changes: ChangeSet; cursor: number; has_more: boolean }>(
-      `/api/v1/changes?since=${st.cursor}&limit=1000`,
-    );
-    const sum = await db.call('merge', r.changes);
-    // An erasure alone (emptied trash on another device) changes what the screens show too.
-    if (sum.inserted + sum.updated + (sum.byTable.purge?.inserted ?? 0) > 0) changed = true;
-    st.cursor = r.cursor;
-    await db.call('setSyncState', st);
-    if (!r.has_more) break;
-  }
+  if (await pull(st)) changed = true;
   await uploadFiles();
   st.lastSyncAt = new Date().toISOString();
   await db.call('setSyncState', st);

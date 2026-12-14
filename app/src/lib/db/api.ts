@@ -157,7 +157,10 @@ export function createApi(
     // Synchronization
     changesSince: (hlc: string) => store.changesSince(hlc),
     maxHlc: () => store.maxHlc(),
-    merge: (changes: ChangeSet) => erasing(() => store.merge(changes)),
+    merge: (changes: ChangeSet, fill?: string[]) => erasing(() => store.merge(changes, { fill })),
+    /** Columns added locally that the next sync fills from the server first (ADR 0001). */
+    refill: () => store.refill(),
+    setRefill: (cols: string[]) => store.setRefill(cols),
     getSyncState: () => {
       const raw = store.getMeta('sync_state');
       return raw

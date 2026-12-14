@@ -133,10 +133,17 @@ export class Store {
     }
     const purgeCols = sql.all<{ name: string }>('PRAGMA table_info(purge)').map((c) => c.name);
     if (!purgeCols.includes('lifted')) sql.exec('ALTER TABLE purge ADD COLUMN lifted INTEGER NOT NULL DEFAULT 0');
+    const added: string[] = [];
     for (const { table, column, type } of ADDED_COLUMNS) {
       const cols = sql.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name);
-      if (!cols.includes(column)) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      if (!cols.includes(column)) {
+        sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+        added.push(`${table}.${column}`);
+      }
     }
+    // Rows pulled or edited before these columns existed hold nothing in them: the next sync
+    // fetches the server's values before pushing anything (ADR 0001).
+    if (added.length) this.setRefill([...new Set([...this.refill(), ...added])]);
     this.ensureSourceKind();
     let deviceId = this.getMeta('device_id');
     if (!deviceId) {
@@ -1099,12 +1106,26 @@ export class Store {
     return max;
   }
 
+  /** Columns added to the local tables since the last sync, as `table.column` (ADR 0001). */
+  refill(): string[] {
+    const raw = this.getMeta('refill');
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  }
+
+  setRefill(cols: string[]): void {
+    this.setMeta('refill', JSON.stringify(cols));
+  }
+
   /**
    * Merges rows that came from elsewhere (file, server).
-   * Rule: an incoming row replaces the local one if its updated_at is greater.
+   * Rule: an incoming row replaces the local one if its updated_at is greater. A column the
+   * incoming row leaves out keeps its local value (an older writer does not know it, ADR 0001).
+   * With `fill` (`table.column`), those columns also take the incoming value where the local
+   * one is empty, whatever the dates: the refill after the app added them.
    * Idempotent and commutative.
    */
-  merge(changes: Partial<ChangeSet>): MergeSummary {
+  merge(changes: Partial<ChangeSet>, opts: { fill?: string[] } = {}): MergeSummary {
+    const fill = new Set(opts.fill ?? []);
     const summary: MergeSummary = { inserted: 0, updated: 0, ignored: 0, stillDeleted: 0, byTable: {}, reasons: {} };
     const why = (reason: string) => {
       summary.reasons![reason] = (summary.reasons![reason] ?? 0) + 1;
@@ -1141,18 +1162,33 @@ export class Store {
             why(`${t}: ${row ? 'erased for good' : 'invalid row'}`);
             continue;
           }
-          const [cur] = this.sql.all<{ updated_at: string; deleted_at: string | null; name?: string }>(
+          const [cur] = this.sql.all<Row & { updated_at: string; deleted_at: string | null }>(
             `SELECT * FROM ${t} WHERE id = ?`,
             [row.id],
           );
           if (cur && cur.updated_at >= String(row.updated_at)) {
+            const filled = COLUMNS[t].filter(
+              (c) => fill.has(`${t}.${c}`) && cur[c] == null && row[c] != null && c in raw,
+            );
+            if (filled.length) {
+              this.sql.run(`UPDATE ${t} SET ${filled.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [
+                ...filled.map((c) => row[c]),
+                String(row.id),
+              ]);
+              s.updated++;
+              continue;
+            }
             s.ignored++;
             why(`${t}: already here`);
             if (t === 'tile' && cur.deleted_at && !row.deleted_at) summary.stillDeleted++;
             continue;
           }
           try {
-            this.upsert(t, row);
+            this.upsert(
+              t,
+              row,
+              COLUMNS[t].filter((c) => c in raw),
+            );
           } catch (e) {
             s.ignored++;
             why(`${t}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 160));
@@ -1256,7 +1292,7 @@ export class Store {
       this.sql.run(
         `INSERT INTO attachment (${cols.join(', ')}, uploaded, held) VALUES (${cols.map(() => '?').join(', ')}, 1, 0)
          ON CONFLICT(id) DO UPDATE SET ${cols
-           .filter((c) => c !== 'id')
+           .filter((c) => c !== 'id' && c in raw)
            .map((c) => `${c} = excluded.${c}`)
            .join(', ')}`,
         cols.map((c) => row[c] ?? null),
@@ -1334,10 +1370,13 @@ export class Store {
     return this.sql.all('SELECT 1 FROM purge WHERE lifted = 0 AND id = ?', [id]).length > 0;
   }
 
-  /** Also used by the connectors' importers. */
-  upsert(table: SyncTable, row: Row): void {
+  /**
+   * Also used by the connectors' importers. `update` lists the columns an existing row takes
+   * (all by default); a new row always gets every column, empty where `row` has none.
+   */
+  upsert(table: SyncTable, row: Row, update: readonly string[] = COLUMNS[table]): void {
     const cols = COLUMNS[table];
-    const set = cols
+    const set = update
       .filter((c) => c !== 'id')
       .map((c) => `${c} = excluded.${c}`)
       .join(', ');
