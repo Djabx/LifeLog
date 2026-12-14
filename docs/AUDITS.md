@@ -1,23 +1,25 @@
 # Regular audits
 
-Three read-only sub-agents (`.claude/agents/`) audit the project and advise. They never change code: their reports are recommendations, and nothing is fixed without the maintainer's agreement.
+Three sub-agents (`.claude/agents/`) audit the project and advise. They never change code: their findings are recommendations, and nothing is fixed without the maintainer's agreement.
 
-| Agent | Area |
-| --- | --- |
-| `ux-auditor` | Usability, accessibility, consistency and mobile/PWA behaviour of the UI |
-| `security-auditor` | Authentication, authorization, input handling, secrets, privacy, supply chain, deployment |
-| `architect` | Model, structure, evolvability, performance constraints, tests, documentation, technical debt |
+| Agent | Area | Living file |
+| --- | --- | --- |
+| `ux-auditor` | Usability, accessibility, consistency and mobile/PWA behaviour of the UI | `audit/ux.md` |
+| `security-auditor` | Authentication, authorization, input handling, secrets, privacy, supply chain, deployment | `audit/security.md` |
+| `architect` | Model, structure, evolvability, performance constraints, tests, documentation, technical debt | `audit/architecture.md` |
+
+## The `audit/` files
+
+Each file is a table of findings with a stable ID (`UX-1`, `SEC-1`, `ARCH-1`), a priority (P1 fix soon, P2 plan, P3 nice to have), a status (`open`, `planned`, `fixed`, `rejected`), the location (`path:line`) and notes.
+
+- An audit adds new findings as `open`, refreshes the location of existing ones, and sets `Last audit` to the date. It only edits its own file and never touches code.
+- **Developers keep the file in sync**: the PR that resolves a finding sets it to `fixed` (with the PR number) in the same commit set; a finding the maintainer declines becomes `rejected` with the reason; an accepted one becomes `planned` with a link.
+- Fixed and rejected rows stay, so audits do not raise them again. Prune rows fixed for a long time only in a dedicated commit.
 
 ## Running an audit
 
-Ask Claude to run the agent (for example "run the `architect` agent on main"), or let the scheduled run do it. Each report is short, prioritised (P1 fix soon, P2 plan, P3 nice to have) and cites `path:line`.
+Ask Claude to run the agent (for example "run the `architect` agent on main"), or let the scheduled run do it. The agent updates its file and replies with a short summary of what is new. The changes go through a normal PR.
 
 ## Schedule (proposed)
 
-Weekly, one audit per agent, on different days: UX on Monday, security on Wednesday, architecture on Friday. A report is sent to the maintainer only when it contains a P1 finding or an important recommendation; otherwise the run stays silent.
-
-## Decisions log
-
-Findings the maintainer accepted or rejected are listed here so that audits do not repeat them.
-
-- _(none yet)_
+Weekly, one audit per agent, on different days: UX on Monday, security on Wednesday, architecture on Friday. The maintainer is written to only when a run finds a new P1 or an important recommendation; otherwise the run stays silent and opens its PR.
