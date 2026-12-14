@@ -260,6 +260,47 @@ describe('Store', () => {
     expect(again.inserted + again.updated).toBe(0);
   });
 
+  it('gives the local changes page by page, never splitting one timestamp', async () => {
+    const s = await newStore();
+    const t = s.saveTile({
+      name: 'Steps',
+      icon: null,
+      color: null,
+      polarity: 'good',
+      display_mode: 'frequency',
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    });
+    for (let i = 0; i < 5; i++) s.saveEvent({ tile_id: t.id });
+    // Two rows that share a timestamp (as a merge can bring) travel together.
+    const [e] = s.listEvents(t.id, { limit: 1 });
+    const twin = {
+      ...(s.getEvent(e.id) as unknown as Record<string, string | number | null>),
+      id: 'twin',
+      measures: null,
+    };
+    const last = s.maxHlc();
+    s.merge({ event: [{ ...twin, updated_at: last + 'z' }] });
+    s.merge({ source_look: [{ id: 'x', name: 'X', icon: null, updated_at: last + 'z', device_id: 'd' }] });
+    const seen: string[] = [];
+    let hlc = '';
+    let pages = 0;
+    for (;;) {
+      const p = s.changesPage(hlc, 2);
+      pages++;
+      for (const t of ['tile', 'tile_field', 'event', 'purge', 'attachment', 'source_look'] as const)
+        for (const r of p.changes[t] ?? []) seen.push(String(r.id));
+      expect(p.upTo > hlc).toBe(true);
+      hlc = p.upTo;
+      if (!p.more) break;
+    }
+    expect(pages).toBe(4);
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(seen).toHaveLength(8);
+    expect(s.changesPage(hlc, 2)).toMatchObject({ upTo: hlc, more: false });
+  });
+
   describe('columns a writer does not know (ADR 0001)', () => {
     const water = {
       name: 'Water',

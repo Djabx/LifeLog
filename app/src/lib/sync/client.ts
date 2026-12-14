@@ -2,7 +2,7 @@ import { db } from '../db/client';
 import { app } from '../state.svelte';
 import { sync, type Health } from './sync.svelte';
 import * as webauthn from './webauthn';
-import type { ChangeSet, Row } from '../types';
+import type { ChangeSet } from '../types';
 import type { SyncState } from '../db/api';
 import { describeError } from '../server-errors';
 
@@ -94,25 +94,10 @@ let running: Promise<void> | null = null;
 let again = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-function splitChunks(c: ChangeSet): ChangeSet[] {
-  type Key = 'purge' | 'tile' | 'tile_field' | 'event' | 'attachment' | 'source_look';
-  const rows: [Key, Row][] = [];
-  // Attachments last, after the entries they belong to.
-  for (const t of ['purge', 'tile', 'tile_field', 'event', 'attachment', 'source_look'] as const)
-    for (const r of c[t] ?? []) rows.push([t, r]);
-  const out: ChangeSet[] = [];
-  for (let i = 0; i < rows.length; i += PUSH_CHUNK) {
-    const chunk: Required<ChangeSet> = {
-      purge: [],
-      tile: [],
-      tile_field: [],
-      event: [],
-      attachment: [],
-      source_look: [],
-    };
-    for (const [t, r] of rows.slice(i, i + PUSH_CHUNK)) chunk[t].push(r);
-    out.push(chunk);
-  }
+/** The tables of a page in the order the server applies them: attachments after their entries. */
+function inOrder(c: ChangeSet): ChangeSet {
+  const out = {} as Required<ChangeSet>;
+  for (const t of ['purge', 'tile', 'tile_field', 'event', 'attachment', 'source_look'] as const) out[t] = c[t] ?? [];
   return out;
 }
 
@@ -148,15 +133,16 @@ async function syncOnce(): Promise<void> {
     await db.call('setRefill', []);
   }
 
-  // 1. Push local changes.
-  const upTo = await db.call('maxHlc');
-  if (upTo > st.pushedHlc) {
-    const changes = await db.call('changesSince', st.pushedHlc);
-    for (const chunk of splitChunks(changes)) {
-      await api('/api/v1/changes', { method: 'POST', json: { changes: chunk } });
-    }
-    st.pushedHlc = upTo;
+  // 1. Push local changes, one page at a time: neither the worker nor the page ever holds
+  //    every change at once (a first sign-in pushes the whole database), and a push cut short
+  //    resumes after the last page sent.
+  for (;;) {
+    const page = await db.call('changesPage', st.pushedHlc, PUSH_CHUNK);
+    if (page.upTo <= st.pushedHlc) break;
+    await api('/api/v1/changes', { method: 'POST', json: { changes: inOrder(page.changes) } });
+    st.pushedHlc = page.upTo;
     await db.call('setSyncState', st);
+    if (!page.more) break;
   }
 
   // 2. Pull remote changes.
