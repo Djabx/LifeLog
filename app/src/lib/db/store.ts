@@ -2,11 +2,9 @@ import type { DemoTile } from '../demo';
 import {
   ADDED_COLUMNS,
   ATTACHMENT_ADDED,
-  ATTACHMENT_COLUMNS,
   COLUMNS,
   DATA_SCHEMA,
   LOCAL_SCHEMA,
-  PURGE_COLUMNS,
   PURGE_SCHEMA,
   PURGE_TABLES,
   SCHEMA_VERSION,
@@ -14,20 +12,40 @@ import {
   SYNC_TABLES,
   type SyncTable,
 } from './schema';
-import { TILE_SIZES } from '../domain/tile';
 import { buildView, summaryOf, type TileView } from '../domain/view';
-import { dayTotals, type DayTotal } from '../domain/days';
+import { dayTotals } from '../domain/days';
 import { evDay } from '../domain/stats';
 import { isSpan } from '../domain/span';
 import { originGroup } from '../origin-group';
 import { displayFlags, validDisplay } from '../domain/display';
-import { unitFactor } from '../domain/units';
 import { MAX_TAG_LENGTH, normalizeTags, tagColumns, tagsOf } from '../domain/tags';
 import type { MergePreviewSource, MergeResult, MergeSource } from '../domain/merge';
 import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
-import EXPORT_DERIVED from '../../../../exports/derived.sql?raw';
+import * as exportWrite from './export-write';
+import * as syncMerge from './sync-merge';
+import * as tileMerge from './tile-merge';
+import * as trash from './trash';
+import * as sameFact from './same-fact';
+import { upgradeLegacyTables } from './export-read';
+export { readSqliteExport, readJsonExport } from './export-read';
+import {
+  nowIso,
+  IMPORTERS,
+  TRASH_DAYS,
+  localOffset,
+  MAX_LOOK_NAME,
+  MAX_LOOK_ICON,
+  clip,
+  LIST_COLUMNS,
+  toEvent,
+  ALSO_SQL,
+  type JsonExport,
+  type DeletedEvent,
+  type TileDetail,
+} from './common';
+export { TRASH_DAYS, purgeDate, localOffset, type DeletedEvent, type JsonExport, type TileDetail } from './common';
 import { MANIFESTS, originGroupSql, sourceKindSql } from '../connectors/manifest';
 import { readTraceSource, type TraceItem } from '../io/trace-import';
 import type {
@@ -45,78 +63,12 @@ import type {
 
 export const APP_VERSION = '0.37.1'; // x-release-please-version
 
-/** JSON export format. */
-export interface JsonExport {
-  format: 'lifelog';
-  schema_version: number;
-  exported_at: string;
-  tiles: Row[];
-  tile_fields: Row[];
-  events: Array<Omit<Row, 'measures'> & { measures: Record<string, number> | null }>;
-}
-
-const nowIso = () => new Date().toISOString();
-
-interface ConnectorStore {
-  importItems: (store: Store, ...args: never[]) => unknown;
-  /** Keys of the meta table the connector rewrites when tiles are merged (restored by an undo). */
-  mergeMeta?: string[];
-  /** Called when `sources` were merged into `targetId`: `mapping` says, per source field, which target field it became. */
-  onMerge?: (store: Store, targetId: string, mapping: Map<string, Record<string, string | null>>) => void;
-}
-const connectorStores = import.meta.glob<ConnectorStore>('../../../../connectors/*/app/import.ts', { eager: true });
-/** The import each connector brings, by connector id. */
-const IMPORTERS: Record<string, (store: Store, ...args: unknown[]) => unknown> = Object.fromEntries(
-  Object.entries(connectorStores).map(([path, m]) => [path.split('/').slice(-3)[0], m.importItems as never]),
-);
-const MERGE_META = Object.values(connectorStores).flatMap((m) => m.mergeMeta ?? []);
-const ON_MERGE = Object.values(connectorStores).flatMap((m) => (m.onMerge ? [m.onMerge] : []));
-
 /**
- * Old marker of permanently deleted tiles (rows emptied but kept).
- * Those rows are now erased for good at startup.
- */
-const LEGACY_PURGED_NAME = '∅';
-
-/** Deleted event (trash), with the tile it belongs to. */
-export type DeletedEvent = LifeEvent & { tile_name: string; tile_icon: string | null };
-
-/** How long things stay in the trash before being deleted permanently and automatically. */
-export const TRASH_DAYS = 30;
-
-/** When something trashed at `deletedAt` is erased for good (ISO). */
-export const purgeDate = (deletedAt: string) => new Date(Date.parse(deletedAt) + TRASH_DAYS * 86_400_000).toISOString();
-
-/** Local time offset in minutes (e.g. +60 for Paris in winter). */
-export const localOffset = (d: Date = new Date()) => -d.getTimezoneOffset();
-
-/** Longest name and icon of a source look, in characters (the server checks the same limits). */
-const MAX_LOOK_NAME = 60;
-const MAX_LOOK_ICON = 16;
-const clip = (s: string, max: number) => [...s].slice(0, max).join('');
-
-/** What a tile's screen reads (see `Store.tileDetail`). */
-export interface TileDetail {
-  view: TileView;
-  stats: TileView;
-  days: DayTotal[];
-  origins: { group: string; source: string | null; n: number }[];
-}
-
-/** What the screens keep of each event in memory: the sync stamps stay in the database. */
-const LIST_COLUMNS = 'id, tile_id, occurred_at, tz_offset, measures, note, ended_at, source, created_at';
-
-function toEvent(r: Row): LifeEvent {
-  // Edits the row in place: it is ours, and copying tens of thousands of them doubles the garbage.
-  (r as Record<string, unknown>).measures = r.measures ? JSON.parse(String(r.measures)) : null;
-  return r as unknown as LifeEvent;
-}
-
-/** The other sources that saw the same outing (see `dedupe`), as the JSON array in `event.source`. */
-const ALSO_SQL = "CASE WHEN json_valid(source) THEN json_extract(source, '$.also') END";
-
-/**
- * Access to LifeLog data. All writes go through here,
+ * Access to LifeLog data. The worker calls this facade only; its parts live in their own modules
+ * (ADR 0008), each method below calling its part: `sync-merge.ts` (changes to push, merging what was
+ * pulled), `trash.ts`, `tile-merge.ts`, `same-fact.ts`, `export-write.ts` and `export-read.ts`.
+ * New code goes in the module of its subject. Their docs are there.
+ * All writes go through here,
  * get an HLC timestamp, and are mergeable (last-writer-wins per row).
  */
 export class Store {
@@ -513,47 +465,13 @@ export class Store {
    * primary one. The primary wins; a secondary only fills what it lacks, oldest secondary first. Only direct, flat links
    * count: if two devices link in opposite ways (a cycle or a chain), every entry of it stays visible.
    */
-  private folding(ids?: string[]): { hidden: Set<string>; extra: Map<string, Record<string, number>[]> } {
-    const hidden = new Set<string>();
-    const extra = new Map<string, Record<string, number>[]>();
-    // Only the links that touch the entries in hand, when they are known: the cost follows them,
-    // not every linked entry of the database.
-    const only = ids
-      ? 'AND (s.id IN (SELECT value FROM json_each(?1)) OR s.same_as IN (SELECT value FROM json_each(?1)))'
-      : '';
-    const rows = this.sql.all<Row>(
-      `SELECT s.id, s.same_as AS root, s.measures FROM event s
-       JOIN event r ON r.id = s.same_as AND r.deleted_at IS NULL AND r.same_as IS NULL AND r.tile_id = s.tile_id
-       WHERE s.same_as IS NOT NULL AND s.deleted_at IS NULL ${only} ORDER BY s.occurred_at`,
-      ids ? [JSON.stringify(ids)] : [],
-    );
-    for (const r of rows) {
-      hidden.add(String(r.id));
-      const list = extra.get(String(r.root)) ?? [];
-      if (r.measures) list.push(JSON.parse(String(r.measures)));
-      extra.set(String(r.root), list);
-    }
-    return { hidden, extra };
+  folding(ids?: string[]): { hidden: Set<string>; extra: Map<string, Record<string, number>[]> } {
+    return sameFact.folding(this, ids);
   }
 
   /** Folds the entries in hand; `all` when they are every entry (no need to name them). */
   private fold(events: LifeEvent[], all = false): LifeEvent[] {
-    if (!events.length) return events;
-    const { hidden, extra } = this.folding(all ? undefined : events.map((e) => e.id));
-    if (!hidden.size) return events;
-    const out: LifeEvent[] = [];
-    for (const e of events) {
-      if (hidden.has(e.id)) continue;
-      const more = extra.get(e.id);
-      if (more?.length) {
-        const merged: Record<string, number> = {};
-        for (const m of [e.measures ?? {}, ...more])
-          for (const [k, v] of Object.entries(m)) if (!(k in merged)) merged[k] = v;
-        e.measures = merged;
-      }
-      out.push(e);
-    }
-    return out;
+    return sameFact.fold(this, events, all);
   }
 
   /** All non-deleted events (for the dashboard), oldest first. */
@@ -872,26 +790,13 @@ export class Store {
 
   // ---------- merging tiles ----------
 
-  private liveEvents(tileId: string): Row[] {
-    return this.sql.all<Row>('SELECT * FROM event WHERE tile_id = ? AND deleted_at IS NULL', [tileId]);
+  liveEvents(tileId: string): Row[] {
+    return tileMerge.liveEvents(this, tileId);
   }
-
-  /** Two entries are the same when they start and end together. */
-  private static sameMoment = (e: Row) => `${e.occurred_at}|${e.ended_at ?? ''}`;
 
   /** What merging `sourceIds` into `targetId` would do, for the preview. Nothing is written. */
   previewMerge(targetId: string, sourceIds: string[]): MergePreviewSource[] {
-    const seen = new Set(this.liveEvents(targetId).map(Store.sameMoment));
-    return sourceIds.map((id) => {
-      const rows = this.liveEvents(id);
-      let duplicates = 0;
-      for (const r of rows) {
-        const k = Store.sameMoment(r);
-        if (seen.has(k)) duplicates++;
-        else seen.add(k);
-      }
-      return { id, name: this.getTile(id)?.name ?? '', entries: rows.length, duplicates };
-    });
+    return tileMerge.previewMerge(this, targetId, sourceIds);
   }
 
   /**
@@ -901,151 +806,44 @@ export class Store {
    * now on, so the next import lands there.
    */
   mergeTiles(targetId: string, sources: MergeSource[]): MergeResult {
-    const target = this.liveTile(targetId);
-    const ids = sources.map((s) => s.id).filter((id) => id !== targetId);
-    const undoEvents: Row[] = [];
-    const addedFields: string[] = [];
-    let moved = 0;
-    let duplicates = 0;
-    const metaBefore = Object.fromEntries(MERGE_META.map((k) => [k, this.getMeta(k)]));
-    this.tx(() => {
-      const seen = new Set(this.liveEvents(targetId).map(Store.sameMoment));
-      const targetFields = this.listFields(targetId);
-      let order = targetFields.reduce((m, f) => Math.max(m, f.sort_order), 0);
-      const mapping = new Map<string, Record<string, string | null>>();
-      for (const src of sources) {
-        if (!ids.includes(src.id)) continue;
-        const dest: Record<string, string | null> = {};
-        for (const f of this.listFields(src.id)) {
-          const want = src.fields[f.id] === undefined ? 'new' : src.fields[f.id];
-          if (want === 'new') {
-            order += 1;
-            const nf = {
-              id: uuidv7(),
-              tile_id: targetId,
-              name: f.name,
-              unit: f.unit,
-              sort_order: order,
-              created_at: nowIso(),
-              updated_at: this.hlc.now(),
-              deleted_at: null,
-              device_id: this.deviceId,
-            };
-            this.upsert('tile_field', nf as unknown as Row);
-            addedFields.push(nf.id);
-            dest[f.id] = nf.id;
-          } else {
-            dest[f.id] = want !== null && this.listFields(targetId).some((x) => x.id === want) ? want : null;
-          }
-        }
-        mapping.set(src.id, dest);
-        // Values follow their unit: metres mapped to kilometres are divided by 1000.
-        const factors: Record<string, number> = {};
-        const targetNow = this.listFields(targetId);
-        for (const f of this.listFields(src.id)) {
-          const to = dest[f.id] ? targetNow.find((x) => x.id === dest[f.id]) : null;
-          factors[f.id] = (to && unitFactor(f.unit, to.unit)) || 1;
-        }
-        for (const e of this.liveEvents(src.id)) {
-          const k = Store.sameMoment(e);
-          if (seen.has(k)) {
-            duplicates++;
-            continue;
-          }
-          seen.add(k);
-          undoEvents.push(e);
-          const old = e.measures ? (JSON.parse(String(e.measures)) as Record<string, number>) : null;
-          let next: Record<string, number> | null = null;
-          if (old) {
-            for (const [fid, v] of Object.entries(old)) {
-              const to = dest[fid];
-              if (to) (next ??= {})[to] = Math.round(v * (factors[fid] ?? 1) * 1e6) / 1e6;
-            }
-          }
-          this.upsert('event', this.stamp(e, { tile_id: targetId, measures: next ? JSON.stringify(next) : null }));
-          moved++;
-        }
-      }
-      for (const onMerge of ON_MERGE) onMerge(this, targetId, mapping);
-      this.deleteTiles(ids);
-    });
-    return {
-      moved,
-      duplicates,
-      undo: { target: targetId, sources: ids, events: undoEvents, addedFields, meta: metaBefore },
-    };
+    return tileMerge.mergeTiles(this, targetId, sources);
   }
 
   /** Puts the entries, the tiles and what connectors remember (import rules) back as they were before the merge. */
   undoMerge(undo: MergeResult['undo']): void {
-    this.tx(() => {
-      for (const e of undo.events as Row[]) {
-        this.upsert('event', this.stamp(e));
-      }
-      for (const id of undo.addedFields) {
-        const [f] = this.sql.all<Row>('SELECT * FROM tile_field WHERE id = ?', [id]);
-        if (f) this.upsert('tile_field', this.stamp(f, { deleted_at: nowIso() }));
-      }
-      this.restoreTiles(undo.sources);
-      for (const [key, value] of Object.entries(undo.meta)) if (value !== null) this.setMeta(key, value);
-    });
+    tileMerge.undoMerge(this, undo);
   }
 
   /** Trash: deleted tiles, newest first. */
   listDeletedTiles(): (Tile & { event_count: number })[] {
-    return this.sql.all<Tile & { event_count: number }>(
-      `SELECT t.*, (SELECT COUNT(*) FROM event e WHERE e.tile_id = t.id AND e.deleted_at = t.deleted_at) AS event_count
-       FROM tile t WHERE t.deleted_at IS NOT NULL AND t.name <> ? ORDER BY t.deleted_at DESC`,
-      [LEGACY_PURGED_NAME],
-    );
+    return trash.listDeletedTiles(this);
   }
 
   /** Trash: events deleted one by one (their tile still exists). */
   listDeletedEvents(): DeletedEvent[] {
-    return this.sql
-      .all<Row>(
-        `SELECT e.*, t.name AS tile_name, t.icon AS tile_icon FROM event e JOIN tile t ON t.id = e.tile_id
-         WHERE e.deleted_at IS NOT NULL AND t.deleted_at IS NULL ORDER BY e.deleted_at DESC, e.updated_at DESC`,
-      )
-      .map((r) => toEvent(r) as DeletedEvent);
+    return trash.listDeletedEvents(this);
   }
 
   /**
    * Physically erases a row (and, for a tile, its fields and events).
    * Only its id is recorded in `purge`, to propagate the erasure.
    */
-  private erase(tbl: (typeof PURGE_TABLES)[number], id: string): void {
-    this.tx(() => {
-      this.sql.run(
-        `INSERT INTO purge (id, tbl, updated_at, device_id, lifted) VALUES (?, ?, ?, ?, 0)
-         ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at, device_id = excluded.device_id, lifted = 0
-         WHERE purge.lifted = 1`,
-        [id, tbl, this.hlc.now(), this.deviceId],
-      );
-      this.applyPurge(tbl, id);
-    });
+  erase(tbl: (typeof PURGE_TABLES)[number], id: string): void {
+    trash.erase(this, tbl, id);
   }
 
-  private applyPurge(tbl: string, id: string): void {
-    if (tbl === 'tile') {
-      this.sql.run('DELETE FROM event WHERE tile_id = ?', [id]);
-      this.sql.run('DELETE FROM tile_field WHERE tile_id = ?', [id]);
-      this.sql.run('DELETE FROM tile WHERE id = ?', [id]);
-    } else if (tbl === 'tile_field' || tbl === 'event' || tbl === 'attachment') {
-      this.sql.run(`DELETE FROM ${tbl} WHERE id = ?`, [id]);
-    }
+  applyPurge(tbl: string, id: string): void {
+    trash.applyPurge(this, tbl, id);
   }
 
   /** Permanently deletes a tile from the trash, with its fields and events. */
   purgeTile(id: string): void {
-    const [t] = this.sql.all<Row>('SELECT id FROM tile WHERE id = ? AND deleted_at IS NOT NULL', [id]);
-    if (t) this.erase('tile', id);
+    trash.purgeTile(this, id);
   }
 
   /** Permanently deletes an event from the trash. */
   purgeEvent(id: string): void {
-    const [e] = this.sql.all<Row>('SELECT id FROM event WHERE id = ? AND deleted_at IS NOT NULL', [id]);
-    if (e) this.erase('event', id);
+    trash.purgeEvent(this, id);
   }
 
   /**
@@ -1053,7 +851,7 @@ export class Store {
    * tiles, events and measure fields removed from a tile.
    */
   purgeExpiredTrash(days = TRASH_DAYS, now = Date.now()): number {
-    return this.purgeTrash(new Date(now - days * 86_400_000).toISOString());
+    return trash.purgeExpiredTrash(this, days, now);
   }
 
   /**
@@ -1061,30 +859,12 @@ export class Store {
    * With `tileId`, only that tile's trash (its events and removed fields).
    */
   emptyTrash(tileId?: string): number {
-    return this.purgeTrash(null, tileId);
+    return trash.emptyTrash(this, tileId);
   }
 
   /** Erases what has been in the trash since before `limit` (everything, if `limit` is null). */
-  private purgeTrash(limit: string | null, tileId?: string): number {
-    const before = (limit === null ? '' : ' AND deleted_at < ?') + (tileId ? ' AND tile_id = ?' : '');
-    const args = [...(limit === null ? [] : [limit]), ...(tileId ? [tileId] : [])];
-    let n = 0;
-    this.tx(() => {
-      const tiles = tileId
-        ? []
-        : this.sql.all<{ id: string }>(`SELECT id FROM tile WHERE (deleted_at IS NOT NULL${before}) OR name = ?`, [
-            ...args,
-            LEGACY_PURGED_NAME,
-          ]);
-      for (const { id } of tiles) this.erase('tile', id);
-      for (const tbl of ['event', 'tile_field'] as const) {
-        const rows = this.sql.all<{ id: string }>(`SELECT id FROM ${tbl} WHERE deleted_at IS NOT NULL${before}`, args);
-        for (const { id } of rows) this.erase(tbl, id);
-        n += rows.length;
-      }
-      n += tiles.length;
-    });
-    return n;
+  purgeTrash(limit: string | null, tileId?: string): number {
+    return trash.purgeTrash(this, limit, tileId);
   }
 
   /**
@@ -1093,42 +873,23 @@ export class Store {
    * The rows get a new timestamp: the restore wins the merge and syncs.
    */
   restoreTile(id: string): void {
-    const [t] = this.sql.all<Row>('SELECT * FROM tile WHERE id = ? AND deleted_at IS NOT NULL', [id]);
-    if (!t) return;
-    const at = t.deleted_at;
-    this.tx(() => {
-      this.upsert('tile', this.stamp(t, { deleted_at: null }));
-      for (const table of ['tile_field', 'event'] as const) {
-        for (const r of this.sql.all<Row>(`SELECT * FROM ${table} WHERE tile_id = ? AND deleted_at = ?`, [id, at])) {
-          this.upsert(table, this.stamp(r, { deleted_at: null }));
-        }
-      }
-    });
+    trash.restoreTile(this, id);
   }
 
   deleteEvent(id: string): void {
-    const [r] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND deleted_at IS NULL', [id]);
-    if (!r) return;
-    this.upsert('event', this.stamp(r, { deleted_at: nowIso() }));
+    trash.deleteEvent(this, id);
   }
 
   /** Restores a deleted event (if its tile is not itself in the trash). */
   restoreEvent(id: string): void {
-    const [r] = this.sql.all<Row>(
-      `SELECT e.* FROM event e JOIN tile t ON t.id = e.tile_id
-       WHERE e.id = ? AND e.deleted_at IS NOT NULL AND t.deleted_at IS NULL`,
-      [id],
-    );
-    if (!r) return;
-    this.upsert('event', this.stamp(r, { deleted_at: null }));
+    trash.restoreEvent(this, id);
   }
 
   // ---------- same fact seen by several entries ----------
 
   /** The primary entry an entry points to (itself when it is not a secondary one). */
-  private primaryOf(id: string): string {
-    const [r] = this.sql.all<Row>('SELECT same_as FROM event WHERE id = ?', [id]);
-    return r?.same_as ? String(r.same_as) : id;
+  primaryOf(id: string): string {
+    return sameFact.primaryOf(this, id);
   }
 
   /**
@@ -1137,61 +898,29 @@ export class Store {
    * the same tile. Trees stay flat: whatever pointed at `otherId` now points at the primary.
    */
   linkEvents(primaryId: string, otherId: string): void {
-    const root = this.primaryOf(primaryId);
-    if (root === otherId) throw new Error('An event cannot be the same fact as itself');
-    const [p] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND deleted_at IS NULL', [root]);
-    const [o] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND deleted_at IS NULL', [otherId]);
-    if (!p || !o) throw new Error('Event not found');
-    if (p.tile_id !== o.tile_id) throw new Error('Both events must be in the same tile');
-    for (const c of this.sql.all<Row>('SELECT * FROM event WHERE same_as = ?', [otherId]))
-      this.upsert('event', this.stamp(c, { same_as: root }));
-    this.upsert('event', this.stamp(o, { same_as: root }));
+    sameFact.linkEvents(this, primaryId, otherId);
   }
 
   /** Makes an entry its own fact again. */
   unlinkEvent(id: string): void {
-    const [r] = this.sql.all<Row>('SELECT * FROM event WHERE id = ? AND same_as IS NOT NULL', [id]);
-    if (r) this.upsert('event', this.stamp(r, { same_as: null }));
+    sameFact.unlinkEvent(this, id);
   }
 
   /** The live entries shown through `id` (its secondary ones), oldest first. */
   linkedEvents(id: string): LifeEvent[] {
-    return this.sql
-      .all<Row>('SELECT * FROM event WHERE same_as = ? AND deleted_at IS NULL ORDER BY occurred_at', [id])
-      .map(toEvent);
+    return sameFact.linkedEvents(this, id);
   }
 
   /** Live entries of the same tile close in time to `id` that could be the same fact. */
   linkCandidates(id: string, withinMs = 6 * 3600_000): LifeEvent[] {
-    const e = this.getEvent(id);
-    if (!e || e.deleted_at || e.same_as) return [];
-    const at = Date.parse(e.occurred_at);
-    const from = new Date(at - withinMs).toISOString();
-    const to = new Date(at + withinMs).toISOString();
-    return this.sql
-      .all<Row>(
-        `SELECT * FROM event WHERE tile_id = ? AND id <> ? AND deleted_at IS NULL AND same_as IS NULL
-         AND occurred_at BETWEEN ? AND ? ORDER BY occurred_at`,
-        [e.tile_id, id, from, to],
-      )
-      .map(toEvent);
+    return sameFact.linkCandidates(this, id, withinMs);
   }
 
   // ---------- merge (import, sync) ----------
 
   /** Rows modified after an HLC timestamp (excluded), for sync. */
   changesSince(hlc: string): ChangeSet {
-    const out = this.dataSince(hlc);
-    out.purge = this.sql.all<Row>('SELECT * FROM purge WHERE updated_at > ? ORDER BY updated_at', [hlc]);
-    out.attachment = this.sql.all<Row>(
-      `SELECT ${ATTACHMENT_COLUMNS.join(', ')} FROM attachment WHERE updated_at > ? ORDER BY updated_at`,
-      [hlc],
-    );
-    out.source_look = this.sql.all<Row>(
-      `SELECT ${SOURCE_LOOK_COLUMNS.join(', ')} FROM source_look WHERE updated_at > ? ORDER BY updated_at`,
-      [hlc],
-    );
-    return out;
+    return syncMerge.changesSince(this, hlc);
   }
 
   /**
@@ -1200,62 +929,25 @@ export class Store {
    * right after it. The sync pushes page by page and never holds every change at once.
    */
   changesPage(hlc: string, limit: number): { changes: ChangeSet; upTo: string; more: boolean } {
-    const tables = [...SYNC_TABLES, 'purge', 'attachment', 'source_look'] as const;
-    const stamps: string[] = [];
-    for (const t of tables)
-      for (const r of this.sql.all<{ u: string }>(
-        `SELECT updated_at AS u FROM ${t} WHERE updated_at > ? ORDER BY updated_at LIMIT ?`,
-        [hlc, limit + 1],
-      ))
-        stamps.push(r.u);
-    stamps.sort();
-    const more = stamps.length > limit;
-    const upTo = stamps[Math.min(limit, stamps.length) - 1] ?? hlc;
-    const cols: Record<(typeof tables)[number], string> = {
-      tile: COLUMNS.tile.join(', '),
-      tile_field: COLUMNS.tile_field.join(', '),
-      event: COLUMNS.event.join(', '),
-      purge: '*',
-      attachment: ATTACHMENT_COLUMNS.join(', '),
-      source_look: SOURCE_LOOK_COLUMNS.join(', '),
-    };
-    const changes = {} as ChangeSet;
-    for (const t of tables)
-      changes[t] = this.sql.all<Row>(
-        `SELECT ${cols[t]} FROM ${t} WHERE updated_at > ? AND updated_at <= ? ORDER BY updated_at`,
-        [hlc, upTo],
-      );
-    return { changes, upTo, more };
+    return syncMerge.changesPage(this, hlc, limit);
   }
 
-  private dataSince(hlc: string): ChangeSet {
-    const out = {} as ChangeSet;
-    for (const t of SYNC_TABLES) {
-      out[t] = this.sql.all<Row>(`SELECT ${COLUMNS[t].join(', ')} FROM ${t} WHERE updated_at > ? ORDER BY updated_at`, [
-        hlc,
-      ]);
-    }
-    return out;
+  dataSince(hlc: string): ChangeSet {
+    return syncMerge.dataSince(this, hlc);
   }
 
   /** Greatest HLC timestamp known locally. */
   maxHlc(): string {
-    let max = '';
-    for (const t of [...SYNC_TABLES, 'purge', 'attachment', 'source_look']) {
-      const [r] = this.sql.all<{ m: string | null }>(`SELECT max(updated_at) AS m FROM ${t}`);
-      if (r?.m && r.m > max) max = r.m;
-    }
-    return max;
+    return syncMerge.maxHlc(this);
   }
 
   /** Columns added to the local tables since the last sync, as `table.column` (ADR 0001). */
   refill(): string[] {
-    const raw = this.getMeta('refill');
-    return raw ? (JSON.parse(raw) as string[]) : [];
+    return syncMerge.refill(this);
   }
 
   setRefill(cols: string[]): void {
-    this.setMeta('refill', JSON.stringify(cols));
+    syncMerge.setRefill(this, cols);
   }
 
   /**
@@ -1267,96 +959,7 @@ export class Store {
    * Idempotent and commutative.
    */
   merge(changes: Partial<ChangeSet>, opts: { fill?: string[] } = {}): MergeSummary {
-    const fill = new Set(opts.fill ?? []);
-    const summary: MergeSummary = { inserted: 0, updated: 0, ignored: 0, stillDeleted: 0, byTable: {}, reasons: {} };
-    const why = (reason: string) => {
-      summary.reasons![reason] = (summary.reasons![reason] ?? 0) + 1;
-    };
-    this.tx(() => {
-      // Erasures first: an erased row never comes back, even a newer one.
-      const p = { inserted: 0, updated: 0, ignored: 0 };
-      for (const raw of changes.purge ?? []) {
-        const row = sanitizePurge(raw);
-        const [known] = row ? this.sql.all<Row>('SELECT updated_at FROM purge WHERE id = ?', [row.id]) : [];
-        // One row per erased id: a newer one (a lift, or an erasure again) replaces the older.
-        if (!row || (known && String(known.updated_at) >= String(row.updated_at))) {
-          p.ignored++;
-          continue;
-        }
-        this.sql.run(
-          `INSERT INTO purge (${PURGE_COLUMNS.join(', ')}) VALUES (${PURGE_COLUMNS.map(() => '?').join(', ')})
-           ON CONFLICT(id) DO UPDATE SET ${PURGE_COLUMNS.filter((c) => c !== 'id')
-             .map((c) => `${c} = excluded.${c}`)
-             .join(', ')}`,
-          PURGE_COLUMNS.map((c) => row[c]),
-        );
-        if (row.lifted !== 1) this.applyPurge(String(row.tbl), String(row.id));
-        this.hlc.receive(String(row.updated_at));
-        p.inserted++;
-      }
-      summary.byTable.purge = p;
-      for (const t of SYNC_TABLES) {
-        const s = { inserted: 0, updated: 0, ignored: 0 };
-        for (const raw of changes[t] ?? []) {
-          const row = sanitize(t, raw);
-          if (!row || this.isPurged(row)) {
-            s.ignored++;
-            why(`${t}: ${row ? 'erased for good' : 'invalid row'}`);
-            continue;
-          }
-          const [cur] = this.sql.all<Row & { updated_at: string; deleted_at: string | null }>(
-            `SELECT * FROM ${t} WHERE id = ?`,
-            [row.id],
-          );
-          if (cur && cur.updated_at >= String(row.updated_at)) {
-            const filled = COLUMNS[t].filter(
-              (c) => fill.has(`${t}.${c}`) && cur[c] == null && row[c] != null && c in raw,
-            );
-            if (filled.length) {
-              this.sql.run(`UPDATE ${t} SET ${filled.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [
-                ...filled.map((c) => row[c]),
-                String(row.id),
-              ]);
-              s.updated++;
-              continue;
-            }
-            s.ignored++;
-            why(`${t}: already here`);
-            if (t === 'tile' && cur.deleted_at && !row.deleted_at) summary.stillDeleted++;
-            continue;
-          }
-          try {
-            this.upsert(
-              t,
-              row,
-              COLUMNS[t].filter((c) => c in raw),
-            );
-          } catch (e) {
-            s.ignored++;
-            why(`${t}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 160));
-            continue;
-          }
-          this.hlc.receive(String(row.updated_at));
-          if (cur) s.updated++;
-          else s.inserted++;
-        }
-        summary.byTable[t] = s;
-        summary.inserted += s.inserted;
-        summary.updated += s.updated;
-        summary.ignored += s.ignored;
-      }
-      const a = this.mergeAttachments(changes.attachment ?? []);
-      summary.byTable.attachment = a;
-      summary.inserted += a.inserted;
-      summary.updated += a.updated;
-      summary.ignored += a.ignored;
-      const l = this.mergeSourceLooks(changes.source_look ?? []);
-      summary.byTable.source_look = l;
-      summary.inserted += l.inserted;
-      summary.updated += l.updated;
-      summary.ignored += l.ignored;
-    });
-    return summary;
+    return syncMerge.merge(this, changes, opts);
   }
 
   /** The name and icon the user gave to each source of entries, by source key. */
@@ -1384,31 +987,8 @@ export class Store {
   }
 
   /** Looks from the sync: the newest write wins, like any other row. */
-  private mergeSourceLooks(rows: Row[]): { inserted: number; updated: number; ignored: number } {
-    const s = { inserted: 0, updated: 0, ignored: 0 };
-    for (const raw of rows) {
-      const id = typeof raw.id === 'string' ? raw.id.trim() : '';
-      const at = typeof raw.updated_at === 'string' ? raw.updated_at : '';
-      const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? clip(v.trim(), max) : null);
-      if (!id || id.length > 100 || !at) {
-        s.ignored++;
-        continue;
-      }
-      const [cur] = this.sql.all<{ updated_at: string }>('SELECT updated_at FROM source_look WHERE id = ?', [id]);
-      if (cur && cur.updated_at >= at) {
-        s.ignored++;
-        continue;
-      }
-      this.sql.run(
-        `INSERT INTO source_look (${SOURCE_LOOK_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET name = excluded.name, icon = excluded.icon, updated_at = excluded.updated_at, device_id = excluded.device_id`,
-        [id, text(raw.name, MAX_LOOK_NAME), text(raw.icon, MAX_LOOK_ICON), at, text(raw.device_id, 100) ?? ''],
-      );
-      this.hlc.receive(at);
-      if (cur) s.updated++;
-      else s.inserted++;
-    }
-    return s;
+  mergeSourceLooks(rows: Row[]): { inserted: number; updated: number; ignored: number } {
+    return syncMerge.mergeSourceLooks(this, rows);
   }
 
   /**
@@ -1416,42 +996,13 @@ export class Store {
    * held by the server only, and read from it when opened. A row whose entry is unknown or
    * erased, or that was erased itself, is ignored.
    */
-  private mergeAttachments(rows: Row[]): { inserted: number; updated: number; ignored: number } {
-    const s = { inserted: 0, updated: 0, ignored: 0 };
-    for (const raw of rows) {
-      const row = sanitizeAttachment(raw);
-      if (!row || this.isPurged({ id: row.id, tile_id: row.event_id })) {
-        s.ignored++;
-        continue;
-      }
-      const [event] = this.sql.all('SELECT 1 FROM event WHERE id = ?', [row.event_id]);
-      const [cur] = this.sql.all<{ updated_at: string }>('SELECT updated_at FROM attachment WHERE id = ?', [row.id]);
-      if (!event || (cur && cur.updated_at >= String(row.updated_at))) {
-        s.ignored++;
-        continue;
-      }
-      const cols = ATTACHMENT_COLUMNS;
-      this.sql.run(
-        `INSERT INTO attachment (${cols.join(', ')}, uploaded, held) VALUES (${cols.map(() => '?').join(', ')}, 1, 0)
-         ON CONFLICT(id) DO UPDATE SET ${cols
-           .filter((c) => c !== 'id' && c in raw)
-           .map((c) => `${c} = excluded.${c}`)
-           .join(', ')}`,
-        cols.map((c) => row[c] ?? null),
-      );
-      this.hlc.receive(String(row.updated_at));
-      if (cur) s.updated++;
-      else s.inserted++;
-    }
-    return s;
+  mergeAttachments(rows: Row[]): { inserted: number; updated: number; ignored: number } {
+    return syncMerge.mergeAttachments(this, rows);
   }
 
   /** Has the row, or its tile, been erased permanently? (also used by the connectors' importers). */
   isPurged(row: Row): boolean {
-    const ids = [row.id, row.tile_id].filter((v): v is string => typeof v === 'string');
-    return (
-      this.sql.all(`SELECT 1 FROM purge WHERE lifted = 0 AND id IN (${ids.map(() => '?').join(', ')})`, ids).length > 0
-    );
+    return syncMerge.isPurged(this, row);
   }
 
   /**
@@ -1459,57 +1010,17 @@ export class Store {
    * erased ids to lift to bring it back (the tile's own, and its events').
    */
   erasedIn(changes: Partial<ChangeSet>): ErasedGroup[] {
-    const groups = new Map<string, ErasedGroup>();
-    const group = (tileId: string): ErasedGroup => {
-      let g = groups.get(tileId);
-      if (!g) groups.set(tileId, (g = { tile_id: tileId, name: '', events: 0, ids: [] }));
-      return g;
-    };
-    for (const t of changes.tile ?? []) {
-      const g = group(String(t.id));
-      g.name = String(t.name ?? '');
-      if (this.isErased(String(t.id))) g.ids.push(String(t.id));
-    }
-    for (const t of ['tile_field', 'event'] as const) {
-      for (const r of changes[t] ?? []) {
-        const id = String(r.id);
-        if (!this.isErased(id) && !(typeof r.tile_id === 'string' && this.isErased(r.tile_id))) continue;
-        const g = group(String(r.tile_id));
-        if (this.isErased(id)) g.ids.push(id);
-        if (this.isErased(String(r.tile_id)) && !g.ids.includes(String(r.tile_id))) g.ids.push(String(r.tile_id));
-        if (t === 'event') g.events++;
-      }
-    }
-    return [...groups.values()]
-      .filter((g) => g.ids.length > 0)
-      .map((g) => ({
-        ...g,
-        // An event erased alone: its tile is not in the file, so name it from this device.
-        name:
-          g.name || this.sql.all<{ name: string }>('SELECT name FROM tile WHERE id = ?', [g.tile_id])[0]?.name || '',
-      }));
+    return syncMerge.erasedIn(this, changes);
   }
 
   /** Lifts the erasure of these ids: what a file brings can be added again. Propagates like any change. */
   liftErasures(ids: string[]): number {
-    let n = 0;
-    this.tx(() => {
-      for (const id of ids) {
-        if (!this.isErased(id)) continue;
-        this.sql.run('UPDATE purge SET lifted = 1, updated_at = ?, device_id = ? WHERE id = ?', [
-          this.hlc.now(),
-          this.deviceId,
-          id,
-        ]);
-        n++;
-      }
-    });
-    return n;
+    return syncMerge.liftErasures(this, ids);
   }
 
   /** Has this id been erased for good (and not lifted since)? */
   isErased(id: string): boolean {
-    return this.sql.all('SELECT 1 FROM purge WHERE lifted = 0 AND id = ?', [id]).length > 0;
+    return syncMerge.isErased(this, id);
   }
 
   /**
@@ -1553,271 +1064,23 @@ export class Store {
 
   /** All syncable rows (including deleted ones, to propagate the deletions). */
   snapshot(only?: string[]): ChangeSet {
-    const all = this.dataSince('');
-    if (!only) return all;
-    // A partial export carries nothing that was deleted, not even the markers that propagate deletions.
-    const keep = new Set(only);
-    const live = <T extends Row>(rows: T[], key: string) =>
-      rows.filter((r) => r.deleted_at == null && keep.has(String(r[key])));
-    return {
-      ...all,
-      tile: live(all.tile, 'id'),
-      tile_field: live(all.tile_field, 'tile_id'),
-      event: live(all.event, 'tile_id'),
-    };
+    return exportWrite.snapshot(this, only);
   }
 
   exportJson(only?: string[]): JsonExport {
-    const s = this.snapshot(only);
-    return {
-      format: 'lifelog',
-      schema_version: SCHEMA_VERSION,
-      exported_at: nowIso(),
-      tiles: s.tile,
-      tile_fields: s.tile_field,
-      events: s.event.map((e) => ({ ...e, measures: e.measures ? JSON.parse(String(e.measures)) : null })),
-    };
+    return exportWrite.exportJson(this, only);
   }
 
   /** Fills an empty database (export file) with the data, or only with the given tiles' (live rows). */
   writeExport(target: Sql, only?: string[]): void {
-    target.exec(DATA_SCHEMA);
-    const meta = new Store.Meta(target);
-    meta.set('schema_version', String(SCHEMA_VERSION));
-    meta.set('app_version', APP_VERSION);
-    meta.set('exported_at', nowIso());
-    meta.set('device_id', this.deviceId);
-    meta.set('created_at', this.getMeta('created_at') ?? nowIso());
-    const s = this.snapshot(only);
-    target.exec('BEGIN');
-    for (const t of SYNC_TABLES) {
-      const cols = COLUMNS[t];
-      for (const row of s[t]) {
-        target.run(
-          `INSERT INTO ${t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
-          cols.map((c) => row[c] ?? null),
-        );
-      }
-    }
-    target.exec('COMMIT');
-    this.writeReadable(target, only);
+    exportWrite.writeExport(this, target, only);
   }
 
   /**
    * The readable layer (tags, one row per measure, attachments, source looks, a view): built by the
    * SQL file the server runs too, from the rows just written. Only live rows, whatever `only` says.
    */
-  private writeReadable(target: Sql, only?: string[]): void {
-    target.exec(EXPORT_DERIVED);
-    const files = this.sql.all<Row>(
-      `SELECT id, event_id, kind, name, mime, size, sha256, created_at FROM attachment ORDER BY created_at, id`,
-    );
-    // What counts as live is decided once, by the view of the shared SQL file.
-    const liveEvents = new Set(target.all<{ id: string }>('SELECT id FROM v_event').map((r) => r.id));
-    target.exec('BEGIN');
-    for (const f of files) {
-      if (!liveEvents.has(String(f.event_id))) continue;
-      target.run('INSERT INTO attachment VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
-        f.id,
-        f.event_id,
-        f.kind,
-        f.name,
-        f.mime,
-        f.size,
-        f.sha256,
-        f.created_at,
-      ]);
-    }
-    // A source's name belongs to the whole account, not to some tiles: a partial export leaves it out.
-    if (!only) {
-      for (const l of this.sql.all<Row>('SELECT id, name, icon FROM source_look ORDER BY id'))
-        target.run('INSERT INTO source_look VALUES (?, ?, ?)', [l.id, l.name ?? null, l.icon ?? null]);
-    }
-    target.exec('COMMIT');
+  writeReadable(target: Sql, only?: string[]): void {
+    exportWrite.writeReadable(this, target, only);
   }
-
-  private static Meta = class {
-    constructor(private readonly sql: Sql) {}
-    set(key: string, value: string) {
-      this.sql.run('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [
-        key,
-        value,
-      ]);
-    }
-  };
-}
-
-/** Reads a SQLite export file opened in memory. */
-export function readSqliteExport(src: Sql): ChangeSet {
-  const tables = new Set(
-    src.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name),
-  );
-  if (tables.has('tracker') && !tables.has('tile')) {
-    // A file of version 1: say tile where it says tracker, in its own copy.
-    for (const v of src.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'view'"))
-      src.exec(`DROP VIEW "${v.name}"`);
-    for (const q of [
-      'ALTER TABLE tracker RENAME TO tile',
-      'ALTER TABLE tile RENAME COLUMN tile TO size',
-      'ALTER TABLE tracker_field RENAME TO tile_field',
-      'ALTER TABLE tile_field RENAME COLUMN tracker_id TO tile_id',
-      'ALTER TABLE event RENAME COLUMN tracker_id TO tile_id',
-    ]) {
-      try {
-        src.exec(q);
-      } catch {
-        // A table or a column an old file lacks is simply not there to rename.
-      }
-    }
-    return readSqliteExport(src);
-  }
-  if (!tables.has('tile') || !tables.has('event')) throw new Error("Ce fichier n'est pas un export LifeLog.");
-  if (tables.has('meta')) {
-    const [v] = src.all<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
-    if (v && Number(v.value) > SCHEMA_VERSION)
-      throw new Error("Ce fichier vient d'une version plus récente de LifeLog.");
-  }
-  const out = {} as ChangeSet;
-  for (const t of SYNC_TABLES) {
-    out[t] = tables.has(t) ? src.all<Row>(`SELECT * FROM ${t}`) : [];
-  }
-  return out;
-}
-
-/**
- * A database made before counters were called tiles: rename its tables and columns in place, so
- * that nothing stored on this device is lost.
- */
-function upgradeLegacyTables(sql: Sql): void {
-  const names = new Set(
-    sql.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name),
-  );
-  if (!names.has('tracker') || names.has('tile')) return;
-  for (const i of ['event_by_tracker_time', 'field_by_tracker']) sql.exec(`DROP INDEX IF EXISTS ${i}`);
-  sql.exec('ALTER TABLE tracker RENAME TO tile');
-  sql.exec('ALTER TABLE tile RENAME COLUMN tile TO size');
-  sql.exec('ALTER TABLE tracker_field RENAME TO tile_field');
-  sql.exec('ALTER TABLE tile_field RENAME COLUMN tracker_id TO tile_id');
-  sql.exec('ALTER TABLE event RENAME COLUMN tracker_id TO tile_id');
-  if (names.has('purge')) {
-    // The kinds a purge row can name are checked by the table itself: rebuild it.
-    sql.exec('ALTER TABLE purge RENAME TO purge_old');
-    sql.exec(PURGE_SCHEMA);
-    sql.exec(`INSERT INTO purge (id, tbl, updated_at, device_id) SELECT id, CASE tbl WHEN 'tracker' THEN 'tile' WHEN 'tracker_field' THEN 'tile_field' ELSE tbl END,
-      updated_at, device_id FROM purge_old`);
-    sql.exec('DROP TABLE purge_old');
-  }
-}
-
-/** Reads a JSON export. */
-export function readJsonExport(data: unknown): ChangeSet {
-  const d = data as Partial<JsonExport>;
-  if (!d || d.format !== 'lifelog') throw new Error("Ce fichier n'est pas un export LifeLog.");
-  if ((d.schema_version ?? 0) > SCHEMA_VERSION)
-    throw new Error("Ce fichier vient d'une version plus récente de LifeLog.");
-  // Files of version 1 say tracker where we say tile, and keep the tile size under `tile`. Builds
-  // made while the rename was under way wrote `tiles` but still said version 1: the keys decide.
-  const legacy = d as { trackers?: Row[]; tracker_fields?: Row[] };
-  const old = (d.schema_version ?? 0) < 2 && !d.tiles && !!legacy.trackers;
-  const upgrade = (rows: Row[], size = false): Row[] =>
-    !old
-      ? rows
-      : rows.map((r) => {
-          const { tracker_id, tile, ...rest } = r as Row & { tracker_id?: unknown; tile?: unknown };
-          const out: Row = { ...rest };
-          if (tracker_id !== undefined) out.tile_id = tracker_id as string;
-          if (size) out.size = (tile ?? null) as string | null;
-          return out;
-        });
-  return {
-    tile: upgrade((old ? legacy.trackers : d.tiles) ?? [], true),
-    tile_field: upgrade((old ? legacy.tracker_fields : d.tile_fields) ?? []),
-    event: upgrade(
-      (d.events ?? []).map((e) => ({ ...e, measures: e.measures ? JSON.stringify(e.measures) : null })) as Row[],
-    ),
-  };
-}
-
-function sanitizeAttachment(raw: Row): Row | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const row: Row = {};
-  for (const c of ATTACHMENT_COLUMNS) row[c] = raw[c] ?? null;
-  const text = (v: unknown): v is string => typeof v === 'string' && v !== '';
-  if (!text(row.id) || !text(row.event_id) || !text(row.name) || !text(row.created_at) || !text(row.updated_at))
-    return null;
-  if (typeof row.kind !== 'string' || typeof row.mime !== 'string' || typeof row.device_id !== 'string') return null;
-  if (
-    typeof row.size !== 'number' ||
-    !(row.size >= 0) ||
-    typeof row.sha256 !== 'string' ||
-    !/^[0-9a-f]{64}$/.test(row.sha256)
-  )
-    return null;
-  if (
-    row.thumb !== null &&
-    (typeof row.thumb !== 'string' || !row.thumb.startsWith('data:image/') || row.thumb.length > 40_000)
-  )
-    return null;
-  return row;
-}
-
-function sanitizePurge(raw: Row): Row | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const { id, tbl, updated_at, device_id, lifted } = raw;
-  if (typeof id !== 'string' || !id || typeof updated_at !== 'string' || !updated_at || typeof device_id !== 'string')
-    return null;
-  if (!PURGE_TABLES.includes(tbl as (typeof PURGE_TABLES)[number])) return null;
-  return { id, tbl, updated_at, device_id, lifted: lifted === 1 ? 1 : 0 };
-}
-
-function isTagList(s: string): boolean {
-  try {
-    return Array.isArray(JSON.parse(s));
-  } catch {
-    return false;
-  }
-}
-
-/** Keeps only the known columns, checks the bare minimum. */
-function sanitize(table: SyncTable, raw: Row): Row | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const row: Row = {};
-  for (const c of COLUMNS[table]) {
-    let v = raw[c];
-    if (v === undefined) v = null;
-    if (c === 'measures' && v !== null && typeof v === 'object') v = JSON.stringify(v);
-    if (v !== null && typeof v !== 'string' && typeof v !== 'number') return null;
-    row[c] = v;
-  }
-  if (typeof row.id !== 'string' || !row.id) return null;
-  if (typeof row.updated_at !== 'string' || !row.updated_at) return null;
-  if (typeof row.device_id !== 'string') return null;
-  if (table === 'tile' && row.sort_order === null) row.sort_order = 0;
-  if (table === 'tile' && row.achievements !== null && row.achievements !== 0 && row.achievements !== 1)
-    row.achievements = null;
-  if (table === 'tile' && row.size !== null && !(TILE_SIZES as readonly unknown[]).includes(row.size)) row.size = null;
-  if (table === 'tile' && row.span !== null && row.span !== 0 && row.span !== 1) row.span = null;
-  if (
-    table === 'event' &&
-    row.ended_at !== null &&
-    (typeof row.ended_at !== 'string' || Number.isNaN(Date.parse(row.ended_at)))
-  )
-    row.ended_at = null;
-  if (table === 'tile' && row.show_next !== null && row.show_next !== 0 && row.show_next !== 1) row.show_next = null;
-  if (table === 'tile') row.display = validDisplay(row.display);
-  if (table === 'tile' && row.grp !== null && (typeof row.grp !== 'string' || !row.grp.trim())) row.grp = null;
-  if (table === 'tile' && row.tags !== null && (typeof row.tags !== 'string' || !isTagList(row.tags))) row.tags = null;
-  if (table === 'tile' && row.pinned !== null && row.pinned !== 1) row.pinned = null;
-  if (table === 'tile' && row.hide_log !== null && row.hide_log !== 1) row.hide_log = null;
-  if (table === 'tile' && row.manual !== null && row.manual !== 0 && row.manual !== 1) row.manual = null;
-  if (table === 'tile_field' && row.sort_order === null) row.sort_order = 0;
-  if (table === 'event' && row.measures !== null) {
-    try {
-      const m = JSON.parse(String(row.measures));
-      if (typeof m !== 'object' || Array.isArray(m)) return null;
-    } catch {
-      return null;
-    }
-  }
-  return row;
 }
