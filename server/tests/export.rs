@@ -146,6 +146,62 @@ fn formats_are_found_by_name() {
     }
 }
 
+/// A v1-looking file whose view is named to break out of `DROP VIEW "..."`.
+async fn hostile_file(view: &str, extra_views: usize) -> Vec<u8> {
+    let bytes = to_sqlite(&data(), "server").await.unwrap();
+    let path = std::env::temp_dir().join(format!("hostile-{}.sqlite", uuid::Uuid::new_v4()));
+    std::fs::write(&path, &bytes).unwrap();
+    sqlx::any::install_default_drivers();
+    let pool = AnyPoolOptions::new()
+        .max_connections(1)
+        .connect(&format!("sqlite://{}?mode=rwc", path.display()))
+        .await
+        .unwrap();
+    for q in [
+        "DROP VIEW v_event".to_string(),
+        "ALTER TABLE tile RENAME TO tracker".to_string(),
+        format!("CREATE VIEW \"{}\" AS SELECT 1", view.replace('"', "\"\"")),
+        // Dropped after the one above: the first statement of the attack finds `v`.
+        "CREATE VIEW v AS SELECT 1".to_string(),
+    ]
+    .into_iter()
+    .chain((0..extra_views).map(|i| format!("CREATE VIEW extra{i} AS SELECT 1")))
+    {
+        sqlx::query(sqlx::AssertSqlSafe(q))
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    pool.close().await;
+    let out = std::fs::read(&path).unwrap();
+    let _ = std::fs::remove_file(path);
+    out
+}
+
+#[tokio::test]
+async fn a_view_name_cannot_inject_sql_into_an_import() {
+    let target = std::env::temp_dir().join(format!("pwned-{}.db", uuid::Uuid::new_v4()));
+    let name = format!(
+        "v\"; ATTACH DATABASE '{}' AS p; CREATE TABLE p.t (x); --",
+        target.display()
+    );
+    let file = hostile_file(&name, 0).await;
+    // The v1 branch drops the file's views by name: the name stays a name.
+    let _ = from_sqlite(&file).await;
+    assert!(
+        !target.exists(),
+        "the file's SQL created {}",
+        target.display()
+    );
+}
+
+#[tokio::test]
+async fn a_file_with_too_many_schema_objects_is_refused() {
+    let file = hostile_file("w", 600).await;
+    let err = from_sqlite(&file).await.unwrap_err().to_string();
+    assert!(err.contains("not a LifeLog export"), "{err}");
+}
+
 #[tokio::test]
 async fn files_of_version_1_still_import() {
     // A file from before counters were called tiles: tracker tables, tracker_id, the size under `tile`.
