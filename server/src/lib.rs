@@ -93,7 +93,7 @@ impl AppState {
             rate_limit: auth::RateLimiter::new(60),
             secrets,
             http,
-            hooks_http: outhooks::send::client(),
+            hooks_http: outhooks::send::client(config.webhooks_local_targets),
             engine: Default::default(),
             imports: Default::default(),
             config,

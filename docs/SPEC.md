@@ -399,7 +399,7 @@ A tile can have up to ten addresses that the server calls when one of its events
 - **Readable formats**: `discord` (`content`, no mentions), `slack` (`text`, also Mattermost), `ntfy` (text body, the tile as `title`). One line like "🏃 Course · nouvelle saisie · 30/11 18:05", then the measures and the note, in the language of the app that created the webhook.
 - **Retries**: a call that doesn't answer 2xx within 10 s is tried again after 1 min, 5 min, 30 min, 2 h, 12 h and 12 h, then the webhook turns off (the app shows it; it can be turned back on). Pausing drops what was waiting. No redirects are followed.
 - **Privacy**: a call's content is kept only while it waits; the history (50 attempts per webhook) keeps the date, the kind, the status and the duration. Erasing an event for good drops its waiting calls; erasing a tile erases its webhooks.
-- **Local network**: allowed by default (Home Assistant next to the server). `webhooks.local_targets = false` (`LIFELOG_WEBHOOKS_LOCAL_TARGETS`) refuses addresses that resolve to a private, loopback or link-local address, checked at each call.
+- **Local network**: allowed by default (Home Assistant next to the server). `webhooks.local_targets = false` (`LIFELOG_WEBHOOKS_LOCAL_TARGETS`) refuses addresses that resolve to a private, loopback or link-local address, checked at each call; the connection is then made to the address that was checked (no second lookup).
 
 ### 5.7 Attached files (server mode)
 
