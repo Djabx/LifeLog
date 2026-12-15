@@ -454,6 +454,8 @@ Configuration through environment variables, for example `LIFELOG_DATABASE_URL=p
 
 The server listens over HTTP on a local address. It is meant to sit behind a reverse proxy (Caddy, nginx) that handles TLS. It doesn't use `X-Forwarded-*` headers: it knows its public URL (`LIFELOG_PUBLIC_URL`), needed for passkeys and OIDC callbacks.
 
+The server sets the security headers itself on every answer that does not set its own: a `Content-Security-Policy` that allows only the app's own origin (scripts with the SQLite WebAssembly module, styles, images with `data:`/`blob:`, `connect-src 'self'`, no framing, no plugins), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Strict-Transport-Security` (one year) when `LIFELOG_PUBLIC_URL` is https (ADR 0016). Uploaded files keep their stricter `sandbox` policy. A reverse proxy must not replace them with weaker ones; it may add `includeSubDomains` to HSTS for the whole domain if it wants.
+
 Distribution: a NixOS module, a Nix package and a Docker image (built by the flake, see 6.4). An example `docker-compose.yml` with PostgreSQL is in `docs/`.
 
 ### 6.3 Redis

@@ -1085,3 +1085,53 @@ async fn calendar_routes() {
         assert_eq!(s, StatusCode::NOT_FOUND, "{url}");
     }
 }
+
+#[tokio::test]
+async fn every_answer_carries_security_headers() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("index.html"), "<!doctype html>").unwrap();
+    for (public, hsts) in [
+        ("https://lifelog.example.org", true),
+        ("http://nas.lan", false),
+    ] {
+        let db = tempfile::tempdir().unwrap();
+        let file = FileConfig {
+            database_url: Some(format!("sqlite://{}/t.db?mode=rwc", db.path().display())),
+            public_url: Some(public.into()),
+            static_dir: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        };
+        let app = router(
+            AppState::new(Config::from_parts(file).unwrap())
+                .await
+                .unwrap(),
+        );
+        // The page, an API answer and an error all get the same set.
+        for uri in ["/", "/api/v1/health", "/api/v1/me", "/auth/oidc/nope/start"] {
+            let res = app
+                .clone()
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            let h = res.headers();
+            let csp = h["content-security-policy"].to_str().unwrap();
+            for part in [
+                "default-src 'self'",
+                "frame-ancestors 'none'",
+                "object-src 'none'",
+                "base-uri 'self'",
+            ] {
+                assert!(csp.contains(part), "{uri}: {csp}");
+            }
+            assert!(!csp.contains("'unsafe-eval'"), "{csp}");
+            assert_eq!(h["x-content-type-options"], "nosniff", "{uri}");
+            assert_eq!(h["x-frame-options"], "DENY", "{uri}");
+            assert_eq!(h["referrer-policy"], "no-referrer", "{uri}");
+            assert_eq!(
+                h.get("strict-transport-security").is_some(),
+                hsts,
+                "{public} {uri}"
+            );
+        }
+    }
+}
