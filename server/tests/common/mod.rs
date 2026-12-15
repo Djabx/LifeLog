@@ -143,12 +143,28 @@ impl Client {
         let res = self.app.clone().oneshot(req).await.unwrap();
         let status = res.status();
         let headers = res.headers().clone();
-        if let Some(c) = headers.get("set-cookie").and_then(|v| v.to_str().ok()) {
-            let pair = c.split(';').next().unwrap().to_string();
-            self.cookie = pair
-                .split_once('=')
-                .filter(|(_, v)| !v.is_empty())
-                .map(|_| pair.clone());
+        for c in headers.get_all("set-cookie") {
+            let pair = c.to_str().unwrap().split(';').next().unwrap();
+            let Some((name, value)) = pair.split_once('=') else {
+                continue;
+            };
+            let mut jar: Vec<(String, String)> = self
+                .cookie
+                .iter()
+                .flat_map(|h| h.split("; "))
+                .filter_map(|p| p.split_once('='))
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .filter(|(k, _)| k != name)
+                .collect();
+            if !value.is_empty() {
+                jar.push((name.to_string(), value.to_string()));
+            }
+            self.cookie = (!jar.is_empty()).then(|| {
+                jar.iter()
+                    .map(|(k, v)| format!("{k}={v}"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            });
         }
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);

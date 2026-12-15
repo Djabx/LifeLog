@@ -5,6 +5,7 @@ use crate::error::AppError;
 use crate::AppState;
 use axum::extract::{Path, Query, State};
 use axum::response::Redirect;
+use axum_extra::extract::cookie::{Cookie, SameSite};
 use axum_extra::extract::CookieJar;
 use openidconnect::core::{
     CoreAuthenticationFlow, CoreClient, CoreProviderMetadata, CoreUserInfoClaims,
@@ -56,12 +57,27 @@ async fn metadata(state: &AppState, provider: &str) -> Result<CoreProviderMetada
     Ok(m)
 }
 
+/// Name of the cookie that ties a sign-in to the browser that started it (login CSRF).
+const STATE_COOKIE: &str = "lifelog_oidc";
+
+fn state_cookie(state: &AppState, value: String) -> Cookie<'static> {
+    // Lax: the provider sends the browser back with a top-level GET, which carries the cookie
+    // (a cross-site form or image does not).
+    Cookie::build((STATE_COOKIE, value))
+        .path("/auth/oidc")
+        .http_only(true)
+        .secure(state.config.secure_cookies())
+        .same_site(SameSite::Lax)
+        .max_age(time::Duration::minutes(10))
+        .build()
+}
+
 /// Redirects to the provider. If the user is signed in, the identity will be linked to their account.
 pub async fn start(
     State(state): State<AppState>,
     jar: CookieJar,
     Path(provider): Path<String>,
-) -> Result<Redirect, AppError> {
+) -> Result<(CookieJar, Redirect), AppError> {
     let cfg = state
         .config
         .oidc
@@ -88,6 +104,7 @@ pub async fn start(
     }
     let (url, csrf, nonce) = req.set_pkce_challenge(challenge).url();
     let link_user = optional_user(&state, &jar).await?;
+    let cookie = state_cookie(&state, csrf.secret().clone());
     state.oidc_pending.put(
         csrf.secret().clone(),
         Pending {
@@ -97,7 +114,7 @@ pub async fn start(
             link_user,
         },
     );
-    Ok(Redirect::to(url.as_str()))
+    Ok((jar.add(cookie), Redirect::to(url.as_str())))
 }
 
 #[derive(Deserialize)]
@@ -112,7 +129,10 @@ pub async fn callback(
     jar: CookieJar,
     Query(q): Query<Callback>,
 ) -> (CookieJar, Redirect) {
-    match finish(&state, &q).await {
+    let bound = jar.get(STATE_COOKIE).map(|c| c.value().to_string());
+    // The cookie is single-use, whatever the outcome.
+    let jar = jar.remove(Cookie::build(STATE_COOKIE).path("/auth/oidc"));
+    match finish(&state, &q, bound.as_deref()).await {
         Ok(Some(user_id)) => match state.db.create_session(&user_id).await {
             Ok(token) => (
                 jar.add(session_cookie(&state, token)),
@@ -134,7 +154,11 @@ fn error_redirect(msg: &str) -> Redirect {
 }
 
 /// Returns the user to sign in (or None if the identity was only linked).
-async fn finish(state: &AppState, q: &Callback) -> Result<Option<String>, AppError> {
+async fn finish(
+    state: &AppState,
+    q: &Callback,
+    bound: Option<&str>,
+) -> Result<Option<String>, AppError> {
     if let Some(e) = &q.error {
         return Err(AppError::BadRequest(format!(
             "refused by the provider: {e}"
@@ -143,6 +167,13 @@ async fn finish(state: &AppState, q: &Callback) -> Result<Option<String>, AppErr
     let (Some(code), Some(csrf)) = (&q.code, &q.state) else {
         return Err(AppError::BadRequest("incomplete answer".into()));
     };
+    // Only the browser that started the flow may finish it: without this, a victim who opens a
+    // callback link prepared by an attacker would be signed in as the attacker.
+    if bound != Some(csrf.as_str()) {
+        return Err(AppError::BadRequest(
+            "this sign-in was not started in this browser".into(),
+        ));
+    }
     let pending = state
         .oidc_pending
         .take(csrf)

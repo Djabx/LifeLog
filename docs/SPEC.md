@@ -384,6 +384,7 @@ How it works:
   - `allowRegistration` per OIDC provider limits registration to one population (for example, only accounts from your own IdP, while Google is used to sign in to an existing account);
   - a passkey alone only creates an account if passkey registration is open. Otherwise, it is added from an already signed-in account.
 - After sign-in, the server opens a session with a `lifelog_session` cookie (`HttpOnly`, `Secure` as soon as the public URL uses HTTPS, `SameSite=Lax`, 90 days). `Lax` rather than `Strict`: with `Strict`, the browser would not send the cookie when coming back from an OIDC provider. Only the cookie's hash is stored.
+- An OIDC sign-in is tied to the browser that started it: `/auth/oidc/<provider>/start` sets a 10-minute `lifelog_oidc` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` on https, path `/auth/oidc`) holding the `state`, and the callback refuses (and removes the cookie) unless it matches. A callback link prepared by someone else therefore cannot sign a victim in as them (login CSRF, ADR 0014).
 - Several passkeys and OIDC identities can be linked to the same account (phone, computer, Google…).
 - Each user can create **API tokens** from the interface: for automated backups (`export:read`) and to **push events** (`events:write`, webhook, see 5.4).
 

@@ -33,3 +33,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0011](0011-steam-errors-name-their-cause.md) | Steam errors name their cause and one bad game never fails the account | implemented |
 | [0012](0012-in-app-confirmation-dialog.md) | An in-app confirmation dialog instead of the browser's `confirm()` | implemented |
 | [0013](0013-connector-requests-reach-only-public-addresses.md) | Connector requests only reach public addresses | implemented |
+| [0014](0014-oidc-sign-in-tied-to-its-browser.md) | An OIDC sign-in is tied to the browser that started it | implemented |
