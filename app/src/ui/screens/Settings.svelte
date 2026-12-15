@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from '../../lib/confirm.svelte';
   import { createFolds } from '../../lib/folds.svelte';
   import { app, toast } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
@@ -392,7 +393,13 @@
                     <button
                       class="btn small danger"
                       onclick={async () => {
-                        if (!confirm(t('settings.trash.purgeConfirm', { name: tr.name, n: tr.event_count }))) return;
+                        if (
+                          !(await confirmAction(
+                            t('settings.trash.purgeConfirm', { name: tr.name, n: tr.event_count }),
+                            t('settings.trash.purge'),
+                          ))
+                        )
+                          return;
                         await db.write('purgeTile', tr.id);
                         toast(t('settings.trash.purged', { name: tr.name }), { icon: '🔥' });
                       }}
@@ -412,7 +419,12 @@
             <button
               class="btn small danger"
               onclick={async () => {
-                if (!confirm(t('settings.trash.emptyConfirm', { n: app.deleted.length + app.deletedEvents.length })))
+                if (
+                  !(await confirmAction(
+                    t('settings.trash.emptyConfirm', { n: app.deleted.length + app.deletedEvents.length }),
+                    t('settings.trash.empty'),
+                  ))
+                )
                   return;
                 await db.write('emptyTrash');
                 toast(t('settings.trash.emptied'), { icon: '🔥' });

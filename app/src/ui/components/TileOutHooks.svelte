@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from '../../lib/confirm.svelte';
   import { fmtDateTime, i18n, t } from '../../lib/i18n/index.svelte';
   import { toast } from '../../lib/state.svelte';
   import { api, syncNow } from '../../lib/sync/client';
@@ -144,8 +145,8 @@
     }
   }
 
-  const remove = (h: OutHook) => {
-    if (!confirm(t('out.removeConfirm', { name: h.name }))) return;
+  const remove = async (h: OutHook) => {
+    if (!(await confirmAction(t('out.removeConfirm', { name: h.name }), t('common.delete')))) return;
     return run(async () => {
       await api(`/api/v1/outhooks/${h.id}`, { method: 'DELETE' });
       editing = null;

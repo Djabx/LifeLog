@@ -2,6 +2,10 @@ import '@testing-library/jest-dom/vitest';
 import { beforeEach, vi } from 'vitest';
 import { FakeWorker } from './db';
 
+// The in-app question is not mounted in the screen tests: they answer the browser confirm() they stub.
+// ConfirmDialog.test.ts loads the real one.
+vi.mock('../ui/components/ConfirmDialog.svelte', () => ({ default: () => {} }));
+
 vi.stubGlobal('Worker', FakeWorker);
 // Again before each test, in case a test unstubbed all globals.
 beforeEach(() => void vi.stubGlobal('Worker', FakeWorker));

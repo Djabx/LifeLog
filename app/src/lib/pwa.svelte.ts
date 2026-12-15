@@ -14,6 +14,7 @@
 
     Local data lives in OPFS (SQLite) and the session in a cookie: neither is touched here. Only the
     Cache Storage (app files) is cleared by `forceReload`. */
+import { confirmAction } from './confirm.svelte';
 import { APP_VERSION } from './db/store';
 import { t } from './i18n/index.svelte';
 import { toast } from './state.svelte';
@@ -161,7 +162,13 @@ function stuck(version: string) {
     t('update.stuck', { v: version }),
     {
       icon: '⚠️',
-      action: { label: t('update.forceShort'), run: () => void (confirm(t('update.forceConfirm')) && forceReload()) },
+      action: {
+        label: t('update.forceShort'),
+        run: () =>
+          void confirmAction(t('update.forceConfirm'), t('update.forceShort'), false).then((ok) => {
+            if (ok) void forceReload();
+          }),
+      },
     },
     0,
   );

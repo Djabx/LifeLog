@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from '../../lib/confirm.svelte';
   /** « À propos » content: the idea of LifeLog and where the data lives. Shown by the page
       À propos page and in the tile of the same name in settings. */
   import { t } from '../../lib/i18n/index.svelte';
@@ -63,7 +64,8 @@
     {/if}
     <button
       class={pwa.stuck && !pwa.needRefresh ? 'btn primary' : 'btn'}
-      onclick={() => confirm(t('update.forceConfirm')) && void forceReload()}
+      onclick={async () =>
+        (await confirmAction(t('update.forceConfirm'), t('update.force'), false)) && void forceReload()}
     >
       {t('update.force')}
     </button>

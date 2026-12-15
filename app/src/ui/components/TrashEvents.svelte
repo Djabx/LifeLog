@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from '../../lib/confirm.svelte';
   import { db } from '../../lib/db/client';
   import { purgeDate } from '../../lib/db/store';
   import { fmtDate, fmtDateTime, t } from '../../lib/i18n/index.svelte';
@@ -40,7 +41,7 @@
           type="button"
           class="btn small danger"
           onclick={async () => {
-            if (!confirm(t('settings.trash.eventPurgeConfirm'))) return;
+            if (!(await confirmAction(t('settings.trash.eventPurgeConfirm'), t('settings.trash.purge')))) return;
             await db.write('purgeEvent', ev.id);
             toast(t('settings.trash.eventPurged'), { icon: '🔥' });
           }}

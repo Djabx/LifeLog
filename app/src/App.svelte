@@ -11,6 +11,7 @@
   import Login from './ui/screens/Login.svelte';
   import { sync } from './lib/sync/sync.svelte';
   import Toasts from './ui/components/Toasts.svelte';
+  import ConfirmDialog from './ui/components/ConfirmDialog.svelte';
   import { startSync } from './lib/sync/client';
 
   onAchievement((tr, a, others) => {
@@ -54,6 +55,7 @@
 {/if}
 
 <Toasts />
+<ConfirmDialog />
 
 <style>
   .displaced {

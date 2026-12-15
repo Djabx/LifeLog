@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { choose, confirmAction } from '../../lib/confirm.svelte';
   import { lastError } from '../../lib/server-errors';
   import { t, fmtDateTime } from '../../lib/i18n/index.svelte';
   import type { Key } from '../../lib/i18n/fr';
@@ -135,7 +136,7 @@
   /** Stops feeding the tile; what it holds stays. */
   async function untick(m: Manifest, a: Account, s: Stream) {
     const l = linkOf(m, a, s);
-    if (!l || !confirm(t('connector.unlinkConfirm'))) return;
+    if (!l || !(await confirmAction(t('connector.unlinkConfirm'), t('connector.unlinkKeep'), false))) return;
     const key = `${a.id}/${s.key}`;
     if (busy.includes(key)) return;
     hold(key);
@@ -159,14 +160,28 @@
   /** Whether what the account brought says which account it came from, so that it can be sent to the trash with it. */
   const trashable = (m: Manifest) => m.source.key.includes('<');
 
-  /** Asks twice when it can: remove the account, then what to do with the events it brought (they stay by default). */
+  /** One question with a button per outcome: remove the account and keep what it brought, or trash it too. */
   async function remove(m: Manifest, a: Account) {
     const tiles = [...new Set(a.links.map((l) => tileName(l.tile_id)))].join(', ');
     const msg = a.links.length
       ? t('accounts.removeConfirmUsed', { name: a.name, tiles })
       : t('accounts.removeConfirm', { name: a.name });
-    if (!confirm(msg)) return;
-    const trash = trashable(m) && confirm(t('origin.trashAsk', { name: a.name }));
+    const choice = await choose(
+      msg,
+      trashable(m)
+        ? [
+            { label: t('accounts.removeKeep'), value: 'keep' },
+            {
+              label: t('accounts.removeTrash'),
+              value: 'trash',
+              danger: true,
+              fallback: t('origin.trashAsk', { name: a.name }),
+            },
+          ]
+        : [{ label: t('accounts.remove'), value: 'keep', danger: true }],
+    );
+    if (!choice) return;
+    const trash = choice === 'trash';
     try {
       await api(`/api/v1/connectors/${m.id}/accounts/${a.id}${trash ? '?entries=trash' : ''}`, {
         method: 'DELETE',
