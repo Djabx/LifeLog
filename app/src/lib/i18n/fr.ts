@@ -683,6 +683,14 @@ export const fr = {
   'sync.solo':
     'Mode solo : pas de serveur. Pour synchroniser plusieurs appareils, exporte tes données puis importe-les dans la LifeLog de ton serveur.',
   'sync.signedOut': 'Connecte-toi pour synchroniser cet appareil.',
+  'sync.authError.denied': 'Le fournisseur a refusé la connexion.',
+  'sync.authError.incomplete': 'La réponse du fournisseur était incomplète. Réessaie.',
+  'sync.authError.expired': 'La connexion a pris trop de temps. Réessaie.',
+  'sync.authError.otherBrowser': 'Cette connexion a été lancée dans un autre navigateur. Relance-la ici.',
+  'sync.authError.noAccount':
+    'Aucun compte LifeLog n’est lié à cette identité, et ce serveur n’en crée pas à partir d’elle.',
+  'sync.authError.failed':
+    'La connexion a échoué. Réessaie, ou demande à la personne qui gère le serveur de regarder son journal.',
   'sync.signInPasskey': 'Se connecter avec une passkey',
   'sync.signUpPasskey': 'Créer un compte avec une passkey',
   'sync.signInWith': 'Se connecter avec {name}',

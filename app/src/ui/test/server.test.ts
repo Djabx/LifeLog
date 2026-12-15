@@ -105,16 +105,23 @@ describe('sign-in', () => {
     server.user = null;
     let reply = json({ error: 'Unknown passkey' }, 400);
     server.handlers.push(({ url }) => (url.pathname === '/auth/passkey/login/start' ? reply : undefined));
-    await loadApp('#/?auth_error=Provider%20refused');
-    expect(await screen.findByText('Provider refused')).toBeInTheDocument();
+    await loadApp('#/?auth_error=oidc.denied');
+    expect(await screen.findByText('The provider refused the sign-in.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Sign in with a passkey/ }));
     expect(await screen.findByText('Unknown passkey')).toBeInTheDocument();
-    expect(screen.queryByText('Provider refused')).not.toBeInTheDocument();
+    expect(screen.queryByText('The provider refused the sign-in.')).not.toBeInTheDocument();
 
     reply = json({ error: 'NotAllowedError: cancelled' }, 400);
     await user.click(screen.getByRole('button', { name: /Sign in with a passkey/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: /Sign in with a passkey/ })).toBeEnabled());
     expect(screen.queryByText(/cancelled/)).not.toBeInTheDocument();
+  });
+
+  it('never shows text taken from the link: unknown codes get the generic sentence', async () => {
+    server.user = null;
+    await loadApp('#/?auth_error=Call%20this%20number%20to%20unlock');
+    expect(await screen.findByText(/The sign-in failed/)).toBeInTheDocument();
+    expect(screen.queryByText(/Call this number/)).not.toBeInTheDocument();
   });
 
   it('shows the about page without signing in', async () => {

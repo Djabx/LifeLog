@@ -38,3 +38,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0016](0016-security-headers.md) | The server sets the security headers | implemented |
 | [0017](0017-limits-on-unknown-callers.md) | Limits on callers that are not signed in | implemented |
 | [0018](0018-pin-github-actions.md) | GitHub Actions are pinned by commit and run with a read-only token | accepted |
+| [0019](0019-oidc-errors-as-codes.md) | A failed OIDC sign-in comes back as a code, not a message | implemented |
