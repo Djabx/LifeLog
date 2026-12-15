@@ -321,3 +321,20 @@ fn sizes_and_defaults() {
         .unwrap();
     assert_eq!(unlimited.attachments_max_per_user, 0);
 }
+
+#[tokio::test]
+async fn a_file_keeps_its_own_sandbox_policy() {
+    let state = state_with(|_| {}).await;
+    let c = login(&state).await;
+    arrange(&c).await;
+    let content = b"<html><script>alert(1)</script></html>";
+    let push = json!({ "changes": { "attachment": [attachment("a1", "e1", content)] }});
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    let url = format!("/api/v1/blobs/{}", sha(content));
+    c.raw("PUT", &url, content.to_vec(), &[]).await;
+    let (s, headers, _) = c.raw("GET", &url, Vec::new(), &[]).await;
+    assert_eq!(s, StatusCode::OK);
+    // The app-wide policy does not replace the stricter one of an uploaded file.
+    assert_eq!(headers["content-security-policy"], "sandbox");
+    assert_eq!(headers["x-content-type-options"], "nosniff");
+}

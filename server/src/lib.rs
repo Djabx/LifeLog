@@ -127,6 +127,35 @@ async fn static_cache(mut req: Request, next: Next) -> Response {
     res
 }
 
+/// What the app needs and nothing else: its own scripts (and the SQLite WebAssembly module), its
+/// own styles (Svelte sets some `style` attributes), pictures from itself, data: and blob:, and
+/// connections to the server it came from. No framing, no plugins, no `<base>` tricks.
+pub const CONTENT_SECURITY_POLICY: &str =
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
+style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; \
+worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; \
+form-action 'self'; frame-ancestors 'none'";
+
+/// Security headers on every answer that does not set its own (blobs keep their `sandbox`
+/// policy). `Strict-Transport-Security` only when the public address is https.
+async fn security_headers(hsts: bool, req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    let mut set = |name: header::HeaderName, value: &'static str| {
+        if !h.contains_key(&name) {
+            h.insert(name, HeaderValue::from_static(value));
+        }
+    };
+    set(header::CONTENT_SECURITY_POLICY, CONTENT_SECURITY_POLICY);
+    set(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+    set(header::X_FRAME_OPTIONS, "DENY");
+    set(header::REFERRER_POLICY, "no-referrer");
+    if hsts {
+        set(header::STRICT_TRANSPORT_SECURITY, "max-age=31536000");
+    }
+    res
+}
+
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(api::health))
@@ -229,8 +258,12 @@ pub fn router(state: AppState) -> Router {
         app = app.fallback_service(files);
     }
 
-    app.layer(tower_http::trace::TraceLayer::new_for_http())
-        .with_state(state)
+    let hsts = state.config.secure_cookies();
+    app.layer(middleware::from_fn(move |req, next| {
+        security_headers(hsts, req, next)
+    }))
+    .layer(tower_http::trace::TraceLayer::new_for_http())
+    .with_state(state)
 }
 
 /// RFC 3339 UTC timestamp with millisecond precision, the format used everywhere on the wire.
