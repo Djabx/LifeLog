@@ -310,8 +310,8 @@
     text-transform: capitalize;
   }
   .nav {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     border: 0;
     cursor: pointer;
