@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Nothing here writes to the repository: the token is read-only.
+permissions:
+  contents: read
+
 # A new run on the same branch (main or a PR) cancels the running one:
 # when several PRs are merged in a row, only the last state of main matters.
 concurrency:
