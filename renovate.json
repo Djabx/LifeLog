@@ -1,6 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", ":semanticCommits", ":dependencyDashboard"],
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    ":dependencyDashboard",
+    "helpers:pinGitHubActionDigests"
+  ],
   "timezone": "Europe/Paris",
   "schedule": ["before 6am on monday"],
   "description": "Plus long que le minimumReleaseAge de pnpm (1 jour) : sinon le lockfile ne peut pas être régénéré (dépendances transitives publiées en même temps).",
