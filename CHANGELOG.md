@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.1](https://github.com/Djabx/LifeLog/compare/v0.40.0...v0.40.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **release:** propose releases for runtime and security dependency updates ([80dc33a](https://github.com/Djabx/LifeLog/commit/80dc33a9c5c61e8b7a6524e6f5e08a66acd4b6fd))
+
 ## [0.40.0](https://github.com/Djabx/LifeLog/compare/v0.39.0...v0.40.0) (2026-12-15)
 
 
