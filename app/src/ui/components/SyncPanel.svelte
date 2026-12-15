@@ -278,7 +278,7 @@
         placeholder={t('sync.token.name')}
         aria-label={t('sync.token.name')}
       />
-      <select bind:value={newScope} aria-label="Portée">
+      <select bind:value={newScope} aria-label={t('sync.token.scope')}>
         <option value="events:write">{t('sync.token.scope.events')}</option>
         <option value="export:read">{t('sync.token.scope.export')}</option>
       </select>

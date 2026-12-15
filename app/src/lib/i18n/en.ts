@@ -803,6 +803,7 @@ export const en: Record<CoreKey, string> = {
   'sync.token.name': 'Name',
   'sync.token.scope.webhook': 'Webhook for one tile',
   'sync.token.scope.export': 'Read and export',
+  'sync.token.scope': 'Scope',
   'sync.token.scope.events': 'Add events (all tiles)',
   'sync.token.created': "Copy it now, it won't be shown again:",
   'sync.token.revoke': 'Revoke',

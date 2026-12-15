@@ -237,7 +237,7 @@ describe('account', () => {
     await user.click(screen.getByRole('button', { name: 'Close' }));
 
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Export');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Portée' }), 'export:read');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Scope' }), 'export:read');
     await user.click(screen.getByRole('button', { name: 'New token' }));
     expect(await screen.findByText(/· Read and export/)).toBeInTheDocument();
     expect(screen.getAllByText(/Last used/)).not.toHaveLength(0);

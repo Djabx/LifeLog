@@ -811,6 +811,7 @@ export const fr = {
   'sync.token.name': 'Nom',
   'sync.token.scope.webhook': 'Webhook pour une tuile',
   'sync.token.scope.export': 'Lecture et export',
+  'sync.token.scope': 'Portée',
   'sync.token.scope.events': "Ajout d'événements (toutes tuiles)",
   'sync.token.created': 'Copie-le maintenant, il ne sera plus affiché :',
   'sync.token.revoke': 'Révoquer',
