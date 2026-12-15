@@ -1,6 +1,6 @@
 # The Rust of the pinned nixpkgs (nixos-26.11), so that CI, local builds and the Nix package agree
 # and a new stable release cannot turn unrelated PRs red. Bump it with the flake's nixpkgs.
 [toolchain]
-channel = "1.99.1"
+channel = "1.100.1"
 components = ["clippy", "rustfmt", "llvm-tools-preview"]
 profile = "minimal"
