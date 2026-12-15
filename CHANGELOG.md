@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.39.0](https://github.com/Djabx/LifeLog/compare/v0.38.0...v0.39.0) (2026-12-15)
+
+
+### Features
+
+* **app:** ask destructive questions in an in-app dialog ([9a7c786](https://github.com/Djabx/LifeLog/commit/9a7c7862dc1eb8ee22f64a7a6fef07e7f0d3f04b))
+
+
+### Bug Fixes
+
+* **app:** localize the API token scope label ([2ccfae9](https://github.com/Djabx/LifeLog/commit/2ccfae9c894379b975e559e3d152a6b89e4b3776))
+* **app:** make the compact row log button 44 px high ([0221a84](https://github.com/Djabx/LifeLog/commit/0221a8464943c13a20ae27020a164a852f548496))
+* **app:** make the date picker navigation buttons 44 px ([e0ea791](https://github.com/Djabx/LifeLog/commit/e0ea791e95aa0ccbcb990b796d085dac9309b9f1))
+* **steam:** leave a game Steam keeps answering 5xx for without failing the account ([89d1fc6](https://github.com/Djabx/LifeLog/commit/89d1fc6de74a8b82a321edf3199308e719ad362f))
+
 ## [0.38.0](https://github.com/Djabx/LifeLog/compare/v0.37.1...v0.38.0) (2026-12-14)
 
 
