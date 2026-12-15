@@ -20,6 +20,13 @@
   "nix": {
     "enabled": true
   },
+  "vulnerabilityAlerts": {
+    "description": "Security fixes (GitHub advisories): fix(security) commits, so a release is proposed. They follow the same minimumReleaseAge and automerge rules as other updates.",
+    "semanticCommitType": "fix",
+    "semanticCommitScope": "security",
+    "labels": ["dependencies", "security"],
+    "automerge": true
+  },
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": ["before 6am on monday"],
@@ -102,8 +109,47 @@
       "allowedVersions": "<0.13"
     },
     {
-      "description": "Les mises à jour de dépendances sont des commits chore(deps), jamais fix(deps) : elles ne déclenchent pas de release à elles seules (release-please) et partent avec la prochaine release.",
+      "description": "Runtime npm dependencies (what ships to the browser): fix(deps) commits, so that release-please proposes a patch release. Grouped apart from the dev dependencies, which stay chore(deps) and never trigger a release.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "dépendances npm (exécution)",
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Runtime npm major updates: still reviewed by hand, and fix(deps) too.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Runtime Cargo dependencies (the server): fix(deps), grouped apart from dev and build dependencies. Same split by version as the groups above.",
+      "matchManagers": ["cargo"],
+      "matchDepTypes": ["dependencies"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "matchManagers": ["cargo"],
+      "matchDepTypes": ["dependencies"],
+      "matchCurrentVersion": ">=1.0.0",
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "dépendances Cargo (exécution)"
+    },
+    {
+      "matchManagers": ["cargo"],
+      "matchDepTypes": ["dependencies"],
+      "matchCurrentVersion": "<1.0.0",
+      "matchUpdateTypes": ["patch"],
+      "groupName": "dépendances Cargo (exécution)"
+    },
+    {
+      "description": "Everything else (dev dependencies, Nix, GitHub Actions, lock file maintenance) stays chore(deps): no release on its own, it ships with the next one.",
       "matchPackageNames": ["*"],
+      "matchDepTypes": [
+        "devDependencies",
+        "dev-dependencies",
+        "build-dependencies"
+      ],
       "semanticCommitType": "chore"
     }
   ]

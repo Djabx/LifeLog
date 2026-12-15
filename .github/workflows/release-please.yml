@@ -4,6 +4,8 @@
 # Merging that PR creates the vX.Y.Z tag and the GitHub release, with the version written to
 # app/package.json, store.ts (APP_VERSION), server/Cargo.toml and server/Cargo.lock.
 # Nix reads the version from Cargo.toml and package.json: nothing to change in the flake.
+# A manual run (workflow_dispatch) only re-runs the same analysis: with no feat/fix/perf/revert commit
+# since the last tag it logs « No user facing commits found » and opens nothing (ADR 0022).
 name: Release
 
 on:
