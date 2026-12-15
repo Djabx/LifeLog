@@ -12,11 +12,23 @@
 
   let busy = $state(false);
   let displayName = $state('');
-  let authError = $state(hashParams().get('auth_error') ?? '');
+  /** What the server sent back after a failed provider sign-in: a code, never text (a link could carry any). */
+  const AUTH_ERRORS = {
+    'oidc.denied': 'sync.authError.denied',
+    'oidc.incomplete': 'sync.authError.incomplete',
+    'oidc.expired': 'sync.authError.expired',
+    'oidc.other_browser': 'sync.authError.otherBrowser',
+    'oidc.no_account': 'sync.authError.noAccount',
+  } as const;
+  function authErrorKey(code: string | null) {
+    if (!code) return null;
+    return AUTH_ERRORS[code as keyof typeof AUTH_ERRORS] ?? 'sync.authError.failed';
+  }
+  let authError = $state(authErrorKey(hashParams().get('auth_error')));
 
   async function run(fn: () => Promise<unknown>) {
     busy = true;
-    authError = '';
+    authError = null;
     try {
       await fn();
     } catch (e) {
@@ -29,7 +41,7 @@
 </script>
 
 <div class="card stack">
-  {#if authError}<p class="banner warn" style="margin:0">{authError}</p>{/if}
+  {#if authError}<p class="banner warn" style="margin:0">{t(authError)}</p>{/if}
   {#if intro}<p style="margin:0">{t('sync.signedOut')}</p>{/if}
   <!-- The identity provider first: it is the normal route on a server that has one. -->
   {#each sync.health?.auth.oidc ?? [] as p (p.id)}

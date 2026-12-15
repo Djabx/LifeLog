@@ -677,6 +677,13 @@ export const en: Record<CoreKey, string> = {
   'sync.solo':
     'Solo mode: no server. To sync several devices, export your data and import it into the LifeLog on your server.',
   'sync.signedOut': 'Sign in to sync this device.',
+  'sync.authError.denied': 'The provider refused the sign-in.',
+  'sync.authError.incomplete': 'The provider’s answer was incomplete. Try again.',
+  'sync.authError.expired': 'The sign-in took too long. Try again.',
+  'sync.authError.otherBrowser': 'This sign-in was started in another browser. Start it again here.',
+  'sync.authError.noAccount':
+    'No LifeLog account is linked to this identity, and this server does not create accounts from it.',
+  'sync.authError.failed': 'The sign-in failed. Try again, or ask whoever runs the server to look at its log.',
   'sync.signInPasskey': 'Sign in with a passkey',
   'sync.signUpPasskey': 'Create an account with a passkey',
   'sync.signInWith': 'Sign in with {name}',

@@ -1,7 +1,7 @@
 //! Sign-in through OpenID Connect, with as many providers as configured.
 
 use super::{may_register, optional_user, session_cookie};
-use crate::error::AppError;
+use crate::error::{AppError, Coded};
 use crate::AppState;
 use axum::extract::{Path, Query, State};
 use axum::response::Redirect;
@@ -138,19 +138,28 @@ pub async fn callback(
                 jar.add(session_cookie(&state, token)),
                 Redirect::to("/#/settings"),
             ),
-            Err(e) => (jar, error_redirect(&e.to_string())),
+            Err(e) => {
+                tracing::warn!("OIDC session: {e}");
+                (jar, error_redirect("oidc.failed"))
+            }
         },
         Ok(None) => (jar, Redirect::to("/#/settings")),
         Err(e) => {
+            // The detail (provider and discovery errors) goes to the log, never into a URL.
             tracing::warn!("OIDC failure: {e}");
-            (jar, error_redirect(&e.to_string()))
+            let code = match &e {
+                AppError::Coded(c) if c.code.starts_with("oidc.") => c.code,
+                _ => "oidc.failed",
+            };
+            (jar, error_redirect(code))
         }
     }
 }
 
-fn error_redirect(msg: &str) -> Redirect {
-    let enc: String = url::form_urlencoded::byte_serialize(msg.as_bytes()).collect();
-    Redirect::to(&format!("/#/settings?auth_error={enc}"))
+/// Sends the browser back to the app with a short code (`oidc.denied`, `oidc.expired`…) that the
+/// app turns into a sentence in its language.
+fn error_redirect(code: &str) -> Redirect {
+    Redirect::to(&format!("/#/settings?auth_error={code}"))
 }
 
 /// Returns the user to sign in (or None if the identity was only linked).
@@ -160,24 +169,25 @@ async fn finish(
     bound: Option<&str>,
 ) -> Result<Option<String>, AppError> {
     if let Some(e) = &q.error {
-        return Err(AppError::BadRequest(format!(
-            "refused by the provider: {e}"
-        )));
+        tracing::info!("OIDC provider refused the sign-in: {e}");
+        return Err(Coded::new("oidc.denied", "refused by the provider").into());
     }
     let (Some(code), Some(csrf)) = (&q.code, &q.state) else {
-        return Err(AppError::BadRequest("incomplete answer".into()));
+        return Err(Coded::new("oidc.incomplete", "incomplete answer").into());
     };
     // Only the browser that started the flow may finish it: without this, a victim who opens a
     // callback link prepared by an attacker would be signed in as the attacker.
     if bound != Some(csrf.as_str()) {
-        return Err(AppError::BadRequest(
-            "this sign-in was not started in this browser".into(),
-        ));
+        return Err(Coded::new(
+            "oidc.other_browser",
+            "this sign-in was not started in this browser",
+        )
+        .into());
     }
     let pending = state
         .oidc_pending
         .take(csrf)
-        .ok_or_else(|| AppError::BadRequest("sign-in session expired".into()))?;
+        .ok_or_else(|| AppError::Coded(Coded::new("oidc.expired", "sign-in session expired")))?;
     let cfg = state
         .config
         .oidc
@@ -254,9 +264,11 @@ async fn finish(
         return Ok(None);
     }
     if !may_register(state, Some(&provider)) {
-        return Err(AppError::Forbidden(
-            "no LifeLog account is linked to this identity".into(),
-        ));
+        return Err(Coded::new(
+            "oidc.no_account",
+            "no LifeLog account is linked to this identity",
+        )
+        .into());
     }
     let user = state.db.create_user(name.as_deref()).await?;
     state
