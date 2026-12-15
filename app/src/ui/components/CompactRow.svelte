@@ -113,7 +113,7 @@
     border: 0;
     cursor: pointer;
     border-radius: 999px;
-    min-height: 32px;
+    min-height: 44px;
     min-width: 44px;
     padding: 0 10px;
     background: var(--c);
