@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from '../../lib/confirm.svelte';
   import { fmtDateTime, t } from '../../lib/i18n/index.svelte';
   import { toast } from '../../lib/state.svelte';
   import { api, syncNow } from '../../lib/sync/client';
@@ -67,8 +68,8 @@
       await load();
     });
 
-  const revoke = (h: Hook) => {
-    if (!confirm(t('hook.revokeConfirm', { name: h.name }))) return;
+  const revoke = async (h: Hook) => {
+    if (!(await confirmAction(t('hook.revokeConfirm', { name: h.name }), t('common.delete')))) return;
     return run(async () => {
       await api(`/api/v1/tokens/${h.id}`, { method: 'DELETE' });
       await load();

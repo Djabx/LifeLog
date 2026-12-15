@@ -31,3 +31,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0009](0009-migrations-from-file-names.md) | Migrations found from their file names, run whole, with a checksum | implemented |
 | [0010](0010-english-outside-the-ui-and-a-pinned-rust.md) | English outside the UI, coded app errors, a pinned Rust | implemented |
 | [0011](0011-steam-errors-name-their-cause.md) | Steam errors name their cause and one bad game never fails the account | implemented |
+| [0012](0012-in-app-confirmation-dialog.md) | An in-app confirmation dialog instead of the browser's `confirm()` | implemented |

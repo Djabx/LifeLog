@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from '../../lib/confirm.svelte';
   import { createFolds } from '../../lib/folds.svelte';
   import { app, clock, previewView, viewOf } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
@@ -161,7 +162,14 @@
   /** This tile's own trash: its events deleted one by one. */
   const trashed = $derived(existing ? app.deletedEvents.filter((e) => e.tile_id === existing.id) : []);
   async function emptyOwnTrash() {
-    if (!existing || !confirm(t('form.trash.emptyConfirm', { n: trashed.length, name: existing.name }))) return;
+    if (!existing) return;
+    if (
+      !(await confirmAction(
+        t('form.trash.emptyConfirm', { n: trashed.length, name: existing.name }),
+        t('settings.trash.purge'),
+      ))
+    )
+      return;
     await db.write('emptyTrash', existing.id);
     toast(t('settings.trash.emptied'), { icon: '🔥' });
   }
@@ -294,7 +302,8 @@
   }
 
   async function remove() {
-    if (!existing || !confirm(t('form.deleteConfirm', { name: existing.name }))) return;
+    if (!existing) return;
+    if (!(await confirmAction(t('form.deleteConfirm', { name: existing.name }), t('common.delete')))) return;
     const { id, name } = existing;
     await db.write('deleteTile', id);
     toast(

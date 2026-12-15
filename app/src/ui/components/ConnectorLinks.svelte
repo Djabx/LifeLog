@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { choose, confirmAction } from '../../lib/confirm.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import type { Key } from '../../lib/i18n/fr';
   import { formDefaults, MANIFESTS, type Form } from '../../lib/connectors/manifest';
@@ -151,8 +152,22 @@
   const trashable = m.source.key.includes('<');
   const unlink = (l: Link & { account: string }) =>
     run(async () => {
-      if (!confirm(t('connector.unlinkConfirm'))) return;
-      const trash = trashable && confirm(t('origin.trashAsk', { name: l.account }));
+      const choice = await choose(
+        t('connector.unlinkConfirm'),
+        trashable
+          ? [
+              { label: t('connector.unlinkKeep'), value: 'keep' },
+              {
+                label: t('connector.unlinkTrash'),
+                value: 'trash',
+                danger: true,
+                fallback: t('origin.trashAsk', { name: l.account }),
+              },
+            ]
+          : [{ label: t('connector.unlinkKeep'), value: 'keep' }],
+      );
+      if (!choice) return;
+      const trash = choice === 'trash';
       await api(`/api/v1/connectors/${connector}/links/${l.id}${trash ? '?entries=trash' : ''}`, {
         method: 'DELETE',
       });
@@ -164,7 +179,7 @@
   const reimportable = !!m.ids?.epoch;
   const reimport = (l: Link & { account: string }) =>
     run(async () => {
-      if (!confirm(t('reimport.confirm', { name: l.account }))) return;
+      if (!(await confirmAction(t('reimport.confirm', { name: l.account }), t('common.confirm'), false))) return;
       await api(`/api/v1/connectors/${connector}/links/${l.id}/reimport`, { method: 'POST' });
       toast(t('connector.reading'), { icon: m.icon });
       await load();

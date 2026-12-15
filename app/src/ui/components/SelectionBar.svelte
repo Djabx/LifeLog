@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from '../../lib/confirm.svelte';
   /**
    * The bar of the home screen's « Organiser » mode: what can be done to the ticked tiles at once
    * (tags, pin, merge, export, archive, trash), each with its undo.
@@ -136,7 +137,8 @@
   }
   async function trashPicked() {
     const ids = $state.snapshot(picked);
-    if (busy || !ids.length || !confirm(t('dash.select.confirm', { n: ids.length }))) return;
+    if (busy || !ids.length || !(await confirmAction(t('dash.select.confirm', { n: ids.length }), t('common.delete'))))
+      return;
     await working(async () => {
       await db.write('deleteTiles', ids);
       stopSelecting();

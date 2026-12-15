@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from '../../lib/confirm.svelte';
   import { db } from '../../lib/db/client';
   import { t } from '../../lib/i18n/index.svelte';
   import { app, toast } from '../../lib/state.svelte';
@@ -20,7 +21,7 @@
     toast(t('tags.renamed', { n }), { icon: '🏷️' });
   }
   async function remove(tag: string) {
-    if (!confirm(t('tags.confirmDelete', { name: tag, n: count(tag) }))) return;
+    if (!(await confirmAction(t('tags.confirmDelete', { name: tag, n: count(tag) }), t('common.delete')))) return;
     await db.write('deleteTag', tag);
     toast(t('tags.deleted', { name: tag }), { icon: '🏷️' });
   }

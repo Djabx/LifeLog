@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { choose, confirmAction } from '../../lib/confirm.svelte';
   import { toast } from '../../lib/state.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { api, syncNow } from '../../lib/sync/client';
@@ -82,7 +83,7 @@
   }
   async function untick(s: Stream) {
     const l = linkOf(s.key);
-    if (!l || !confirm(t('connector.unlinkConfirm'))) return;
+    if (!l || !(await confirmAction(t('connector.unlinkConfirm'), t('connector.unlinkKeep'), false))) return;
     if (busy.includes(s.key)) return;
     hold(s.key);
     try {

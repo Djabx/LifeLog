@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from '../../lib/confirm.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
   import { api, loadMe, logout, passkeyRegister, syncNow } from '../../lib/sync/client';
   import { supported } from '../../lib/sync/webauthn';
@@ -74,7 +75,7 @@
   }
 
   async function revoke(id: string) {
-    if (!confirm(t('common.confirmDelete'))) return;
+    if (!(await confirmAction(t('common.confirmDelete'), t('common.delete')))) return;
     await run(async () => {
       await api(`/api/v1/tokens/${id}`, { method: 'DELETE' });
       await loadTokens();
@@ -82,7 +83,7 @@
   }
 
   async function removeIdentity(id: string) {
-    if (!confirm(t('common.confirmDelete'))) return;
+    if (!(await confirmAction(t('common.confirmDelete'), t('common.delete')))) return;
     await run(async () => {
       await api(`/api/v1/identities/${id}`, { method: 'DELETE' });
       await loadMe();
