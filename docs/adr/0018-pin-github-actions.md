@@ -1,6 +1,6 @@
 # 0018. GitHub Actions are pinned by commit and run with a read-only token
 
-- Status: accepted (the SHA pins arrive through Renovate, see Progress)
+- Status: implemented
 - Date: 2026-12-15
 - Related: audit finding SEC-6 (`audit/security.md`)
 
@@ -31,4 +31,4 @@ The first Renovate run opens « Pin dependencies » for the actions (Alex merges
 
 - [x] read-only token for `ci.yml`
 - [x] Renovate preset
-- [ ] merge Renovate's « Pin dependencies » PR (then set SEC-6 to `fixed`)
+- [x] Renovate's « Pin dependencies » PR merged (#308); it left three moving tags (`install-action@v2`, `install-nix-action@v32`, `release-please-action@v5`), pinned by hand afterwards from `git ls-remote` (tag commit in a `# vN` comment, Renovate keeps them current)
