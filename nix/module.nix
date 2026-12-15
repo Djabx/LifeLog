@@ -106,6 +106,13 @@ in
       description = "Addresses of the reverse proxies whose X-Forwarded-For header is believed. It tells who is calling, so that sign-in and webhook-guessing limits apply per caller instead of to the proxy. The default is a proxy on the same machine.";
     };
 
+    ipAddressAllow = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "192.168.1.10" ];
+      description = "Only used when webhooks.localTargets is false: the service is then denied every private-network address (RFC 1918, link-local, CGNAT, unique-local) at the kernel level, as a second wall behind the server's own checks. List here the private addresses it must still talk to: a reverse proxy or database on another machine, or the proxy when listen is not a loopback address. Loopback is always allowed.";
+    };
+
     webhooks.localTargets = mkOption {
       type = types.bool;
       default = true;
@@ -286,6 +293,28 @@ in
         ];
         CapabilityBoundingSet = "";
         UMask = "0077";
+        ProtectProc = "invisible";
+        ProcSubset = "pid";
+        ProtectKernelLogs = true;
+        RestrictSUIDSGID = true;
+        RemoveIPC = true;
+        # A private user namespace hides every other user from the service. The local PostgreSQL
+        # (peer authentication over its socket) is left out of it: it is checked against the real uid.
+        PrivateUsers = !cfg.database.createLocally;
+      }
+      // lib.optionalAttrs (!cfg.webhooks.localTargets) {
+        # The server refuses private addresses for webhooks and connectors; this makes the kernel
+        # refuse them too, so a missed check cannot reach the local network.
+        IPAddressDeny = [
+          "10.0.0.0/8"
+          "172.16.0.0/12"
+          "192.168.0.0/16"
+          "169.254.0.0/16"
+          "100.64.0.0/10"
+          "fc00::/7"
+          "fe80::/10"
+        ];
+        IPAddressAllow = [ "localhost" ] ++ cfg.ipAddressAllow;
       };
     };
   };
