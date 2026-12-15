@@ -231,7 +231,8 @@ nix flake check                 # build and test everything
 Versions are managed by [release-please](https://github.com/googleapis/release-please) from the commit messages: on every merge to `main`, a "release" PR updates itself with the next version and the [CHANGELOG](CHANGELOG.md).
 
 - `fix` → patch (0.1.0 → 0.1.1); `feat` → minor (0.1.0 → 0.2.0); `!` or `BREAKING CHANGE` → minor while in 0.x, major afterwards.
-- `docs`, `ci`, `build`, `chore`, `refactor` and `test` commits (Renovate updates included) don't appear in the CHANGELOG and don't trigger a release.
+- `docs`, `ci`, `build`, `chore`, `refactor` and `test` commits don't appear in the CHANGELOG and don't trigger a release. Renovate follows the same rule: updates of runtime dependencies (npm `dependencies`, Cargo `dependencies`) are `fix(deps):` commits and security fixes are `fix(security):` commits, so a patch release is proposed; dev dependencies, Nix, GitHub Actions and lock file maintenance stay `chore(deps):` and ship with the next release ([ADR 0022](docs/adr/0022-renovate-commit-types-for-releases.md)).
+- Running the *Release* workflow by hand (Actions → Release → Run workflow) only re-evaluates the commits: if none is `feat`/`fix`/`perf`/`revert` since the last tag, it logs « No user facing commits found » and opens nothing (the run is green). To force a release, merge a `fix:` commit that says what ships.
 - Merging the release PR creates the `vX.Y.Z` tag and the GitHub release, and writes the version into `app/package.json`, `app/src/lib/db/store.ts`, `server/Cargo.toml` and `server/Cargo.lock`. Nix reads the version from those files.
 
 ## Repository layout

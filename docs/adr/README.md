@@ -41,3 +41,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0019](0019-oidc-errors-as-codes.md) | A failed OIDC sign-in comes back as a code, not a message | implemented |
 | [0020](0020-nixos-unit-hardening.md) | More hardening for the NixOS unit | implemented |
 | [0021](0021-dependency-audit-in-ci.md) | Dependency vulnerability scan in CI | implemented |
+| [0022](0022-renovate-commit-types-for-releases.md) | Renovate commit types decide when a release is proposed | implemented |
