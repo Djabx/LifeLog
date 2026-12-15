@@ -322,7 +322,7 @@ JSON HTTP API, versioned under `/api/v1`. Authentication described in 5.5.
 | `GET` | `/api/v1/health` | Server and schema version |
 | `GET` | `/api/v1/changes?since=<cursor>&limit=500` | Rows with `server_seq > cursor`, plus the new `cursor` and `has_more` |
 | `POST` | `/api/v1/changes` | Sends a batch of changed rows. The server applies rule 5.2 and returns the new `cursor` |
-| `POST` | `/api/v1/import` | Sends a `.lifelog.sqlite` or JSON file (multipart). Same merge as `changes` |
+| `POST` | `/api/v1/import` | Sends a `.lifelog.sqlite` or JSON file (multipart). Same merge as `changes`. A SQLite file is untrusted: the server works on a private copy opened with `trusted_schema = OFF` and a page cap, refuses more than 500 schema objects, and quotes every name it builds into SQL (ADR 0015) |
 | `GET` | `/api/v1/export?format=sqlite\|json` | Downloads all the account's data |
 | `POST` | `/api/v1/tiles/{id}/events` | Adds an event (optional body: `occurred_at`, `ended_at` for a period, `measures`, `note`, `action`: `start`, `stop` or `toggle` for span tiles, also as `?action=`). For scripts. |
 | `GET` | `/api/v1/connectors/calendar/accounts/{id}/streams` | The calendars an account offers (a CalDAV account: asked of the server; a published link: itself), each with the link settings that feed it (`calendar`, `name`) |

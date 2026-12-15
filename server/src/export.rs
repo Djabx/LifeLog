@@ -1,7 +1,7 @@
 //! Export / import files: SQLite (identical to the PWA) and JSON.
 
 use crate::db::{sanitize, ChangeSet, Row, TABLES};
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Value};
 use sqlx::any::AnyPoolOptions;
 use sqlx::Row as _;
@@ -144,6 +144,44 @@ async fn open(path: &std::path::Path) -> Result<sqlx::AnyPool> {
         .await?)
 }
 
+/// Most tables, views, indexes and triggers an imported file may hold (an export has about 30).
+const MAX_SCHEMA_OBJECTS: i64 = 500;
+
+/// Opens a file someone else made. Its schema is not trusted (views and triggers cannot call
+/// functions that touch the outside), and it cannot grow while the server works on its copy.
+async fn open_untrusted(path: &std::path::Path) -> Result<sqlx::AnyPool> {
+    sqlx::any::install_default_drivers();
+    let pool = AnyPoolOptions::new()
+        .max_connections(1)
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                for p in [
+                    "PRAGMA trusted_schema = OFF",
+                    "PRAGMA max_page_count = 65536",
+                ] {
+                    sqlx::query(p).execute(&mut *conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .connect(&format!("sqlite://{}?mode=rwc", path.display()))
+        .await?;
+    let objects: i64 = sqlx::query("SELECT count(*) AS n FROM sqlite_master")
+        .fetch_one(&pool)
+        .await
+        .map_err(|_| anyhow!("this file is not a LifeLog export"))?
+        .get("n");
+    if objects > MAX_SCHEMA_OBJECTS {
+        bail!("this file is not a LifeLog export");
+    }
+    Ok(pool)
+}
+
+/// A name as an SQL identifier: between double quotes, a quote inside doubled.
+fn quote_ident(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
+}
+
 pub async fn to_sqlite(data: &ChangeSet, device_id: &str) -> Result<Vec<u8>> {
     let path = temp_path();
     let result = async {
@@ -266,7 +304,7 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
     let path = temp_path();
     std::fs::write(&path, bytes)?;
     let result = async {
-        let pool = open(&path).await?;
+        let pool = open_untrusted(&path).await?;
         let tables: Vec<String> =
             sqlx::query("SELECT name FROM sqlite_master WHERE type = 'table'")
                 .fetch_all(&pool)
@@ -282,9 +320,12 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
                 .await?
             {
                 let v: String = r.get("name");
-                sqlx::query(sqlx::AssertSqlSafe(format!("DROP VIEW \"{v}\"")))
-                    .execute(&pool)
-                    .await?;
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "DROP VIEW {}",
+                    quote_ident(&v)
+                )))
+                .execute(&pool)
+                .await?;
             }
             for q in [
                 "ALTER TABLE tracker RENAME TO tile",

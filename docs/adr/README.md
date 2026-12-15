@@ -34,3 +34,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0012](0012-in-app-confirmation-dialog.md) | An in-app confirmation dialog instead of the browser's `confirm()` | implemented |
 | [0013](0013-connector-requests-reach-only-public-addresses.md) | Connector requests only reach public addresses | implemented |
 | [0014](0014-oidc-sign-in-tied-to-its-browser.md) | An OIDC sign-in is tied to the browser that started it | implemented |
+| [0015](0015-untrusted-sqlite-import.md) | An imported SQLite file is untrusted | implemented |
