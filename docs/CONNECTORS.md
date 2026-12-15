@@ -30,7 +30,7 @@ connectors/steam/
 
 Only what is shared stays outside: `connectors/manifest.schema.json`, and the generic code (`accounts.rs`,
 `connector.rs`, the `Connector*` components) and the helpers every connector may use (`server/src/secret.rs` seals
-tokens, `server/src/net.rs` checks that an address is not a private one). The core names no connector (ADR 0006).
+tokens, `server/src/net.rs` checks that an address is not a private one: the typed address and every redirect hop are checked, and the connector client resolves names itself and connects only to public addresses, ADR 0013). The core names no connector (ADR 0006).
 Three things remain by hand, each pointed at by a failing test: the id in `CONNECTOR_IDS` (`i18n/fr.ts`, so `t()`
 knows the namespace), for server tests a `[[test]]` entry in `server/Cargo.toml`, and, for a connector
 with its own screens, a `connectors/<id>/app/index.ts` that default-exports a `ConnectorApp`

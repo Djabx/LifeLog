@@ -26,14 +26,20 @@ pub const HISTORY: i64 = 50;
 /// How often the server looks for calls that are due.
 pub const TICK: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// HTTP client of the webhooks: no redirects (a webhook answers where it is called).
-pub fn client() -> reqwest::Client {
-    reqwest::Client::builder()
+/// HTTP client of the webhooks: no redirects (a webhook answers where it is called). When the
+/// server refuses the local network, names are resolved by the checked resolver, so the address
+/// that was checked is the one that is called.
+pub fn client(local_targets: bool) -> reqwest::Client {
+    let b = reqwest::Client::builder()
         .timeout(TIMEOUT)
         .user_agent(concat!("LifeLog/", env!("CARGO_PKG_VERSION")))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .expect("HTTP client")
+        .redirect(reqwest::redirect::Policy::none());
+    let b = if local_targets {
+        b
+    } else {
+        b.dns_resolver(std::sync::Arc::new(crate::net::PublicResolver))
+    };
+    b.build().expect("HTTP client")
 }
 
 /// A new signing secret, Standard Webhooks style: `whsec_` and 24 random bytes in base64.
