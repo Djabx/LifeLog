@@ -1,0 +1,9 @@
+# Config of `cargo audit` (the scheduled job in .github/workflows/audit.yml, ADR 0021).
+[advisories]
+ignore = [
+  # rsa 0.9 comes with openidconnect, which only VERIFIES the RSA signature of ID tokens with the
+  # provider's public key. The Marvin attack (timing of private-key operations) needs a private
+  # key, which this server never holds. No patched rsa is accepted by openidconnect yet: drop this
+  # line when it moves to rsa 0.10.
+  "RUSTSEC-2023-0071",
+]
