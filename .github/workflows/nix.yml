@@ -51,7 +51,7 @@ jobs:
     name: check nix
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: cachix/install-nix-action@v32
         with:
           extra_nix_config: |
@@ -59,7 +59,7 @@ jobs:
             keep-env-derivations = true
       # Keeps the Nix store between runs (pnpm dependencies, vendored crates,
       # toolchain…): only what changed is rebuilt.
-      - uses: nix-community/cache-nix-action@v7
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
         with:
           primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', 'app/pnpm-lock.yaml', 'server/Cargo.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
