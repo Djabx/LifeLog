@@ -18,6 +18,9 @@ pub struct FileConfig {
     pub secret_key_file: Option<PathBuf>,
     /// Where the Steam Web API is (default `https://api.steampowered.com`), for tests and mirrors.
     pub steam_api: Option<String>,
+    /// Addresses of the reverse proxies whose `X-Forwarded-For` is believed (default: this
+    /// machine, `127.0.0.1` and `::1`). Anyone else's header is ignored.
+    pub trusted_proxies: Option<Vec<String>>,
     pub registration: Registration,
     pub auth: AuthConfig,
     pub webhooks: WebhooksConfig,
@@ -149,6 +152,7 @@ pub struct Config {
     pub timezone: chrono_tz::Tz,
     pub secret_key_file: PathBuf,
     pub steam_api: String,
+    pub trusted_proxies: Vec<std::net::IpAddr>,
     pub registration_enabled: bool,
     pub passkey: PasskeyConfig,
     pub oidc: BTreeMap<String, ResolvedOidc>,
@@ -212,6 +216,20 @@ impl Config {
         let steam_api = file
             .steam_api
             .unwrap_or_else(|| "https://api.steampowered.com".into());
+        let trusted_proxies = match env("LIFELOG_TRUSTED_PROXIES")
+            .map(|v| v.split(',').map(|a| a.trim().to_string()).collect())
+            .or(file.trusted_proxies)
+        {
+            Some(list) => list
+                .iter()
+                .filter(|a| !a.is_empty())
+                .map(|a| {
+                    a.parse()
+                        .map_err(|_| anyhow::anyhow!("invalid trusted proxy address: {a}"))
+                })
+                .collect::<Result<Vec<_>>>()?,
+            None => vec![[127, 0, 0, 1].into(), std::net::Ipv6Addr::LOCALHOST.into()],
+        };
         // By default the key sits next to a SQLite database, else in the working directory.
         let secret_key_file = env("LIFELOG_SECRET_KEY_FILE")
             .map(PathBuf::from)
@@ -290,6 +308,7 @@ impl Config {
             timezone,
             secret_key_file,
             steam_api,
+            trusted_proxies,
             registration_enabled,
             passkey: file.auth.passkey,
             oidc,

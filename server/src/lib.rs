@@ -48,6 +48,9 @@ pub struct Inner {
     pub oidc_pending: auth::Ephemeral<auth::oidc::Pending>,
     pub oidc_metadata: auth::oidc::MetadataCache,
     pub rate_limit: auth::RateLimiter,
+    /// Sign-in calls per address, and failed webhook calls per address (unknown callers).
+    pub sign_in_limit: auth::RateLimiter,
+    pub hook_misses: auth::RateLimiter,
     /// Encrypts the connectors' links, passwords and tokens. `None` if the key file cannot be read.
     pub secrets: Option<secret::SecretBox>,
     /// Client for reading calendars.
@@ -91,6 +94,8 @@ impl AppState {
             oidc_pending: auth::Ephemeral::new(Duration::from_secs(600)),
             oidc_metadata: Default::default(),
             rate_limit: auth::RateLimiter::new(60),
+            sign_in_limit: auth::RateLimiter::new(30),
+            hook_misses: auth::RateLimiter::new(20),
             secrets,
             http,
             hooks_http: outhooks::send::client(config.webhooks_local_targets),
@@ -238,12 +243,20 @@ pub fn router(state: AppState) -> Router {
         .route("/passkey/login/start", post(auth::passkey::login_start))
         .route("/passkey/login/finish", post(auth::passkey::login_finish))
         .route("/oidc/callback", get(auth::oidc::callback))
-        .route("/oidc/{provider}/start", get(auth::oidc::start));
+        .route("/oidc/{provider}/start", get(auth::oidc::start))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::limit_sign_in,
+        ));
 
     let hooks = Router::new()
         .route("/", post(api::hook_header))
         .route("/{token}", post(api::hook_url))
-        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024));
+        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::limit_hook_misses,
+        ));
 
     let mut app = Router::new()
         .nest("/api/v1", api)

@@ -43,10 +43,13 @@ async fn main() -> anyhow::Result<()> {
     let app = lifelog_server::router(state);
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     tracing::info!("LifeLog listening on http://{listen}");
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await?;
     Ok(())
 }
