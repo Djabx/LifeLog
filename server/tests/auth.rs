@@ -264,6 +264,55 @@ async fn oidc_round(c: &mut Client, provider: &Provider, login: Login) -> String
     back.location().to_string()
 }
 
+#[tokio::test]
+async fn oidc_callback_must_come_from_the_browser_that_started_it() {
+    let provider = Provider::start().await;
+    let state = oidc_state(&provider, true).await;
+    // The attacker starts a flow and gets a valid callback link ...
+    let mut attacker = Client::anonymous(&state);
+    let start = attacker.send("GET", "/auth/oidc/fake/start", None).await;
+    let cookie = start.headers["set-cookie"].to_str().unwrap().to_string();
+    assert!(
+        cookie.contains("HttpOnly") && cookie.contains("SameSite=Lax"),
+        "{cookie}"
+    );
+    let csrf = provider.next(start.location(), login("attacker"));
+    let link = format!("/auth/oidc/callback?code=c0de&state={csrf}");
+    // ... the victim's browser has no such cookie (or another one): nothing is signed in.
+    let mut victim = Client::anonymous(&state);
+    let back = victim.send("GET", &link, None).await;
+    assert!(
+        back.location().contains("auth_error"),
+        "{}",
+        back.location()
+    );
+    assert!(victim.cookie.is_none());
+    victim.cookie = Some("lifelog_oidc=other".into());
+    let back = victim.send("GET", &link, None).await;
+    assert!(
+        back.location().contains("auth_error"),
+        "{}",
+        back.location()
+    );
+    assert!(!victim
+        .cookie
+        .as_deref()
+        .unwrap_or("")
+        .contains("lifelog_session"));
+    // The flow was not consumed by those attempts: the real browser still finishes it.
+    let back = attacker.send("GET", &link, None).await;
+    assert!(
+        !back.location().contains("auth_error"),
+        "{}",
+        back.location()
+    );
+    assert!(attacker
+        .cookie
+        .as_deref()
+        .unwrap()
+        .contains("lifelog_session"));
+}
+
 fn login(subject: &str) -> Login {
     Login {
         subject: subject.into(),
@@ -398,6 +447,11 @@ async fn oidc_refusals() {
     assert!(error(back.location()).contains("access_denied"));
     let back = c.send("GET", "/auth/oidc/callback?code=x", None).await;
     assert!(error(back.location()).contains("incomplete"));
+    let back = c
+        .send("GET", "/auth/oidc/callback?code=x&state=unknown", None)
+        .await;
+    assert!(error(back.location()).contains("not started in this browser"));
+    c.cookie = Some("lifelog_oidc=unknown".into());
     let back = c
         .send("GET", "/auth/oidc/callback?code=x&state=unknown", None)
         .await;
