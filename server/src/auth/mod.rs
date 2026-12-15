@@ -444,6 +444,9 @@ pub fn may_register(state: &AppState, provider: Option<&str>) -> bool {
     }
 }
 
+/// Most entries an [`Ephemeral`] store or a [`RateLimiter`] keeps.
+const MAX_PENDING: usize = 10_000;
+
 /// Small in-memory store with limited lifetime (WebAuthn challenges, OIDC states).
 pub struct Ephemeral<T> {
     items: Mutex<HashMap<String, (Instant, T)>>,
@@ -461,8 +464,15 @@ impl<T> Ephemeral<T> {
         let mut m = crate::lock(&self.items);
         let ttl = self.ttl;
         m.retain(|_, (t, _)| t.elapsed() < ttl);
-        if m.len() > 10_000 {
-            m.clear();
+        if m.len() >= MAX_PENDING {
+            // Full of live entries: the oldest one goes, not everybody's.
+            if let Some(oldest) = m
+                .iter()
+                .min_by_key(|(_, (t, _))| *t)
+                .map(|(k, _)| k.clone())
+            {
+                m.remove(&oldest);
+            }
         }
         m.insert(key, (Instant::now(), value));
     }
@@ -487,19 +497,121 @@ impl RateLimiter {
             per_minute,
         }
     }
+
+    /// Counts a call and says whether it is within the quota.
     pub fn check(&self, key: &str) -> bool {
         let mut m = crate::lock(&self.hits);
-        if m.len() > 10_000 {
-            m.clear();
-        }
+        Self::make_room(&mut m, key);
         let v = m.entry(key.to_string()).or_default();
-        v.retain(|t| t.elapsed() < Duration::from_secs(60));
+        v.retain(|t| t.elapsed() < WINDOW);
         if v.len() >= self.per_minute {
             return false;
         }
         v.push(Instant::now());
         true
     }
+
+    /// Whether the key is still within its quota, without counting a call.
+    pub fn allows(&self, key: &str) -> bool {
+        let m = crate::lock(&self.hits);
+        m.get(key)
+            .map(|v| v.iter().filter(|t| t.elapsed() < WINDOW).count() < self.per_minute)
+            .unwrap_or(true)
+    }
+
+    /// Counts a call without asking (used after the fact, for failures).
+    pub fn record(&self, key: &str) {
+        let mut m = crate::lock(&self.hits);
+        Self::make_room(&mut m, key);
+        let v = m.entry(key.to_string()).or_default();
+        v.retain(|t| t.elapsed() < WINDOW);
+        v.push(Instant::now());
+    }
+
+    /// Keeps the table bounded: forgets idle keys, then the one idle for longest.
+    fn make_room(m: &mut HashMap<String, Vec<Instant>>, key: &str) {
+        if m.len() < MAX_PENDING || m.contains_key(key) {
+            return;
+        }
+        m.retain(|_, v| v.last().is_some_and(|t| t.elapsed() < WINDOW));
+        if m.len() >= MAX_PENDING {
+            if let Some(oldest) = m
+                .iter()
+                .min_by_key(|(_, v)| v.last().copied())
+                .map(|(k, _)| k.clone())
+            {
+                m.remove(&oldest);
+            }
+        }
+    }
+}
+
+const WINDOW: Duration = Duration::from_secs(60);
+
+/// Who is calling, as far as the server can tell: the connection's address, or, when it comes
+/// from a trusted reverse proxy, the last address in `X-Forwarded-For` that is not a proxy.
+pub fn client_ip(state: &AppState, peer: Option<std::net::IpAddr>, headers: &HeaderMap) -> String {
+    let trusted = &state.config.trusted_proxies;
+    let Some(peer) = peer else {
+        return "unknown".into();
+    };
+    if trusted.contains(&peer) {
+        let forwarded = headers
+            .get_all("x-forwarded-for")
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split(','))
+            .filter_map(|a| a.trim().parse::<std::net::IpAddr>().ok());
+        if let Some(ip) = forwarded.rev().find(|a| !trusted.contains(a)) {
+            return ip.to_string();
+        }
+    }
+    peer.to_string()
+}
+
+/// Limits what an unknown caller can do: sign-in endpoints per address (they fetch the provider's
+/// metadata and fill the pending-login tables).
+pub async fn limit_sign_in(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let ip = request_ip(&state, &req);
+    if !state.sign_in_limit.check(&ip) {
+        return AppError::TooManyRequests.into_response();
+    }
+    next.run(req).await
+}
+
+/// Limits the failed calls to `/hooks` (an unknown token) per address; good calls are only
+/// limited by their token.
+pub async fn limit_hook_misses(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let ip = request_ip(&state, &req);
+    if !state.hook_misses.allows(&ip) {
+        return AppError::TooManyRequests.into_response();
+    }
+    let res = next.run(req).await;
+    if matches!(
+        res.status(),
+        axum::http::StatusCode::NOT_FOUND | axum::http::StatusCode::UNAUTHORIZED
+    ) {
+        state.hook_misses.record(&ip);
+    }
+    res
+}
+
+fn request_ip(state: &AppState, req: &axum::extract::Request) -> String {
+    let peer = req
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0.ip());
+    client_ip(state, peer, req.headers())
 }
 
 impl Db {
@@ -511,5 +623,43 @@ impl Db {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_store_drops_its_oldest_entry_not_everything() {
+        let store: Ephemeral<u32> = Ephemeral::new(Duration::from_secs(600));
+        for i in 0..=MAX_PENDING {
+            store.put(i.to_string(), i as u32);
+        }
+        assert_eq!(crate::lock(&store.items).len(), MAX_PENDING);
+        assert_eq!(store.take("0"), None, "the oldest was dropped");
+        assert_eq!(store.take("1"), Some(1), "the others stay");
+        assert_eq!(
+            store.take(&MAX_PENDING.to_string()),
+            Some(MAX_PENDING as u32)
+        );
+    }
+
+    #[test]
+    fn the_rate_limiter_stays_bounded_and_keeps_recent_callers() {
+        let l = RateLimiter::new(2);
+        for i in 0..=MAX_PENDING {
+            assert!(l.check(&i.to_string()));
+        }
+        assert_eq!(crate::lock(&l.hits).len(), MAX_PENDING);
+        // The last caller is still counted: two calls, then refused.
+        let last = MAX_PENDING.to_string();
+        assert!(l.check(&last));
+        assert!(!l.check(&last));
+        assert!(!l.allows(&last));
+        assert!(l.allows("someone new"));
+        l.record("r");
+        l.record("r");
+        assert!(!l.allows("r"));
     }
 }

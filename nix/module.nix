@@ -21,6 +21,7 @@ let
     lib.recursiveUpdate {
       registration.enabled = cfg.registration.enable;
       webhooks.local_targets = cfg.webhooks.localTargets;
+      trusted_proxies = cfg.trustedProxies;
       attachments = {
         dir = cfg.attachments.dir;
         max_per_user = cfg.attachments.maxPerUser;
@@ -94,6 +95,15 @@ in
         default = false;
         description = "Create the \"lifelog\" database and role in services.postgresql (peer authentication).";
       };
+    };
+
+    trustedProxies = mkOption {
+      type = types.listOf types.str;
+      default = [
+        "127.0.0.1"
+        "::1"
+      ];
+      description = "Addresses of the reverse proxies whose X-Forwarded-For header is believed. It tells who is calling, so that sign-in and webhook-guessing limits apply per caller instead of to the proxy. The default is a proxy on the same machine.";
     };
 
     webhooks.localTargets = mkOption {

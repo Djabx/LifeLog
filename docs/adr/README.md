@@ -36,3 +36,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0014](0014-oidc-sign-in-tied-to-its-browser.md) | An OIDC sign-in is tied to the browser that started it | implemented |
 | [0015](0015-untrusted-sqlite-import.md) | An imported SQLite file is untrusted | implemented |
 | [0016](0016-security-headers.md) | The server sets the security headers | implemented |
+| [0017](0017-limits-on-unknown-callers.md) | Limits on callers that are not signed in | implemented |
