@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.40.0](https://github.com/Djabx/LifeLog/compare/v0.39.0...v0.40.0) (2026-12-15)
+
+
+### Features
+
+* **nix:** harden the service unit further ([fb91ea5](https://github.com/Djabx/LifeLog/commit/fb91ea57a68efaa149f8d95c46ab1ec76f4bb36a))
+* **server:** rate-limit unauthenticated callers per address ([2cfaf6e](https://github.com/Djabx/LifeLog/commit/2cfaf6e96f764737bd5f34624861050ef5878834))
+* **server:** set security headers on every answer ([7122981](https://github.com/Djabx/LifeLog/commit/71229818d638e0120f0cb1d10e6abe546c76bec6))
+
+
+### Bug Fixes
+
+* **server:** keep connector requests on public addresses ([8683b39](https://github.com/Djabx/LifeLog/commit/8683b394424ba967144ff5c01adca42205ed9f42))
+* **server:** redirect failed OIDC sign-ins with a code, not the error text ([ae910e2](https://github.com/Djabx/LifeLog/commit/ae910e291798e32616cfd2c3f1b4169f36bcb5a8))
+* **server:** tie an OIDC sign-in to the browser that started it ([6322402](https://github.com/Djabx/LifeLog/commit/6322402d7588fb40e5a7bfcae0c56fd92fdbd797))
+* **server:** treat an imported SQLite file as untrusted ([5ea3326](https://github.com/Djabx/LifeLog/commit/5ea3326139a87ca6e1acf7b38143dd90d030dfa0))
+
 ## [0.39.0](https://github.com/Djabx/LifeLog/compare/v0.38.0...v0.39.0) (2026-12-15)
 
 
