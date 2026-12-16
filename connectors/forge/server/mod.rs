@@ -102,6 +102,8 @@ struct Ask {
     tile_id: String,
     /// Author addresses that count.
     emails: Vec<String>,
+    /// Whether they were typed in the link: then only they count, not the account's own login.
+    typed: bool,
     since: Option<DateTime<Utc>>,
     epoch: i64,
     resume_at: Option<DateTime<Utc>>,
@@ -133,9 +135,9 @@ fn since_in(raw: &str) -> Option<DateTime<Utc>> {
 
 impl Ask {
     fn of(link: &Link, who: &Who) -> Result<Ask> {
-        let emails = match emails_in(text(&link.settings, "emails")) {
-            e if e.is_empty() => who.emails.clone(),
-            e => e,
+        let (emails, typed) = match emails_in(text(&link.settings, "emails")) {
+            e if e.is_empty() => (who.emails.clone(), false),
+            e => (e, true),
         };
         let since = match text(&link.settings, "since").trim() {
             "" => None,
@@ -148,6 +150,7 @@ impl Ask {
         Ok(Ask {
             tile_id: link.tile_id.clone(),
             emails,
+            typed,
             since,
             epoch: st.get("epoch").and_then(Value::as_i64).unwrap_or(0),
             resume_at: parse_utc(st.get("resume_at").and_then(Value::as_str)),
@@ -345,6 +348,14 @@ fn reset_plan(
     (out, stats)
 }
 
+/// Whether a commit is the account's: made with one of the addresses, or, when none was typed,
+/// attributed by the forge to the account's login (an address the forge does not list, such as the
+/// one of a local git config, still matches: GitHub links it to the account by itself).
+fn counts(c: &remote::Commit, emails: &HashSet<&str>, login: &str) -> bool {
+    emails.contains(c.email.as_str())
+        || (!login.is_empty() && c.login.as_deref().is_some_and(|l| l.eq_ignore_ascii_case(login)))
+}
+
 /// Reads the new commits of one link and adds them to its tile.
 /// With `ask.reset`, reads the whole history again and rebuilds the account's events.
 async fn read_link(
@@ -379,7 +390,8 @@ async fn read_link(
     for repo in &repos {
         let commits = r.commits(repo, from).await?;
         mine.extend(commits.into_iter().filter(|c| {
-            emails.contains(c.email.as_str()) && floor.is_none_or(|f| c.at.to_utc() >= f)
+            counts(c, &emails, if ask.typed { "" } else { &who.login })
+                && floor.is_none_or(|f| c.at.to_utc() >= f)
         }));
     }
     stats.mine = mine.len() as u32;
@@ -540,6 +552,31 @@ impl Reader for Forge {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn commit(email: &str, login: Option<&str>) -> remote::Commit {
+        remote::Commit {
+            sha: "a".into(),
+            repo: "alex/app".into(),
+            title: "t".into(),
+            email: email.into(),
+            login: login.map(String::from),
+            at: DateTime::parse_from_rfc3339("2026-11-30T08:00:00Z").unwrap(),
+            url: None,
+        }
+    }
+
+    #[test]
+    fn a_commit_counts_by_address_or_by_the_forges_login() {
+        let mine: HashSet<&str> = ["alex@example.org"].into();
+        assert!(counts(&commit("alex@example.org", None), &mine, ""));
+        // Another address of the account, which the token cannot list: the forge says it is theirs.
+        assert!(counts(&commit("local@laptop.lan", Some("Alex")), &mine, "alex"));
+        assert!(!counts(&commit("local@laptop.lan", Some("bob")), &mine, "alex"));
+        // Addresses typed in the link: only them.
+        assert!(!counts(&commit("local@laptop.lan", Some("alex")), &mine, ""));
+        // GitLab does not tell: only addresses.
+        assert!(!counts(&commit("local@laptop.lan", None), &mine, "alex"));
+    }
 
     #[test]
     fn stable_ids() {
