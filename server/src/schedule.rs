@@ -18,11 +18,9 @@ use sqlx::Row as _;
 pub const MIN: i64 = 30;
 pub const MAX: i64 = 24 * 60;
 
-/// The kinds of source a schedule can be set for: the connectors with accounts, and the three that predate them.
+/// The kinds of source a schedule can be set for: the connectors whose manifest has a `schedule`.
 pub fn kinds() -> Vec<&'static str> {
-    let mut all: Vec<&'static str> = crate::accounts::CONNECTORS.to_vec();
-    all.extend(["forge", "calendar", "lichess"]);
-    all
+    crate::manifest::scheduled()
 }
 
 impl Db {

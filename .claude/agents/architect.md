@@ -17,7 +17,8 @@ You audit the overall architecture of LifeLog so it stays evolvable and maintain
 
 ## Method
 1. Read `CLAUDE.md`, `docs/`, then sample the code by area; use `git log` to see where churn is.
-2. Look for the places where the next likely features (new connectors, more data, multi-user) would hurt, and propose options with trade-offs, recommending one.
+2. Do not sample for connector adherence: run the guard tests (`app/src/lib/connectors/connectors.test.ts`, `server/tests/connectors.rs`) and read their exception lists; for any other list of connectors, sources or kinds in the core, compare it with `connectors/*/manifest.json` and flag the duplicates.
+3. Look for the places where the next likely features (new connectors, more data, multi-user) would hurt, and propose options with trade-offs, recommending one.
 
 ## Report format
 

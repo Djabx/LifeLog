@@ -232,3 +232,43 @@ fn every_connector_test_has_its_test_target() {
         assert!(cargo.contains(&entry), "add to server/Cargo.toml:\n{entry}");
     }
 }
+
+/// The core does not name a connector: no connector id as a string in `server/src` (outside the
+/// test modules at the end of each file); what depends on a connector comes from its manifest.
+#[test]
+fn the_core_does_not_name_a_connector() {
+    fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let ids: Vec<String> = manifests().iter().map(|m| s(m, "id").to_string()).collect();
+    let mut files = Vec::new();
+    walk(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
+    // Known exceptions, to be removed (audit finding ARCH-11): the list may only shrink.
+    let allowed: &[&str] = &[];
+    let mut found = Vec::new();
+    for f in files {
+        let text = std::fs::read_to_string(&f).unwrap();
+        let code = text.split("#[cfg(test)]").next().unwrap();
+        for id in &ids {
+            let quoted = format!("\"{id}\"");
+            let key = format!("{}:{id}", f.file_name().unwrap().to_string_lossy());
+            if code.contains(&quoted) && !allowed.contains(&key.as_str()) {
+                found.push(key);
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a connector is named in the core (ADR 0006): {found:?}"
+    );
+}
