@@ -57,6 +57,7 @@ fn data() -> ChangeSet {
         source_look: rows(
             json!([{"id": "health", "name": "Santé", "icon": "❤️", "updated_at": "x", "device_id": "d"}]),
         ),
+        tag_order: Vec::new(),
         purge: Vec::new(),
     }
 }

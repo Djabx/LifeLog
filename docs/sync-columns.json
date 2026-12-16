@@ -72,6 +72,12 @@
     "updated_at",
     "device_id"
   ],
+  "tag_order": [
+    "id",
+    "position",
+    "updated_at",
+    "device_id"
+  ],
   "purge": [
     "id",
     "tbl",

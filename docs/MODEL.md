@@ -47,6 +47,7 @@ erDiagram
     event ||--o{ attachment : "has files"
     event |o--o{ event : "same_as (same fact seen by another source)"
     event }o--o| source_look : "source key: name and icon"
+    tile }o..o| tag_order : "a tag name (tile.tags) has a place"
     purge }o..o{ event : "ids erased for good"
 
     tile {
@@ -87,6 +88,10 @@ erDiagram
         text id PK "source key"
         text name
         text icon
+    }
+    tag_order {
+        text id PK "tag name"
+        integer position "place of the tag's chip on the home screen"
     }
     purge {
         text id PK
@@ -280,6 +285,14 @@ erDiagram
         text user_id PK
         text kind PK
         integer every_min
+    }
+    tag_order {
+        text user_id PK
+        text id PK
+        integer position
+        text updated_at
+        text device_id
+        integer server_seq
     }
     tile {
         text user_id PK

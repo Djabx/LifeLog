@@ -208,6 +208,40 @@ async fn source_looks_sync_and_are_not_erasable() {
 }
 
 #[tokio::test]
+async fn the_order_of_tags_syncs_and_is_not_erasable() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let row = |id: &str, pos: i64, at: &str| json!({ "id": id, "position": pos, "updated_at": at, "device_id": "dev1" });
+        let push = json!({ "changes": { "tag_order": [
+            row("Sport", 0, "1795600000000-0000-dev1"),
+            row("Santé", 1, "1795600000001-0000-dev1"),
+            row("bad", -1, "1795600000002-0000-dev1"),
+        ] }});
+        let (s, v, _) = c.req("POST", "/api/v1/changes", Some(push), None).await;
+        assert_eq!(s, StatusCode::OK, "{url} {v}");
+        assert_eq!(v["summary"]["inserted"], 2, "{url}");
+        assert_eq!(v["summary"]["ignored"], 1, "{url}");
+        // The newest place wins.
+        let newer =
+            json!({ "changes": { "tag_order": [row("Sport", 5, "1795700000000-0000-dev2")] }});
+        let (_, v, _) = c.req("POST", "/api/v1/changes", Some(newer), None).await;
+        assert_eq!(v["summary"]["updated"], 1, "{url}");
+        let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+        let rows = v["changes"]["tag_order"].as_array().unwrap();
+        assert_eq!(rows.len(), 2, "{url} {v}");
+        assert_eq!(
+            rows.iter().find(|r| r["id"] == "Sport").unwrap()["position"],
+            5,
+            "{url}"
+        );
+        // Not erasable.
+        let purge = json!({ "changes": { "purge": [{ "id": "Sport", "tbl": "tag_order", "updated_at": "1795800000000-0000-dev1", "device_id": "dev1" }] }});
+        let (_, v, _) = c.req("POST", "/api/v1/changes", Some(purge), None).await;
+        assert_eq!(v["summary"]["ignored"], 1, "{url}");
+    }
+}
+
+#[tokio::test]
 async fn purging_a_tile_erases_its_connector_links() {
     for (url, state) in backends().await {
         let c = login(&state).await;
