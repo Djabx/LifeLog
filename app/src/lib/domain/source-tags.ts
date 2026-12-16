@@ -1,20 +1,18 @@
+import { MANIFESTS, byPriority } from '../connectors/manifest';
 import type { Key } from '../i18n/fr';
 /**
- * The data sources that tag the tiles they feed (see `Store.tagSources`): the tag's text key and the
- * default icon of the source. One place for the tag writer, the home chips and the Settings rows.
+ * The data sources that tag the tiles they feed (see `Store.tagSources`), read from the manifests:
+ * a connector with a `tag` gives its tiles a tag named like its origin, and shows its icon. One
+ * place for the tag writer, the home chips and the Settings rows; the core names no connector.
  */
-export const SOURCE_TAGS = [
-  { kind: 'health', icon: '❤️', tag: 'health.group' },
-  { kind: 'strava', icon: '🟧', tag: 'strava.group' },
-  { kind: 'lichess', icon: '♟️', tag: 'lichess.origin' },
-  { kind: 'steam', icon: '🎮', tag: 'steam.origin' },
-  { kind: 'forge', icon: '🧑‍💻', tag: 'forge.origin' },
-] as const;
+export const SOURCE_TAGS: { kind: string; icon: string; tag: Key }[] = byPriority()
+  .filter((m) => m.tag && m.origin)
+  .map((m) => ({ kind: m.id, icon: m.icon, tag: m.origin as Key }));
 
-export type SourceTagKind = (typeof SOURCE_TAGS)[number]['kind'];
+export type SourceTagKind = string;
 
-/** The default icon of a source that has a tag. */
-export const sourceIcon = (kind: SourceTagKind): string => SOURCE_TAGS.find((s) => s.kind === kind)!.icon;
+/** The default icon of a connector's source (its manifest's). */
+export const sourceIcon = (kind: SourceTagKind): string => MANIFESTS[kind]?.icon ?? '';
 
 /**
  * The source a tag stands for, or null for a plain tag. `text` translates a tag key.
