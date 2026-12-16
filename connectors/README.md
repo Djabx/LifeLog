@@ -8,7 +8,7 @@ server (`server/build.rs`); the Nix builds of both include this directory. How t
   recognise them in `event.source`, how it is deduplicated. `app/src/lib/connectors/manifest.ts` types and reads
   them, `server/src/manifest.rs` embeds them.
 - `manifest.schema.json` is their JSON Schema: every manifest points at it with `$schema` (editors complete
-  and check the file) and `connectors.test.ts` validates all of them. Keep it in step with `manifest.ts`.
+  and check the file) and `connectors.test.ts` validates all of them (CI step "Check the connector manifests"). Besides the schema (a tag needs an origin, every stream a group, icon and name), the test checks the tag is the connector's id, that each stream's group is the origin's text and that every key exists in both languages. Keep it in step with `manifest.ts`.
 - `<id>/fixtures.json` holds entry ids and `source` samples that the app tests (`connectors.test.ts`) and the
   server tests (`server/tests/connectors.rs`) both replay: change a recipe in one language and the other
   side's test fails.
