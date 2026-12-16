@@ -15,6 +15,10 @@ use url::Url;
 
 /// Most pages read for one list (repositories, or the commits of one repository).
 const MAX_PAGES: u32 = 100;
+/// Times a request answered "429 too many requests" is repeated, and the longest wait (seconds)
+/// between two of them.
+const MAX_RETRIES: u32 = 3;
+const MAX_RETRY_WAIT: u64 = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -197,7 +201,24 @@ impl Remote<'_> {
             Kind::Gitlab => req.header("PRIVATE-TOKEN", self.token),
             Kind::Forgejo => req.header("Authorization", format!("token {}", self.token)),
         };
-        let res = req.send().await.map_err(hide)?;
+        // A 429 asks to wait (`Retry-After`, GitLab sends it without any `x-ratelimit-*`
+        // header): wait a little and try again before giving up on the reading.
+        let mut tries = 0;
+        let res = loop {
+            let attempt = req.try_clone().expect("a body-less request");
+            let res = attempt.send().await.map_err(hide)?;
+            if res.status() != StatusCode::TOO_MANY_REQUESTS || tries >= MAX_RETRIES {
+                break res;
+            }
+            tries += 1;
+            let wait = res
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .unwrap_or(2u64.pow(tries));
+            tokio::time::sleep(std::time::Duration::from_secs(wait.min(MAX_RETRY_WAIT))).await;
+        };
         let status = res.status();
         tracing::debug!("forge {} {path} -> {status}", self.kind.as_str());
         match status {
@@ -213,7 +234,11 @@ impl Remote<'_> {
                 "token refused: check it or create a new one",
             )),
             StatusCode::CONFLICT | StatusCode::NOT_FOUND => Ok(None),
-            StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS
+            StatusCode::TOO_MANY_REQUESTS => Err(coded(
+                "forge.rate_limited",
+                "the forge's request limit is reached, trying again later",
+            )),
+            StatusCode::FORBIDDEN
                 if res
                     .headers()
                     .get("x-ratelimit-remaining")

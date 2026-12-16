@@ -43,3 +43,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0021](0021-dependency-audit-in-ci.md) | Dependency vulnerability scan in CI | implemented |
 | [0022](0022-renovate-commit-types-for-releases.md) | Renovate commit types decide when a release is proposed | implemented |
 | [0023](0023-allow-private-hosts-for-connectors.md) | The administrator can allow private hosts for connectors | implemented |
+| [0024](0024-forge-rate-limit-retry.md) | A forge's "429 too many requests" is waited for | implemented |
