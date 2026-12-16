@@ -8,6 +8,7 @@ export const SOURCE_TAGS = [
   { kind: 'strava', icon: '🟧', tag: 'strava.group' },
   { kind: 'lichess', icon: '♟️', tag: 'lichess.origin' },
   { kind: 'steam', icon: '🎮', tag: 'steam.origin' },
+  { kind: 'forge', icon: '🧑‍💻', tag: 'forge.origin' },
 ] as const;
 
 export type SourceTagKind = (typeof SOURCE_TAGS)[number]['kind'];
