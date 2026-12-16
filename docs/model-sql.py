@@ -11,7 +11,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 DOC = os.path.join(ROOT, "docs", "MODEL.md")
 COLUMNS = os.path.join(ROOT, "docs", "sync-columns.json")
 # Tables that travel through the sync, and the server-only columns they carry.
-SYNCED = ["tile", "tile_field", "event", "attachment", "source_look", "purge"]
+SYNCED = ["tile", "tile_field", "event", "attachment", "source_look", "tag_order", "purge"]
 SERVER_ONLY = {"user_id", "server_seq"}
 START, END = "<!-- sql:start -->", "<!-- sql:end -->"
 

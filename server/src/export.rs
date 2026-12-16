@@ -132,6 +132,7 @@ pub fn from_json(v: &Value) -> Result<ChangeSet> {
         event: upgrade(rows("events", "events"), false),
         attachment: Vec::new(),
         source_look: Vec::new(),
+        tag_order: Vec::new(),
         purge: Vec::new(),
     })
 }

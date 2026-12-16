@@ -28,7 +28,14 @@ pub const TABLES: [&str; 3] = ["tile", "tile_field", "event"];
 
 /// Tables that travel through the sync: the ones of the export, and the attachments (which the
 /// export files do not carry).
-pub const SYNC_TABLES: [&str; 5] = ["tile", "tile_field", "event", "attachment", "source_look"];
+pub const SYNC_TABLES: [&str; 6] = [
+    "tile",
+    "tile_field",
+    "event",
+    "attachment",
+    "source_look",
+    "tag_order",
+];
 
 /// Tables whose rows can be permanently erased (the look of a source is only overwritten).
 const PURGE_TABLES: [&str; 4] = ["tile", "tile_field", "event", "attachment"];
@@ -119,6 +126,12 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
             ("updated_at", Text),
             ("device_id", Text),
         ],
+        "tag_order" => &[
+            ("id", Text),
+            ("position", Int),
+            ("updated_at", Text),
+            ("device_id", Text),
+        ],
         "purge" => PURGE_COLUMNS,
         _ => unreachable!("unknown table"),
     }
@@ -169,6 +182,9 @@ pub struct ChangeSet {
     /// Names and icons of the sources of entries (synced, not exported).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub source_look: Vec<Row>,
+    /// The order of the tags (synced, not exported).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tag_order: Vec<Row>,
     /// Permanent erasures (synced, never exported).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub purge: Vec<Row>,
@@ -182,6 +198,7 @@ impl ChangeSet {
             "purge" => &self.purge,
             "attachment" => &self.attachment,
             "source_look" => &self.source_look,
+            "tag_order" => &self.tag_order,
             _ => &self.event,
         }
     }
@@ -192,6 +209,7 @@ impl ChangeSet {
             "purge" => &mut self.purge,
             "attachment" => &mut self.attachment,
             "source_look" => &mut self.source_look,
+            "tag_order" => &mut self.tag_order,
             _ => &mut self.event,
         }
     }
@@ -201,6 +219,7 @@ impl ChangeSet {
             + self.event.len()
             + self.attachment.len()
             + self.source_look.len()
+            + self.tag_order.len()
             + self.purge.len()
     }
     pub fn is_empty(&self) -> bool {
@@ -270,6 +289,16 @@ pub fn sanitize(table: &str, raw: &Row) -> Option<Row> {
                     .is_some_and(|s| s.chars().count() > max)
             };
             if long("name", 60) || long("icon", 16) || long("id", 100) {
+                return None;
+            }
+        }
+        "tag_order" => {
+            // A tag name and a place in the list, never a way to store text.
+            let id = out.get("id").and_then(Value::as_str)?;
+            if id.is_empty()
+                || id.chars().count() > 100
+                || out.get("position").and_then(Value::as_i64)? < 0
+            {
                 return None;
             }
         }
@@ -729,6 +758,7 @@ impl Db {
             "event",
             "attachment",
             "source_look",
+            "tag_order",
         ] {
             let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "SELECT * FROM {table} WHERE user_id = $1 AND server_seq > $2 ORDER BY server_seq LIMIT $3"
