@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.3](https://github.com/Djabx/LifeLog/compare/v0.43.2...v0.43.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **forge:** read GitHub's whole commit history with the search, in steps ([6978a35](https://github.com/Djabx/LifeLog/commit/6978a3596d92db6c80065158637495f1533c7b4e))
+
 ## [0.43.2](https://github.com/Djabx/LifeLog/compare/v0.43.1...v0.43.2) (2026-12-16)
 
 
