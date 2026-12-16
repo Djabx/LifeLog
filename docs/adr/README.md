@@ -45,3 +45,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0023](0023-allow-private-hosts-for-connectors.md) | The administrator can allow private hosts for connectors | implemented |
 | [0024](0024-forge-rate-limit-retry.md) | A forge's "429 too many requests" is waited for | implemented |
 | [0025](0025-star-rating-measure.md) | A star rating is a measure in the unit ★ | accepted |
+| [0026](0026-steam-denied-says-what-and-why.md) | A denied Steam request says its HTTP code, Steam's words and what to check | implemented |

@@ -16,7 +16,7 @@
 
 use crate::accounts::{Account, Checked, Link, Reader};
 use crate::connector::{self, event_row, EventInput, NewEvent};
-use crate::error::coded;
+use crate::error::{coded, Coded};
 use crate::AppState;
 use anyhow::Result;
 use serde_json::{json, Map, Value};
@@ -56,6 +56,28 @@ const RETRY_AFTER: Duration = Duration::from_secs(2);
 fn says_bad_key(body: &str) -> bool {
     let b = body.to_lowercase();
     b.contains("access is denied") || b.contains("verify your")
+}
+
+/// What Steam said, short and as plain text, to tell the person why a request was denied (an HTML
+/// tag or a very long page is of no use to them). The address of a request, which carries the key,
+/// is never part of an answer, but any `key=` value is cut anyway.
+fn snippet(body: &str) -> String {
+    let mut plain = String::new();
+    let mut in_tag = false;
+    for c in body.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => plain.push(if c.is_whitespace() { ' ' } else { c }),
+            _ => {}
+        }
+    }
+    let plain = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    let plain = match plain.find("key=") {
+        Some(i) => plain[..i].trim_end().to_string(),
+        None => plain,
+    };
+    plain.chars().take(120).collect()
 }
 
 /// One try of a call: the status and the text of the answer.
@@ -109,10 +131,14 @@ async fn call(
         return Err(if says_bad_key(&body) {
             coded("steam.bad_key", "Steam refused the API key")
         } else {
-            coded(
+            let detail = snippet(&body);
+            Coded::new(
                 "steam.denied",
-                format!("Steam denied the request ({status}): it will be read again later"),
+                format!("Steam denied the request ({status}) {detail}: it will be read again later"),
             )
+            .with("status", status.as_u16())
+            .with("detail", detail)
+            .into()
         });
     }
     Ok((status, serde_json::from_str(&body).unwrap_or(Value::Null)))
@@ -127,7 +153,7 @@ fn is_denied(e: &anyhow::Error) -> bool {
 async fn get(state: &AppState, path: &str, query: &[(&str, &str)]) -> Result<Value> {
     let (status, body) = call(state, path, query).await?;
     if !status.is_success() {
-        return Err(crate::error::Coded::new("steam.http", format!("Steam answered {status}"))
+        return Err(Coded::new("steam.http", format!("Steam answered {status}"))
             .with("status", status.as_u16())
             .into());
     }
