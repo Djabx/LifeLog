@@ -222,8 +222,13 @@
       "then": { "required": ["import"] }
     },
     {
-      "if": { "required": ["tag"], "properties": { "tag": { "type": "string" } } },
-      "then": { "properties": { "origin": { "type": "string", "minLength": 1 } } }
+      "if": {
+        "required": ["tag"],
+        "properties": { "tag": { "type": "string" } }
+      },
+      "then": {
+        "properties": { "origin": { "type": "string", "minLength": 1 } }
+      }
     }
   ],
   "definitions": {
