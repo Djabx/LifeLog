@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.43.0](https://github.com/Djabx/LifeLog/compare/v0.42.0...v0.43.0) (2026-12-16)
+
+
+### Features
+
+* **app:** create tags in Settings and only pick them elsewhere ([ce5e8bd](https://github.com/Djabx/LifeLog/commit/ce5e8bd07d2394f0b97faf1f9c092e742f3767a2))
+* **app:** filter the journal by source like the statistics ([8b68f41](https://github.com/Djabx/LifeLog/commit/8b68f41bf02f84fc7f92efa789fa2a243295c0d5))
+* **app:** reorder the tag chips from Settings ([1ceec12](https://github.com/Djabx/LifeLog/commit/1ceec12c952ee07f1920a846431fbe6266fcff92))
+* **app:** tell accounts of one connector apart by their instance ([f9f8384](https://github.com/Djabx/LifeLog/commit/f9f8384e0428ab452f5e07bec7835ff3e57b4c59))
+* **forge:** read GitHub commits to repositories the account is not a member of ([25125e0](https://github.com/Djabx/LifeLog/commit/25125e0720d396053847b9746db1bf2421200ea4))
+* **server:** let a tag exist without a tile ([599e3b4](https://github.com/Djabx/LifeLog/commit/599e3b49ca2322d9edb0adea8ffca1e5d3dcfadd))
+* **server:** sync the order of the tags ([954e8a8](https://github.com/Djabx/LifeLog/commit/954e8a8443a83aada9472349c5156b8c6781c9f1))
+
+
+### Bug Fixes
+
+* **app:** keep the emoji picker inside narrow phone screens ([451106f](https://github.com/Djabx/LifeLog/commit/451106ff4d6f995bded41ccf05f43b2e08d4988e))
+* **app:** keep the focus ring of the new tag field inside its fold ([dc3f08e](https://github.com/Djabx/LifeLog/commit/dc3f08e1beb7a9d15d17d8921369054cc80fb333))
+* **forge:** count commits the forge attributes to the account ([4a842f7](https://github.com/Djabx/LifeLog/commit/4a842f7d01fd3505cc116d470bca6c02cc9dbabd))
+* **steam:** fix the quotes of the English denied message ([43dfce8](https://github.com/Djabx/LifeLog/commit/43dfce8f9aaeae7e3767e664f3d4ded8c503d5af))
+* **steam:** say the HTTP code, Steam's words and what to check when a request is denied ([2f148db](https://github.com/Djabx/LifeLog/commit/2f148dbb8ce3a223e647c84447e3b0128f6e94bd))
+
 ## [0.42.0](https://github.com/Djabx/LifeLog/compare/v0.41.0...v0.42.0) (2026-12-16)
 
 
