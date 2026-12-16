@@ -7,7 +7,7 @@
 The words are the same in the interface, the code, the database and the API:
 
 - **tile**: what the user tracks (a habit, a measure, a period such as sleep). It is what the home screen draws. Table `tile`.
-- **measure**: a number an event can carry (distance, duration…); declared by the tile. Table `tile_field`.
+- **measure**: a number an event can carry (distance, duration…); declared by the tile. Table `tile_field`. A measure whose unit is `★` is a **star rating**: a whole number from 0 to 5, never required (no table change).
 - **event**: one occurrence of a tile, at a time, with optional measures, an optional end (a period) and a note. Table `event`.
 - **account**: what a source needs to be read (a login, a token, a server address): a Steam key, a forge token, a CalDAV login or a published calendar address, a Lichess username.
 - **stream**: one kind of data an account (or the user) can feed a tile with: the achievements or the playtime of a Steam account, the commits of a forge, the events of one calendar, the games or the puzzles of Lichess. The kinds are declared in the connector's manifest (`streams`).

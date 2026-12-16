@@ -52,4 +52,10 @@ describe('needsCompletion without a creation stamp', () => {
     } as never;
     expect(needsCompletion(e, [{ id: 'km' }], Date.parse('2026-12-01T00:00:00Z'))).toBe(true);
   });
+
+  it('never asks to complete a missing star rating', () => {
+    const past = ev('2026-11-27T18:00:00Z', '2026-11-26T09:00:00Z');
+    expect(needsCompletion(past, [{ id: 'note', unit: '★' }], NOW)).toBe(false);
+    expect(needsCompletion(past, [{ id: 'note', unit: '★' }, { id: 'km' }], NOW)).toBe(true);
+  });
 });

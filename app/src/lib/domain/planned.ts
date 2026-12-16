@@ -1,4 +1,5 @@
 import type { LifeEvent, TileField } from '../types';
+import { requiredFields } from './rating';
 
 /** A minute of slack: an event dated « now » is never a planned one. */
 export const PLANNED_SLACK = 60_000;
@@ -14,7 +15,13 @@ export function isPlanned(e: Pick<LifeEvent, 'occurred_at'>, now: number): boole
  * duration…) could not be known yet. It counts like any other event, and asks to be
  * completed.
  */
-export function needsCompletion(e: LifeEvent, fields: Pick<TileField, 'id'>[], now: number): boolean {
+export function needsCompletion(
+  e: LifeEvent,
+  all: (Pick<TileField, 'id'> & Partial<Pick<TileField, 'unit'>>)[],
+  now: number,
+): boolean {
+  // A star rating is never required, so it never asks to complete an event.
+  const fields = requiredFields(all);
   if (!fields.length) return false;
   const at = Date.parse(e.occurred_at);
   if (at > now || Date.parse(e.created_at ?? '') >= at) return false;
