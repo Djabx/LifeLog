@@ -74,7 +74,7 @@ export function createApi(
     listAllEvents: () => store.listAllEvents(),
     summaries: (now: number) => store.summaries(now),
     tileDetail: (id: string, now: number, hide?: string[]) => store.tileDetail(id, now, hide),
-    pastEvents: (id: string, now: number, limit: number) => store.pastEvents(id, now, limit),
+    pastEvents: (id: string, now: number, limit: number, hide?: string[]) => store.pastEvents(id, now, limit, hide),
     dayEvents: (id: string, day: string, hide?: string[]) => store.dayEvents(id, day, hide),
     previewView: (draft: Tile, fields: TileField[], id: string | null, now: number) =>
       store.previewView(draft, fields, id, now),

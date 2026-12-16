@@ -56,6 +56,10 @@ describe('the screen of one tile, read in the worker (ADR 0002)', () => {
     expect(hand.view.stats.count).toBe(3);
     expect(hand.days.map((x) => x.day)).toEqual(['2026-06-01']);
     expect(s.tileDetail('nope', NOW)).toBeNull();
+    // The journal leaves the switched-off origins out before its limit.
+    expect(s.pastEvents(t.id, NOW, 10)).toHaveLength(3);
+    expect(s.pastEvents(t.id, NOW, 10, ['forge:acc1'])).toHaveLength(2);
+    expect(s.pastEvents(t.id, NOW, 10, ['']).map((e) => e.occurred_at.slice(0, 10))).toEqual(['2026-06-02']);
   });
 
   it('reads the journal a page at a time, and the entries of one day', async () => {

@@ -541,9 +541,9 @@ export class Store {
 
   /**
    * A tile's past entries (no planned ones, no period still running), newest first, `limit` at
-   * most: the journal reads them a page at a time.
+   * most: the journal reads them a page at a time. Entries of the origin groups in `hide` are left out.
    */
-  pastEvents(tileId: string, now: number, limit: number): LifeEvent[] {
+  pastEvents(tileId: string, now: number, limit: number, hide: readonly string[] = []): LifeEvent[] {
     const nowIso = new Date(now).toISOString();
     const tile = this.getTile(tileId);
     const spans = !!tile && isSpan(tile);
@@ -554,8 +554,9 @@ export class Store {
        -- out before the limit, or a page would come out short.
        AND NOT EXISTS (SELECT 1 FROM event r WHERE r.id = event.same_as AND r.deleted_at IS NULL
                        AND r.same_as IS NULL AND r.tile_id = event.tile_id)
+       ${hide.length ? `AND (${originGroupSql()}) NOT IN (${hide.map(() => '?').join(',')})` : ''}
        ORDER BY occurred_at DESC LIMIT ?`,
-      spans ? [tileId, nowIso, nowIso, Math.floor(limit)] : [tileId, nowIso, Math.floor(limit)],
+      [tileId, nowIso, ...(spans ? [nowIso] : []), ...hide, Math.floor(limit)],
     );
     return this.fold(rows.map(toEvent));
   }
