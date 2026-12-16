@@ -47,3 +47,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0025](0025-star-rating-measure.md) | A star rating is a measure in the unit ★ | accepted |
 | [0026](0026-steam-denied-says-what-and-why.md) | A denied Steam request says its HTTP code, Steam's words and what to check | implemented |
 | [0032](0032-steam-private-game-stats.md) | A Steam game whose stats are private is left aside, not an error | implemented |
+| [0033](0033-ci-images-from-the-google-mirror.md) | CI pulls its container images from Google's Docker Hub mirror | implemented |
