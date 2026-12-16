@@ -604,6 +604,9 @@ async fn a_403_that_does_not_blame_the_key_is_not_a_bad_key() {
     let acc = settled(&c, first["last_sync_at"].as_str()).await;
     let err: Value = serde_json::from_str(acc["last_error"].as_str().unwrap()).unwrap();
     assert_eq!(err["code"], "steam.denied", "{err}");
+    // The answer says what was denied, so the person can tell why.
+    assert_eq!(err["args"]["status"], 403, "{err}");
+    assert!(err["args"]["detail"].is_string(), "{err}");
     // The next reading works: nothing was blocked.
     let (s, _, _) = c
         .req(

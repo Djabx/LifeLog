@@ -21,7 +21,7 @@
   "serr.steam.unreachable": "Steam est injoignable",
   "serr.steam.bad_key": "Steam a refusé la clé d’API : vérifiez-la dans le compte",
   "serr.steam.rate_limited": "Steam demande de ralentir : il sera relu plus tard",
-  "serr.steam.denied": "Steam a refusé la requête : nouvelle tentative plus tard",
+  "serr.steam.denied": "Steam a refusé la requête ({status}) {detail}. Vérifiez que le profil et les « Détails des jeux » sont publics (Steam > Profil > Confidentialité) ; sinon nouvelle tentative plus tard",
   "serr.steam.http": "Steam a répondu par une erreur ({status})",
   "serr.steam.unknown_id": "Steam ne connaît pas ce SteamID",
   "serr.steam.private": "Rends ton profil Steam et les « Détails des jeux » publics",
