@@ -163,6 +163,37 @@ describe('connector manifests', () => {
     }
   });
 
+  it('is not named by the core: no connector id as a string outside the connectors, translations and tests', () => {
+    const files = import.meta.glob<string>(['../../**/*.{ts,svelte}', '!../../**/*.test.ts', '!../i18n/**'], {
+      eager: true,
+      query: '?raw',
+      import: 'default',
+    });
+    // Known exceptions, to be removed one by one (audit finding ARCH-11): the list may only shrink.
+    const allowed = new Set([
+      '../origin.ts:forge',
+      '../db/attachments.ts:trace',
+      '../db/store.ts:health',
+      '../sources.svelte.ts:health',
+      '../sources.svelte.ts:lichess',
+      '../sources.svelte.ts:strava',
+      '../ui/components/Attachments.svelte:trace',
+      '../ui/components/ReadEvery.svelte:forge',
+      '../ui/components/ReadEvery.svelte:steam',
+      '../ui/components/SourceRow.svelte:strava',
+    ]);
+    const found: string[] = [];
+    for (const [path, src] of Object.entries(files)) {
+      if (path.includes('/connectors/manifests/')) continue;
+      for (const id of Object.keys(MANIFESTS)) {
+        const named = new RegExp(`(['"\`])${id}\\1`).test(src);
+        const key = `${path.replace('../../', '../')}:${id}`;
+        if (named && !allowed.has(key)) found.push(key);
+      }
+    }
+    expect(found, 'a connector is named in the core: read it from the manifests (see ADR 0006)').toEqual([]);
+  });
+
   it('gives a name to every source that has a button or can be merged', () => {
     for (const m of Object.values(MANIFESTS)) if (m.tile_button || m.dedupe) expect(m.origin, m.id).toBeTruthy();
   });

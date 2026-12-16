@@ -895,7 +895,7 @@ describe('forge accounts', () => {
       arrange(id);
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
-    goTo(`#/t/${id}/edit?fold=forges`);
+    goTo(`#/t/${id}/edit?fold=forge`);
     await screen.findByText(/Each commit you make becomes an event/);
     return { ...m, id };
   }

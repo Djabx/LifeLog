@@ -23,7 +23,7 @@
   import { sync } from '../../lib/sync/sync.svelte';
   import TrashEvents from '../components/TrashEvents.svelte';
   import { APPS } from '../../lib/connectors/registry';
-  import { accountConnectors, sourceButtons } from '../../lib/connectors/manifest';
+  import { accountConnectors, MANIFESTS, sourceButtons } from '../../lib/connectors/manifest';
   import ConnectorLinks from '../components/ConnectorLinks.svelte';
   import { lookOf } from '../../lib/sources.svelte';
   import { toast } from '../../lib/state.svelte';
@@ -123,9 +123,10 @@
   const autoTile = $derived(tileSize({ ...draft, size: null }, preview.display));
 
   // ---------- folds: one open at a time, each closed one sums up its settings ----------
-  /** `?fold=goal`: the setting a greyed-out display choice of the tile needs (see DisplayPicker); `?fold=webhook` from the outgoing webhooks overview, `?fold=forges` from the forge accounts one. */
+  /** `?fold=goal`: the setting a greyed-out display choice of the tile needs (see DisplayPicker); `?fold=webhook` from the outgoing webhooks overview, `?fold=<connector id>` (forge, calendar…) opens that source's settings. */
   const asked = hashParams().get('fold');
-  const askedFold = asked === 'forges' || asked === 'forge' || asked === 'calendar' ? 'sources' : asked;
+  const askedConnector = asked && asked in MANIFESTS ? asked : null;
+  const askedFold = askedConnector ? 'sources' : asked;
   const folds = createFolds(
     existing
       ? askedFold && ['type', 'fields', 'goal', 'webhook', 'sources'].includes(askedFold)
@@ -198,9 +199,7 @@
   });
   /** Which source's settings are open under the row of source buttons. */
   // svelte-ignore state_referenced_locally
-  let panel = $state<string | null>(
-    asked === 'forges' || asked === 'forge' ? 'forge' : asked === 'calendar' ? 'calendar' : null,
-  );
+  let panel = $state<string | null>(askedConnector);
   const togglePanel = (p: NonNullable<typeof panel>) => (panel = panel === p ? null : p);
   /** Every source button, in the order they show: what the tile reads (calendars, forges) and what it was brought. */
   const SOURCES = $derived([

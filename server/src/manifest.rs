@@ -227,6 +227,15 @@ pub fn interval(connector: &str) -> std::time::Duration {
     std::time::Duration::from_secs(minutes * 60)
 }
 
+/// The connectors that are read on a schedule (their manifest has a `schedule`), best first.
+pub fn scheduled() -> Vec<&'static str> {
+    all()
+        .iter()
+        .filter(|m| m.schedule.is_some())
+        .map(|m| m.id)
+        .collect()
+}
+
 /// Whether the manifest knows this connector (and so its routes may serve it).
 pub fn exists(connector: &str) -> bool {
     manifest(connector).is_ok()

@@ -3,7 +3,8 @@
   import { fmtDateTime, t } from '../../lib/i18n/index.svelte';
   import { app } from '../../lib/state.svelte';
   import { lookOf } from '../../lib/sources.svelte';
-  import { sourceIcon } from '../../lib/domain/source-tags';
+  import { byPriority } from '../../lib/connectors/manifest';
+  import type { Key } from '../../lib/i18n/fr';
   import SourceRow from './SourceRow.svelte';
 
   /**
@@ -19,11 +20,10 @@
       .then((r) => (rows = r))
       .catch(() => {});
   });
-  const KINDS = [
-    { kind: 'health', icon: sourceIcon('health'), label: 'health.origin' },
-    { kind: 'strava', icon: sourceIcon('strava'), label: 'strava.origin' },
-    { kind: 'trace', icon: '🗺️', label: 'trace.origin' },
-  ] as const;
+  /** The connectors that only import files, as their manifests say, with their icon and name. */
+  const KINDS = byPriority()
+    .filter((m) => m.origin && m.kinds.length === 1 && m.kinds[0] === 'import')
+    .map((m) => ({ kind: m.id, icon: m.icon, label: m.origin as Key }));
   const of = (kind: string) => rows.find((r) => r.kind === kind);
   const feedsOf = (kind: string) =>
     (of(kind)?.tiles ?? []).flatMap((id) => {
