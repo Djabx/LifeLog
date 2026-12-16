@@ -53,8 +53,14 @@ export function blankTile(name: string, icon: string, group: string | null = nul
 }
 
 /** The tile a stream makes: named from its i18n key, with its measures and, when it says so, what its tile shows. */
-export async function makeTile(stream: Stream, db: Maker): Promise<{ id: string; fields: TileField[] }> {
-  const base = blankTile(t(stream.name as Key), stream.icon, stream.group ?? null);
+export async function makeTile(
+  stream: Stream,
+  db: Maker,
+  /** What tells the account apart (`framagit.org`): the tile is named « Commits · framagit.org ». */
+  detail = '',
+): Promise<{ id: string; fields: TileField[] }> {
+  const name = t(stream.name as Key);
+  const base = blankTile(detail ? `${name} · ${detail}` : name, stream.icon, stream.group ?? null);
   const made = await db.saveTile(
     base,
     stream.fields.map((f) => ({ name: t(f.name as Key), unit: f.unit ?? null })),

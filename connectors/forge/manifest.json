@@ -152,6 +152,7 @@
       "clear": ["token"]
     }
   },
+  "account_detail": "instance",
   "tile_button": true,
   "stats": "forge.stats",
   "settings": {

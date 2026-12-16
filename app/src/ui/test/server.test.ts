@@ -1070,12 +1070,16 @@ describe('forge accounts', () => {
     const row = (await screen.findByText('Forgejo · alex')).closest('li') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: 'Source settings' }));
     await user.click(within(row).getByRole('checkbox', { name: /Commits/ }));
+    expect(within(row).getByRole('link', { name: 'git.example.org' })).toHaveAttribute(
+      'href',
+      'https://git.example.org',
+    );
     await waitFor(() =>
       expect(sent.some((r) => r.method === 'POST' && r.path === '/api/v1/connectors/forge/links')).toBe(true),
     );
     const post = sent.find((r) => r.method === 'POST' && r.path === '/api/v1/connectors/forge/links')!;
     expect(post.body).toMatchObject({ account_id: 'a0' });
-    const made = m.app.tiles.find((x) => x.name === 'Commits');
+    const made = m.app.tiles.find((x) => x.name === 'Commits · git.example.org');
     expect(made?.manual).toBe(0);
     expect(post.body.tile_id).toBe(made?.id);
     await waitFor(() => expect(within(row).getByRole('checkbox', { name: /Commits/ })).toBeChecked());

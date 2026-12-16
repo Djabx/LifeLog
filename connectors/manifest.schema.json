@@ -123,6 +123,10 @@
       "type": "string",
       "description": "i18n key of the line telling how the last reading went; its values ({games}, {added}…) are the figures the reader returned."
     },
+    "account_detail": {
+      "type": "string",
+      "description": "Key of an account setting that tells accounts of this connector apart (the `instance` of a forge). Its value, shown without the scheme and linked when it is an address, goes on the account's row and after the name of the tiles made from its streams."
+    },
     "tile_button": { "type": "boolean" },
     "discover": {
       "type": "boolean",

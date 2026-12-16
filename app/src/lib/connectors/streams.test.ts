@@ -41,6 +41,12 @@ describe('streams of a connector', () => {
     expect(t(steam.origin as never)).toBe('Steam');
   });
 
+  it('names the tile after the account when one is given', async () => {
+    const { store, db } = await maker();
+    const made = await makeTile(streamByKey(steam, 'playtime')!, db, 'framagit.org');
+    expect(store.getTile(made.id)?.name).toBe('Steam playtime · framagit.org');
+  });
+
   it('make the tile, with its measures and what the tile shows', async () => {
     const { store, db } = await maker();
     const plain = await makeTile(streamByKey(steam, 'playtime')!, db);
