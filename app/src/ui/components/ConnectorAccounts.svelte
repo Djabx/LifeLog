@@ -16,6 +16,7 @@
   import { db } from '../../lib/db/client';
   import { makeTile, streamOfLink } from '../../lib/connectors/streams';
   import { lookOf } from '../../lib/sources.svelte';
+  import { detailOf } from '../../lib/connectors/detail';
   import { tileName } from '../../lib/account-names';
   import SourceRow from './SourceRow.svelte';
   import StreamTicks from './StreamTicks.svelte';
@@ -39,6 +40,7 @@
     last_sync_at: string | null;
     last_error: string | null;
     stats?: Record<string, number> | null;
+    settings?: Record<string, unknown>;
     links: Link[];
   }
   let {
@@ -113,10 +115,14 @@
     try {
       const settings = submitBody(m.settings as Form, { ...formDefaults(m.settings as Form), ...s.settings });
       made[key] ??= (
-        await makeTile(s, {
-          saveTile: (input, fields) => db.write('saveTile', input, fields),
-          listFields: (id) => db.write('listFields', id),
-        })
+        await makeTile(
+          s,
+          {
+            saveTile: (input, fields) => db.write('saveTile', input, fields),
+            listFields: (id) => db.write('listFields', id),
+          },
+          detailOf(m, a.settings)?.text,
+        )
       ).id;
       // The server only links a tile it knows.
       await syncServer();
@@ -202,6 +208,7 @@
       icon={lookOf(lookKey(m, a))?.icon || m.icon}
       name={nameOf(m, a)}
       sub={sub(m, a)}
+      detail={detailOf(m, a.settings)}
       feeds={[...new Set(a.links.map((l) => l.tile_id))].map((id) => ({ id, name: tileName(id), error }))}
       defaultName={defaultName(m, a)}
       defaultIcon={m.icon}

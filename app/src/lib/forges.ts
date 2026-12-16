@@ -9,6 +9,8 @@ export const FORGE_KINDS: ForgeKind[] = ['github', 'gitlab', 'forgejo'];
 /** Where a commit entry comes from (its `source`). */
 export interface CommitSource {
   forge: string;
+  /** The instance the commit was read from (`framagit.org`); absent on older entries. */
+  host?: string;
   repo: string;
   sha: string;
   url: string | null;

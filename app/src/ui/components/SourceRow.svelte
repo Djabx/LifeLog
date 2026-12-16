@@ -17,6 +17,7 @@
     icon,
     name,
     sub = '',
+    detail = null,
     feeds = [],
     defaultName,
     defaultIcon,
@@ -28,6 +29,8 @@
     name: string;
     /** « Read on 10/12 · 1 240 entries », « Never imported »… */
     sub?: string;
+    /** What tells this account apart from others of the same kind (the forge instance), linked when it is an address. */
+    detail?: { text: string; href: string | null } | null;
     /** The tiles the source feeds, each opens its tile; an error, if the last reading failed. */
     feeds?: { id: string; name: string; error?: string | null }[];
     defaultName: string;
@@ -45,6 +48,11 @@
     <span aria-hidden="true">{icon}</span>
     <span class="grow">
       <strong>{name}</strong>
+      {#if detail}<br /><span class="small">
+          {#if detail.href}<a href={detail.href} target="_blank" rel="noreferrer">
+              {detail.text}
+            </a>{:else}{detail.text}{/if}
+        </span>{/if}
       {#if sub}<br /><span class="small muted">{sub}</span>{/if}
     </span>
     <button

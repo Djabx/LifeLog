@@ -225,7 +225,7 @@
         {origin.icon}
         {#if origin.label}<b>{origin.label}</b>{' · '}{/if}{t('forge.from', {
           sha: shortSha(commit.sha),
-          repo: commit.repo,
+          repo: commit.host ? `${commit.host}/${commit.repo}` : commit.repo,
         })}{#if commit.url}{' '}<a href={commit.url} target="_blank" rel="noreferrer">{t('forge.open')}</a>{/if}
       </p>
     {/if}

@@ -178,6 +178,8 @@ export interface Manifest {
   source: { key: string; match: Match; per?: string[] };
   /** i18n key of the line saying how the last reading went, filled with the figures the reader returned. */
   stats?: string;
+  /** Key of an account setting that tells accounts apart (a forge's `instance`): shown on the row and in the name of the tiles made. */
+  account_detail?: string;
   /** Shown as a source button in a tile's form when the tile holds entries from it. */
   tile_button?: boolean;
   /** The streams of an account are asked of the service (the calendars of a CalDAV account), not listed in `streams`. */
