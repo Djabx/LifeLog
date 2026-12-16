@@ -377,7 +377,7 @@ export class Store {
    * next to the ones it has, so a tile fed by Strava and Apple Health carries both. `tags` maps
    * a source to the tag's text. Returns the number of tiles that gained a tag.
    */
-  tagSources(tags: Partial<Record<'health' | 'strava' | 'lichess' | 'steam', string>>): number {
+  tagSources(tags: Partial<Record<'health' | 'strava' | 'lichess' | 'steam' | 'forge', string>>): number {
     const gains = new Map<string, string[]>();
     for (const [source, tag] of Object.entries(tags)) {
       if (!tag) continue;

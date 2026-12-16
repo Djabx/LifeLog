@@ -33,10 +33,11 @@
       "key": "commits",
       "name": "forge.new.commits",
       "icon": "🧑‍💻",
+      "group": "Commits",
       "fields": []
     }
   ],
-  "tag": null,
+  "tag": "forge",
   "dedupe": null,
   "form": {
     "intro": "forge.intro",

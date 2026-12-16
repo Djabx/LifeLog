@@ -6,8 +6,9 @@ const text = (k: string) =>
 
 describe('source tags', () => {
   it('knows the tagging sources and their default icons', () => {
-    expect(SOURCE_TAGS.map((s) => s.kind)).toEqual(['health', 'strava', 'lichess', 'steam']);
+    expect(SOURCE_TAGS.map((s) => s.kind)).toEqual(['health', 'strava', 'lichess', 'steam', 'forge']);
     expect(sourceIcon('strava')).toBe('🟧');
+    expect(sourceIcon('forge')).toBe('🧑‍💻');
   });
   it('recognises a source tag whatever its case, and not a plain tag', () => {
     expect(sourceOfTag('apple health', text)?.kind).toBe('health');
