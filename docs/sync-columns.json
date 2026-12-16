@@ -76,7 +76,9 @@
     "id",
     "position",
     "updated_at",
-    "device_id"
+    "device_id",
+    "name",
+    "deleted"
   ],
   "purge": [
     "id",

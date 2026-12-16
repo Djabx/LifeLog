@@ -128,7 +128,9 @@ fn columns(table: &str) -> &'static [(&'static str, Ty)] {
         ],
         "tag_order" => &[
             ("id", Text),
+            ("name", OptText),
             ("position", Int),
+            ("deleted", Int),
             ("updated_at", Text),
             ("device_id", Text),
         ],
@@ -295,8 +297,15 @@ pub fn sanitize(table: &str, raw: &Row) -> Option<Row> {
         "tag_order" => {
             // A tag name and a place in the list, never a way to store text.
             let id = out.get("id").and_then(Value::as_str)?;
+            let long_name = out
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|s| s.chars().count() > 100);
+            let deleted = out.get("deleted").and_then(Value::as_i64).unwrap_or(0);
             if id.is_empty()
                 || id.chars().count() > 100
+                || long_name
+                || !(0..=1).contains(&deleted)
                 || out.get("position").and_then(Value::as_i64)? < 0
             {
                 return None;
