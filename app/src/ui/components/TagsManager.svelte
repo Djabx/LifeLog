@@ -49,7 +49,7 @@
 
 <form
   class="row"
-  style="margin-bottom:8px"
+  style="margin:4px 0 8px"
   onsubmit={(e) => {
     e.preventDefault();
     void create();
