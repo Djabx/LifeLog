@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.2](https://github.com/Djabx/LifeLog/compare/v0.43.1...v0.43.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **steam:** leave aside a game whose stats are private instead of failing the account ([fb0cdcf](https://github.com/Djabx/LifeLog/commit/fb0cdcf72b9b0409e4f6f87d07c9fe2a68ff5d91))
+
 ## [0.43.1](https://github.com/Djabx/LifeLog/compare/v0.43.0...v0.43.1) (2026-12-16)
 
 
