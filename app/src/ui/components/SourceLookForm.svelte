@@ -63,6 +63,7 @@
 <style>
   .look {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
   .field {

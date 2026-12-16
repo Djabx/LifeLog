@@ -49,6 +49,8 @@
 <style>
   .picker {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: 8px;
   }
   .row {
@@ -63,6 +65,8 @@
   }
   emoji-picker {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     --num-columns: 8;
     --emoji-size: 1.5rem;
     --background: var(--surface);
@@ -74,5 +78,11 @@
     --indicator-color: var(--accent);
     --outline-color: var(--accent);
     --category-font-color: var(--muted);
+  }
+  /* Narrow phones: fewer columns, so none is cut off. */
+  @media (max-width: 430px) {
+    emoji-picker {
+      --num-columns: 6;
+    }
   }
 </style>
