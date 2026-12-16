@@ -39,7 +39,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 - **Tiles** for good habits, bad ones, or neutral measurements, each with an emoji, a colour and a tile size. Templates get you started: cigarette, alcohol, running, water, blood pressure, sleep.
 - **One-tap logging** with **+1** from the home screen. Change the time afterwards, add a note or measures.
 - **What the tile shows is up to you**: time since last time, how many times, how long, time until the next one, an average, a goal, the last value of a measure.
-- **Measures**: several per event (distance and duration, systolic and diastolic…), with UCUM units.
+- **Measures**: several per event (distance and duration, systolic and diastolic…), with UCUM units, or a **0–5 star rating** to score a show after the fact.
 - **Periods** with a start and an end (sleep, fasting, work), with a live timer.
 - **Planned events** and countdowns, with measures to fill in afterwards.
 - **Goals**: at most or at least N per day, week or month.

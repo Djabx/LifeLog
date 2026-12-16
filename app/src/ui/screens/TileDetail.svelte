@@ -34,6 +34,7 @@
   import { dayKey, periodKey } from '../../lib/domain/time';
   import { localOffset } from '../../lib/db/store';
   import { PALETTE, unitLabel } from '../../lib/templates';
+  import { isRating, requiredFields, starsText } from '../../lib/domain/rating';
   import LineChart from '../components/LineChart.svelte';
   import { db } from '../../lib/db/client';
   import { toast } from '../../lib/state.svelte';
@@ -260,14 +261,14 @@
   async function quickLog() {
     if (!tile) return;
     if (view?.span) {
-      if (view.running && view.fields.length) {
+      if (view.running && requiredFields(view.fields).length) {
         stopping = true;
         editing = view.running;
       } else if (view.running) await stopSpan(tile, view.running);
       else await startSpan(tile);
       return;
     }
-    if (view?.fields.length) {
+    if (view && requiredFields(view.fields).length) {
       planning = false;
       editing = null;
       return;
@@ -283,7 +284,11 @@
     if (!view || !e.measures) return '';
     return view.fields
       .filter((f) => e.measures?.[f.id] !== undefined)
-      .map((f) => `${f.name} ${fmtNumber(e.measures![f.id])}${f.unit ? ' ' + unitLabel(f.unit) : ''}`)
+      .map((f) =>
+        isRating(f)
+          ? starsText(e.measures![f.id])
+          : `${f.name} ${fmtNumber(e.measures![f.id])}${f.unit ? ' ' + unitLabel(f.unit) : ''}`,
+      )
       .join(' · ');
   }
 </script>

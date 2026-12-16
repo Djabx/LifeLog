@@ -335,6 +335,27 @@ describe('tile page', () => {
     await waitFor(async () => expect((await events())[0].ended_at).not.toBeNull());
   });
 
+  it('rates a show with stars, optionally, and shows them in the journal', async () => {
+    const user = userEvent.setup();
+    await open((api) => {
+      const t = api.saveTile({ ...base, goal_kind: null, goal_count: null, goal_period: null }, [
+        { name: 'Rating', unit: '★' },
+      ]);
+      api.saveEvent({ tile_id: t.id, occurred_at: ago(2 * DAY), note: 'Hamlet' });
+      return t;
+    });
+    // The +1 saves right away: a rating is never required.
+    await user.click(screen.getByRole('button', { name: '+1' }));
+    await waitFor(async () => expect(await events()).toHaveLength(2));
+    await user.click(screen.getByText('Hamlet'));
+    const dialog = await screen.findByRole('dialog');
+    const group = within(dialog).getByRole('radiogroup', { name: 'Rating' });
+    await user.click(within(group).getByRole('radio', { name: '4 of 5 stars' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect(JSON.stringify(await events())).toMatch(/:4[,}]/));
+    expect(await screen.findByText('★★★★☆')).toBeInTheDocument();
+  });
+
   it('goes back and to the form', async () => {
     const user = userEvent.setup();
     const m = await open(runs);

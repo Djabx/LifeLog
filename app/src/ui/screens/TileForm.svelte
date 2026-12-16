@@ -16,6 +16,7 @@
   import TileCard from '../components/TileCard.svelte';
   import { displayFlags, formatDisplay, parseDisplay, type Display } from '../../lib/domain/display';
   import { displayLabel } from '../../lib/figure';
+  import { RATING_UNIT, isRating } from '../../lib/domain/rating';
   import UnitInput from '../components/UnitInput.svelte';
   import TileWebhooks from '../components/TileWebhooks.svelte';
   import TileOutHooks from '../components/TileOutHooks.svelte';
@@ -454,6 +455,15 @@
               <button type="button" class="btn small" onclick={() => fields.push({ id: uuidv7(), name: '', unit: '' })}>
                 ＋ {t('form.addField')}
               </button>
+              {#if !fields.some(isRating)}
+                <button
+                  type="button"
+                  class="btn small"
+                  onclick={() => fields.push({ id: uuidv7(), name: t('rating.name'), unit: RATING_UNIT })}
+                >
+                  ★ {t('form.addRating')}
+                </button>
+              {/if}
             </div>
           </div>
         </Fold>

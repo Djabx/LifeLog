@@ -11,6 +11,8 @@
   import { readCommitSource, shortSha, type ForgeKind } from '../../lib/forges';
   import { originOf } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
+  import StarInput from './StarInput.svelte';
+  import { isRating, toRating } from '../../lib/domain/rating';
   import Attachments from './Attachments.svelte';
   import SameFact from './SameFact.svelte';
   import { attachAll, type PendingFile } from '../../lib/attach';
@@ -111,6 +113,11 @@
       fields.map((f) => [f.id, event?.measures?.[f.id] !== undefined ? String(event.measures[f.id]) : '']),
     ),
   );
+  /** Star ratings (measures in ★): a number or null, never required. */
+  // svelte-ignore state_referenced_locally
+  let ratings = $state<Record<string, number | null>>(
+    Object.fromEntries(fields.filter(isRating).map((f) => [f.id, toRating(event?.measures?.[f.id])])),
+  );
   let busy = $state(false);
   /** Files chosen for a new entry, attached once it is saved. */
   let pendingFiles = $state.raw<PendingFile[]>([]);
@@ -142,6 +149,11 @@
     e.preventDefault();
     const measures: Record<string, number> = {};
     for (const f of fields) {
+      if (isRating(f)) {
+        const r = ratings[f.id];
+        if (r !== null && r !== undefined) measures[f.id] = r;
+        continue;
+      }
       const raw = values[f.id]?.trim() ?? '';
       if (!raw && optional) continue;
       const n = Number(raw.replace(',', '.') || NaN);
@@ -256,23 +268,33 @@
       {/if}
     {/if}
     {#each fields as f (f.id)}
-      <label class="field">
-        <span class="measure">
-          <span>{f.name}{f.unit ? ` (${unitLabel(f.unit)})` : ''}</span>
-          {#if optional}<span class="small muted optional">{t('up.optional')}</span>{/if}
-        </span>
-        <input
-          type="text"
-          inputmode="decimal"
-          class:later={optional}
-          bind:value={values[f.id]}
-          autocomplete="off"
-          required={!optional}
-          pattern={NUMBER}
-          placeholder={optional ? t('up.later') : undefined}
-          title={t('event.measureRequired')}
-        />
-      </label>
+      {#if isRating(f)}
+        <div class="field">
+          <span class="measure">
+            <span>{f.name}</span>
+            <span class="small muted optional">{t('up.optional')}</span>
+          </span>
+          <StarInput bind:value={ratings[f.id]} label={f.name} />
+        </div>
+      {:else}
+        <label class="field">
+          <span class="measure">
+            <span>{f.name}{f.unit ? ` (${unitLabel(f.unit)})` : ''}</span>
+            {#if optional}<span class="small muted optional">{t('up.optional')}</span>{/if}
+          </span>
+          <input
+            type="text"
+            inputmode="decimal"
+            class:later={optional}
+            bind:value={values[f.id]}
+            autocomplete="off"
+            required={!optional}
+            pattern={NUMBER}
+            placeholder={optional ? t('up.later') : undefined}
+            title={t('event.measureRequired')}
+          />
+        </label>
+      {/if}
     {/each}
     <label class="field">
       <span>{t('event.note')}</span>
