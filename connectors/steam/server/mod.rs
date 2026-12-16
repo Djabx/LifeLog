@@ -80,6 +80,19 @@ fn snippet(body: &str) -> String {
     plain.chars().take(120).collect()
 }
 
+/// Whether the text of a 403 answer says that what was asked is not public (`{"playerstats":
+/// {"error":"Profile is not public"}}`). Steam also gives it for the stats of one game whose
+/// details stay private although the profile and its game details are public.
+fn says_not_public(body: &str) -> bool {
+    body.to_lowercase().contains("not public")
+}
+
+fn has_code(e: &anyhow::Error, code: &str) -> bool {
+    e.chain()
+        .find_map(|c| c.downcast_ref::<Coded>())
+        .is_some_and(|c| c.code == code)
+}
+
 /// One try of a call: the status and the text of the answer.
 async fn attempt(
     state: &AppState,
@@ -117,6 +130,11 @@ async fn call(
     query: &[(&str, &str)],
 ) -> Result<(reqwest::StatusCode, Value)> {
     let (mut status, mut body) = attempt(state, path, query).await?;
+    // "Profile is not public" is Steam's verdict on what was asked (the profile, or the stats of
+    // one game), not a passing failure: asking again changes nothing.
+    if status == reqwest::StatusCode::FORBIDDEN && says_not_public(&body) {
+        return Err(coded("steam.not_public", "Steam says the profile is not public"));
+    }
     if status.is_server_error()
         || status == reqwest::StatusCode::UNAUTHORIZED
         || status == reqwest::StatusCode::FORBIDDEN
@@ -185,6 +203,12 @@ async fn steam_id(state: &AppState, key: &str, typed: &str) -> Result<String> {
 }
 
 async fn owned_games(state: &AppState, key: &str, steamid: &str) -> Result<Vec<Game>> {
+    let private = || {
+        coded(
+            "steam.private",
+            "profile or game details are private: make them public in Steam",
+        )
+    };
     let v = get(
         state,
         "IPlayerService/GetOwnedGames/v1/",
@@ -195,7 +219,8 @@ async fn owned_games(state: &AppState, key: &str, steamid: &str) -> Result<Vec<G
             ("include_played_free_games", "1"),
         ],
     )
-    .await?;
+    .await
+    .map_err(|e| if has_code(&e, "steam.not_public") { private() } else { e })?;
     let r = &v["response"];
     // A private profile (or private game details) answers with no list at all, sometimes with a
     // count of 0: either way it is said, not taken for an empty library.
@@ -409,6 +434,7 @@ async fn read_achievements(
     let mut failed: Option<anyhow::Error> = None;
     let mut denied = 0;
     let mut skipped = 0;
+    let mut private_games = 0;
     let tried = batch.len();
     for g in batch {
         let appid = g.appid.to_string();
@@ -430,6 +456,14 @@ async fn read_achievements(
             // One game that Steam denies (its details are private, say) must not stop the others:
             // its turn comes again next round. Three denials in a row end the pass, as does
             // anything that is not about one game (the key, the network, the rate limit).
+            // The stats of this game are private: nothing to read there. It is asked again only
+            // after the game is played (the profile and the other games are fine).
+            Err(e) if has_code(&e, "steam.not_public") => {
+                tracing::info!("steam: stats of game {appid} are private, left aside");
+                private_games += 1;
+                seen.insert(appid, json!(g.last_played));
+                continue;
+            }
             Err(e) if is_denied(&e) => {
                 denied += 1;
                 failed.get_or_insert(e);
@@ -506,6 +540,13 @@ async fn read_achievements(
     // Every game of the pass answering 5xx is Steam being down, not a few broken games.
     if tried > 0 && skipped == tried {
         failed.get_or_insert(coded("steam.http", "Steam answered with a server error"));
+    }
+    // Every game of the pass being private is the profile (or its game details) being private.
+    if tried > 0 && private_games == tried {
+        failed.get_or_insert(coded(
+            "steam.private",
+            "profile or game details are private: make them public in Steam",
+        ));
     }
     let (added, erased) = write(state, account, link, entries).await?;
     let done = all_done && failed.is_none() && skipped == 0 || link.state.get("done") == Some(&json!(true));

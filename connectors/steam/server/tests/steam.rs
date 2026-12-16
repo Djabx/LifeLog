@@ -78,6 +78,12 @@ async fn handle(
             Some("777") => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
             // A game whose details Steam refuses, with no word about the key.
             Some("888") => StatusCode::FORBIDDEN.into_response(),
+            // A game whose stats stay private although the profile is public.
+            Some("555") => (
+                StatusCode::FORBIDDEN,
+                r#"{"playerstats":{"error":"Profile is not public","success":false}}"#,
+            )
+                .into_response(),
             Some("620") => Json(json!({ "playerstats": { "success": true, "achievements": [
                 { "apiname": "ACH_A", "achieved": 1, "unlocktime": 1_795_000_000, "name": "Wake up call" },
                 { "apiname": "ACH_B", "achieved": 0, "unlocktime": 0, "name": "Not yet" },
@@ -654,4 +660,20 @@ async fn a_game_steam_denies_does_not_stop_the_others() {
     assert_eq!(events(&c, "ach").await.len(), 2);
     let err: Value = serde_json::from_str(acc["last_error"].as_str().unwrap()).unwrap();
     assert_eq!(err["code"], "steam.denied");
+}
+
+#[tokio::test]
+async fn a_game_with_private_stats_is_left_aside_without_an_error() {
+    let (steam, _state, c) = setup().await;
+    steam
+        .games
+        .lock()
+        .unwrap()
+        .insert(0, (555, "Private stats", 10, 1_795_000_000));
+    let a = account(&c).await;
+    let first = settled(&c, None).await;
+    link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
+    let acc = settled(&c, first["last_sync_at"].as_str()).await;
+    assert_eq!(events(&c, "ach").await.len(), 2);
+    assert!(acc["last_error"].is_null(), "{acc}");
 }
