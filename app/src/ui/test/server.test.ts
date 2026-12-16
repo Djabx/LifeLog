@@ -1009,11 +1009,11 @@ describe('forge accounts', () => {
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     goTo(`#/t/${id}`);
-    const badge = await screen.findByTitle('Maison', {}, { timeout: 5000 });
+    const badge = await screen.findByTitle('Maison · git.example.org', {}, { timeout: 5000 });
     expect(badge).toHaveTextContent('🍵');
     await user.click(badge.closest('button')!);
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Maison')).toBeInTheDocument();
+    expect(within(dialog).getByText('Maison · git.example.org')).toBeInTheDocument();
     expect(within(dialog).getByText(/🍵/)).toBeInTheDocument();
   });
 
@@ -1067,7 +1067,7 @@ describe('forge accounts', () => {
     const m = await loadApp('#/settings', () => {});
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
-    const row = (await screen.findByText('Forgejo · alex')).closest('li') as HTMLElement;
+    const row = (await screen.findByText('Forgejo · alex · git.example.org')).closest('li') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: 'Source settings' }));
     await user.click(within(row).getByRole('checkbox', { name: /Commits/ }));
     expect(within(row).getByRole('link', { name: 'git.example.org' })).toHaveAttribute(
@@ -1099,18 +1099,18 @@ describe('forge accounts', () => {
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
-    expect(await screen.findByText('Forgejo · alex')).toBeInTheDocument();
+    expect(await screen.findByText('Forgejo · alex · git.example.org')).toBeInTheDocument();
 
     // Remove an account: its tiles are named first, then what to do with its events.
     const confirmSpy = vi.fn(() => false);
     vi.stubGlobal('confirm', confirmSpy);
-    const row = screen.getByText('Forgejo · alex').closest('li') as HTMLElement;
+    const row = screen.getByText('Forgejo · alex · git.example.org').closest('li') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: 'Source settings' }));
     await user.click(within(row).getByRole('button', { name: 'Remove' }));
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Commits'));
     const answers = [true, true];
     vi.stubGlobal('confirm', () => answers.shift() ?? false);
-    const ghRow = screen.getByText('GitHub · alex').closest('li') as HTMLElement;
+    const ghRow = screen.getByText('GitHub · alex · github.com').closest('li') as HTMLElement;
     await user.click(within(ghRow).getByRole('button', { name: 'Source settings' }));
     await user.click(within(ghRow).getByRole('button', { name: 'Remove' }));
     expect(await screen.findByText('Account removed')).toBeInTheDocument();

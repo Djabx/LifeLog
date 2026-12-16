@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./sync/client', () => ({ api: vi.fn() }));
 
 /** A forge account as the server lists its connector accounts. */
-const account = (over: { id?: string; name?: string; kind?: string }) => ({
+const account = (over: { id?: string; name?: string; kind?: string; instance?: string }) => ({
   id: over.id ?? 'a1',
   name: over.name ?? 'GitHub · alex',
-  settings: { kind: over.kind ?? 'github' },
+  settings: { kind: over.kind ?? 'github', instance: over.instance },
 });
 
 describe('sources', () => {
@@ -51,7 +51,11 @@ describe('sources', () => {
     vi.mocked(api).mockImplementation((async (path: string) =>
       path === '/api/v1/connectors/forge/accounts'
         ? {
-            accounts: [account({}), account({ id: 'a2', name: 'Maison', kind: 'forgejo' })],
+            accounts: [
+              account({}),
+              account({ id: 'a2', name: 'Maison', kind: 'forgejo' }),
+              account({ id: 'a3', name: 'GitLab · alex', kind: 'gitlab', instance: 'https://framagit.org' }),
+            ],
           }
         : {
             accounts: [
@@ -70,6 +74,8 @@ describe('sources', () => {
     await loadSources();
     expect(lookOf('forge:a1')).toEqual({ icon: '🐙', label: 'GitHub · alex' });
     expect(lookOf('forge:a2')).toEqual({ icon: '🍵', label: 'Maison' });
+    // Two accounts of one kind differ by their instance.
+    expect(lookOf('forge:a3')?.label).toBe('GitLab · alex · framagit.org');
     expect(lookOf('cal:f1')).toEqual({ icon: '📆', label: 'Concerts' });
     expect(lookOf('cal:f2')).toEqual({ icon: '📆', label: 'me · iCloud' });
 

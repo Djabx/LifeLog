@@ -160,9 +160,12 @@
   /** The key of the look of an account: the manifest's `source.key`, with `<account>` or `<calendar>` the account's id. */
   const lookKey = (m: Manifest, a: Account) => m.source.key.replace(/<[a-z]+>/, a.id);
   /** How an account is named: « Steam · Gabe », or by itself when each account has its own source (« GitHub · alex »). */
-  const defaultName = (m: Manifest, a: Account) => (trashable(m) ? a.name : `${label(m)} · ${a.name}`);
+  const defaultName = (m: Manifest, a: Account) =>
+    trashable(m) ? [a.name, detailOf(m, a.settings)?.text].filter(Boolean).join(' · ') : `${label(m)} · ${a.name}`;
   const nameOf = (m: Manifest, a: Account) =>
-    trashable(m) ? lookOf(lookKey(m, a))?.label || a.name : `${lookOf(lookKey(m, a))?.label || label(m)} · ${a.name}`;
+    trashable(m)
+      ? lookOf(lookKey(m, a))?.label || defaultName(m, a)
+      : `${lookOf(lookKey(m, a))?.label || label(m)} · ${a.name}`;
   /** Whether what the account brought says which account it came from, so that it can be sent to the trash with it. */
   const trashable = (m: Manifest) => m.source.key.includes('<');
 
