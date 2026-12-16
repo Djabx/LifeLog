@@ -394,6 +394,23 @@ async fn read_link(
                 && floor.is_none_or(|f| c.at.to_utc() >= f)
         }));
     }
+    // Commits to repositories the account is not a member of (GitHub's search sees public ones).
+    // A search that fails never fails the reading: the repositories were read.
+    match r.search_commits(&who.login, from).await {
+        Ok(found) => {
+            let mut known: HashSet<String> = mine.iter().map(|c| c.sha.clone()).collect();
+            let login = if ask.typed { "" } else { who.login.as_str() };
+            for c in found {
+                if counts(&c, &emails, login)
+                    && floor.is_none_or(|f| c.at.to_utc() >= f)
+                    && known.insert(c.sha.clone())
+                {
+                    mine.push(c);
+                }
+            }
+        }
+        Err(e) => tracing::warn!("forge commit search failed: {e}"),
+    }
     stats.mine = mine.len() as u32;
     // Only a reading of the whole history can tell how many commits are remembered as erased:
     // a short one keeps the last figure.
