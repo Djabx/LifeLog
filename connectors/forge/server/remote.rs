@@ -19,6 +19,11 @@ const MAX_PAGES: u32 = 100;
 /// between two of them.
 const MAX_RETRIES: u32 = 3;
 const MAX_RETRY_WAIT: u64 = 20;
+/// GitHub's commit search allows 30 requests a minute and shows at most 1000 results a query:
+/// the searches are spaced, and a period with more results is cut in two.
+const SEARCH_PAUSE: std::time::Duration = std::time::Duration::from_millis(2100);
+const SEARCH_WINDOW: u64 = 1000;
+const MAX_SEARCHES: u32 = 120;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -402,6 +407,75 @@ impl Remote<'_> {
                 branch,
                 active_at,
             });
+        }
+        Ok(out)
+    }
+
+    /// The commits GitHub attributes to `login` anywhere in public code, in repositories the account
+    /// is not a member of too (a pull request merged into someone else's project, a fork): the
+    /// repository listing cannot see them. Search only knows default branches of public
+    /// repositories, and a result window is limited, so a period with too many results is cut in two.
+    pub async fn search_commits(
+        &self,
+        login: &str,
+        since: Option<DateTime<Utc>>,
+    ) -> Result<Vec<Commit>> {
+        if self.kind != Kind::Github {
+            return Ok(Vec::new());
+        }
+        let day = |t: DateTime<Utc>| t.format("%Y-%m-%d").to_string();
+        let first = since.unwrap_or_else(|| {
+            DateTime::parse_from_rfc3339("2008-01-01T00:00:00Z")
+                .expect("a constant")
+                .to_utc()
+        });
+        let mut todo = vec![(first, Utc::now() + chrono::Duration::days(1))];
+        let mut out = Vec::new();
+        let mut calls = 0;
+        while let Some((a, b)) = todo.pop() {
+            let q = format!("author:{login} author-date:{}..{}", day(a), day(b));
+            let mut page = 1;
+            loop {
+                if calls >= MAX_SEARCHES {
+                    return Ok(out);
+                }
+                if calls > 0 {
+                    tokio::time::sleep(SEARCH_PAUSE).await;
+                }
+                calls += 1;
+                let query = [
+                    ("q", q.clone()),
+                    ("sort", "author-date".into()),
+                    ("per_page", "100".into()),
+                    ("page", page.to_string()),
+                ];
+                let Some(v) = self.get("/search/commits", &query).await? else {
+                    break;
+                };
+                let total = v["total_count"].as_u64().unwrap_or(0);
+                if page == 1 && total > SEARCH_WINDOW && day(a) != day(b) {
+                    let mid = a + (b - a) / 2;
+                    todo.push((a, mid));
+                    todo.push((mid, b));
+                    break;
+                }
+                let items = v["items"].as_array().cloned().unwrap_or_default();
+                out.extend(items.iter().filter_map(|c| {
+                    Some(Commit {
+                        sha: text(&c["sha"])?.to_lowercase(),
+                        repo: text(&c["repository"]["full_name"])?,
+                        title: title(&text(&c["commit"]["message"])?),
+                        email: text(&c["commit"]["author"]["email"])?.trim().to_lowercase(),
+                        login: text(&c["author"]["login"]).map(|l| l.to_lowercase()),
+                        at: date(&c["commit"]["author"]["date"])?,
+                        url: text(&c["html_url"]),
+                    })
+                }));
+                if items.len() < 100 || (page as u64) * 100 >= total.min(SEARCH_WINDOW) {
+                    break;
+                }
+                page += 1;
+            }
         }
         Ok(out)
     }

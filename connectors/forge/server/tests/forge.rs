@@ -141,7 +141,7 @@ async fn github(req: Request) -> Response {
         )
             .into_response();
     }
-    if auth != "Bearer gh-token" && auth != "Bearer gh-limited" {
+    if auth != "Bearer gh-token" && auth != "Bearer gh-limited" && auth != "Bearer gh-search" {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     match req.uri().path() {
@@ -173,6 +173,33 @@ async fn github(req: Request) -> Response {
             ],
             |c| c["commit"]["author"]["date"].as_str().unwrap(),
         ),
+        // Commits to a project the account is not a member of: only the search sees them.
+        "/api/v3/search/commits" if auth == "Bearer gh-search" => {
+            assert!(query(&req, "q").unwrap().starts_with("author:alex "));
+            let mut other = gh_commit(
+                "bbbb77",
+                "alex@laptop.lan",
+                "2026-11-20T10:00:00Z",
+                "nixos/foo: fix build",
+            );
+            other["author"] = json!({ "login": "alex" });
+            other["repository"] = json!({ "full_name": "NixOS/nixpkgs" });
+            // The same commit twice (windows overlap), one already read through the repository, one of someone else.
+            let mut same = gh_commit(
+                MIRRORED,
+                "alex@example.org",
+                "2026-11-30T08:00:00Z",
+                "feat: one",
+            );
+            same["author"] = json!({ "login": "alex" });
+            same["repository"] = json!({ "full_name": "alex/app" });
+            let mut theirs =
+                gh_commit("cccc88", "bob@example.org", "2026-11-21T10:00:00Z", "other");
+            theirs["author"] = json!({ "login": "bob" });
+            theirs["repository"] = json!({ "full_name": "NixOS/nixpkgs" });
+            Json(json!({ "total_count": 4, "items": [other.clone(), other, same, theirs] }))
+                .into_response()
+        }
         "/api/v3/repos/alex/old/commits" => {
             panic!("a repository untouched since the history start is not read")
         }
@@ -990,4 +1017,39 @@ async fn new_settings_start_over_but_keep_the_epoch_and_erasing_the_tile_unlinks
     c.req("POST", "/api/v1/changes", Some(purge), None).await;
     let (_, v, _) = c.req("GET", LINKS, None, None).await;
     assert_eq!(v["links"], json!([]));
+}
+
+#[tokio::test]
+async fn github_commits_to_other_repositories_are_found_by_search() {
+    let server = forges().await;
+    let (_, c) = signed_in(&server).await;
+    let gh = account(
+        &c,
+        json!({ "kind": "github", "instance": "ghe.example.org", "token": "gh-search" }),
+    )
+    .await;
+    // No address typed: the commit made with a laptop address counts through the account's login.
+    let a = link(
+        &c,
+        "t1",
+        &gh,
+        json!({ "since": "2026-11-01T00:00:00+01:00" }),
+    )
+    .await;
+    let notes: Vec<String> = entries(&c, "t1").await.into_iter().map(|e| e.0).collect();
+    assert!(
+        notes.iter().any(|n| n.contains("NixOS/nixpkgs")),
+        "{notes:?}"
+    );
+    assert_eq!(
+        notes.iter().filter(|n| n.contains("NixOS/nixpkgs")).count(),
+        1,
+        "found twice, counted once"
+    );
+    assert!(
+        !notes.iter().any(|n| n.contains("other")),
+        "someone else's commit"
+    );
+    // alex/app's commit comes from the repository listing, and the search brings it again: once.
+    assert_eq!(a["stats"]["mine"], 3, "{a}");
 }
