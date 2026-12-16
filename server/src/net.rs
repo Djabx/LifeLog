@@ -5,9 +5,121 @@
 use crate::error::coded;
 use anyhow::Result;
 use std::net::IpAddr;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use url::Url;
+
+/// Text shared by every refusal of a private address, so that callers can tell it from a network
+/// failure ([`refused`]).
+const REFUSED: &str = "private address refused";
+
+/// What the administrator allows the connectors to reach on a private network (a self-hosted
+/// forge, a CalDAV server at home). Nothing by default.
+#[derive(Debug, Clone, Default)]
+pub struct Policy {
+    /// Host names (lowercase); `*.example.org` stands for every sub-domain.
+    hosts: Vec<String>,
+    /// Networks as address and prefix length.
+    nets: Vec<(IpAddr, u8)>,
+}
+
+impl Policy {
+    /// Reads the entries of `allow_private_hosts`: a host name (`git.example.org`,
+    /// `*.home.example.org`), an address (`192.168.1.10`) or a network (`192.168.1.0/24`).
+    pub fn parse<S: AsRef<str>>(entries: &[S]) -> Result<Self> {
+        let mut p = Policy::default();
+        for e in entries {
+            let e = e.as_ref().trim().to_ascii_lowercase();
+            if e.is_empty() {
+                continue;
+            }
+            if let Some((addr, len)) = e.split_once('/') {
+                let ip: IpAddr = addr
+                    .parse()
+                    .map_err(|_| anyhow::anyhow!("invalid allowed network: {e}"))?;
+                let max = if ip.is_ipv4() { 32 } else { 128 };
+                let len: u8 = len
+                    .parse()
+                    .ok()
+                    .filter(|l| *l <= max)
+                    .ok_or_else(|| anyhow::anyhow!("invalid allowed network: {e}"))?;
+                p.nets.push((ip, len));
+            } else if let Ok(ip) = e.parse::<IpAddr>() {
+                p.nets.push((ip, if ip.is_ipv4() { 32 } else { 128 }));
+            } else if e.contains(['/', ' ', ':']) {
+                anyhow::bail!("invalid allowed host: {e}");
+            } else {
+                p.hosts.push(e.trim_end_matches('.').to_string());
+            }
+        }
+        Ok(p)
+    }
+
+    fn host(&self, name: &str) -> bool {
+        let name = name.trim_end_matches('.').to_ascii_lowercase();
+        self.hosts.iter().any(|h| {
+            h == &name
+                || h.strip_prefix("*.")
+                    .is_some_and(|suffix| name.ends_with(&format!(".{suffix}")))
+        })
+    }
+
+    fn net(&self, ip: IpAddr) -> bool {
+        self.nets.iter().any(|(net, len)| in_net(ip, *net, *len))
+    }
+
+    /// Whether a connection to `ip` is fine for a request made to `host`: a public address, a
+    /// listed network, or any address of a listed host name.
+    fn allows(&self, host: &str, ip: IpAddr) -> bool {
+        public(ip) || self.net(ip) || self.host(host)
+    }
+}
+
+fn in_net(ip: IpAddr, net: IpAddr, len: u8) -> bool {
+    let bits = |a: IpAddr| match a {
+        IpAddr::V4(v) => (u128::from(u32::from(v)), 32u32),
+        IpAddr::V6(v) => (u128::from(v), 128u32),
+    };
+    let ((a, abits), (b, bbits)) = (bits(ip), bits(net));
+    if abits != bbits {
+        return false;
+    }
+    let shift = abits - u32::from(len);
+    shift >= 128 || (a >> shift) == (b >> shift)
+}
+
+static POLICY: RwLock<Policy> = RwLock::new(Policy {
+    hosts: Vec::new(),
+    nets: Vec::new(),
+});
+
+/// Installs the administrator's allow-list (at start-up).
+pub fn set_policy(p: Policy) {
+    *POLICY.write().unwrap_or_else(|e| e.into_inner()) = p;
+}
+
+fn policy() -> Policy {
+    POLICY.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Whether a request failed because the address is private and not allowed (and not because the
+/// network is down), anywhere in the chain of causes: a name resolving to a private address, or a
+/// redirect to one.
+pub fn refused(e: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cur = Some(e);
+    while let Some(c) = cur {
+        if c.to_string().contains(REFUSED) {
+            return true;
+        }
+        if let Some(coded) = c.downcast_ref::<crate::error::Coded>() {
+            if coded.code == "url.local_refused" {
+                return true;
+            }
+        }
+        cur = c.source();
+    }
+    false
+}
 
 /// The connectors' client: every redirect hop is checked like the first address, and names are
 /// resolved by [`PublicResolver`], so the server only connects to public addresses.
@@ -34,7 +146,7 @@ pub fn redirect_policy() -> reqwest::redirect::Policy {
     })
 }
 
-/// A DNS resolver that keeps the public addresses only. The connection is made to what was
+/// A DNS resolver that keeps the public addresses only, and those the administrator allowed. The connection is made to what was
 /// checked here, so a name cannot change its answer between check and connect (rebinding).
 pub struct PublicResolver;
 
@@ -42,11 +154,14 @@ impl reqwest::dns::Resolve for PublicResolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         Box::pin(async move {
             let found = tokio::net::lookup_host((name.as_str(), 0)).await?;
-            let kept: Vec<_> = found.filter(|a| public(a.ip())).collect();
+            let policy = policy();
+            let kept: Vec<_> = found
+                .filter(|a| policy.allows(name.as_str(), a.ip()))
+                .collect();
             if kept.is_empty() {
                 return Err(Box::new(std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,
-                    "local address refused",
+                    format!("{REFUSED}: {} (see allow_private_hosts)", name.as_str()),
                 ))
                     as Box<dyn std::error::Error + Send + Sync>);
             }
@@ -58,7 +173,8 @@ impl reqwest::dns::Resolve for PublicResolver {
 /// Accepts `https://` links to a public host (and `webcal://`, turned into https, for calendars).
 ///
 /// The server fetches what a user types: plain http and addresses of the local network are
-/// refused, so a link cannot be used to probe services next to the server.
+/// refused, so a link cannot be used to probe services next to the server, unless the
+/// administrator listed them in `allow_private_hosts` ([`Policy`]).
 pub fn check_url(raw: &str) -> Result<Url> {
     let raw = raw.trim();
     let fixed = match raw.split_once("://") {
@@ -76,22 +192,32 @@ pub fn check_url(raw: &str) -> Result<Url> {
             "the address must start with https:// or webcal://",
         ));
     }
+    let policy = policy();
+    let refuse = |host: String| {
+        crate::error::Coded::new(
+            "url.local_refused",
+            format!("{REFUSED}: {host} (see allow_private_hosts)"),
+        )
+        .with("host", host)
+        .into()
+    };
     match url.host() {
         Some(url::Host::Domain(d)) => {
             let d = d.to_ascii_lowercase();
-            if d == "localhost"
+            if (d == "localhost"
                 || d.ends_with(".localhost")
                 || d.ends_with(".local")
-                || !d.contains('.')
+                || !d.contains('.'))
+                && !policy.host(&d)
             {
-                return Err(coded("url.local_refused", "local address refused"));
+                return Err(refuse(d));
             }
         }
-        Some(url::Host::Ipv4(ip)) if !public(IpAddr::V4(ip)) => {
-            return Err(coded("url.local_refused", "local address refused"))
+        Some(url::Host::Ipv4(ip)) if !policy.allows("", IpAddr::V4(ip)) => {
+            return Err(refuse(ip.to_string()))
         }
-        Some(url::Host::Ipv6(ip)) if !public(IpAddr::V6(ip)) => {
-            return Err(coded("url.local_refused", "local address refused"))
+        Some(url::Host::Ipv6(ip)) if !policy.allows("", IpAddr::V6(ip)) => {
+            return Err(refuse(ip.to_string()))
         }
         Some(_) => {}
         None => return Err(coded("url.bad", "invalid address")),
@@ -156,6 +282,64 @@ mod tests {
         assert!(check_url("https://[::1]/a.ics").is_err());
         assert!(check_url("https://nas/a.ics").is_err());
         assert!(check_url("https://8.8.8.8/a.ics").is_ok());
+    }
+
+    #[test]
+    fn policy_entries() {
+        let p = Policy::parse(&[
+            "Git.Example.org",
+            "*.home.lan",
+            "192.168.1.0/24",
+            "10.0.0.5",
+        ])
+        .unwrap();
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        // A listed name may resolve to any private address.
+        assert!(p.allows("git.example.org", ip("10.9.9.9")));
+        assert!(p.allows("a.b.home.lan", ip("172.16.0.1")));
+        assert!(!p.allows("home.lan", ip("172.16.0.1")));
+        assert!(!p.allows("evil.example.org", ip("10.9.9.9")));
+        // A listed network or address, whatever the name.
+        assert!(p.allows("x.example.org", ip("192.168.1.77")));
+        assert!(!p.allows("x.example.org", ip("192.168.2.1")));
+        assert!(p.allows("x.example.org", ip("10.0.0.5")));
+        assert!(!p.allows("x.example.org", ip("10.0.0.6")));
+        // Public addresses are always fine, and an IPv4 network does not match IPv6.
+        assert!(p.allows("x.example.org", ip("8.8.8.8")));
+        assert!(!p.allows("x.example.org", ip("::1")));
+        assert!(Policy::parse(&["192.168.0.0/33"]).is_err());
+        assert!(Policy::parse(&["http://git.example.org"]).is_err());
+        assert!(Policy::parse::<&str>(&[]).unwrap().hosts.is_empty());
+    }
+
+    #[test]
+    fn allowed_private_addresses_pass_the_url_check() {
+        let p = Policy::parse(&["nas.local", "192.168.1.0/24"]).unwrap();
+        let ok = |u: &str| {
+            let url = Url::parse(u).unwrap();
+            match url.host().unwrap() {
+                url::Host::Domain(d) => p.host(d),
+                url::Host::Ipv4(i) => p.allows("", IpAddr::V4(i)),
+                url::Host::Ipv6(i) => p.allows("", IpAddr::V6(i)),
+            }
+        };
+        assert!(ok("https://nas.local/x"));
+        assert!(ok("https://192.168.1.5/x"));
+        assert!(!ok("https://other.local/x"));
+        assert!(!ok("https://192.168.3.5/x"));
+    }
+
+    #[test]
+    fn refusals_are_told_apart_from_network_errors() {
+        let e = std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("{REFUSED}: git.example.org (see allow_private_hosts)"),
+        );
+        assert!(refused(&e));
+        assert!(refused(&*Box::<dyn std::error::Error>::from(
+            crate::error::Coded::new("url.local_refused", "x")
+        )));
+        assert!(!refused(&std::io::Error::other("connection refused")));
     }
 
     #[test]

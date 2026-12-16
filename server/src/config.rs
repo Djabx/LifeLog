@@ -21,6 +21,10 @@ pub struct FileConfig {
     /// Addresses of the reverse proxies whose `X-Forwarded-For` is believed (default: this
     /// machine, `127.0.0.1` and `::1`). Anyone else's header is ignored.
     pub trusted_proxies: Option<Vec<String>>,
+    /// Private hosts the connectors (forges, calendars, Lichess) may reach: host names
+    /// (`git.example.org`, `*.home.lan`), addresses or networks (`192.168.1.0/24`). Empty by
+    /// default: only public addresses are reached.
+    pub allow_private_hosts: Vec<String>,
     pub registration: Registration,
     pub auth: AuthConfig,
     pub webhooks: WebhooksConfig,
@@ -153,6 +157,7 @@ pub struct Config {
     pub secret_key_file: PathBuf,
     pub steam_api: String,
     pub trusted_proxies: Vec<std::net::IpAddr>,
+    pub allow_private: crate::net::Policy,
     pub registration_enabled: bool,
     pub passkey: PasskeyConfig,
     pub oidc: BTreeMap<String, ResolvedOidc>,
@@ -230,6 +235,11 @@ impl Config {
                 .collect::<Result<Vec<_>>>()?,
             None => vec![[127, 0, 0, 1].into(), std::net::Ipv6Addr::LOCALHOST.into()],
         };
+        let allow_private = crate::net::Policy::parse(
+            &env("LIFELOG_ALLOW_PRIVATE_HOSTS")
+                .map(|v| v.split(',').map(|a| a.trim().to_string()).collect())
+                .unwrap_or(file.allow_private_hosts),
+        )?;
         // By default the key sits next to a SQLite database, else in the working directory.
         let secret_key_file = env("LIFELOG_SECRET_KEY_FILE")
             .map(PathBuf::from)
@@ -309,6 +319,7 @@ impl Config {
             secret_key_file,
             steam_api,
             trusted_proxies,
+            allow_private,
             registration_enabled,
             passkey: file.auth.passkey,
             oidc,
