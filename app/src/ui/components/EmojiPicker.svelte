@@ -79,10 +79,13 @@
     --outline-color: var(--accent);
     --category-font-color: var(--muted);
   }
-  /* Narrow phones: fewer columns, so none is cut off. */
+  /* Narrow phones: fewer columns, and smaller category buttons, so none is cut off
+     (the row of categories is a grid of fixed-size buttons that must fit the width). */
   @media (max-width: 430px) {
     emoji-picker {
       --num-columns: 6;
+      --category-emoji-size: 1.1rem;
+      --category-emoji-padding: 0.35rem;
     }
   }
 </style>
