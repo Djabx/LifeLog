@@ -8,6 +8,7 @@
   import { api } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
   import type { Tile } from '../../lib/types';
+  import { detailOf } from '../../lib/connectors/detail';
   import ConnectorForm from './ConnectorForm.svelte';
 
   /**
@@ -20,6 +21,7 @@
   interface Account {
     id: string;
     name: string;
+    settings?: Record<string, unknown>;
     links: Link[];
   }
   interface Discovered {
@@ -44,7 +46,11 @@
   let busy = $state(false);
   let error = $state('');
   const mine = $derived(
-    accounts.flatMap((a) => a.links.filter((l) => l.tile_id === tile.id).map((l) => ({ ...l, account: a.name }))),
+    accounts.flatMap((a) =>
+      a.links
+        .filter((l) => l.tile_id === tile.id)
+        .map((l) => ({ ...l, account: a.name, detail: detailOf(m, a.settings) })),
+    ),
   );
 
   async function load() {
@@ -208,6 +214,10 @@
         <div class="head">
           <span aria-hidden="true">{m.icon}</span>
           <b>{l.settings.name || l.account}</b>
+          {#if l.detail}<span class="small">
+              {#if l.detail.href}<a href={l.detail.href} target="_blank" rel="noreferrer">{l.detail.text}</a>{:else}{l
+                  .detail.text}{/if}
+            </span>{/if}
           <span class="small muted">{summary(l)}</span>
         </div>
         {#if editing === l.id}

@@ -11,3 +11,13 @@ export function detailOf(
   const href = /^https?:\/\//i.test(v) ? v : null;
   return { text: v.replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, ''), href };
 }
+
+/** The icon of an account: the one of the button picked in its form (a forge's kind), else the connector's. */
+export function accountIcon(m: Manifest, settings: Record<string, unknown> | undefined): string {
+  for (const f of m.form?.fields ?? []) {
+    if (f.type !== 'choice') continue;
+    const o = f.options?.find((x) => x.value === settings?.[f.key]);
+    if (o?.icon) return o.icon;
+  }
+  return m.icon;
+}

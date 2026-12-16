@@ -3,10 +3,11 @@
  * set them in the server's settings. Entries only say which source they come from, so the
  * journal and the statistics look the source up here. Kept on the device for offline use.
  */
+import { accountIcon, detailOf } from './connectors/detail';
+import { accountConnectors } from './connectors/manifest';
 import { db } from './db/client';
 import { readJson, writeJson } from './local-json';
 import { t } from './i18n/index.svelte';
-import { FORGE_ICONS, type ForgeKind } from './forges';
 import { api } from './sync/client';
 
 export interface SourceLook {
@@ -51,30 +52,43 @@ export const lookOf = (key: string): SourceLook | undefined => {
   return { icon: mine.icon || base?.icon || '', label: mine.name || base?.label || '' };
 };
 
-/** Asks the server for the current names and icons. Silent when offline or without a server. */
+/**
+ * Asks the server for the current names and icons of the sources of every connector whose entries
+ * name their account or calendar (the manifest's `source.key`: `<account>` is the account's id,
+ * any other placeholder the id of one of its links). Silent when offline or without a server.
+ */
 export async function loadSources(): Promise<void> {
-  const [a, c] = await Promise.allSettled([
-    api<{ accounts: { id: string; name: string; settings: { kind?: ForgeKind } }[] }>(
-      '/api/v1/connectors/forge/accounts',
-    ),
-    api<{ accounts: { id: string; name: string; links: { id: string; settings: { name?: string | null } }[] }[] }>(
-      '/api/v1/connectors/calendar/accounts',
-    ),
-  ]);
+  const named = accountConnectors().filter((m) => m.source.key.includes('<'));
+  const got = await Promise.allSettled(
+    named.map((m) => api<{ accounts: Account[] }>(`/api/v1/connectors/${m.id}/accounts`)),
+  );
   // A list that could not be read (offline, or not on this server) keeps what we had.
-  const keep = (prefix: string) =>
-    Object.fromEntries(Object.entries(sources.looks).filter(([k]) => k.startsWith(prefix)));
-  const looks: Record<string, SourceLook> = {
-    ...(a.status === 'fulfilled' ? {} : keep('forge:')),
-    ...(c.status === 'fulfilled' ? {} : keep('cal:')),
-  };
-  if (a.status === 'fulfilled')
-    for (const x of a.value.accounts)
-      looks[`forge:${x.id}`] = { icon: FORGE_ICONS[x.settings.kind ?? 'github'] ?? '🧑‍💻', label: x.name };
-  if (c.status === 'fulfilled')
-    for (const x of c.value.accounts)
-      for (const l of x.links) looks[`cal:${l.id}`] = { icon: '📆', label: l.settings.name || x.name };
-  if (a.status === 'rejected' && c.status === 'rejected') return;
+  const looks: Record<string, SourceLook> = {};
+  named.forEach((m, i) => {
+    const r = got[i];
+    const prefix = m.source.key.replace(/<[a-z]+>/, '');
+    if (r.status !== 'fulfilled') {
+      for (const [k, v] of Object.entries(sources.looks)) if (k.startsWith(prefix)) looks[k] = v;
+      return;
+    }
+    for (const x of r.value.accounts) {
+      if (m.source.key.includes('<account>')) {
+        // Two accounts of one kind differ by their instance (« GitLab · Djabx · framagit.org »).
+        const label = [x.name, detailOf(m, x.settings)?.text].filter(Boolean).join(' · ');
+        looks[m.source.key.replace('<account>', x.id)] = { icon: accountIcon(m, x.settings), label };
+      } else
+        for (const l of x.links ?? [])
+          looks[m.source.key.replace(/<[a-z]+>/, l.id)] = { icon: m.icon, label: l.settings?.name || x.name };
+    }
+  });
+  if (got.every((r) => r.status === 'rejected')) return;
   sources.looks = looks;
   writeJson(KEY, looks);
+}
+
+interface Account {
+  id: string;
+  name: string;
+  settings?: Record<string, unknown>;
+  links?: { id: string; settings?: { name?: string | null } }[];
 }

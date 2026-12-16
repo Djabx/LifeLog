@@ -107,6 +107,26 @@ describe('ConnectorLinks', () => {
     vi.unstubAllGlobals();
   });
 
+  it('names the instance of each account that feeds the tile, so two accounts of one forge differ', async () => {
+    const forge = (id: string, instance: string) => ({
+      id,
+      connector: 'forge',
+      name: 'GitLab · Djabx',
+      settings: { kind: 'gitlab', instance },
+      last_sync_at: null,
+      last_error: null,
+      links: [{ id: `l-${id}`, tile_id: 't1', account_id: id, connector: 'forge', settings: {} }],
+    });
+    server.handlers.unshift(({ url, method }) =>
+      url.pathname === '/api/v1/connectors/forge/accounts' && method === 'GET'
+        ? json({ accounts: [forge('f1', 'https://gitlab.com'), forge('f2', 'https://framagit.org')] })
+        : undefined,
+    );
+    render(ConnectorLinks, { props: { connector: 'forge', tile } });
+    expect(await screen.findByRole('link', { name: 'gitlab.com' })).toHaveAttribute('href', 'https://gitlab.com');
+    expect(screen.getByRole('link', { name: 'framagit.org' })).toBeVisible();
+  });
+
   it('says why it failed instead of pretending there is no account', async () => {
     server.handlers.unshift(({ url, method }) =>
       url.pathname === '/api/v1/connectors/steam/accounts' && method === 'GET'
