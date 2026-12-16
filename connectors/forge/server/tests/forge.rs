@@ -131,6 +131,9 @@ async fn gitlab(req: Request) -> Response {
     }
 }
 
+/// The searches GitHub received: (authorization, query).
+static SEARCHES: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
 async fn github(req: Request) -> Response {
     let auth = header(&req, "authorization");
     if auth == "Bearer gh-limited" && req.uri().path().ends_with("/commits") {
@@ -141,7 +144,15 @@ async fn github(req: Request) -> Response {
         )
             .into_response();
     }
-    if auth != "Bearer gh-token" && auth != "Bearer gh-limited" && auth != "Bearer gh-search" {
+    if ![
+        "Bearer gh-token",
+        "Bearer gh-limited",
+        "Bearer gh-search",
+        "Bearer gh-history",
+        "Bearer gh-nosearch",
+    ]
+    .contains(&auth.as_str())
+    {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     match req.uri().path() {
@@ -174,8 +185,10 @@ async fn github(req: Request) -> Response {
             |c| c["commit"]["author"]["date"].as_str().unwrap(),
         ),
         // Commits to a project the account is not a member of: only the search sees them.
-        "/api/v3/search/commits" if auth == "Bearer gh-search" => {
-            assert!(query(&req, "q").unwrap().starts_with("author:alex "));
+        "/api/v3/search/commits" if auth == "Bearer gh-search" || auth == "Bearer gh-history" => {
+            let q = query(&req, "q").unwrap();
+            assert!(q.starts_with("author:alex "));
+            SEARCHES.lock().unwrap().push((auth.clone(), q));
             let mut other = gh_commit(
                 "bbbb77",
                 "alex@laptop.lan",
@@ -199,6 +212,10 @@ async fn github(req: Request) -> Response {
             theirs["repository"] = json!({ "full_name": "NixOS/nixpkgs" });
             Json(json!({ "total_count": 4, "items": [other.clone(), other, same, theirs] }))
                 .into_response()
+        }
+        // A token the search refuses: the reading still works.
+        "/api/v3/search/commits" if auth == "Bearer gh-nosearch" => {
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
         "/api/v3/repos/alex/old/commits" => {
             panic!("a repository untouched since the history start is not read")
@@ -1052,4 +1069,93 @@ async fn github_commits_to_other_repositories_are_found_by_search() {
     );
     // alex/app's commit comes from the repository listing, and the search brings it again: once.
     assert_eq!(a["stats"]["mine"], 3, "{a}");
+}
+
+#[tokio::test]
+async fn github_search_reads_the_whole_history_once_then_only_what_is_new() {
+    let server = forges().await;
+    let (state, c) = signed_in(&server).await;
+    let gh = account(
+        &c,
+        json!({ "kind": "github", "instance": "ghe.example.org", "token": "gh-history" }),
+    )
+    .await;
+    let asked = || {
+        SEARCHES
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(a, _)| a == "Bearer gh-history")
+            .map(|(_, q)| q.clone())
+            .collect::<Vec<_>>()
+    };
+    let l = link(&c, "t1", &gh, json!({ "since": "2026-11-01" })).await;
+    // The first reading goes back to the start of the history, and says it is done.
+    assert!(asked()[0].contains("2026-11-01.."), "{:?}", asked());
+    let account_id = gh["id"].as_str().unwrap();
+    let link_state = || async {
+        state
+            .db
+            .connector_links_of(account_id)
+            .await
+            .unwrap()
+            .remove(0)
+            .state
+    };
+    assert_eq!(link_state().await["search_back"], Value::Null);
+
+    // A link read before the search existed has no such mark: its next reading brings the history.
+    let id = lid(&l);
+    let old = json!({ "epoch": 0, "resume_at": "2026-12-15T00:00:00Z", "erased": 0 });
+    state.db.set_connector_link_state(&id, &old).await.unwrap();
+    let n = asked().len();
+    let (s, _) = post(&c, &format!("{ACCOUNTS}/{account_id}/sync"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    read_after(&c, account_id, 1, &l["last_sync_at"]).await;
+    assert!(asked()[n].contains("2026-11-01.."), "{:?}", asked());
+    assert_eq!(link_state().await["search_back"], Value::Null);
+
+    // Then it only looks at the last two days before the previous reading.
+    let n = asked().len();
+    let again = link_state().await["resume_at"].clone();
+    state
+        .db
+        .set_connector_link_state(
+            &id,
+            &json!({ "epoch": 0, "resume_at": again, "erased": 0, "search_back": null }),
+        )
+        .await
+        .unwrap();
+    let (s, _) = post(&c, &format!("{ACCOUNTS}/{account_id}/sync"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    for _ in 0..300 {
+        if asked().len() > n {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(!asked()[n].contains("2026-11-01"), "{:?}", asked());
+}
+
+#[tokio::test]
+async fn a_failed_search_leaves_the_history_to_read_next_time() {
+    let server = forges().await;
+    let (state, c) = signed_in(&server).await;
+    let gh = account(
+        &c,
+        json!({ "kind": "github", "instance": "ghe.example.org", "token": "gh-nosearch" }),
+    )
+    .await;
+    let a = link(&c, "t1", &gh, json!({ "since": "2026-11-01" })).await;
+    assert_eq!(a["stats"]["mine"], 1, "the repositories were read: {a}");
+    let st = state
+        .db
+        .connector_links_of(gh["id"].as_str().unwrap())
+        .await
+        .unwrap()
+        .remove(0)
+        .state;
+    assert!(st["resume_at"].is_string());
+    // Not `null` (done): the next reading tries again from the start.
+    assert!(st.get("search_back").is_none(), "{st}");
 }

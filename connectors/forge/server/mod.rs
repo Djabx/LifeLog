@@ -14,7 +14,9 @@
 //!
 //! What a link keeps between two readings (`state`): `resume_at` (when the last reading started),
 //! `epoch` (a reimport moves to the next one, so what was erased for good can come back), `reset`
-//! (a reimport is asked), `erased` (how many commits are remembered as erased).
+//! (a reimport is asked), `erased` (how many commits are remembered as erased), `search_back`
+//! (GitHub's commit search reads the history newest first, a few minutes of calls per reading:
+//! the date down to which it has read, `null` when it is done; absent for a link read before it existed).
 
 pub mod remote;
 
@@ -97,6 +99,37 @@ impl Who {
     }
 }
 
+/// How much of the past GitHub's commit search has read, newest first.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Back {
+    /// Not started (a link read before the search existed, or a fresh one): from the start.
+    Unknown,
+    /// Read down to this moment; what is older is still to read.
+    To(DateTime<Utc>),
+    /// All of it.
+    Done,
+}
+
+/// A period of the commit search: from, until.
+type Period = (DateTime<Utc>, DateTime<Utc>);
+
+/// The periods the commit search reads: what is new since the last reading, and the history
+/// still to read (newest first, so it ends where it stopped before: `start`).
+fn search_plan(
+    start: Back,
+    from: Option<DateTime<Utc>>,
+    origin: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> (Option<Period>, Option<Period>) {
+    match start {
+        Back::Done => (Some((from.unwrap_or(origin), now)), None),
+        // A mark at or before the start (its date was moved later) leaves nothing to read.
+        Back::To(t) if t <= origin => (Some((from.unwrap_or(origin), now)), None),
+        Back::To(t) => (from.map(|f| (f, now)), Some((origin, t))),
+        Back::Unknown => (None, Some((origin, now))),
+    }
+}
+
 /// What a link to a tile asks, from its settings and what it kept.
 struct Ask {
     tile_id: String,
@@ -107,6 +140,8 @@ struct Ask {
     since: Option<DateTime<Utc>>,
     epoch: i64,
     resume_at: Option<DateTime<Utc>>,
+    /// How far back GitHub's search has read.
+    search_back: Back,
     reset: bool,
     erased: u32,
 }
@@ -154,6 +189,11 @@ impl Ask {
             since,
             epoch: st.get("epoch").and_then(Value::as_i64).unwrap_or(0),
             resume_at: parse_utc(st.get("resume_at").and_then(Value::as_str)),
+            search_back: match st.get("search_back") {
+                Some(Value::Null) => Back::Done,
+                Some(v) => parse_utc(v.as_str()).map_or(Back::Unknown, Back::To),
+                None => Back::Unknown,
+            },
             reset: st.get("reset").and_then(Value::as_bool).unwrap_or(false),
             erased: st.get("erased").and_then(Value::as_u64).unwrap_or(0) as u32,
         })
@@ -373,6 +413,7 @@ async fn read_link(
         kind,
         api: remote::api_root(kind, &base)?,
         token: &who.token,
+        search: remote::SearchBudget::default(),
     };
     let floor = ask.since;
     let resume = ask.resume_at.filter(|_| !ask.reset);
@@ -395,21 +436,56 @@ async fn read_link(
         }));
     }
     // Commits to repositories the account is not a member of (GitHub's search sees public ones).
-    // A search that fails never fails the reading: the repositories were read.
-    match r.search_commits(&who.login, from).await {
-        Ok(found) => {
-            let mut known: HashSet<String> = mine.iter().map(|c| c.sha.clone()).collect();
-            let login = if ask.typed { "" } else { who.login.as_str() };
-            for c in found {
-                if counts(&c, &emails, login)
-                    && floor.is_none_or(|f| c.at.to_utc() >= f)
-                    && known.insert(c.sha.clone())
-                {
-                    mine.push(c);
-                }
+    // A search that fails never fails the reading: the repositories were read. The whole history
+    // is read back in steps, a few minutes of calls per reading, newest first (`search_back`).
+    let start = if ask.reset { Back::Unknown } else { ask.search_back };
+    let mut back = Back::Done;
+    if kind == Kind::Github {
+        let now = Utc::now() + chrono::TimeDelta::days(1);
+        // GitHub started in 2008.
+        let origin = floor.unwrap_or_else(|| {
+            NaiveDate::from_ymd_opt(2008, 1, 1)
+                .and_then(|d| d.and_hms_opt(0, 0, 0))
+                .expect("a constant")
+                .and_utc()
+        });
+        // What is new since the last reading comes first (it is small); the history still to read,
+        // newest first, gets the calls that remain.
+        let (recent, past) = search_plan(start, from, origin, now);
+        let mut known: HashSet<String> = mine.iter().map(|c| c.sha.clone()).collect();
+        let login = if ask.typed { "" } else { who.login.as_str() };
+        let mut left = r.search.calls;
+        // Where the history stands afterwards: a failed search keeps the mark as it was.
+        let mut oldest = if past.is_some() { start } else { Back::Done };
+        for (is_past, (a, b)) in recent
+            .map(|p| (false, p))
+            .into_iter()
+            .chain(past.map(|p| (true, p)))
+        {
+            if left == 0 {
+                break;
             }
+            match r.search_commits(&who.login, a, b, left).await {
+                Ok(found) => {
+                    left = left.saturating_sub(found.calls);
+                    if is_past {
+                        oldest = found.back.map_or(Back::Done, Back::To);
+                    }
+                    for c in found.commits {
+                        if counts(&c, &emails, login)
+                            && floor.is_none_or(|f| c.at.to_utc() >= f)
+                            && known.insert(c.sha.clone())
+                        {
+                            mine.push(c);
+                        }
+                    }
+                }
+                Err(e) => tracing::warn!("forge commit search failed: {e}"),
+            }
+            // The search is limited to 30 calls a minute.
+            tokio::time::sleep(r.search.pause).await;
         }
-        Err(e) => tracing::warn!("forge commit search failed: {e}"),
+        back = oldest;
     }
     stats.mine = mine.len() as u32;
     // Only a reading of the whole history can tell how many commits are remembered as erased:
@@ -445,12 +521,18 @@ async fn read_link(
             .apply_with(&account.user_id, &changes, ask.resume_at.is_some())
             .await?;
     }
+    let mut state_after =
+        json!({ "epoch": ask.epoch, "resume_at": iso(started), "erased": stats.erased });
+    // `null`: nothing left for the search to read (all of it, or a forge without search); left out
+    // while it has not started (the search failed, or had no call left).
+    match back {
+        Back::To(t) => state_after["search_back"] = json!(iso(t)),
+        Back::Done => state_after["search_back"] = Value::Null,
+        Back::Unknown => {}
+    }
     state
         .db
-        .set_connector_link_state(
-            &link.id,
-            &json!({ "epoch": ask.epoch, "resume_at": iso(started), "erased": stats.erased }),
-        )
+        .set_connector_link_state(&link.id, &state_after)
         .await?;
     tracing::info!(
         "forge {} read: {} repos, {} commits, {} added in {} ms",
@@ -488,6 +570,7 @@ impl Reader for Forge {
             kind,
             api: remote::api_root(kind, &base)?,
             token,
+            search: remote::SearchBudget::default(),
         };
         let me = r.me().await?;
         // A token that sees nothing is refused here, not at the first reading.
@@ -619,5 +702,36 @@ mod tests {
         assert!(since_in("2026-11-01").is_some());
         assert!(since_in("2026-11-01T00:00:00+01:00").is_some());
         assert!(since_in("yesterday").is_none());
+    }
+
+    #[test]
+    fn the_search_reads_what_is_new_and_the_history_still_to_read() {
+        let day = |d: u32| Utc.with_ymd_and_hms(2026, 12, d, 0, 0, 0).unwrap();
+        let (origin, now) = (day(1), day(20));
+        // Nothing read yet (a link from before the search, a fresh one, a reimport): all of it.
+        assert_eq!(
+            search_plan(Back::Unknown, Some(day(18)), origin, now),
+            (None, Some((origin, now)))
+        );
+        // All read: only what is new.
+        assert_eq!(
+            search_plan(Back::Done, Some(day(18)), origin, now),
+            (Some((day(18), now)), None)
+        );
+        // Read down to day 10: what is new, and what is older than day 10.
+        assert_eq!(
+            search_plan(Back::To(day(10)), Some(day(18)), origin, now),
+            (Some((day(18), now)), Some((origin, day(10))))
+        );
+        // The new part is searched even when the last reading started before the mark.
+        assert_eq!(
+            search_plan(Back::To(day(10)), Some(day(5)), origin, now),
+            (Some((day(5), now)), Some((origin, day(10))))
+        );
+        // A start date moved later than the mark: nothing left to read.
+        assert_eq!(
+            search_plan(Back::To(day(1)), Some(day(18)), origin, now),
+            (Some((day(18), now)), None)
+        );
     }
 }

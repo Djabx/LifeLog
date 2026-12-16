@@ -25,6 +25,16 @@ const SEARCH_PAUSE: std::time::Duration = std::time::Duration::from_millis(2100)
 const SEARCH_WINDOW: u64 = 1000;
 const MAX_SEARCHES: u32 = 120;
 
+/// What a search brought, and where it stopped.
+#[derive(Debug, Default)]
+pub struct Searched {
+    pub commits: Vec<Commit>,
+    /// The end of the older part that is still to read (`None`: the whole period was read).
+    pub back: Option<DateTime<Utc>>,
+    /// Calls made.
+    pub calls: u32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -111,6 +121,24 @@ pub struct Remote<'a> {
     /// Root of the API (`https://api.github.com`, `https://gitlab.com/api/v4`…).
     pub api: Url,
     pub token: &'a str,
+    /// Calls and pause of one search reading (the constants, except in tests).
+    pub search: SearchBudget,
+}
+
+/// How much of GitHub's commit search one reading may use.
+#[derive(Debug, Clone, Copy)]
+pub struct SearchBudget {
+    pub calls: u32,
+    pub pause: std::time::Duration,
+}
+
+impl Default for SearchBudget {
+    fn default() -> Self {
+        Self {
+            calls: MAX_SEARCHES,
+            pause: SEARCH_PAUSE,
+        }
+    }
 }
 
 /// The instance address as typed (`git.example.org`, `https://git.example.org/`), cleaned up.
@@ -415,32 +443,39 @@ impl Remote<'_> {
     /// is not a member of too (a pull request merged into someone else's project, a fork): the
     /// repository listing cannot see them. Search only knows default branches of public
     /// repositories, and a result window is limited, so a period with too many results is cut in two.
+    /// A reading makes at most [`SearchBudget::calls`] calls in all (the search is limited to 30 a
+    /// minute), `calls_left` for this one: when that is not enough, `back` is the end of the older part still to read, and the caller asks again from there.
     pub async fn search_commits(
         &self,
         login: &str,
-        since: Option<DateTime<Utc>>,
-    ) -> Result<Vec<Commit>> {
+        from: DateTime<Utc>,
+        until: DateTime<Utc>,
+        calls_left: u32,
+    ) -> Result<Searched> {
         if self.kind != Kind::Github {
-            return Ok(Vec::new());
+            return Ok(Searched::default());
         }
         let day = |t: DateTime<Utc>| t.format("%Y-%m-%d").to_string();
-        let first = since.unwrap_or_else(|| {
-            DateTime::parse_from_rfc3339("2008-01-01T00:00:00Z")
-                .expect("a constant")
-                .to_utc()
-        });
-        let mut todo = vec![(first, Utc::now() + chrono::Duration::days(1))];
+        // Newest period first (the stack pops the later half), so what is left when the budget of
+        // calls runs out is the oldest part and the next reading can carry on from there.
+        let mut todo = vec![(from, until)];
         let mut out = Vec::new();
         let mut calls = 0;
         while let Some((a, b)) = todo.pop() {
             let q = format!("author:{login} author-date:{}..{}", day(a), day(b));
             let mut page = 1;
             loop {
-                if calls >= MAX_SEARCHES {
-                    return Ok(out);
+                if calls >= calls_left {
+                    todo.push((a, b));
+                    let back = todo.iter().map(|(_, b)| *b).max();
+                    return Ok(Searched {
+                        commits: out,
+                        back,
+                        calls,
+                    });
                 }
                 if calls > 0 {
-                    tokio::time::sleep(SEARCH_PAUSE).await;
+                    tokio::time::sleep(self.search.pause).await;
                 }
                 calls += 1;
                 let query = [
@@ -477,7 +512,11 @@ impl Remote<'_> {
                 page += 1;
             }
         }
-        Ok(out)
+        Ok(Searched {
+            commits: out,
+            back: None,
+            calls,
+        })
     }
 
     /// Commits of the default branch committed since `since` (all of them without it).
@@ -599,5 +638,52 @@ mod tests {
             ]),
             vec!["a@b.org", "c@d.org"]
         );
+    }
+
+    #[tokio::test]
+    async fn a_search_that_runs_out_of_calls_says_where_to_carry_on() {
+        use axum::{routing::get, Json, Router};
+        use chrono::TimeZone;
+        // A period longer than 100 days has too many results: each call cuts it in two.
+        let app = Router::new().route(
+            "/search/commits",
+            get(
+                |axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>| async move {
+                    let range = q["q"].split("author-date:").nth(1).unwrap().to_string();
+                    let (a, b) = range.split_once("..").unwrap();
+                    let day = |d: &str| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").unwrap();
+                    let long = (day(b) - day(a)).num_days() > 100;
+                    Json(serde_json::json!({ "total_count": if long { 5000 } else { 0 }, "items": [] }))
+                },
+            ),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let http = reqwest::Client::new();
+        let mut r = Remote {
+            http: &http,
+            kind: Kind::Github,
+            api,
+            token: "t",
+            search: SearchBudget {
+                calls: 10,
+                pause: std::time::Duration::ZERO,
+            },
+        };
+        let from = Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap();
+        let until = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap();
+        let found = r.search_commits("alex", from, until, r.search.calls).await.unwrap();
+        // The newest parts were read first: what is left is older, and ends before the end of the period.
+        let back = found.back.expect("not finished");
+        assert!(back > from && back < until, "{back}");
+        // With enough calls on a period that fits one result window, it ends.
+        r.search.calls = 100;
+        let day = Utc.with_ymd_and_hms(2024, 1, 1, 12, 0, 0).unwrap();
+        let found = r.search_commits("alex", day, day, r.search.calls).await.unwrap();
+        assert!(found.back.is_none());
+        // GitLab has no such search.
+        r.kind = Kind::Gitlab;
+        assert!(r.search_commits("alex", from, until, r.search.calls).await.unwrap().back.is_none());
     }
 }
