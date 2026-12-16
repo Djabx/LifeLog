@@ -126,7 +126,7 @@ For an OIDC provider, the callback URL to register is `https://<server>/auth/oid
 ### Without NixOS
 
 - **Docker**: `nix build .#docker && docker load < result`, then see [`docs/docker-compose.yml`](docs/docker-compose.yml).
-- **Binary**: `nix build .#server` gives `result/bin/lifelog-server`, PWA included. Configure it with `LIFELOG_*` variables or a TOML file ([example](docs/lifelog.example.toml)). `lifelog-server --check` validates the configuration.
+- **Binary**: `nix build .#server` gives `result/bin/lifelog-server`, PWA included. Configure it with `LIFELOG_*` variables or a TOML file ([example](docs/lifelog.example.toml)). `lifelog-server --check` validates the configuration. Connectors only reach public addresses; to use a forge or calendar server on your own network, list it in `allow_private_hosts` (`LIFELOG_ALLOW_PRIVATE_HOSTS`, NixOS `services.lifelog.allowPrivateHosts`).
 
 ### Recreating the server database
 

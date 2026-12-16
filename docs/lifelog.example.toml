@@ -11,6 +11,10 @@ timezone = "Europe/Paris"                  # webhooks received without a UTC off
 # (default: next to a SQLite database, else in the working directory).
 # secret_key_file = "/var/lib/lifelog/secret-key"   # LIFELOG_SECRET_KEY_FILE
 
+# Private hosts the connectors (forges, calendars, Lichess) may reach. Empty: public addresses only.
+# Host names, "*.sub-domains", addresses or networks. Redirects are still checked.
+allow_private_hosts = []   # e.g. ["git.example.org", "192.168.1.0/24"]
+
 [webhooks]
 local_targets = true      # outgoing webhooks may call the local network (Home Assistant); false on a shared server
 

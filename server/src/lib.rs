@@ -77,6 +77,7 @@ impl AppState {
 
     /// With another HTTP client for reading calendars (the tests point it at local servers).
     pub async fn with_http(config: config::Config, http: reqwest::Client) -> anyhow::Result<Self> {
+        net::set_policy(config.allow_private.clone());
         let db = db::Db::connect(&config.database_url).await?;
         let webauthn = auth::passkey::build(&config.public_url)?;
         let secrets = match secret::SecretBox::load_or_create(&config.secret_key_file) {

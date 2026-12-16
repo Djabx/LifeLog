@@ -562,7 +562,7 @@ async fn forge_errors() {
         ),
         (
             json!({ "kind": "forgejo", "instance": "10.0.0.1", "token": "x" }),
-            "local address",
+            "private address",
         ),
         (
             json!({ "kind": "forgejo", "instance": fj, "token": "wrong" }),

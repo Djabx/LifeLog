@@ -22,7 +22,9 @@ async fn body(res: reqwest::Response) -> Result<String> {
 
 /// A network error, without its URL: a calendar link is a secret, and errors are shown and logged.
 fn hide(e: reqwest::Error, step: &str) -> anyhow::Error {
-    let (why, text) = if e.is_timeout() {
+    let (why, text) = if crate::net::refused(&e) {
+        ("private", "private address refused: the administrator must allow it in allow_private_hosts")
+    } else if e.is_timeout() {
         ("timeout", "timed out")
     } else if e.is_connect() {
         ("connect", "cannot connect")

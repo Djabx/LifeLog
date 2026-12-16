@@ -22,6 +22,7 @@ let
       registration.enabled = cfg.registration.enable;
       webhooks.local_targets = cfg.webhooks.localTargets;
       trusted_proxies = cfg.trustedProxies;
+      allow_private_hosts = cfg.allowPrivateHosts;
       attachments = {
         dir = cfg.attachments.dir;
         max_per_user = cfg.attachments.maxPerUser;
@@ -104,6 +105,16 @@ in
         "::1"
       ];
       description = "Addresses of the reverse proxies whose X-Forwarded-For header is believed. It tells who is calling, so that sign-in and webhook-guessing limits apply per caller instead of to the proxy. The default is a proxy on the same machine.";
+    };
+
+    allowPrivateHosts = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [
+        "git.example.org"
+        "192.168.1.0/24"
+      ];
+      description = "Private hosts the connectors (forges, calendars, CalDAV, Lichess) may reach. By default the server only connects to public addresses, which refuses a forge or calendar server whose name resolves to a LAN address (split-horizon DNS, self-hosting). Entries are host names (\"git.example.org\", \"*.home.lan\" for sub-domains), addresses or networks (\"192.168.1.0/24\"). Redirects are still checked, so an allowed host cannot send the server somewhere else on the network. When webhooks.localTargets is false, also add the addresses to ipAddressAllow.";
     };
 
     ipAddressAllow = mkOption {

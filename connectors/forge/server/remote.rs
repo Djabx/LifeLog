@@ -161,7 +161,9 @@ pub fn title(message: &str) -> String {
 
 /// A network error without its URL (paths name private repositories).
 fn hide(e: reqwest::Error) -> anyhow::Error {
-    let (why, text) = if e.is_timeout() {
+    let (why, text) = if crate::net::refused(&e) {
+        ("private", "private address refused: the administrator must allow it in allow_private_hosts")
+    } else if e.is_timeout() {
         ("timeout", "timed out")
     } else if e.is_connect() {
         ("connect", "cannot connect")
