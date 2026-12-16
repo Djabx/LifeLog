@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.1](https://github.com/Djabx/LifeLog/compare/v0.43.0...v0.43.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **app:** fit every emoji category in the picker on narrow phones ([58da3f9](https://github.com/Djabx/LifeLog/commit/58da3f901180472354e6349ec7c712eb63ba273c))
+
 ## [0.43.0](https://github.com/Djabx/LifeLog/compare/v0.42.0...v0.43.0) (2026-12-16)
 
 
