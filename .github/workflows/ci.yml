@@ -35,6 +35,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm check
+      # Every connector manifest (connectors/*/manifest.json) against its JSON Schema and the
+      # cross-checks (name, icon, tag, groups, texts in both languages): a gap fails here, by name.
+      - name: Check the connector manifests
+        run: pnpm exec vitest run src/lib/connectors/connectors.test.ts
       # Tests, and a coverage floor (see app/vite.config.ts).
       - run: pnpm coverage
       - run: pnpm build

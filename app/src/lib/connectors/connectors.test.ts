@@ -14,7 +14,7 @@ import {
   byPriority,
 } from './manifest';
 import { fixtures } from './fixtures';
-import schema from './manifest.schema.json';
+import schema from '../../../../connectors/manifest.schema.json';
 import { LINK_HOOKS, submitBody, TRANSFORMS } from './form-hooks';
 import { defaultInstance, FORGE_ICONS, FORGE_KINDS, type ForgeKind } from '../forges';
 import { nameUuid } from '../db/ids';
@@ -49,6 +49,10 @@ describe('connector manifests', () => {
       ['a bad dedupe', { ...lichess, dedupe: { group: 'outing' } }],
       ['a bad id', { ...lichess, id: 'Lichess' }],
       ['a bad auth', { ...lichess, auth: ['password'] }],
+      ['a tag without an origin', { ...lichess, origin: null }],
+      ['no icon', { ...lichess, icon: '' }],
+      ['no tag key', { ...lichess, tag: undefined }],
+      ['a stream without a group', { ...lichess, streams: [{ key: 'a', name: 'x', icon: '♟️', fields: [] }] }],
       ['a form field without a type', { ...lichess, form: { fields: [{ key: 'a', label: 'x' }] } }],
     ] as const) {
       expect(check(JSON.parse(JSON.stringify(bad))), what).toBe(false);
@@ -132,6 +136,30 @@ describe('connector manifests', () => {
       // The app never makes an epoch id (only the server's linked sources have epochs).
       if (!compute || (c.args as { epoch?: number }).epoch) continue;
       expect(await compute(c.args as unknown as Args), `${c.connector}: ${c.name}`).toBe(c.expected);
+    }
+  });
+
+  it('names, tags and groups every connector the same way, with texts that exist in both languages', () => {
+    const langs = import.meta.glob<Record<string, string>>('../../../../connectors/*/i18n/*.json', {
+      eager: true,
+      import: 'default',
+    });
+    const text = (id: string, lang: string, key: string) =>
+      Object.entries(langs).find(([p]) => p.endsWith(`/${id}/i18n/${lang}.json`))?.[1][key];
+    for (const m of Object.values(MANIFESTS)) {
+      if (m.tag) expect(m.tag, `${m.id}: the tag is the connector's id`).toBe(m.id);
+      for (const lang of ['en', 'fr']) {
+        const known = (key: string | null | undefined) =>
+          !key || text(m.id, lang, key) !== undefined || hasKey(key, lang as 'en' | 'fr');
+        expect(known(m.origin), `${m.id}: origin ${m.origin} in ${lang}`).toBe(true);
+        expect(known(m.stats), `${m.id}: stats ${m.stats} in ${lang}`).toBe(true);
+        for (const s of m.streams ?? []) {
+          expect(known(s.name), `${m.id}: stream ${s.key} name in ${lang}`).toBe(true);
+          // The tiles a stream makes join the group the tag names (the origin's text).
+          if (m.tag && m.origin)
+            expect(s.group, `${m.id}: stream ${s.key} group in ${lang}`).toBe(text(m.id, lang, m.origin));
+        }
+      }
     }
   });
 

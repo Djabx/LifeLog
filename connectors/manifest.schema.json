@@ -134,7 +134,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["key", "name", "icon", "fields"],
+        "required": ["key", "name", "icon", "group", "fields"],
         "properties": {
           "key": {
             "type": "string",
@@ -148,8 +148,9 @@
           },
           "icon": { "type": "string", "minLength": 1 },
           "group": {
-            "type": ["string", "null"],
-            "description": "Group the tile joins when it is made."
+            "type": "string",
+            "minLength": 1,
+            "description": "Group the tile joins when it is made: the connector's origin text."
           },
           "settings": {
             "type": "object",
@@ -181,7 +182,11 @@
         }
       }
     },
-    "tag": { "type": ["string", "null"] },
+    "tag": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "description": "The tag given to the tiles holding this source's entries (null: none). It is the connector's id, and needs an `origin`: the tag's text is the origin's."
+    },
     "dedupe": {
       "oneOf": [
         { "type": "null" },
@@ -215,6 +220,10 @@
         }
       },
       "then": { "required": ["import"] }
+    },
+    {
+      "if": { "required": ["tag"], "properties": { "tag": { "type": "string" } } },
+      "then": { "properties": { "origin": { "type": "string", "minLength": 1 } } }
     }
   ],
   "definitions": {
