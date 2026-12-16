@@ -180,13 +180,27 @@ async fn github(req: Request) -> Response {
     }
 }
 
+fn too_many() -> Response {
+    (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "0")]).into_response()
+}
+
 async fn forges() -> Server {
-    let app = Router::new().fallback(any(|req: Request| async move {
-        match header(&req, "host").split(':').next().unwrap_or("") {
-            "git.example.org" => forgejo_api(req).await,
-            "lab.example.org" => gitlab(req).await,
-            "ghe.example.org" => github(req).await,
-            _ => StatusCode::NOT_FOUND.into_response(),
+    // `slow` asks to wait once, then answers; `limited` never stops asking.
+    let waited = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let app = Router::new().fallback(any(move |req: Request| {
+        let waited = waited.clone();
+        async move {
+            match header(&req, "host").split(':').next().unwrap_or("") {
+                "slow.example.org" if !waited.swap(true, std::sync::atomic::Ordering::SeqCst) => {
+                    too_many()
+                }
+                "slow.example.org" => forgejo_api(req).await,
+                "limited.example.org" => too_many(),
+                "git.example.org" => forgejo_api(req).await,
+                "lab.example.org" => gitlab(req).await,
+                "ghe.example.org" => github(req).await,
+                _ => StatusCode::NOT_FOUND.into_response(),
+            }
         }
     }));
     Server::start(app).await
@@ -314,6 +328,23 @@ async fn link(c: &Client, tile: &str, account: &Value, settings: Value) -> Value
 
 fn lid(a: &Value) -> String {
     a["link"]["id"].as_str().unwrap().to_string()
+}
+
+/// A forge that answers 429 (GitLab sends no `x-ratelimit-*` header) is waited for, then asked
+/// again; one that keeps refusing gives a clear error.
+#[tokio::test]
+async fn too_many_requests_are_retried_then_reported() {
+    let server = forges().await;
+    let (_, c) = signed_in(&server).await;
+    let body = |host: &str| json!({ "kind": "forgejo", "instance": server.url(host, "/"), "token": "fj-token" });
+    let acc = account(&c, body("slow.example.org")).await;
+    assert_eq!(acc["settings"]["login"], "alex");
+    let (s, v) = post(&c, ACCOUNTS, body("limited.example.org")).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    assert!(
+        v["error"].as_str().unwrap().contains("request limit"),
+        "{v}"
+    );
 }
 
 #[tokio::test]
