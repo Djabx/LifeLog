@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.0](https://github.com/Djabx/LifeLog/compare/v0.41.0...v0.42.0) (2026-12-16)
+
+
+### Features
+
+* **connectors:** tell accounts of one connector apart by their instance ([a484bbf](https://github.com/Djabx/LifeLog/commit/a484bbfdb1bf5b8dc09b1e17f79ea70e5ef46867))
+
 ## [0.41.0](https://github.com/Djabx/LifeLog/compare/v0.40.1...v0.41.0) (2026-12-16)
 
 
