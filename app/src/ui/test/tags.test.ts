@@ -50,4 +50,22 @@ describe('tags in Settings', () => {
     await user.click(await screen.findByRole('button', { name: /Tags/ }));
     expect(await screen.findByText(/No tags yet/)).toBeInTheDocument();
   });
+
+  it('moves a tag up and down: the order is the one of the home chips', async () => {
+    const user = userEvent.setup();
+    const m = await loadApp('#/settings', (api) => {
+      void api.saveTile({ ...base, name: 'Run', tagList: ['Sport', 'Health'] }, []);
+    });
+    await user.click(await screen.findByRole('button', { name: /Tags/ }));
+    expect(await screen.findByText('Sport')).toBeInTheDocument();
+    const list = screen.getByText('Sport').closest('ul')!;
+    const names = () => [...list.querySelectorAll('li b')].map((b) => b.textContent);
+    expect(names()).toEqual(['Sport', 'Health']);
+    expect(screen.getByRole('button', { name: 'Move Sport up' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Move Health up' }));
+    await waitFor(() => expect(names()).toEqual(['Health', 'Sport']));
+    expect(m.app.tagOrder).toEqual({ health: 0, sport: 1 });
+    await user.click(screen.getByRole('button', { name: 'Move Health down' }));
+    await waitFor(() => expect(names()).toEqual(['Sport', 'Health']));
+  });
 });

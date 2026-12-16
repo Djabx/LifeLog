@@ -23,6 +23,11 @@ describe('groups', () => {
     expect(tagNames(trs)).toEqual(['Santé', 'Sport']);
     expect(tagNames([{ grp: null }])).toEqual([]);
   });
+  it('puts the tags the user placed first, in their order, then the others as they appear', () => {
+    expect(tagNames(trs, { sport: 0 })).toEqual(['Sport', 'Santé']);
+    expect(tagNames(trs, { santé: 1, sport: 0 })).toEqual(['Sport', 'Santé']);
+    expect(tagNames(trs, { gone: 0 })).toEqual(['Santé', 'Sport']);
+  });
   it('filters by group, or keeps everything', () => {
     expect(inTag(trs, 'Santé')).toHaveLength(2);
     expect(inTag(trs, null)).toHaveLength(4);

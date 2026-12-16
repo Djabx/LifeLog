@@ -81,6 +81,8 @@ export function createApi(
     broughtIn: (id: string) => store.broughtIn(id),
     originSamples: () => store.originSamples(),
     importSummary: () => store.importSummary(),
+    tagOrder: () => store.tagOrder(),
+    setTagOrder: (names: string[]) => store.setTagOrder(names),
     sourceLooks: () => store.sourceLooks(),
     setSourceLook: (id: string, name: string | null, icon: string | null) => store.setSourceLook(id, name, icon),
     listEventsPage: (cursor: number, limit: number) => store.listEventsPage(cursor, limit),

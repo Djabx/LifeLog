@@ -55,7 +55,7 @@
   const GROUP_KEY = 'lifelog.homeGroup';
   /** The chip selected on the home screen, remembered on this device (nothing stored = default). */
   let chosen = $state<string | null>(typeof localStorage === 'undefined' ? null : localStorage.getItem(GROUP_KEY));
-  const groups = $derived(tagNames(app.tiles));
+  const groups = $derived(tagNames(app.tiles, app.tagOrder));
   const hasPinned = $derived(app.tiles.some((tr) => tr.pinned === 1));
   const hasUntagged = $derived(showsUntagged(app.tiles));
   /** A chip that no longer exists falls back to the default. */

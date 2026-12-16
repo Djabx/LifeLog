@@ -97,7 +97,8 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** The tables of a page in the order the server applies them: attachments after their entries. */
 function inOrder(c: ChangeSet): ChangeSet {
   const out = {} as Required<ChangeSet>;
-  for (const t of ['purge', 'tile', 'tile_field', 'event', 'attachment', 'source_look'] as const) out[t] = c[t] ?? [];
+  for (const t of ['purge', 'tile', 'tile_field', 'event', 'attachment', 'source_look', 'tag_order'] as const)
+    out[t] = c[t] ?? [];
   return out;
 }
 
