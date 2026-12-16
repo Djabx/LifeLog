@@ -111,6 +111,7 @@
 <style>
   .source {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     padding: 10px 0;
   }
@@ -135,6 +136,7 @@
   }
   .settings {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
 </style>

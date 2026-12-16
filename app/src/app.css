@@ -202,6 +202,8 @@ h3 {
 
 .field {
   display: grid;
+  /* A wide child (the emoji grid) must shrink to the screen, not stretch the column. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   margin-bottom: 16px;
 }
