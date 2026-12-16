@@ -90,8 +90,10 @@ erDiagram
         text icon
     }
     tag_order {
-        text id PK "tag name"
+        text id PK "tag name, lowercase"
+        text name "the name as written, for a tag no tile carries"
         integer position "place of the tag's chip on the home screen"
+        integer deleted "1: the tag was deleted (rows are never erased)"
     }
     purge {
         text id PK
@@ -293,6 +295,8 @@ erDiagram
         text updated_at
         text device_id
         integer server_seq
+        text name
+        integer deleted
     }
     tile {
         text user_id PK

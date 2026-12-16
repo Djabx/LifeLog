@@ -211,7 +211,7 @@ async fn source_looks_sync_and_are_not_erasable() {
 async fn the_order_of_tags_syncs_and_is_not_erasable() {
     for (url, state) in backends().await {
         let c = login(&state).await;
-        let row = |id: &str, pos: i64, at: &str| json!({ "id": id, "position": pos, "updated_at": at, "device_id": "dev1" });
+        let row = |id: &str, pos: i64, at: &str| json!({ "id": id, "name": id, "position": pos, "deleted": 0, "updated_at": at, "device_id": "dev1" });
         let push = json!({ "changes": { "tag_order": [
             row("Sport", 0, "1795600000000-0000-dev1"),
             row("Santé", 1, "1795600000001-0000-dev1"),
@@ -232,6 +232,21 @@ async fn the_order_of_tags_syncs_and_is_not_erasable() {
         assert_eq!(
             rows.iter().find(|r| r["id"] == "Sport").unwrap()["position"],
             5,
+            "{url}"
+        );
+        // A deleted tag is a row too (rows are never erased), and a deleted flag other than 0 or 1 is refused.
+        let gone = json!({ "changes": { "tag_order": [
+            { "id": "sport", "name": "Sport", "position": 5, "deleted": 1, "updated_at": "1795750000000-0000-dev2", "device_id": "dev2" },
+            { "id": "weird", "name": "Weird", "position": 1, "deleted": 2, "updated_at": "1795750000001-0000-dev2", "device_id": "dev2" },
+        ] }});
+        let (_, v, _) = c.req("POST", "/api/v1/changes", Some(gone), None).await;
+        assert_eq!(v["summary"]["inserted"], 1, "{url} {v}");
+        assert_eq!(v["summary"]["ignored"], 1, "{url} {v}");
+        let (_, v, _) = c.req("GET", "/api/v1/changes?since=0", None, None).await;
+        let rows = v["changes"]["tag_order"].as_array().unwrap();
+        assert_eq!(
+            rows.iter().find(|r| r["id"] == "sport").unwrap()["deleted"],
+            1,
             "{url}"
         );
         // Not erasable.
