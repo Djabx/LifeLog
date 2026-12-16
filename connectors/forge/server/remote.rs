@@ -92,6 +92,9 @@ pub struct Commit {
     /// First line of the message.
     pub title: String,
     pub email: String,
+    /// The account the forge says made it, when the list tells (GitHub, Forgejo): it matches
+    /// whatever address the commit was made with.
+    pub login: Option<String>,
     pub at: DateTime<FixedOffset>,
     pub url: Option<String>,
 }
@@ -450,6 +453,10 @@ impl Remote<'_> {
                     repo: repo.name.clone(),
                     title: title(&message),
                     email: email.trim().to_lowercase(),
+                    login: match self.kind {
+                        Kind::Gitlab => None,
+                        _ => text(&c["author"]["login"]).map(|l| l.to_lowercase()),
+                    },
                     at,
                     url,
                 })
