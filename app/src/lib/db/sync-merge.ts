@@ -1,5 +1,12 @@
 /** Sync with the server: the local changes to push (in pages), merging what was pulled (last writer wins per row, ADR 0001), and erasures. */
-import { ATTACHMENT_COLUMNS, COLUMNS, PURGE_COLUMNS, SOURCE_LOOK_COLUMNS, SYNC_TABLES } from './schema';
+import {
+  ATTACHMENT_COLUMNS,
+  COLUMNS,
+  PURGE_COLUMNS,
+  SOURCE_LOOK_COLUMNS,
+  SYNC_TABLES,
+  TAG_ORDER_COLUMNS,
+} from './schema';
 import { sanitizeAttachment, sanitizePurge, sanitize } from './export-read';
 import { MAX_LOOK_NAME, MAX_LOOK_ICON, clip } from './common';
 import type { ChangeSet, MergeSummary, ErasedGroup, Row } from '../types';
@@ -17,6 +24,10 @@ export function changesSince(store: Store, hlc: string): ChangeSet {
     `SELECT ${SOURCE_LOOK_COLUMNS.join(', ')} FROM source_look WHERE updated_at > ? ORDER BY updated_at`,
     [hlc],
   );
+  out.tag_order = store.sql.all<Row>(
+    `SELECT ${TAG_ORDER_COLUMNS.join(', ')} FROM tag_order WHERE updated_at > ? ORDER BY updated_at`,
+    [hlc],
+  );
   return out;
 }
 
@@ -30,7 +41,7 @@ export function changesPage(
   hlc: string,
   limit: number,
 ): { changes: ChangeSet; upTo: string; more: boolean } {
-  const tables = [...SYNC_TABLES, 'purge', 'attachment', 'source_look'] as const;
+  const tables = [...SYNC_TABLES, 'purge', 'attachment', 'source_look', 'tag_order'] as const;
   const stamps: string[] = [];
   for (const t of tables)
     for (const r of store.sql.all<{ u: string }>(
@@ -48,6 +59,7 @@ export function changesPage(
     purge: '*',
     attachment: ATTACHMENT_COLUMNS.join(', '),
     source_look: SOURCE_LOOK_COLUMNS.join(', '),
+    tag_order: TAG_ORDER_COLUMNS.join(', '),
   };
   const changes = {} as ChangeSet;
   for (const t of tables)
@@ -71,7 +83,7 @@ export function dataSince(store: Store, hlc: string): ChangeSet {
 /** Greatest HLC timestamp known locally. */
 export function maxHlc(store: Store): string {
   let max = '';
-  for (const t of [...SYNC_TABLES, 'purge', 'attachment', 'source_look']) {
+  for (const t of [...SYNC_TABLES, 'purge', 'attachment', 'source_look', 'tag_order']) {
     const [r] = store.sql.all<{ m: string | null }>(`SELECT max(updated_at) AS m FROM ${t}`);
     if (r?.m && r.m > max) max = r.m;
   }
@@ -185,6 +197,11 @@ export function merge(store: Store, changes: Partial<ChangeSet>, opts: { fill?: 
     summary.inserted += l.inserted;
     summary.updated += l.updated;
     summary.ignored += l.ignored;
+    const o = store.mergeTagOrders(changes.tag_order ?? []);
+    summary.byTable.tag_order = o;
+    summary.inserted += o.inserted;
+    summary.updated += o.updated;
+    summary.ignored += o.ignored;
   });
   return summary;
 }
@@ -209,6 +226,34 @@ export function mergeSourceLooks(store: Store, rows: Row[]): { inserted: number;
       `INSERT INTO source_look (${SOURCE_LOOK_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET name = excluded.name, icon = excluded.icon, updated_at = excluded.updated_at, device_id = excluded.device_id`,
       [id, text(raw.name, MAX_LOOK_NAME), text(raw.icon, MAX_LOOK_ICON), at, text(raw.device_id, 100) ?? ''],
+    );
+    store.hlc.receive(at);
+    if (cur) s.updated++;
+    else s.inserted++;
+  }
+  return s;
+}
+
+/** The places of the tags from the sync: the newest write wins, like any other row. */
+export function mergeTagOrders(store: Store, rows: Row[]): { inserted: number; updated: number; ignored: number } {
+  const s = { inserted: 0, updated: 0, ignored: 0 };
+  for (const raw of rows) {
+    const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    const at = typeof raw.updated_at === 'string' ? raw.updated_at : '';
+    const position = typeof raw.position === 'number' && Number.isInteger(raw.position) ? raw.position : -1;
+    if (!id || id.length > 100 || !at || position < 0) {
+      s.ignored++;
+      continue;
+    }
+    const [cur] = store.sql.all<{ updated_at: string }>('SELECT updated_at FROM tag_order WHERE id = ?', [id]);
+    if (cur && cur.updated_at >= at) {
+      s.ignored++;
+      continue;
+    }
+    store.sql.run(
+      `INSERT INTO tag_order (${TAG_ORDER_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at, device_id = excluded.device_id`,
+      [id, position, at, typeof raw.device_id === 'string' ? raw.device_id.slice(0, 100) : ''],
     );
     store.hlc.receive(at);
     if (cur) s.updated++;

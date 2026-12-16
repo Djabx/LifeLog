@@ -91,6 +91,8 @@ export interface ChangeSet {
   purge?: Row[];
   /** Names and icons of the sources of entries. Not in exports. */
   source_look?: Row[];
+  /** The order of the tags among the home chips. Not in exports. */
+  tag_order?: Row[];
 }
 
 /** What a file brings that had been erased for good, for one tile. */

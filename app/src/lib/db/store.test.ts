@@ -1069,6 +1069,49 @@ describe('Store', () => {
     expect(a.deleteTag('gone')).toBe(0);
   });
 
+  it('keeps the order of the tags, carries it through a rename and syncs it by last writer', async () => {
+    const a = await newStore();
+    a.setTagOrder(['Sport', ' Santé ', '']);
+    expect(a.tagOrder()).toEqual({ sport: 0, santé: 1 });
+    a.setTagOrder(['Santé', 'Sport']);
+    expect(a.tagOrder()).toEqual({ santé: 0, sport: 1 });
+    const input = {
+      name: 'A',
+      icon: '🏃',
+      color: null,
+      polarity: 'neutral' as const,
+      display_mode: 'frequency' as const,
+      goal_kind: null,
+      goal_count: null,
+      goal_period: null,
+    };
+    a.saveTile({ ...input, tagList: ['Sport'] });
+    a.renameTag('Sport', 'Course');
+    expect(a.tagOrder().course).toBe(1);
+
+    const b = await newStore();
+    const sent = a.changesSince('');
+    expect(sent.tag_order).toHaveLength(3);
+    expect(b.merge(sent).byTable.tag_order).toEqual({ inserted: 3, updated: 0, ignored: 0 });
+    expect(b.tagOrder()).toEqual(a.tagOrder());
+    expect(b.merge(sent).byTable.tag_order).toEqual({ inserted: 0, updated: 0, ignored: 3 });
+    b.setTagOrder(['Course', 'Santé']);
+    expect(a.merge(b.changesSince('')).byTable.tag_order).toMatchObject({ updated: 2 });
+    expect(a.tagOrder()).toMatchObject({ course: 0, santé: 1 });
+    // A row with no name or a negative place is refused.
+    expect(
+      b.merge({
+        tile: [],
+        tile_field: [],
+        event: [],
+        tag_order: [
+          { id: '', position: 0, updated_at: 'z', device_id: 'd' },
+          { id: 'x', position: -1, updated_at: 'z', device_id: 'd' },
+        ],
+      }).byTable.tag_order,
+    ).toEqual({ inserted: 0, updated: 0, ignored: 2 });
+  });
+
   it('reads the legacy group when tags are missing or an older client changed the group alone', async () => {
     const a = await newStore();
     const input = {

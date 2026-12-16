@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import SYNC from '../../../../docs/sync-columns.json';
-import { ADDED_COLUMNS, ATTACHMENT_COLUMNS, COLUMNS, PURGE_COLUMNS, SOURCE_LOOK_COLUMNS, SYNC_TABLES } from './schema';
+import {
+  ADDED_COLUMNS,
+  ATTACHMENT_COLUMNS,
+  COLUMNS,
+  PURGE_COLUMNS,
+  SOURCE_LOOK_COLUMNS,
+  SYNC_TABLES,
+  TAG_ORDER_COLUMNS,
+} from './schema';
 import { Store } from './store';
 import { memorySql } from '../../test/sqlite';
 
@@ -16,6 +24,7 @@ describe('synced columns', () => {
     for (const t of SYNC_TABLES) expect(sorted(COLUMNS[t]), t).toEqual(sorted(SYNC[t]));
     expect(sorted(ATTACHMENT_COLUMNS)).toEqual(sorted(SYNC.attachment));
     expect(sorted(SOURCE_LOOK_COLUMNS)).toEqual(sorted(SYNC.source_look));
+    expect(sorted(TAG_ORDER_COLUMNS)).toEqual(sorted(SYNC.tag_order));
     expect(sorted(PURGE_COLUMNS)).toEqual(sorted(SYNC.purge));
     for (const { table, column } of ADDED_COLUMNS) expect(COLUMNS[table], `${table}.${column}`).toContain(column);
   });
@@ -23,7 +32,7 @@ describe('synced columns', () => {
   it('are all in the local tables, new or upgraded', async () => {
     const sql = await memorySql();
     new Store(sql);
-    for (const t of [...SYNC_TABLES, 'attachment', 'source_look', 'purge'] as const) {
+    for (const t of [...SYNC_TABLES, 'attachment', 'source_look', 'tag_order', 'purge'] as const) {
       const local = sql.all<{ name: string }>(`PRAGMA table_info(${t})`).map((c) => c.name);
       for (const c of SYNC[t]) expect(local, `${t}.${c}`).toContain(c);
     }

@@ -10,6 +10,7 @@ import {
   PURGE_TABLES,
   SCHEMA_VERSION,
   SOURCE_LOOK_COLUMNS,
+  TAG_ORDER_COLUMNS,
   SYNC_TABLES,
   type SyncTable,
 } from './schema';
@@ -108,7 +109,7 @@ export class Store {
     this.setMeta('app_version', APP_VERSION);
     this.deviceId = deviceId;
     this.hlc = new Hlc(deviceId);
-    for (const t of [...SYNC_TABLES, 'purge', 'attachment', 'source_look']) {
+    for (const t of [...SYNC_TABLES, 'purge', 'attachment', 'source_look', 'tag_order']) {
       const [row] = sql.all<{ m: string | null }>(`SELECT max(updated_at) AS m FROM ${t}`);
       if (row?.m) this.hlc.receive(row.m);
     }
@@ -348,6 +349,9 @@ export class Store {
   renameTag(from: string, to: string): number {
     const target = to.trim().slice(0, MAX_TAG_LENGTH);
     if (!target) return 0;
+    // The renamed tag keeps its place among the chips.
+    const place = this.tagOrder()[from.trim().toLowerCase()];
+    if (place !== undefined) this.setTagPlace(target, place);
     return this.rewriteTag(from, (tags) =>
       normalizeTags(tags.map((x) => (x.toLowerCase() === from.trim().toLowerCase() ? target : x))),
     );
@@ -977,6 +981,42 @@ export class Store {
   }
 
   /** Looks from the sync: the newest write wins, like any other row. */
+  /** The place of each tag among the home chips: tag name (lowercase) → position. */
+  tagOrder(): Record<string, number> {
+    return Object.fromEntries(
+      this.sql
+        .all<{ id: string; position: number }>('SELECT id, position FROM tag_order')
+        .map((r) => [r.id, r.position]),
+    );
+  }
+
+  private setTagPlace(name: string, position: number): void {
+    this.sql.run(
+      `INSERT INTO tag_order (${TAG_ORDER_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at, device_id = excluded.device_id`,
+      [name.trim().toLowerCase().slice(0, 100), position, this.hlc.now(), this.deviceId],
+    );
+  }
+
+  /** Puts the tags in this order (the names given, first to last); tags left out keep what they had, after these. */
+  setTagOrder(names: string[]): void {
+    this.tx(() => {
+      names.forEach((name, i) => {
+        const key = name.trim().toLowerCase().slice(0, 100);
+        if (!key) return;
+        this.sql.run(
+          `INSERT INTO tag_order (${TAG_ORDER_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at, device_id = excluded.device_id`,
+          [key, i, this.hlc.now(), this.deviceId],
+        );
+      });
+    });
+  }
+
+  mergeTagOrders(rows: Row[]): { inserted: number; updated: number; ignored: number } {
+    return syncMerge.mergeTagOrders(this, rows);
+  }
+
   mergeSourceLooks(rows: Row[]): { inserted: number; updated: number; ignored: number } {
     return syncMerge.mergeSourceLooks(this, rows);
   }

@@ -1,11 +1,16 @@
 import type { Tile } from '../types';
 import { tagsOf } from './tags';
 
-/** The tag names in use, in the order they first appear among the tiles. */
-export function tagNames(tiles: readonly Pick<Tile, 'grp' | 'tags'>[]): string[] {
+/**
+ * The tag names in use: the ones the user placed first, in their order (`order`: lowercase name →
+ * position), then the others in the order they first appear among the tiles.
+ */
+export function tagNames(tiles: readonly Pick<Tile, 'grp' | 'tags'>[], order: Record<string, number> = {}): string[] {
   const seen: string[] = [];
   for (const tr of tiles) for (const tag of tagsOf(tr)) if (!seen.includes(tag)) seen.push(tag);
-  return seen;
+  const place = (tag: string) => order[tag.toLowerCase()] ?? Infinity;
+  // A stable sort: tags with no place keep their first-seen order.
+  return seen.sort((a, b) => place(a) - place(b));
 }
 
 /** Home filter: null = every tile, otherwise only the tiles carrying that tag. */
