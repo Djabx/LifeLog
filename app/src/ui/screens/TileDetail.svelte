@@ -217,6 +217,7 @@
   const journal = pastEvents(
     () => id,
     () => shown + 1,
+    () => hiddenGroups,
   );
   const history = $derived(journal.value);
   /** Journal first: what is coming and what just happened, then the statistics. */
@@ -293,6 +294,25 @@
   }
 </script>
 
+<!-- The sources of the entries as switches: what is switched off leaves the journal and the statistics. -->
+{#snippet sourceFilter()}
+  {#if origins.length}
+    <div class="origins" role="group" aria-label={t('origin.filter')}>
+      {#each origins as o (o.key)}
+        <button
+          class="origin"
+          class:off={hiddenOrigins.includes(o.key)}
+          aria-pressed={!hiddenOrigins.includes(o.key)}
+          onclick={() => toggleOrigin(o.key)}
+        >
+          {o.icon}
+          {o.label} <span class="muted">{o.n}</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
 {#if !tile || !view}
   <div class="page">
     <header class="topbar"><button class="icon-btn" onclick={back} aria-label={t('common.back')}>←</button></header>
@@ -356,6 +376,7 @@
     </div>
 
     {#if tab === 'journal'}
+      {@render sourceFilter()}
       {#if view.upcoming.length}
         <section class="section">
           <h2>{t('up.title')}</h2>
@@ -449,21 +470,7 @@
         {/if}
       </section>
     {:else if tab === 'stats'}
-      {#if origins.length}
-        <div class="origins" role="group" aria-label={t('origin.filter')}>
-          {#each origins as o (o.key)}
-            <button
-              class="origin"
-              class:off={hiddenOrigins.includes(o.key)}
-              aria-pressed={!hiddenOrigins.includes(o.key)}
-              onclick={() => toggleOrigin(o.key)}
-            >
-              {o.icon}
-              {o.label} <span class="muted">{o.n}</span>
-            </button>
-          {/each}
-        </div>
-      {/if}
+      {@render sourceFilter()}
 
       {#if sv.span}
         {#if sv.span.recent.length}

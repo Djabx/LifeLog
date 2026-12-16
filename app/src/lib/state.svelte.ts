@@ -108,13 +108,13 @@ export function tileDetail(id: () => string | undefined, hide: () => string[]) {
 }
 
 /** The newest `limit()` past entries of a tile (the journal), read from the worker. */
-export function pastEvents(id: () => string | undefined, limit: () => number) {
+export function pastEvents(id: () => string | undefined, limit: () => number, hide: () => string[] = () => []) {
   return fromWorker(
     () => {
       const tid = id();
-      return tid ? ([tid, clock.now, limit()] as const) : undefined;
+      return tid ? ([tid, clock.now, limit(), hide()] as const) : undefined;
     },
-    ([tid, now, n]) => db.call('pastEvents', tid, now, n),
+    ([tid, now, n, h]) => db.call('pastEvents', tid, now, n, [...h]),
     [] as LifeEvent[],
   );
 }
