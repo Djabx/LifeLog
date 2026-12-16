@@ -11,6 +11,7 @@ import {
   SCHEMA_VERSION,
   SOURCE_LOOK_COLUMNS,
   TAG_ORDER_COLUMNS,
+  TAG_ORDER_ADDED,
   SYNC_TABLES,
   type SyncTable,
 } from './schema';
@@ -25,6 +26,7 @@ import type { MergePreviewSource, MergeResult, MergeSource } from '../domain/mer
 import { Hlc } from './hlc';
 import { newDeviceId, uuidv7 } from './ids';
 import type { Sql } from './sql';
+import type { TagRow } from '../types';
 import * as exportWrite from './export-write';
 import * as syncMerge from './sync-merge';
 import * as tileMerge from './tile-merge';
@@ -86,6 +88,9 @@ export class Store {
     const attCols = sql.all<{ name: string }>('PRAGMA table_info(attachment)').map((c) => c.name);
     for (const { column, type } of ATTACHMENT_ADDED)
       if (!attCols.includes(column)) sql.exec(`ALTER TABLE attachment ADD COLUMN ${column} ${type}`);
+    const tagCols = sql.all<{ name: string }>('PRAGMA table_info(tag_order)').map((c) => c.name);
+    for (const { column, type } of TAG_ORDER_ADDED)
+      if (!tagCols.includes(column)) sql.exec(`ALTER TABLE tag_order ADD COLUMN ${column} ${type}`);
     upgrade(sql);
     const added: string[] = [];
     for (const { table, column, type } of ADDED_COLUMNS) {
@@ -349,9 +354,12 @@ export class Store {
   renameTag(from: string, to: string): number {
     const target = to.trim().slice(0, MAX_TAG_LENGTH);
     if (!target) return 0;
-    // The renamed tag keeps its place among the chips.
-    const place = this.tagOrder()[from.trim().toLowerCase()];
-    if (place !== undefined) this.setTagPlace(target, place);
+    // The renamed tag keeps its place among the chips, and the old name stops existing.
+    const old = this.tagRows().find((r) => r.id === from.trim().toLowerCase());
+    if (old) {
+      this.putTag(target, old.position, old.deleted);
+      if (old.id !== target.toLowerCase()) this.putTag(old.name ?? old.id, old.position, 1);
+    }
     return this.rewriteTag(from, (tags) =>
       normalizeTags(tags.map((x) => (x.toLowerCase() === from.trim().toLowerCase() ? target : x))),
     );
@@ -359,6 +367,9 @@ export class Store {
 
   /** Removes a tag from every tile that has it (the tiles themselves stay). Returns the tiles changed. */
   deleteTag(name: string): number {
+    // A tag created without a tile stops existing too (the row stays, marked deleted).
+    const row = this.tagRows().find((r) => r.id === name.trim().toLowerCase());
+    if (row && !row.deleted) this.putTag(row.name ?? row.id, row.position, 1);
     return this.rewriteTag(name, (tags) => tags.filter((x) => x.toLowerCase() !== name.trim().toLowerCase()));
   }
 
@@ -980,37 +991,46 @@ export class Store {
     );
   }
 
-  /** Looks from the sync: the newest write wins, like any other row. */
-  /** The place of each tag among the home chips: tag name (lowercase) → position. */
-  tagOrder(): Record<string, number> {
-    return Object.fromEntries(
-      this.sql
-        .all<{ id: string; position: number }>('SELECT id, position FROM tag_order')
-        .map((r) => [r.id, r.position]),
-    );
+  /** Every tag row: the place of a tag among the home chips, and the tags created without a tile. */
+  tagRows(): TagRow[] {
+    return this.sql.all<TagRow>('SELECT id, name, position, deleted FROM tag_order ORDER BY position, id');
   }
 
-  private setTagPlace(name: string, position: number): void {
+  /** Writes one tag row (the newest write wins on sync). */
+  private putTag(name: string, position: number, deleted = 0): void {
+    const clean = name.trim().slice(0, MAX_TAG_LENGTH);
+    const key = clean.toLowerCase();
+    if (!key) return;
     this.sql.run(
-      `INSERT INTO tag_order (${TAG_ORDER_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at, device_id = excluded.device_id`,
-      [name.trim().toLowerCase().slice(0, 100), position, this.hlc.now(), this.deviceId],
+      `INSERT INTO tag_order (${TAG_ORDER_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, position = excluded.position, deleted = excluded.deleted,
+         updated_at = excluded.updated_at, device_id = excluded.device_id`,
+      [key, clean, position, deleted, this.hlc.now(), this.deviceId],
     );
   }
 
   /** Puts the tags in this order (the names given, first to last); tags left out keep what they had, after these. */
   setTagOrder(names: string[]): void {
-    this.tx(() => {
-      names.forEach((name, i) => {
-        const key = name.trim().toLowerCase().slice(0, 100);
-        if (!key) return;
-        this.sql.run(
-          `INSERT INTO tag_order (${TAG_ORDER_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at, device_id = excluded.device_id`,
-          [key, i, this.hlc.now(), this.deviceId],
-        );
-      });
-    });
+    this.tx(() => names.forEach((name, i) => this.putTag(name, i)));
+  }
+
+  /**
+   * Creates a tag no tile carries yet, last in the order. False when it already exists (on a tile, or
+   * created before); a deleted one comes back.
+   */
+  createTag(name: string): boolean {
+    const [tag] = normalizeTags([name]);
+    if (!tag) return false;
+    const key = tag.toLowerCase();
+    const rows = this.tagRows();
+    if (rows.some((r) => r.id === key && !r.deleted)) return false;
+    if (this.listTiles({ includeArchived: true }).some((t) => tagsOf(t).some((x) => x.toLowerCase() === key)))
+      return false;
+    this.putTag(
+      tag,
+      rows.reduce((m, r) => Math.max(m, r.position + 1), 0),
+    );
+    return true;
   }
 
   mergeTagOrders(rows: Row[]): { inserted: number; updated: number; ignored: number } {

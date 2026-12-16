@@ -186,7 +186,13 @@ export const ATTACHMENT_COLUMNS = [
 export const SOURCE_LOOK_COLUMNS = ['id', 'name', 'icon', 'updated_at', 'device_id'] as const;
 
 /** Columns of a tag's place in the home chips; it syncs like the rest, and is not exported. */
-export const TAG_ORDER_COLUMNS = ['id', 'position', 'updated_at', 'device_id'] as const;
+export const TAG_ORDER_COLUMNS = ['id', 'name', 'position', 'deleted', 'updated_at', 'device_id'] as const;
+
+/** Columns added to the tag order table after its first version. */
+export const TAG_ORDER_ADDED = [
+  { column: 'name', type: 'TEXT' },
+  { column: 'deleted', type: 'INTEGER NOT NULL DEFAULT 0' },
+] as const;
 
 /** Columns added to the attachment table after its first version. */
 export const ATTACHMENT_ADDED = [
@@ -230,7 +236,9 @@ CREATE TABLE IF NOT EXISTS source_look (
 -- The place the user gave to each tag among the home chips, by tag name (lowercase).
 CREATE TABLE IF NOT EXISTS tag_order (
   id         TEXT PRIMARY KEY,
+  name       TEXT,
   position   INTEGER NOT NULL,
+  deleted    INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL,
   device_id  TEXT NOT NULL
 );

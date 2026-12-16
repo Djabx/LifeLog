@@ -71,10 +71,12 @@ describe('tile form', () => {
 
   it('creates a tile from scratch', async () => {
     const user = userEvent.setup();
-    const m = await loadApp('#/new');
+    const m = await loadApp('#/new', (api) => {
+      void api.createTag('Sport');
+    });
     await screen.findByRole('heading', { name: 'New tile' });
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Push-ups');
-    await user.type(screen.getByRole('combobox', { name: /Tags/ }), ' Sport ');
+    await user.click(await screen.findByRole('button', { name: 'Sport' }));
     await user.click(screen.getByRole('checkbox', { name: /Pin on the home screen/ }));
     const icon = screen.getByRole('textbox', { name: 'Icon' });
     await user.clear(icon);

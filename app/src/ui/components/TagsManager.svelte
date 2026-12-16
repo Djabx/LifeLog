@@ -3,12 +3,12 @@
   import { db } from '../../lib/db/client';
   import { t } from '../../lib/i18n/index.svelte';
   import { app, refresh, toast } from '../../lib/state.svelte';
-  import { tagNames } from '../../lib/domain/groups';
-  import { tagsOf } from '../../lib/domain/tags';
+  import { definedTags } from '../../lib/domain/groups';
+  import { MAX_TAG_LENGTH, tagsOf } from '../../lib/domain/tags';
 
   /** General overview of the tags: how many tiles carry each, rename and delete (the tiles stay). */
   const all = $derived([...app.tiles, ...app.archived]);
-  const names = $derived(tagNames(all, app.tagOrder));
+  const names = $derived(definedTags(all, app.tagRows));
   const count = (tag: string) => all.filter((tr) => tagsOf(tr).includes(tag)).length;
   let editing = $state<string | null>(null);
   let draft = $state('');
@@ -30,13 +30,41 @@
     await db.write('setTagOrder', list);
     await refresh(false);
   }
+  let fresh = $state('');
+  async function create() {
+    const name = fresh.trim();
+    if (!name) return;
+    if (await db.write('createTag', name)) {
+      fresh = '';
+      await refresh(false);
+    } else toast(t('tags.exists', { name }), { icon: '🏷️' });
+  }
   async function remove(tag: string) {
     if (!(await confirmAction(t('tags.confirmDelete', { name: tag, n: count(tag) }), t('common.delete')))) return;
     await db.write('deleteTag', tag);
+    await refresh(false);
     toast(t('tags.deleted', { name: tag }), { icon: '🏷️' });
   }
 </script>
 
+<form
+  class="row"
+  style="margin-bottom:8px"
+  onsubmit={(e) => {
+    e.preventDefault();
+    void create();
+  }}
+>
+  <input
+    type="text"
+    class="grow"
+    bind:value={fresh}
+    maxlength={MAX_TAG_LENGTH}
+    aria-label={t('tags.new')}
+    placeholder={t('tags.new')}
+  />
+  <button type="submit" class="btn primary" disabled={!fresh.trim()}>＋ {t('tags.create')}</button>
+</form>
 {#if names.length === 0}
   <p class="small muted">{t('tags.none')}</p>
 {:else}

@@ -1,54 +1,36 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  import { MAX_TAG_LENGTH, normalizeTags } from '../../lib/domain/tags';
+  import { go } from '../../lib/router.svelte';
 
-  /** Tags of one tile as removable chips, with a field (suggesting the tags already in use) to add more. */
-  let { value = $bindable(), suggestions }: { value: string[]; suggestions: string[] } = $props();
-  let text = $state('');
-  const free = $derived(suggestions.filter((s) => !value.some((v) => v.toLowerCase() === s.toLowerCase())));
-
-  function commit() {
-    const next = normalizeTags([...value, ...text.split(',')]);
-    value = next;
-    text = '';
-  }
-  function key(e: KeyboardEvent) {
-    if (e.key === 'Enter' || e.key === ',') {
-      e.preventDefault();
-      commit();
-    } else if (e.key === 'Backspace' && !text && value.length) value = value.slice(0, -1);
+  /**
+   * The tags of one tile, picked among the tags that exist (they are made, renamed and deleted in
+   * Settings > Tags): one toggle chip per tag. A tag the tile already carries stays listed.
+   */
+  let { value = $bindable(), options }: { value: string[]; options: string[] } = $props();
+  const has = (tag: string) => value.some((v) => v.toLowerCase() === tag.toLowerCase());
+  /** The tags that exist, and the ones this tile carries that are not among them (kept, never lost silently). */
+  const shown = $derived([
+    ...options,
+    ...value.filter((v) => !options.some((o) => o.toLowerCase() === v.toLowerCase())),
+  ]);
+  function toggle(tag: string) {
+    value = has(tag) ? value.filter((v) => v.toLowerCase() !== tag.toLowerCase()) : [...value, tag];
   }
 </script>
 
 <div class="taginput">
-  {#if value.length}
-    <div class="chips" role="list">
-      {#each value as tag (tag)}
-        <span class="chip on" role="listitem">
-          {tag}<button
-            type="button"
-            aria-label={t('form.tagRemove', { name: tag })}
-            onclick={() => (value = value.filter((x) => x !== tag))}
-          >
-            ✕
-          </button>
-        </span>
+  {#if shown.length}
+    <div class="chips" role="group" aria-label={t('form.tags')}>
+      {#each shown as tag (tag)}
+        <button type="button" class="chip" class:on={has(tag)} aria-pressed={has(tag)} onclick={() => toggle(tag)}>
+          {tag}
+        </button>
       {/each}
     </div>
   {/if}
-  <input
-    type="text"
-    bind:value={text}
-    maxlength={MAX_TAG_LENGTH}
-    list="tag-suggestions"
-    aria-label={t('form.tags')}
-    placeholder={t('form.tagPlaceholder')}
-    onkeydown={key}
-    onblur={commit}
-  />
-  <datalist id="tag-suggestions">
-    {#each free as s (s)}<option value={s}></option>{/each}
-  </datalist>
+  <button type="button" class="btn small" onclick={() => go('settings?fold=tags')}>
+    🏷️ {t('form.tagsManage')}
+  </button>
 </div>
 
 <style>
@@ -59,21 +41,18 @@
     margin-bottom: 8px;
   }
   .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+    border: 1px solid var(--border, currentColor);
     border-radius: 999px;
     padding: 5px 12px;
+    font: inherit;
     font-weight: 700;
-    background: var(--primary, #5b3df5);
-    color: #fff;
-  }
-  .chip button {
-    background: none;
-    border: 0;
+    background: var(--surface);
     color: inherit;
     cursor: pointer;
-    padding: 0;
-    opacity: 0.8;
+  }
+  .chip.on {
+    background: var(--primary, #5b3df5);
+    border-color: var(--primary, #5b3df5);
+    color: #fff;
   }
 </style>

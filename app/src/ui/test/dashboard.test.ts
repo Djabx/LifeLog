@@ -283,6 +283,7 @@ describe('home screen', () => {
       void api.saveTile({ ...base, name: 'Cigarette', pinned: 1, tagList: ['Habits', 'Health'] }, []);
       void api.saveTile({ ...base, name: 'Steps', polarity: 'neutral', manual: 0, grp: 'Habits' }, []);
       void api.saveTile({ ...base, name: 'Weight', polarity: 'neutral', manual: 0 }, []);
+      void api.createTag('Daily');
     });
     const tagsOfName = (n: string) => tagsOf(m.app.tiles.find((tr) => tr.name === n)!);
     const tick = async (...names: string[]) => {
@@ -298,10 +299,10 @@ describe('home screen', () => {
     expect(within(dlg).getByRole('checkbox', { name: /Habits/ })).toHaveAttribute('aria-checked', 'true');
     await user.click(within(dlg).getByRole('checkbox', { name: /Health/ }));
     await user.click(within(dlg).getByRole('checkbox', { name: /Health/ })); // all, then none
-    await user.type(within(dlg).getByRole('textbox'), 'Daily');
-    await user.click(within(dlg).getByRole('button', { name: /Add/ }));
+    expect(within(dlg).queryByRole('textbox')).not.toBeInTheDocument();
+    await user.click(within(dlg).getByRole('checkbox', { name: /Daily/ }));
     await user.click(within(dlg).getByRole('button', { name: 'Apply' }));
-    await waitFor(() => expect(tagsOfName('Weight')).toEqual(['Habits', 'Daily']));
+    await waitFor(() => expect(tagsOfName('Weight')).toEqual(['Daily', 'Habits']));
     expect(tagsOfName('Cigarette')).toEqual(['Habits', 'Daily']);
     expect(tagsOfName('Steps')).toEqual(['Habits', 'Daily']);
     await user.click(await screen.findByRole('button', { name: 'Undo' }));

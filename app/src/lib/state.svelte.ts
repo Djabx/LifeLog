@@ -2,7 +2,7 @@ import { SOURCE_TAGS } from './domain/source-tags';
 import { db } from './db/client';
 import { t } from './i18n/index.svelte';
 import { rememberHolder } from './storage';
-import type { LifeEvent, Tile, TileField } from './types';
+import type { LifeEvent, TagRow, Tile, TileField } from './types';
 import { type Achievement } from './domain/achievements';
 import { localOffset, type DeletedEvent, type TileDetail } from './db/store';
 import { buildView, type TileView } from './domain/view';
@@ -29,8 +29,8 @@ class AppState {
   /** Trash: events deleted one by one, restorable. */
   deletedEvents = $state.raw<DeletedEvent[]>([]);
   fields = $state.raw<TileField[]>([]);
-  /** The place the user gave to each tag among the home chips (tag name in lowercase → position). */
-  tagOrder = $state.raw<Record<string, number>>({});
+  /** The tag rows: the place the user gave to each tag among the home chips, and the tags created with no tile. */
+  tagRows = $state.raw<TagRow[]>([]);
   /**
    * What the home screen draws: one summary per tile, computed by the database worker. The
    * entries themselves stay there, so the page's memory does not grow with them.
@@ -194,14 +194,14 @@ export function checkAchievements(notify = true) {
 }
 
 export async function refresh(notify = true) {
-  const [tiles, all, fields, summaries, deleted, deletedEvents, tagOrder] = await Promise.all([
+  const [tiles, all, fields, summaries, deleted, deletedEvents, tagRows] = await Promise.all([
     db.call('listTiles', false),
     db.call('listTiles', true),
     db.call('listFields'),
     db.call('summaries', Date.now()),
     db.call('listDeletedTiles'),
     db.call('listDeletedEvents'),
-    db.call('tagOrder'),
+    db.call('tagRows'),
   ]);
   // The names and icons chosen for the sources (they sync like the rest).
   void import('./sources.svelte').then((m) => m.loadLooks()).catch(() => {});
@@ -211,7 +211,7 @@ export async function refresh(notify = true) {
   app.tiles = tiles;
   app.archived = all.filter((t) => t.archived_at);
   app.fields = fields;
-  app.tagOrder = tagOrder;
+  app.tagRows = tagRows;
   app.summaries = new Map(summaries.map((v) => [v.tile.id, v]));
   app.rev++;
   checkAchievements(notify);

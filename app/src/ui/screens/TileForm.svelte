@@ -3,7 +3,7 @@
   import { createFolds } from '../../lib/folds.svelte';
   import { app, clock, previewView, viewOf } from '../../lib/state.svelte';
   import { db } from '../../lib/db/client';
-  import { tagNames } from '../../lib/domain/groups';
+  import { definedTags } from '../../lib/domain/groups';
   import { tagsOf } from '../../lib/domain/tags';
   import TagInput from '../components/TagInput.svelte';
   import { uuidv7 } from '../../lib/db/ids';
@@ -370,7 +370,7 @@
           </label>
           <div class="field">
             <span>{t('form.tags')}</span>
-            <TagInput bind:value={tags} suggestions={tagNames(app.tiles)} />
+            <TagInput bind:value={tags} options={definedTags([...app.tiles, ...app.archived], app.tagRows)} />
             <span class="small muted">{t('form.tagsHelp')}</span>
           </div>
           <label class="toggle pin">

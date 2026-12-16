@@ -1,10 +1,10 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  import { normalizeTags } from '../../lib/domain/tags';
+  import { go } from '../../lib/router.svelte';
 
   /**
-   * Tags of the selected tiles: one three-state box per tag (all / some / none of the selection),
-   * plus a field for a new one. Applying adds or removes only what the user changed.
+   * Tags of the selected tiles: one three-state box per tag that exists (all / some / none of the
+   * selection). Tags are made in Settings > Tags. Applying adds or removes only what the user changed.
    */
   let {
     tags,
@@ -23,11 +23,9 @@
   type State = 'all' | 'some' | 'none';
   const initial = (tag: string): State => ((counts[tag] ?? 0) === 0 ? 'none' : counts[tag] === total ? 'all' : 'some');
   let dialog = $state<HTMLDialogElement>();
-  let fresh = $state('');
-  let added = $state<string[]>([]);
   // svelte-ignore state_referenced_locally
   let marks = $state<Record<string, State>>(Object.fromEntries(tags.map((x) => [x, initial(x)])));
-  const all = $derived([...tags, ...added]);
+  const all = $derived(tags);
 
   $effect(() => {
     dialog?.showModal();
@@ -35,17 +33,6 @@
 
   function cycle(tag: string) {
     marks[tag] = marks[tag] === 'all' ? 'none' : 'all';
-  }
-  function create() {
-    const [name] = normalizeTags([fresh]);
-    fresh = '';
-    if (!name) return;
-    const known = all.find((x) => x.toLowerCase() === name.toLowerCase());
-    if (known) marks[known] = 'all';
-    else {
-      added = [...added, name];
-      marks[name] = 'all';
-    }
   }
   function apply() {
     const add: string[] = [];
@@ -83,19 +70,10 @@
         </li>
       {/each}
     </ul>
-    <form
-      class="new"
-      onsubmit={(e) => {
-        e.preventDefault();
-        create();
-      }}
-    >
-      <label class="field">
-        <span>{t('dash.tag.new')}</span>
-        <input type="text" bind:value={fresh} maxlength="40" placeholder={t('form.tagPlaceholder')} />
-      </label>
-      <button type="submit" class="btn" disabled={!fresh.trim()}>＋ {t('dash.tag.add')}</button>
-    </form>
+    {#if all.length === 0}
+      <p class="small muted">{t('tags.none')}</p>
+    {/if}
+    <button type="button" class="btn small" onclick={() => go('settings?fold=tags')}>🏷️ {t('form.tagsManage')}</button>
     <div class="row actions">
       <button type="button" class="btn primary" onclick={apply}>{t('dash.tag.apply')}</button>
       <button type="button" class="btn" onclick={() => dialog?.close()}>{t('common.cancel')}</button>
