@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.41.0](https://github.com/Djabx/LifeLog/compare/v0.40.1...v0.41.0) (2026-12-16)
+
+
+### Features
+
+* **app:** rate shows with a 0-5 star measure ([007bfc1](https://github.com/Djabx/LifeLog/commit/007bfc1339c43c581e3825c490c67be721f498e8))
+
+
+### Bug Fixes
+
+* **forge:** tag the counters a forge account feeds with Commits ([7db0294](https://github.com/Djabx/LifeLog/commit/7db0294dad51c30ee2ae160230c9742c9ec5b9e7))
+* **forge:** wait for a forge's 429 and retry before reporting it ([aa657c2](https://github.com/Djabx/LifeLog/commit/aa657c27a20f2ec51d92848a12beeb95223a303a))
+* **server:** let the administrator allow private hosts for connectors ([a529e70](https://github.com/Djabx/LifeLog/commit/a529e70cd37d43425d4f34ba3e059d691b2c4b8f))
+
 ## [0.40.1](https://github.com/Djabx/LifeLog/compare/v0.40.0...v0.40.1) (2026-12-15)
 
 
