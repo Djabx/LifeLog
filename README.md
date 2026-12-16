@@ -221,6 +221,7 @@ nix flake check                 # build and test everything
 ```
 
 - Every new feature or fix ships with its tests, in the same PR. CI fails if coverage drops below 80%: lines, statements, functions and branches for the app, lines for the server.
+- CI pulls the PostgreSQL service image from `mirror.gcr.io` rather than Docker Hub, whose anonymous pull limit made shared runners fail with `429 Too Many Requests` ([ADR 0033](docs/adr/0033-ci-images-from-the-google-mirror.md)). Any new container image in a workflow should do the same.
 - Screen tests run in jsdom with Testing Library, on a real in-memory SQLite database in place of the worker (`app/src/test/`), and a fake LifeLog server behind `fetch`. On the server side, `server/tests/` has a software passkey, a fake OIDC provider and fake HTTPS calendar servers.
 - Rust is pinned in `server/rust-toolchain.toml` to the version of the flake's nixpkgs (run `rustup toolchain install` in `server/` once); bump both together.
 - Errors thrown by the app's data layer are coded (`coded('err.…')` in `app/src/lib/errors.ts`) and said in the screen's language; server errors carry a `code` the app translates (`serr.…`).

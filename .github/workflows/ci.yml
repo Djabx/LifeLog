@@ -50,7 +50,7 @@ jobs:
         working-directory: server
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: lifelog
           POSTGRES_PASSWORD: lifelog
@@ -86,7 +86,7 @@ jobs:
         working-directory: server
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_USER: lifelog
           POSTGRES_PASSWORD: lifelog
