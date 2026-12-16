@@ -68,7 +68,8 @@
   ] as const;
   /** Only one tile open at a time: opening one closes the previous. */
   // « Réglages » links from a tile open the accounts straight away.
-  const fold = createFolds(hashParams().get('fold') === 'accounts' ? 'sync' : null).fold;
+  const asked = hashParams().get('fold');
+  const fold = createFolds(asked === 'accounts' ? 'sync' : asked === 'tags' ? 'tags' : null).fold;
   $effect(() => {
     navigator.storage?.persisted?.().then((p) => (persisted = p));
   });

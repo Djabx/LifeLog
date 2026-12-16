@@ -64,7 +64,10 @@ describe('tags in Settings', () => {
     expect(screen.getByRole('button', { name: 'Move Sport up' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Move Health up' }));
     await waitFor(() => expect(names()).toEqual(['Health', 'Sport']));
-    expect(m.app.tagOrder).toEqual({ health: 0, sport: 1 });
+    expect(m.app.tagRows.map((r) => [r.id, r.position])).toEqual([
+      ['health', 0],
+      ['sport', 1],
+    ]);
     await user.click(screen.getByRole('button', { name: 'Move Health down' }));
     await waitFor(() => expect(names()).toEqual(['Sport', 'Health']));
   });

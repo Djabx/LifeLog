@@ -241,7 +241,9 @@ export function mergeTagOrders(store: Store, rows: Row[]): { inserted: number; u
     const id = typeof raw.id === 'string' ? raw.id.trim() : '';
     const at = typeof raw.updated_at === 'string' ? raw.updated_at : '';
     const position = typeof raw.position === 'number' && Number.isInteger(raw.position) ? raw.position : -1;
-    if (!id || id.length > 100 || !at || position < 0) {
+    const deleted = raw.deleted === 1 ? 1 : raw.deleted === 0 || raw.deleted == null ? 0 : -1;
+    const name = typeof raw.name === 'string' && raw.name.trim() ? clip(raw.name.trim(), 100) : null;
+    if (!id || id.length > 100 || !at || position < 0 || deleted < 0) {
       s.ignored++;
       continue;
     }
@@ -251,9 +253,10 @@ export function mergeTagOrders(store: Store, rows: Row[]): { inserted: number; u
       continue;
     }
     store.sql.run(
-      `INSERT INTO tag_order (${TAG_ORDER_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET position = excluded.position, updated_at = excluded.updated_at, device_id = excluded.device_id`,
-      [id, position, at, typeof raw.device_id === 'string' ? raw.device_id.slice(0, 100) : ''],
+      `INSERT INTO tag_order (${TAG_ORDER_COLUMNS.join(', ')}) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, position = excluded.position, deleted = excluded.deleted,
+         updated_at = excluded.updated_at, device_id = excluded.device_id`,
+      [id, name, position, deleted, at, typeof raw.device_id === 'string' ? raw.device_id.slice(0, 100) : ''],
     );
     store.hlc.receive(at);
     if (cur) s.updated++;

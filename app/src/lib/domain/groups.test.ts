@@ -8,6 +8,7 @@ import {
   showsUntagged,
   inView,
   resolveView,
+  definedTags,
   tagNames,
   inTag,
   searchTiles,
@@ -16,6 +17,7 @@ import {
   sortTiles,
 } from './groups';
 
+const row = (id: string, position: number, deleted = 0) => ({ id, name: null, position, deleted });
 const trs = [{ grp: null }, { grp: 'Santé' }, { grp: 'Sport' }, { grp: 'Santé' }];
 
 describe('groups', () => {
@@ -24,9 +26,14 @@ describe('groups', () => {
     expect(tagNames([{ grp: null }])).toEqual([]);
   });
   it('puts the tags the user placed first, in their order, then the others as they appear', () => {
-    expect(tagNames(trs, { sport: 0 })).toEqual(['Sport', 'Santé']);
-    expect(tagNames(trs, { santé: 1, sport: 0 })).toEqual(['Sport', 'Santé']);
-    expect(tagNames(trs, { gone: 0 })).toEqual(['Santé', 'Sport']);
+    expect(tagNames(trs, [row('sport', 0)])).toEqual(['Sport', 'Santé']);
+    expect(tagNames(trs, [row('santé', 1), row('sport', 0)])).toEqual(['Sport', 'Santé']);
+    expect(tagNames(trs, [row('gone', 0)])).toEqual(['Santé', 'Sport']);
+  });
+  it('lists defined tags, including empty ones, but not deleted ones', () => {
+    const rows = [row('vide', 0), row('sport', 1), row('santé', 2, 1)];
+    expect(definedTags(trs, rows)).toEqual(['vide', 'Sport', 'Santé']);
+    expect(tagNames(trs, rows)).toEqual(['Sport', 'Santé']);
   });
   it('filters by group, or keeps everything', () => {
     expect(inTag(trs, 'Santé')).toHaveLength(2);

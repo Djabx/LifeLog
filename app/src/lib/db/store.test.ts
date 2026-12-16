@@ -1069,12 +1069,49 @@ describe('Store', () => {
     expect(a.deleteTag('gone')).toBe(0);
   });
 
+  const order = (s: Store) =>
+    Object.fromEntries(
+      s
+        .tagRows()
+        .filter((r) => !r.deleted)
+        .map((r) => [r.id, r.position]),
+    );
+
+  it('creates, renames and deletes a tag that no tile holds, and syncs it', async () => {
+    const a = await newStore();
+    expect(a.createTag('  Vide ')).toBe(true);
+    expect(a.createTag('vide')).toBe(false);
+    expect(a.createTag('  ')).toBe(false);
+    expect(a.tagRows()).toMatchObject([{ id: 'vide', name: 'Vide', deleted: 0 }]);
+    a.renameTag('Vide', 'Rien');
+    expect(
+      a
+        .tagRows()
+        .filter((r) => !r.deleted)
+        .map((r) => r.name),
+    ).toEqual(['Rien']);
+    const b = await newStore();
+    b.merge(a.changesSince(''));
+    expect(
+      b
+        .tagRows()
+        .filter((r) => !r.deleted)
+        .map((r) => r.id),
+    ).toEqual(['rien']);
+    a.deleteTag('Rien');
+    expect(a.tagRows().filter((r) => !r.deleted)).toEqual([]);
+    b.merge(a.changesSince(''));
+    expect(b.tagRows().filter((r) => !r.deleted)).toEqual([]);
+    expect(a.createTag('Rien')).toBe(true);
+    expect(a.tagRows().filter((r) => !r.deleted)).toHaveLength(1);
+  });
+
   it('keeps the order of the tags, carries it through a rename and syncs it by last writer', async () => {
     const a = await newStore();
     a.setTagOrder(['Sport', ' Santé ', '']);
-    expect(a.tagOrder()).toEqual({ sport: 0, santé: 1 });
+    expect(order(a)).toEqual({ sport: 0, santé: 1 });
     a.setTagOrder(['Santé', 'Sport']);
-    expect(a.tagOrder()).toEqual({ santé: 0, sport: 1 });
+    expect(order(a)).toEqual({ santé: 0, sport: 1 });
     const input = {
       name: 'A',
       icon: '🏃',
@@ -1087,17 +1124,17 @@ describe('Store', () => {
     };
     a.saveTile({ ...input, tagList: ['Sport'] });
     a.renameTag('Sport', 'Course');
-    expect(a.tagOrder().course).toBe(1);
+    expect(order(a).course).toBe(1);
 
     const b = await newStore();
     const sent = a.changesSince('');
     expect(sent.tag_order).toHaveLength(3);
     expect(b.merge(sent).byTable.tag_order).toEqual({ inserted: 3, updated: 0, ignored: 0 });
-    expect(b.tagOrder()).toEqual(a.tagOrder());
+    expect(order(b)).toEqual(order(a));
     expect(b.merge(sent).byTable.tag_order).toEqual({ inserted: 0, updated: 0, ignored: 3 });
     b.setTagOrder(['Course', 'Santé']);
     expect(a.merge(b.changesSince('')).byTable.tag_order).toMatchObject({ updated: 2 });
-    expect(a.tagOrder()).toMatchObject({ course: 0, santé: 1 });
+    expect(order(a)).toMatchObject({ course: 0, santé: 1 });
     // A row with no name or a negative place is refused.
     expect(
       b.merge({

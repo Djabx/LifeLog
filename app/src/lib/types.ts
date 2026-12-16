@@ -95,6 +95,16 @@ export interface ChangeSet {
   tag_order?: Row[];
 }
 
+/** A tag's row: its place among the home chips, and whether it was deleted (a tag no tile carries lives only here). */
+export interface TagRow {
+  /** The tag name in lowercase. */
+  id: string;
+  /** The name as written; null on rows from before tags could be created. */
+  name: string | null;
+  position: number;
+  deleted: number;
+}
+
 /** What a file brings that had been erased for good, for one tile. */
 export interface ErasedGroup {
   tile_id: string;

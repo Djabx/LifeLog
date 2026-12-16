@@ -1,16 +1,32 @@
-import type { Tile } from '../types';
+import type { TagRow, Tile } from '../types';
 import { tagsOf } from './tags';
 
+/** The place of each tag, from the tag rows (the ones deleted have none). */
+const placeOf = (rows: readonly TagRow[]) => new Map(rows.filter((r) => !r.deleted).map((r) => [r.id, r.position]));
+
 /**
- * The tag names in use: the ones the user placed first, in their order (`order`: lowercase name →
- * position), then the others in the order they first appear among the tiles.
+ * The tag names in use (some tile carries them): the ones the user placed first, in their order, then
+ * the others in the order they first appear among the tiles.
  */
-export function tagNames(tiles: readonly Pick<Tile, 'grp' | 'tags'>[], order: Record<string, number> = {}): string[] {
+export function tagNames(tiles: readonly Pick<Tile, 'grp' | 'tags'>[], rows: readonly TagRow[] = []): string[] {
   const seen: string[] = [];
   for (const tr of tiles) for (const tag of tagsOf(tr)) if (!seen.includes(tag)) seen.push(tag);
-  const place = (tag: string) => order[tag.toLowerCase()] ?? Infinity;
+  const place = placeOf(rows);
   // A stable sort: tags with no place keep their first-seen order.
-  return seen.sort((a, b) => place(a) - place(b));
+  return seen.sort((a, b) => (place.get(a.toLowerCase()) ?? Infinity) - (place.get(b.toLowerCase()) ?? Infinity));
+}
+
+/** Every tag that exists: those in use, and the ones created in Settings that no tile carries yet. */
+export function definedTags(tiles: readonly Pick<Tile, 'grp' | 'tags'>[], rows: readonly TagRow[] = []): string[] {
+  const used = tagNames(tiles, rows);
+  const known = new Set(used.map((x) => x.toLowerCase()));
+  const empty = rows
+    .filter((r) => !r.deleted && !known.has(r.id))
+    .map((r) => ({ name: r.name ?? r.id, at: r.position }));
+  const place = placeOf(rows);
+  return [...used.map((name) => ({ name, at: place.get(name.toLowerCase()) ?? Infinity })), ...empty]
+    .sort((a, b) => a.at - b.at)
+    .map((x) => x.name);
 }
 
 /** Home filter: null = every tile, otherwise only the tiles carrying that tag. */
