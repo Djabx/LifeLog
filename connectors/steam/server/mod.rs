@@ -440,6 +440,9 @@ async fn read_achievements(
     let mut private_games = 0;
     let mut last_5xx = 0;
     let tried = batch.len();
+    // What the diagnostic panel lists: games that failed, and games whose stats are private.
+    let (mut in_error, mut set_aside): (Vec<Value>, Vec<Value>) = (vec![], vec![]);
+    let item = |g: &Game, status: String| json!({ "label": g.name, "sub": format!("appid {}", g.appid), "status": status });
     for g in batch {
         let appid = g.appid.to_string();
         // Steam is asked politely: a library has hundreds of games.
@@ -465,10 +468,12 @@ async fn read_achievements(
             Err(e) if has_code(&e, "steam.not_public") => {
                 tracing::info!("steam: stats of game {appid} are private, left aside");
                 private_games += 1;
+                set_aside.push(item(g, String::new()));
                 seen.insert(appid, json!(g.last_played));
                 continue;
             }
             Err(e) if is_denied(&e) => {
+                in_error.push(item(g, format!("{e}")));
                 denied += 1;
                 failed.get_or_insert(e);
                 if denied >= 3 {
@@ -524,9 +529,11 @@ async fn read_achievements(
                 tracing::warn!("steam: {s} for game {appid}, left for the next round");
                 skipped += 1;
                 last_5xx = s.as_u16();
+                in_error.push(item(g, s.as_u16().to_string()));
                 continue;
             }
             s => {
+                in_error.push(item(g, s.as_u16().to_string()));
                 // One game that fails must not stop the others: its turn comes again next round.
                 failed.get_or_insert(
                     crate::error::Coded::new(
@@ -559,6 +566,8 @@ async fn read_achievements(
             "profile or game details are private: make them public in Steam",
         ));
     }
+    crate::accounts::report("in_error", in_error);
+    crate::accounts::report("set_aside", set_aside);
     let (added, erased) = write(state, account, link, entries).await?;
     let done = all_done && failed.is_none() && skipped == 0 || link.state.get("done") == Some(&json!(true));
     state

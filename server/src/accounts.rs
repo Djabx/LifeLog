@@ -26,6 +26,48 @@ use std::future::Future;
 use std::marker::PhantomData;
 use std::time::Duration;
 
+tokio::task_local! {
+    /// What the reading in progress reports for the diagnostic panel (see `report`).
+    static DETAILS: std::cell::RefCell<Map<String, Value>>;
+}
+
+/// Most items kept per reported list: a library of thousands of games must not fill the table.
+const MAX_ITEMS: usize = 50;
+
+/// Reports a list for the diagnostic panel of the reading in progress: `key` is one of the
+/// manifest's `diagnostics`, each item `{label, sub?, status?}` (all text). It does nothing outside a reading.
+/// The first `MAX_ITEMS` are kept, with the real `total`.
+pub fn report(key: &str, items: Vec<Value>) {
+    let _ = DETAILS.try_with(|d| {
+        let mut d = d.borrow_mut();
+        // Several links of an account report the same list: they add up.
+        let entry = d
+            .entry(key.to_string())
+            .or_insert_with(|| json!({ "total": 0, "items": [] }));
+        let total = entry["total"].as_u64().unwrap_or(0) as usize + items.len();
+        let mut kept = entry["items"].as_array().cloned().unwrap_or_default();
+        kept.extend(items);
+        kept.truncate(MAX_ITEMS);
+        *entry = json!({ "total": total, "items": kept });
+    });
+}
+
+/// How a reading went, as kept for the diagnostic panel.
+#[derive(Debug, Clone, Serialize)]
+pub struct Reading {
+    pub id: String,
+    pub at: String,
+    pub duration_ms: i64,
+    pub ok: bool,
+    pub added: i64,
+    pub error: Option<String>,
+    pub details: Value,
+}
+
+/// Readings kept per account, and for how many days.
+const KEEP_READINGS: i64 = 30;
+const KEEP_DAYS: i64 = 30;
+
 /// An account of a connector.
 #[derive(Debug, Clone)]
 pub struct Account {
@@ -228,13 +270,25 @@ pub async fn sync<R: Reader>(state: &AppState, acc: &Account) -> Result<Option<V
     let Some(_guard) = state.engine.guard(R::ID, &acc.id) else {
         return Ok(None);
     };
-    let result = async {
-        let secrets = open_secrets(state, acc)?;
-        let links = state.db.connector_links_of(&acc.id).await?;
-        R::read(state, acc, &secrets, &links).await
-    }
-    .await;
+    let started = std::time::Instant::now();
+    let (result, details) = DETAILS
+        .scope(Default::default(), async {
+            let result = async {
+                let secrets = open_secrets(state, acc)?;
+                let links = state.db.connector_links_of(&acc.id).await?;
+                R::read(state, acc, &secrets, &links).await
+            }
+            .await;
+            (result, DETAILS.with(|d| d.take()))
+        })
+        .await;
     state.engine.record(R::ID, &acc.id, result.is_ok());
+    let error = result.as_ref().err().map(crate::error::describe);
+    let added = result
+        .as_ref()
+        .ok()
+        .and_then(|s| s["added"].as_i64())
+        .unwrap_or(0);
     match &result {
         Ok(stats) => {
             tracing::info!("{} read for {}: {stats}", R::ID, acc.name);
@@ -247,9 +301,23 @@ pub async fn sync<R: Reader>(state: &AppState, acc: &Account) -> Result<Option<V
             tracing::warn!("{} not read: {e:#}", R::ID);
             state
                 .db
-                .connector_account_synced(&acc.id, Some(&crate::error::describe(e)), None)
+                .connector_account_synced(&acc.id, error.as_deref(), None)
                 .await?;
         }
+    }
+    // The panel is a help: a reading that cannot be noted is still a reading.
+    if let Err(e) = state
+        .db
+        .add_connector_reading(
+            acc,
+            started.elapsed().as_millis() as i64,
+            error.as_deref(),
+            added,
+            &Value::Object(details),
+        )
+        .await
+    {
+        tracing::warn!("{} reading not noted: {e:#}", R::ID);
     }
     result.map(Some)
 }
@@ -398,6 +466,21 @@ pub async fn account_streams(
         .await
         .map_err(bad)?;
     Ok(Json(json!({ "streams": streams })))
+}
+
+/// GET /api/v1/connectors/{id}/accounts/{account}/diagnostics — the last readings of the account,
+/// newest first, each with the lists its connector reported (never a secret: only what the
+/// connector chose to report).
+pub async fn diagnostics(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path((connector, id)): Path<(String, String)>,
+) -> Result<Json<Value>, AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    owned(&state, &uid, &connector, &id).await?;
+    let readings = state.db.connector_readings(&uid, &id).await?;
+    Ok(Json(json!({ "readings": readings })))
 }
 
 /// POST /api/v1/connectors/{id}/accounts/{account}/sync — reads it now, in the background.
@@ -733,7 +816,12 @@ impl Db {
     }
 
     pub async fn delete_connector_account(&self, user_id: &str, id: &str) -> Result<bool> {
-        // Its links go with it (also by the foreign key; explicit for the engines that skip it).
+        // Its links and readings go with it (also by the foreign key; explicit for the engines that skip it).
+        sqlx::query("DELETE FROM connector_reading WHERE user_id = $1 AND account_id = $2")
+            .bind(user_id)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
         sqlx::query("DELETE FROM connector_link WHERE user_id = $1 AND account_id = $2")
             .bind(user_id)
             .bind(id)
@@ -765,6 +853,66 @@ impl Db {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    /// Notes a reading and forgets the old ones (beyond the last `KEEP_READINGS`, or `KEEP_DAYS` old).
+    pub async fn add_connector_reading(
+        &self,
+        acc: &Account,
+        duration_ms: i64,
+        error: Option<&str>,
+        added: i64,
+        details: &Value,
+    ) -> Result<()> {
+        let at = now();
+        sqlx::query("INSERT INTO connector_reading (id, user_id, account_id, at, duration_ms, ok, added, error, details) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)")
+            .bind(uuid::Uuid::now_v7().to_string())
+            .bind(&acc.user_id)
+            .bind(&acc.id)
+            .bind(&at)
+            .bind(duration_ms)
+            .bind(i64::from(error.is_none()))
+            .bind(added)
+            .bind(error)
+            .bind(details.to_string())
+            .execute(&self.pool)
+            .await?;
+        let limit = (chrono::Utc::now() - chrono::Duration::days(KEEP_DAYS))
+            .format("%Y-%m-%dT%H:%M:%S")
+            .to_string();
+        sqlx::query("DELETE FROM connector_reading WHERE account_id = $1 AND (at < $2 OR id NOT IN (SELECT id FROM connector_reading WHERE account_id = $1 ORDER BY at DESC, id DESC LIMIT $3))")
+            .bind(&acc.id)
+            .bind(limit)
+            .bind(KEEP_READINGS)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// The kept readings of an account, newest first.
+    pub async fn connector_readings(
+        &self,
+        user_id: &str,
+        account_id: &str,
+    ) -> Result<Vec<Reading>> {
+        sqlx::query("SELECT id, at, duration_ms, ok, added, error, details FROM connector_reading WHERE user_id = $1 AND account_id = $2 ORDER BY at DESC, id DESC")
+            .bind(user_id)
+            .bind(account_id)
+            .fetch_all(&self.pool)
+            .await?
+            .iter()
+            .map(|r| {
+                Ok(Reading {
+                    id: r.try_get("id")?,
+                    at: r.try_get("at")?,
+                    duration_ms: r.try_get::<i64, _>("duration_ms")?,
+                    ok: r.try_get::<i64, _>("ok")? != 0,
+                    added: r.try_get::<i64, _>("added")?,
+                    error: r.try_get("error")?,
+                    details: json_of(r.try_get("details")?),
+                })
+            })
+            .collect()
     }
 
     pub async fn connector_links_of(&self, account_id: &str) -> Result<Vec<Link>> {

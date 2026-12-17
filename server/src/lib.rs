@@ -189,6 +189,10 @@ pub fn router(state: AppState) -> Router {
             get(accounts::account_streams),
         )
         .route(
+            "/connectors/{id}/accounts/{account}/diagnostics",
+            get(accounts::diagnostics),
+        )
+        .route(
             "/connectors/{id}/accounts/{account}/sync",
             post(accounts::sync_account),
         )

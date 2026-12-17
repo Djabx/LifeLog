@@ -697,3 +697,91 @@ async fn a_game_with_private_stats_is_left_aside_without_an_error() {
     assert_eq!(events(&c, "ach").await.len(), 2);
     assert!(acc["last_error"].is_null(), "{acc}");
 }
+
+async fn diagnostics(c: &Client, account: &str) -> Value {
+    let path = format!("/api/v1/connectors/steam/accounts/{account}/diagnostics");
+    let (s, v, _) = c.req("GET", &path, None, None).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    v
+}
+
+#[tokio::test]
+async fn the_diagnostics_list_the_games_in_error_and_the_ones_set_aside() {
+    let (steam, _state, c) = setup().await;
+    {
+        let mut g = steam.games.lock().unwrap();
+        g.insert(0, (888, "Hidden", 10, 1_795_000_000));
+        g.insert(0, (777, "Broken", 10, 1_795_000_000));
+        g.insert(0, (555, "Private stats", 10, 1_795_000_000));
+    }
+    let a = account(&c).await;
+    let first = settled(&c, None).await;
+    link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
+    settled(&c, first["last_sync_at"].as_str()).await;
+    let d = diagnostics(&c, a["id"].as_str().unwrap()).await;
+    let last = &d["readings"][0];
+    assert_eq!(last["ok"], false, "{d}");
+    let labels = |k: &str| -> Vec<String> {
+        last["details"][k]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["label"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let mut in_error = labels("in_error");
+    in_error.sort();
+    assert_eq!(in_error, ["Broken", "Hidden"]);
+    assert_eq!(labels("set_aside"), ["Private stats"]);
+    assert_eq!(last["details"]["set_aside"]["total"], 1);
+    assert!(last["details"]["in_error"]["items"][0]["sub"]
+        .as_str()
+        .unwrap()
+        .starts_with("appid "));
+    // Nothing in it can carry the key.
+    assert!(!d.to_string().contains("KEY"), "{d}");
+}
+
+#[tokio::test]
+async fn only_the_last_30_readings_are_kept_and_they_go_with_the_account() {
+    let (_steam, state, c) = setup().await;
+    let a = account(&c).await;
+    let id = a["id"].as_str().unwrap();
+    settled(&c, None).await;
+    let acc = state.db.connector_account_by_id(id).await.unwrap().unwrap();
+    for i in 0..35 {
+        state
+            .db
+            .add_connector_reading(&acc, i, None, i, &json!({}))
+            .await
+            .unwrap();
+    }
+    let d = diagnostics(&c, id).await;
+    assert_eq!(d["readings"].as_array().unwrap().len(), 30, "{d}");
+    // Newest first.
+    assert_eq!(d["readings"][0]["duration_ms"], 34);
+    // Another user's account has no diagnostics.
+    let (s, _, _) = c
+        .req(
+            "GET",
+            "/api/v1/connectors/steam/accounts/nope/diagnostics",
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _, _) = c
+        .req(
+            "DELETE",
+            &format!("/api/v1/connectors/steam/accounts/{id}"),
+            None,
+            None,
+        )
+        .await;
+    assert!(s.is_success());
+    let left = state.db.connector_readings(&acc.user_id, id).await.unwrap();
+    assert!(
+        left.is_empty(),
+        "readings of a removed account must be purged"
+    );
+}
