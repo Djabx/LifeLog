@@ -560,7 +560,7 @@ export const fr = {
     'Chaque trace devient un événement (distance, durée, dénivelé) avec le fichier joint pour voir le parcours. Importer deux fois le même fichier n’ajoute rien.',
   'trace.import': 'Importer {n} trace(s)',
   'trace.done':
-    'Traces importées : ajoutées : {added}, {updated} mise(s) à jour, {unchanged} déjà là, {skipped} ignorée(s).',
+    'Traces importées : {added} ajoutée(s), {updated} mise(s) à jour, {unchanged} déjà là, {skipped} ignorée(s).',
   'trace.slot.distance': 'Distance',
   'trace.slot.duration': 'Durée',
   'trace.slot.ascent': 'Dénivelé positif',

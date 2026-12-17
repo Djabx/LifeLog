@@ -557,7 +557,7 @@ export const en: Record<CoreKey, string> = {
   'trace.help':
     'Each track becomes an event (distance, duration, elevation) with the file attached to see the route. Importing the same file twice adds nothing.',
   'trace.import': 'Import {n} track(s)',
-  'trace.done': 'Tracks imported: added: {added}, {updated} updated, {unchanged} already there, {skipped} skipped.',
+  'trace.done': 'Tracks imported: {added} added, {updated} updated, {unchanged} already there, {skipped} skipped.',
   'trace.slot.distance': 'Distance',
   'trace.slot.duration': 'Duration',
   'trace.slot.ascent': 'Elevation gain',
