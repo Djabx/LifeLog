@@ -1144,6 +1144,13 @@ async fn github_search_reads_the_whole_history_once_then_only_what_is_new() {
             .state
     };
     assert_eq!(link_state().await["search_back"], Value::Null);
+    // The diagnostic panel says the history is read.
+    let path = format!("{ACCOUNTS}/{account_id}/diagnostics");
+    let (_, d, _) = c.req("GET", &path, None, None).await;
+    assert_eq!(
+        d["readings"][0]["details"]["history"]["items"][0]["label"],
+        "✓"
+    );
 
     // A link read before the search existed has no such mark: its next reading brings the history.
     let id = lid(&l);
@@ -1249,4 +1256,41 @@ async fn a_link_read_under_an_older_rule_reads_its_whole_history_again() {
     assert_eq!(s, StatusCode::ACCEPTED);
     read_after(&c, account_id, 1, &before).await;
     assert_eq!(GL_SINCE.lock().unwrap().len(), n);
+}
+
+#[tokio::test]
+async fn the_diagnostics_list_the_repositories_and_the_authors_left_out() {
+    let server = forges().await;
+    let (_, c) = signed_in(&server).await;
+    // Typed addresses: the commit under his name with another address is left out, and so is another author's.
+    let gl = account(
+        &c,
+        json!({ "kind": "gitlab", "instance": server.url("lab.example.org", ""), "token": "gl-token" }),
+    )
+    .await;
+    link(&c, "t1", &gl, json!({ "emails": "alex@example.org" })).await;
+    let path = format!("{ACCOUNTS}/{}/diagnostics", gl["id"].as_str().unwrap());
+    let (s, d, _) = c.req("GET", &path, None, None).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    let det = &d["readings"][0]["details"];
+    let labels = |k: &str| -> Vec<String> {
+        det[k]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["label"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        labels("left_out"),
+        [
+            "alex dupont <alex@laptop.lan>",
+            "someone else <bob@example.org>"
+        ]
+    );
+    assert_eq!(labels("repos"), ["alex/lab"]);
+    // One commit of his among the three seen.
+    assert_eq!(det["repos"]["items"][0]["sub"], "1 / 3");
+    // No GitHub search for GitLab.
+    assert!(det.get("history").is_none(), "{det}");
 }

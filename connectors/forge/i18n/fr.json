@@ -51,5 +51,8 @@
   "serr.forge.status": "La forge a répondu {status}",
   "serr.forge.token_no_access": "Jeton refusé : il ne donne pas accès au compte",
   "serr.forge.unreadable": "Réponse de la forge illisible",
-  "serr.forge.tile_follows": "Cette tuile suit déjà des commits : délie d'abord ses comptes"
+  "serr.forge.tile_follows": "Cette tuile suit déjà des commits : délie d'abord ses comptes",
+  "forge.diag.leftOut": "Auteurs vus mais non comptés (nombre de commits)",
+  "forge.diag.repos": "Dépôts lus (à toi / vus)",
+  "forge.diag.history": "Historique de la recherche GitHub (lu jusqu'à)"
 }
