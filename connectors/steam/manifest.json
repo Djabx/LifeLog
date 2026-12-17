@@ -22,6 +22,10 @@
     }
   },
   "stats": "steam.stats",
+  "diagnostics": [
+    { "key": "in_error", "title": "steam.diag.inError", "tone": "error" },
+    { "key": "set_aside", "title": "steam.diag.setAside", "tone": "info" }
+  ],
   "tile_button": true,
   "streams": [
     {

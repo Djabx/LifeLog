@@ -123,6 +123,31 @@
       "type": "string",
       "description": "i18n key of the line telling how the last reading went; its values ({games}, {added}…) are the figures the reader returned."
     },
+    "diagnostics": {
+      "type": "array",
+      "description": "The lists the reader reports with `accounts::report` for the account's diagnostic panel (games in error…). Each item of a list is `{label, sub?, status?}`.",
+      "items": {
+        "type": "object",
+        "required": ["key", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The key given to `report`."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "i18n key of the list's title."
+          },
+          "tone": {
+            "enum": ["error", "warn", "info"],
+            "description": "How the list is coloured (default info)."
+          }
+        }
+      }
+    },
     "account_detail": {
       "type": "string",
       "description": "Key of an account setting that tells accounts of this connector apart (the `instance` of a forge). Its value, shown without the scheme and linked when it is an address, goes on the account's row and after the name of the tiles made from its streams."
