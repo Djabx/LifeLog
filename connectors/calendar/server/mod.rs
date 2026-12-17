@@ -505,8 +505,20 @@ impl Reader for Calendar {
             if !state.db.tile_exists(&account.user_id, &link.tile_id).await? {
                 continue;
             }
+            // What the diagnostic panel lists: each calendar read, and the ones that failed.
+            let label = match text(&link.settings, "name") {
+                "" => account.name.clone(),
+                n => n.to_string(),
+            };
             match read_link(state, account, &access, link).await {
                 Ok(s) => {
+                    crate::accounts::report(
+                        "feeds",
+                        vec![json!({
+                            "label": label,
+                            "sub": format!("{} past · {} upcoming · +{} ~{} -{}", s.past, s.upcoming, s.added, s.updated, s.removed),
+                        })],
+                    );
                     total.links += 1;
                     total.upcoming += s.upcoming;
                     total.past += s.past;
@@ -516,6 +528,10 @@ impl Reader for Calendar {
                     total.erased += s.erased;
                 }
                 Err(e) => {
+                    crate::accounts::report(
+                        "in_error",
+                        vec![json!({ "label": label, "sub": e.to_string() })],
+                    );
                     tracing::warn!("calendar not read: {e:#}");
                     failure.get_or_insert(e);
                 }

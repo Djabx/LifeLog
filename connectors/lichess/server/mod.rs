@@ -607,8 +607,25 @@ impl Reader for Lichess {
                 continue;
             }
             // What was read is kept; the first failure is the one said, after the other links ran.
-            if let Err(e) = read_link(state, account, &who, link, &mut stats).await {
-                failed = failed.or(Some(e));
+            let what = if link.settings.get("what").and_then(Value::as_str) == Some("puzzles") {
+                "puzzles"
+            } else {
+                "games"
+            };
+            let before = stats;
+            match read_link(state, account, &who, link, &mut stats).await {
+                // What the diagnostic panel lists: each link read, and the ones that failed.
+                Ok(()) => crate::accounts::report(
+                    "feeds",
+                    vec![json!({
+                        "label": what,
+                        "sub": format!("{} seen · +{}", stats.games + stats.puzzles - before.games - before.puzzles, stats.added - before.added),
+                    })],
+                ),
+                Err(e) => {
+                    crate::accounts::report("in_error", vec![json!({ "label": what, "sub": e.to_string() })]);
+                    failed = failed.or(Some(e));
+                }
             }
         }
         if let Some(e) = failed {

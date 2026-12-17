@@ -29,6 +29,10 @@
       }
     }
   },
+  "diagnostics": [
+    { "key": "in_error", "title": "lichess.diag.inError", "tone": "error" },
+    { "key": "feeds", "title": "lichess.diag.feeds", "tone": "info" }
+  ],
   "tile_button": true,
   "streams": [
     {

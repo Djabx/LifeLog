@@ -45,5 +45,7 @@
   "serr.calendar.unsupported": "This server does not offer CalDAV",
   "serr.calendar.no_calendar": "No calendar",
   "serr.calendar.unreadable": "Unreadable CalDAV answer",
-  "serr.calendar.tile_follows": "This tile already follows a calendar: unlink it first"
+  "serr.calendar.tile_follows": "This tile already follows a calendar: unlink it first",
+  "calendar.diag.inError": "Calendars in error",
+  "calendar.diag.feeds": "Calendars read (past · upcoming · +added ~updated -removed)"
 }

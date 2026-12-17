@@ -279,6 +279,18 @@ async fn published_link() {
     assert_eq!(s, StatusCode::ACCEPTED);
     let a = read_after(&c, acc_id, 1, &a["last_sync_at"]).await;
     assert_eq!(a["stats"]["added"], 0);
+    // The diagnostic panel lists the calendar read, with its figures.
+    let (_, d, _) = c
+        .req(
+            "GET",
+            &format!("{ACCOUNTS}/{acc_id}/diagnostics"),
+            None,
+            None,
+        )
+        .await;
+    let feed = &d["readings"][0]["details"]["feeds"]["items"][0];
+    assert_eq!(feed["label"], "Gigs", "{d}");
+    assert!(feed["sub"].as_str().unwrap().contains("2 upcoming"), "{d}");
     assert_eq!(
         post(&c, &format!("{ACCOUNTS}/nope/sync"), json!({}))
             .await

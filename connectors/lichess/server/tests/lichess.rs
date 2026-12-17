@@ -184,6 +184,21 @@ async fn games_and_puzzles_become_events_with_their_rates() {
     assert_eq!(acc["last_error"], Value::Null);
     assert_eq!(acc["stats"]["games"], 3);
     assert_eq!(acc["stats"]["puzzles"], 2);
+    // The diagnostic panel lists what each link read.
+    let (_, d, _) = c
+        .req("GET", &format!("{ACCOUNTS}/{id}/diagnostics"), None, None)
+        .await;
+    let feeds: Vec<(String, String)> = d["readings"][0]["details"]["feeds"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| (i["label"].to_string(), i["sub"].to_string()))
+        .collect();
+    assert_eq!(feeds.len(), 2, "{d}");
+    assert!(
+        feeds.contains(&("\"games\"".into(), "\"3 seen · +0\"".into())),
+        "{feeds:?}"
+    );
 
     let games = events(&c, "games").await;
     assert_eq!(games.len(), 3);
@@ -308,6 +323,15 @@ async fn an_unknown_name_and_a_refused_token_are_shown_on_the_account() {
     // The failure carries a code the app translates, and its text.
     let e: Value = serde_json::from_str(settled(&c).await["last_error"].as_str().unwrap()).unwrap();
     assert_eq!(e["code"], "lichess.unknown_user");
+    let (_, accs, _) = c.req("GET", ACCOUNTS, None, None).await;
+    let id = accs["accounts"][0]["id"].as_str().unwrap().to_string();
+    let (_, d, _) = c
+        .req("GET", &format!("{ACCOUNTS}/{id}/diagnostics"), None, None)
+        .await;
+    assert_eq!(
+        d["readings"][0]["details"]["in_error"]["items"][0]["label"], "games",
+        "{d}"
+    );
     let (s, v) = add(&c, &server, json!({ "token": "wrong" })).await;
     assert_eq!(s, StatusCode::CREATED);
     let id = v["account"]["id"].as_str().unwrap().to_string();

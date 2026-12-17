@@ -60,5 +60,7 @@
   "lichess.checking": "Checking the account…",
   "lichess.what": "What it brings",
   "lichess.what.games": "Games",
-  "lichess.what.puzzles": "Puzzles (token required)"
+  "lichess.what.puzzles": "Puzzles (token required)",
+  "lichess.diag.inError": "Readings in error",
+  "lichess.diag.feeds": "Readings done (seen · +added)"
 }
