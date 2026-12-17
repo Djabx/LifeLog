@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.1](https://github.com/Djabx/LifeLog/compare/v0.45.0...v0.45.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **app:** let the diagnostic panel wrap long addresses instead of overflowing ([f2130fb](https://github.com/Djabx/LifeLog/commit/f2130fbf4e5099487dca7d65e1c84bcc7963d468))
+
 ## [0.45.0](https://github.com/Djabx/LifeLog/compare/v0.44.0...v0.45.0) (2026-12-17)
 
 
