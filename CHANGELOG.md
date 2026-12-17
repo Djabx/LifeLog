@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.45.0](https://github.com/Djabx/LifeLog/compare/v0.44.0...v0.45.0) (2026-12-17)
+
+
+### Features
+
+* **app:** a diagnostic panel on connector account rows ([9c5eda0](https://github.com/Djabx/LifeLog/commit/9c5eda0b5e11e88644ef063a13ffa8d0c78d10ee))
+* **connectors:** list what each calendar and Lichess link read in the diagnostic panel ([3a6f511](https://github.com/Djabx/LifeLog/commit/3a6f511ed0737e8324d14be23fb13b832deaf434))
+* **connectors:** note each reading of an account and let readers report lists ([8c8df30](https://github.com/Djabx/LifeLog/commit/8c8df30f8cd969751bad26b0d898c2472c00adc1))
+* **forge:** list the repositories read and the authors left out in the diagnostic panel ([afc93bd](https://github.com/Djabx/LifeLog/commit/afc93bdab2ef3fd9c1e439f5ce9bf9e462017618))
+
+
+### Bug Fixes
+
+* **app:** restore the GPX import message the wording change broke ([1388720](https://github.com/Djabx/LifeLog/commit/1388720a5b24ada1143cbe557ec3d3f2f40e31ce))
+* **forge:** read a link's whole history again when the counting rule changes ([c237a4a](https://github.com/Djabx/LifeLog/commit/c237a4af5e8aab3523878d8297e3d3386fddba9f))
+* **steam:** a lone broken game is not an outage, and the error names its status ([60c9c35](https://github.com/Djabx/LifeLog/commit/60c9c35d2e586d0046387e98c33b22edb546b78d))
+
 ## [0.44.0](https://github.com/Djabx/LifeLog/compare/v0.43.3...v0.44.0) (2026-12-17)
 
 
