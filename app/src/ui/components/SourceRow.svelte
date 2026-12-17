@@ -23,7 +23,7 @@
     defaultIcon,
     settings,
   }: {
-    /** Key of the source in the app's look table (`strava`, `forge:<id>`…). */
+    /** Key of the source in the app's look table (a connector's id, `forge:<id>`…). */
     lookKey: string;
     icon: string;
     name: string;

@@ -50,3 +50,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0033](0033-ci-images-from-the-google-mirror.md) | CI pulls its container images from Google's Docker Hub mirror | implemented |
 | [0034](0034-github-search-reads-the-whole-history.md) | GitHub's commit search reads the whole history, in steps | implemented |
 | [0035](0035-forge-commits-count-by-author-name.md) | A forge commit also counts when it carries the account's name | implemented |
+| [0036](0036-last-connector-names-leave-the-app-core.md) | The last connector names leave the app core | implemented |

@@ -974,7 +974,7 @@ export class Store {
     );
   }
 
-  /** Sets the name and icon of a source (`hand`, `health`, `forge:<id>`…); both empty means the defaults. */
+  /** Sets the name and icon of a source (`hand`, a connector's key such as `forge:<id>`…); both empty means the defaults. */
   setSourceLook(id: string, name: string | null, icon: string | null): void {
     const key = id.trim().slice(0, 100);
     if (!key) return;

@@ -1,8 +1,7 @@
 /**
- * Where an entry comes from: typed by hand, read from a forge account (GitHub, GitLab…), or
- * brought by a calendar. Each origin has a stable key, so the calendar view can filter on it.
+ * Where an entry comes from: typed by hand, read from an account or a file by a connector. Each origin has a stable key, so the calendar view can filter on it.
  */
-import { FORGE_ICONS, host, type ForgeKind } from './forges';
+import type { ForgeKind } from './forges';
 import { connectorsOf, MANIFESTS, type Manifest } from './connectors/manifest';
 import { t } from './i18n/index.svelte';
 import { APPS } from './connectors/registry';
@@ -23,8 +22,6 @@ const fixed = (m: Manifest): Origin => ({
   icon: m.icon,
   label: m.origin ? t(m.origin as 'health.origin') : '',
 });
-
-const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
 
 /**
  * `kindLabel` turns `github` into « GitHub ». `look` gives the name and icon the user chose
@@ -88,24 +85,9 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
   if (!s || typeof s !== 'object') return HAND;
   const m = connectorsOf(e.source)[0];
   if (!m) return HAND;
-  if (m.id === 'forge') {
-    const kind = typeof s.kind === 'string' && KINDS.has(s.kind) ? (s.kind as ForgeKind) : null;
-    const h = typeof s.host === 'string' ? s.host : '';
-    const where = kind
-      ? h === host(kind === 'github' ? 'github.com' : kind === 'gitlab' ? 'gitlab.com' : '')
-        ? kindLabel(kind)
-        : h || kindLabel(kind)
-      : '';
-    const login = typeof s.login === 'string' ? s.login : '';
-    return {
-      key: `forge:${s.forge}`,
-      icon: kind ? FORGE_ICONS[kind] : '🧑‍💻',
-      label: [where, login].filter(Boolean).join(' · '),
-    };
-  }
-  const known = APPS[m.id]?.eventSource?.read(e.source);
+  const known = APPS[m.id]?.eventSource?.read(e.source, { kindLabel: (k) => kindLabel(k as ForgeKind) });
   if (known === null) return HAND;
-  if (known?.perSource) return { key: known.key, icon: m.icon, label: known.name };
+  if (known?.perSource) return { key: known.key, icon: known.icon ?? m.icon, label: known.name };
   return fixed(m);
 }
 

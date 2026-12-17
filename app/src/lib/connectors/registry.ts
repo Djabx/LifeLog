@@ -22,12 +22,14 @@ export interface ConnectorApp {
   /** What the connector knows of an entry it brought, read from `event.source`. */
   eventSource?: {
     /** `null` when the entry is not this connector's. `key` is the same for every entry of the same origin;
-     * `perSource`: each source (a calendar) has its own key and label, instead of one for the whole connector. */
+     * `perSource`: each source (a calendar, a forge account) has its own key, label and optional icon, instead of one for the whole connector. */
     read(
       raw: string | null | undefined,
-    ): { key: string; name: string; datesLocked?: boolean; perSource?: boolean } | null;
-    /** The banner shown on such an entry (receives the origin's name). */
-    banner: Key;
+      /** `kindLabel` translates a kind of account (« GitHub »), for connectors whose accounts have kinds. */
+      ctx?: { kindLabel(kind: string): string },
+    ): { key: string; name: string; icon?: string; datesLocked?: boolean; perSource?: boolean } | null;
+    /** The banner shown on such an entry (receives the origin's name); none for a connector that shows none. */
+    banner?: Key;
   };
   /** What a tile's form adds under this connector's source button, besides the links its manifest describes. */
   sourcePanel?: Component<{ tile: Tile; onlinked?: () => void }, { finish(): Promise<boolean> }>;
