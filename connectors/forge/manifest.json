@@ -155,6 +155,11 @@
   "account_detail": "instance",
   "tile_button": true,
   "stats": "forge.stats",
+  "diagnostics": [
+    { "key": "left_out", "title": "forge.diag.leftOut", "tone": "warn" },
+    { "key": "repos", "title": "forge.diag.repos", "tone": "info" },
+    { "key": "history", "title": "forge.diag.history", "tone": "info" }
+  ],
   "settings": {
     "fields": [
       {

@@ -51,5 +51,8 @@
   "serr.forge.status": "The forge answered {status}",
   "serr.forge.token_no_access": "Token refused: it gives no access to the account",
   "serr.forge.unreadable": "The forge answer cannot be read",
-  "serr.forge.tile_follows": "This tile already follows commits: unlink its accounts first"
+  "serr.forge.tile_follows": "This tile already follows commits: unlink its accounts first",
+  "forge.diag.leftOut": "Authors seen but not counted (commits)",
+  "forge.diag.repos": "Repositories read (yours / seen)",
+  "forge.diag.history": "GitHub search history (read down to)"
 }

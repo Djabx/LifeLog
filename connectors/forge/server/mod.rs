@@ -461,17 +461,48 @@ async fn read_link(
     } else {
         (who.login.as_str(), name.as_str())
     };
+    // What the diagnostic panel lists: the repositories read (how many of the commits seen are the
+    // user's), and the authors whose commits were seen and left out: the way to find an identity
+    // whose name or address the rule does not know.
+    let mut per_repo: Vec<(String, u32, u32)> = Vec::new();
+    let mut left_out: HashMap<(String, String), u32> = HashMap::new();
     for repo in &repos {
         let commits = r.commits(repo, from).await?;
+        let (mut seen, mut own) = (0, 0);
         for c in commits {
             if floor.is_some_and(|f| c.at.to_utc() < f) {
                 continue;
             }
+            seen += 1;
             if counts(&c, &emails, who_login, who_name) {
+                own += 1;
                 mine.push(c);
+            } else {
+                *left_out.entry((c.author, c.email)).or_default() += 1;
             }
         }
+        per_repo.push((repo.name.clone(), own, seen));
     }
+    per_repo.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)).then(a.0.cmp(&b.0)));
+    crate::accounts::report(
+        "repos",
+        per_repo
+            .iter()
+            .map(|(name, own, seen)| json!({ "label": name, "sub": format!("{own} / {seen}") }))
+            .collect(),
+    );
+    let mut left_out: Vec<_> = left_out.into_iter().collect();
+    left_out.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    crate::accounts::report(
+        "left_out",
+        left_out
+            .iter()
+            .map(|((name, email), n)| {
+                let who = if name.is_empty() { email.clone() } else { format!("{name} <{email}>") };
+                json!({ "label": who, "sub": n.to_string() })
+            })
+            .collect(),
+    );
     // Commits to repositories the account is not a member of (GitHub's search sees public ones).
     // A search that fails never fails the reading: the repositories were read. The whole history
     // is read back in steps, a few minutes of calls per reading, newest first (`search_back`).
@@ -523,6 +554,14 @@ async fn read_link(
             tokio::time::sleep(r.search.pause).await;
         }
         back = oldest;
+        // Where GitHub's search stands, for the diagnostic panel.
+        crate::accounts::report(
+            "history",
+            vec![match back {
+                Back::To(t) => json!({ "label": t.format("%Y-%m-%d").to_string(), "sub": "←" }),
+                _ => json!({ "label": "✓" }),
+            }],
+        );
     }
     stats.mine = mine.len() as u32;
     // Only a reading of the whole history can tell how many commits are remembered as erased:
