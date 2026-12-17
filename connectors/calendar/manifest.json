@@ -199,5 +199,9 @@
   },
   "tile_button": true,
   "stats": "calendar.stats",
+  "diagnostics": [
+    { "key": "in_error", "title": "calendar.diag.inError", "tone": "error" },
+    { "key": "feeds", "title": "calendar.diag.feeds", "tone": "info" }
+  ],
   "discover": true
 }

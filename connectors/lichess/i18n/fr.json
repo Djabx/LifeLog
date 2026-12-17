@@ -60,5 +60,7 @@
   "lichess.checking": "Vérification du compte…",
   "lichess.what": "Ce qu'elle apporte",
   "lichess.what.games": "Parties",
-  "lichess.what.puzzles": "Problèmes (jeton requis)"
+  "lichess.what.puzzles": "Problèmes (jeton requis)",
+  "lichess.diag.inError": "Lectures en erreur",
+  "lichess.diag.feeds": "Lectures faites (vus · +ajoutés)"
 }
