@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.44.0](https://github.com/Djabx/LifeLog/compare/v0.43.3...v0.44.0) (2026-12-17)
+
+
+### Features
+
+* **forge:** count a commit that carries the account's name, whatever its address ([b25293e](https://github.com/Djabx/LifeLog/commit/b25293e1543c4e5f09065e539696ee1dc6f66f43))
+
+
+### Bug Fixes
+
+* **deps:** update dependency emoji-picker-element to v1.30.2 ([097c40b](https://github.com/Djabx/LifeLog/commit/097c40b1d4aec733519b882f29a71e1ac9836fc1))
+
 ## [0.43.3](https://github.com/Djabx/LifeLog/compare/v0.43.2...v0.43.3) (2026-12-16)
 
 
