@@ -85,6 +85,8 @@ impl Kind {
 #[derive(Debug, Clone, Serialize)]
 pub struct Me {
     pub login: String,
+    /// The profile's display name (lowercase), what commits made with another address often share.
+    pub name: String,
     /// Addresses the forge knows for the account (lowercase, without duplicates).
     pub emails: Vec<String>,
 }
@@ -107,6 +109,8 @@ pub struct Commit {
     /// First line of the message.
     pub title: String,
     pub email: String,
+    /// Name of the author as the commit says it (lowercase).
+    pub author: String,
     /// The account the forge says made it, when the list tells (GitHub, Forgejo): it matches
     /// whatever address the commit was made with.
     pub login: Option<String>,
@@ -363,6 +367,7 @@ impl Remote<'_> {
             emails.push(format!("{login}@users.noreply.github.com"));
         }
         Ok(Me {
+            name: text(&user["name"]).unwrap_or_default().trim().to_lowercase(),
             login,
             emails: clean_emails(emails),
         })
@@ -501,6 +506,10 @@ impl Remote<'_> {
                         repo: text(&c["repository"]["full_name"])?,
                         title: title(&text(&c["commit"]["message"])?),
                         email: text(&c["commit"]["author"]["email"])?.trim().to_lowercase(),
+                        author: text(&c["commit"]["author"]["name"])
+                            .unwrap_or_default()
+                            .trim()
+                            .to_lowercase(),
                         login: text(&c["author"]["login"]).map(|l| l.to_lowercase()),
                         at: date(&c["commit"]["author"]["date"])?,
                         url: text(&c["html_url"]),
@@ -566,6 +575,13 @@ impl Remote<'_> {
                     repo: repo.name.clone(),
                     title: title(&message),
                     email: email.trim().to_lowercase(),
+                    author: match self.kind {
+                        Kind::Gitlab => text(&c["author_name"]),
+                        _ => text(&c["commit"]["author"]["name"]),
+                    }
+                    .unwrap_or_default()
+                    .trim()
+                    .to_lowercase(),
                     login: match self.kind {
                         Kind::Gitlab => None,
                         _ => text(&c["author"]["login"]).map(|l| l.to_lowercase()),

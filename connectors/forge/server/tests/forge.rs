@@ -105,7 +105,7 @@ async fn gitlab(req: Request) -> Response {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     match req.uri().path() {
-        "/api/v4/user" => Json(json!({ "username": "alex", "email": "alex@example.org", "commit_email": "alex@example.org" })).into_response(),
+        "/api/v4/user" => Json(json!({ "username": "alex", "name": "Alex Dupont", "email": "alex@example.org", "commit_email": "alex@example.org" })).into_response(),
         "/api/v4/user/emails" => StatusCode::FORBIDDEN.into_response(),
         "/api/v4/projects" => page(
             &req,
@@ -119,11 +119,27 @@ async fn gitlab(req: Request) -> Response {
             assert_eq!(query(&req, "ref_name").as_deref(), Some("trunk"));
             page(
                 &req,
-                vec![json!({
-                    "id": "DDDD04", "title": "chore: lab", "message": "chore: lab\n",
-                    "author_email": "alex@example.org", "authored_date": "2026-11-28T12:00:00.000+02:00",
-                    "web_url": "https://lab.example.org/alex/lab/-/commit/dddd04",
-                })],
+                vec![
+                    json!({
+                        "id": "DDDD04", "title": "chore: lab", "message": "chore: lab\n",
+                        "author_name": "Alex Dupont", "author_email": "alex@example.org",
+                        "authored_date": "2026-11-28T12:00:00.000+02:00",
+                        "web_url": "https://lab.example.org/alex/lab/-/commit/dddd04",
+                    }),
+                    // Made with another address under the same name: not counted, but noticed.
+                    json!({
+                        "id": "EEEE0A", "title": "fix: lab", "message": "fix: lab\n",
+                        "author_name": "Alex Dupont", "author_email": "alex@laptop.lan",
+                        "authored_date": "2026-11-27T12:00:00.000+02:00",
+                        "web_url": "https://lab.example.org/alex/lab/-/commit/eeee0a",
+                    }),
+                    json!({
+                        "id": "FFFF0B", "title": "feat: other", "message": "feat: other\n",
+                        "author_name": "Someone Else", "author_email": "bob@example.org",
+                        "authored_date": "2026-11-27T13:00:00.000+02:00",
+                        "web_url": "https://lab.example.org/alex/lab/-/commit/ffff0b",
+                    }),
+                ],
                 |c| c["authored_date"].as_str().unwrap(),
             )
         }
@@ -415,7 +431,7 @@ async fn forgejo_account() {
     assert!(a["last_error"].is_null(), "{a}");
     assert_eq!(
         a["stats"],
-        json!({ "links": 1, "repos": 1, "mine": 2, "added": 2, "erased": 0 })
+        json!({ "links": 1, "repos": 1, "mine": 2, "added": 2, "erased": 0, "total": 2 })
     );
     assert_eq!(
         entries(&c, "t1").await,
@@ -549,7 +565,7 @@ async fn several_forges_count_a_commit_once() {
     .await;
     assert_eq!(
         a["stats"],
-        json!({ "links": 1, "repos": 1, "mine": 2, "added": 1, "erased": 0 }),
+        json!({ "links": 1, "repos": 1, "mine": 2, "added": 1, "erased": 0, "total": 3 }),
         "{a}"
     );
 
@@ -560,7 +576,10 @@ async fn several_forges_count_a_commit_once() {
     )
     .await;
     let a = link(&c, "t1", &gl, json!({})).await;
-    assert_eq!(a["stats"]["added"], 1, "{a}");
+    assert_eq!(a["stats"]["added"], 2, "{a}");
+    // A commit under the account's name with an address that is not known counts too (the name is
+    // the same whatever the identity); someone else's does not. Typed addresses: only them.
+    assert_eq!(a["stats"]["mine"], 2, "{a}");
 
     let notes: Vec<String> = entries(&c, "t1").await.into_iter().map(|e| e.0).collect();
     assert_eq!(
@@ -570,6 +589,7 @@ async fn several_forges_count_a_commit_once() {
             "alex/app : feat: one",
             "alex/app : fix: two",
             "alex/lab : chore: lab",
+            "alex/lab : fix: lab",
         ]
     );
     let lab = entries(&c, "t1")
@@ -581,6 +601,17 @@ async fn several_forges_count_a_commit_once() {
     // Another tile counts the same commits separately.
     link(&c, "t2", &fj, json!({})).await;
     assert_eq!(entries(&c, "t2").await.len(), 2);
+    // Addresses typed in a link: only them, not the name.
+    link(&c, "t2", &gl, json!({ "emails": "alex@example.org" })).await;
+    let notes: Vec<String> = entries(&c, "t2").await.into_iter().map(|e| e.0).collect();
+    assert!(
+        notes.contains(&"alex/lab : chore: lab".to_string()),
+        "{notes:?}"
+    );
+    assert!(
+        !notes.contains(&"alex/lab : fix: lab".to_string()),
+        "{notes:?}"
+    );
 }
 
 #[tokio::test]

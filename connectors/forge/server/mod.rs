@@ -68,6 +68,8 @@ struct Who {
     kind: Kind,
     base_url: String,
     login: String,
+    /// The profile's display name (lowercase); empty for an account added before it was kept.
+    name: String,
     /// Addresses the forge knows for the account: what a link counts when it names none.
     emails: Vec<String>,
     token: String,
@@ -85,6 +87,7 @@ impl Who {
                 .ok_or_else(|| coded("forge.unknown_kind", "unknown forge"))?,
             base_url: text(s, "instance").to_string(),
             login: text(s, "login").to_string(),
+            name: text(s, "name").to_string(),
             emails: s
                 .get("emails")
                 .and_then(Value::as_array)
@@ -202,6 +205,8 @@ impl Ask {
 
 #[derive(Debug, Default, Clone, Copy, Serialize)]
 pub struct Stats {
+    /// Commits of the tile, this reading included.
+    pub total: u32,
     /// Links read this time.
     pub links: u32,
     /// Repositories read this time.
@@ -390,10 +395,14 @@ fn reset_plan(
 
 /// Whether a commit is the account's: made with one of the addresses, or, when none was typed,
 /// attributed by the forge to the account's login (an address the forge does not list, such as the
-/// one of a local git config, still matches: GitHub links it to the account by itself).
-fn counts(c: &remote::Commit, emails: &HashSet<&str>, login: &str) -> bool {
+/// one of a local git config, still matches: GitHub links it to the account by itself) or signed
+/// with the profile's name (GitLab does not name the account of a commit: whatever the address of
+/// the identity, the name is the same). `login` and `name` are empty when addresses were typed:
+/// then only they count.
+fn counts(c: &remote::Commit, emails: &HashSet<&str>, login: &str, name: &str) -> bool {
     emails.contains(c.email.as_str())
         || (!login.is_empty() && c.login.as_deref().is_some_and(|l| l.eq_ignore_ascii_case(login)))
+        || (!name.is_empty() && c.author == name)
 }
 
 /// Reads the new commits of one link and adds them to its tile.
@@ -428,12 +437,28 @@ async fn read_link(
         ..Stats::default()
     };
     let mut mine = Vec::new();
+    // What a commit says about its author is all some forges give (GitLab): the account's name
+    // counts the commits whatever their address. With addresses typed, only they count.
+    let name = match who.name.as_str() {
+        "" => r.me().await.map(|m| m.name).unwrap_or_default(),
+        n => n.to_string(),
+    };
+    // With typed addresses, only they count.
+    let (who_login, who_name) = if ask.typed {
+        ("", "")
+    } else {
+        (who.login.as_str(), name.as_str())
+    };
     for repo in &repos {
         let commits = r.commits(repo, from).await?;
-        mine.extend(commits.into_iter().filter(|c| {
-            counts(c, &emails, if ask.typed { "" } else { &who.login })
-                && floor.is_none_or(|f| c.at.to_utc() >= f)
-        }));
+        for c in commits {
+            if floor.is_some_and(|f| c.at.to_utc() < f) {
+                continue;
+            }
+            if counts(&c, &emails, who_login, who_name) {
+                mine.push(c);
+            }
+        }
     }
     // Commits to repositories the account is not a member of (GitHub's search sees public ones).
     // A search that fails never fails the reading: the repositories were read. The whole history
@@ -472,7 +497,7 @@ async fn read_link(
                         oldest = found.back.map_or(Back::Done, Back::To);
                     }
                     for c in found.commits {
-                        if counts(&c, &emails, login)
+                        if counts(&c, &emails, login, who_name)
                             && floor.is_none_or(|f| c.at.to_utc() >= f)
                             && known.insert(c.sha.clone())
                         {
@@ -513,6 +538,12 @@ async fn read_link(
         stats.added = changes.event.len() as u32;
         stats.erased = if full { erased } else { ask.erased };
         changes
+    };
+    // A reimport read the whole history again: what it found is what the tile holds.
+    stats.total = if ask.reset {
+        stats.mine
+    } else {
+        existing.len() as u32 + stats.added
     };
     if !changes.is_empty() {
         // The first reading brings the past: it calls no webhook.
@@ -581,6 +612,7 @@ impl Reader for Forge {
             json!(base.as_str().trim_end_matches('/')),
         );
         settings.insert("login".into(), json!(me.login));
+        settings.insert("name".into(), json!(me.name));
         settings.insert("emails".into(), json!(me.emails));
         Ok(Checked {
             name: format!("{} · {}", kind.label(), me.login),
@@ -633,6 +665,7 @@ impl Reader for Forge {
                     total.links += 1;
                     total.repos += s.repos;
                     total.mine += s.mine;
+                    total.total += s.total;
                     total.added += s.added;
                     total.erased += s.erased;
                 }
@@ -659,6 +692,7 @@ mod tests {
             repo: "alex/app".into(),
             title: "t".into(),
             email: email.into(),
+            author: String::new(),
             login: login.map(String::from),
             at: DateTime::parse_from_rfc3339("2026-11-30T08:00:00Z").unwrap(),
             url: None,
@@ -668,14 +702,20 @@ mod tests {
     #[test]
     fn a_commit_counts_by_address_or_by_the_forges_login() {
         let mine: HashSet<&str> = ["alex@example.org"].into();
-        assert!(counts(&commit("alex@example.org", None), &mine, ""));
+        assert!(counts(&commit("alex@example.org", None), &mine, "", ""));
         // Another address of the account, which the token cannot list: the forge says it is theirs.
-        assert!(counts(&commit("local@laptop.lan", Some("Alex")), &mine, "alex"));
-        assert!(!counts(&commit("local@laptop.lan", Some("bob")), &mine, "alex"));
+        assert!(counts(&commit("local@laptop.lan", Some("Alex")), &mine, "alex", ""));
+        assert!(!counts(&commit("local@laptop.lan", Some("bob")), &mine, "alex", ""));
         // Addresses typed in the link: only them.
-        assert!(!counts(&commit("local@laptop.lan", Some("alex")), &mine, ""));
+        assert!(!counts(&commit("local@laptop.lan", Some("alex")), &mine, "", ""));
         // GitLab does not tell: only addresses.
-        assert!(!counts(&commit("local@laptop.lan", None), &mine, "alex"));
+        assert!(!counts(&commit("local@laptop.lan", None), &mine, "alex", ""));
+        // GitLab names no account: the author's name, which is the profile's whatever the address.
+        let mut named = commit("local@laptop.lan", None);
+        named.author = "alex dupont".into();
+        assert!(counts(&named, &mine, "", "alex dupont"));
+        assert!(!counts(&named, &mine, "", "bob"));
+        assert!(!counts(&named, &mine, "", ""), "no name known: nothing matches");
     }
 
     #[test]
