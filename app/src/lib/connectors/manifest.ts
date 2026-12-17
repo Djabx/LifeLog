@@ -178,6 +178,8 @@ export interface Manifest {
   source: { key: string; match: Match; per?: string[] };
   /** i18n key of the line saying how the last reading went, filled with the figures the reader returned. */
   stats?: string;
+  /** The lists the reader reports for the account's diagnostic panel (games in error…). */
+  diagnostics?: { key: string; title: string; tone?: 'error' | 'warn' | 'info' }[];
   /** Key of an account setting that tells accounts apart (a forge's `instance`): shown on the row and in the name of the tiles made. */
   account_detail?: string;
   /** Shown as a source button in a tile's form when the tile holds entries from it. */
