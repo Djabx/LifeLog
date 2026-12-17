@@ -22,6 +22,7 @@
   import StreamTicks from './StreamTicks.svelte';
   import ReadEvery from './ReadEvery.svelte';
   import DiscoveredTicks from './DiscoveredTicks.svelte';
+  import ConnectorDiagnostics from './ConnectorDiagnostics.svelte';
 
   /**
    * The accounts of the connectors that are described by their manifest alone (Steam…), as rows of
@@ -216,6 +217,14 @@
       defaultName={defaultName(m, a)}
       defaultIcon={m.icon}
     >
+      {#snippet diagnostics()}
+        <ConnectorDiagnostics
+          {m}
+          account={a}
+          tiles={[...new Set(a.links.map((l) => tileName(l.tile_id)))]}
+          onreread={() => syncNow(m, a)}
+        />
+      {/snippet}
       {#snippet settings()}
         <ReadEvery kind={m.id} />
         {#if m.discover}

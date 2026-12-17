@@ -22,6 +22,7 @@
     defaultName,
     defaultIcon,
     settings,
+    diagnostics,
   }: {
     /** Key of the source in the app's look table (a connector's id, `forge:<id>`…). */
     lookKey: string;
@@ -37,10 +38,12 @@
     defaultIcon: string;
     /** What the ⚙️ opens; no button when there is none. */
     settings?: Snippet;
+    /** What the 🩺 opens (the diagnostic panel); no button when there is none. */
+    diagnostics?: Snippet;
   } = $props();
 
-  let panel = $state<'look' | 'settings' | null>(null);
-  const toggle = (p: 'look' | 'settings') => (panel = panel === p ? null : p);
+  let panel = $state<'look' | 'settings' | 'diag' | null>(null);
+  const toggle = (p: 'look' | 'settings' | 'diag') => (panel = panel === p ? null : p);
 </script>
 
 <li class="source">
@@ -55,6 +58,14 @@
         </span>{/if}
       {#if sub}<br /><span class="small muted">{sub}</span>{/if}
     </span>
+    {#if diagnostics}<button
+        class="btn small"
+        aria-expanded={panel === 'diag'}
+        aria-label={t('diag.open')}
+        onclick={() => toggle('diag')}
+      >
+        🩺
+      </button>{/if}
     <button
       class="btn small"
       aria-expanded={panel === 'look'}
@@ -103,6 +114,8 @@
       }}
       oncancel={() => (panel = null)}
     />
+  {:else if panel === 'diag' && diagnostics}
+    <div class="settings">{@render diagnostics()}</div>
   {:else if panel === 'settings' && settings}
     <div class="settings">{@render settings()}</div>
   {/if}

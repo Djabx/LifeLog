@@ -1,6 +1,6 @@
 # 0037. A diagnostic panel for connector accounts
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-17
 - Related: Alex's request (Steam bug threads), ADR 0011, 0026, 0032, 0033; PR #346
 
@@ -42,4 +42,4 @@ reading does not know how many entries it added (0).
 ## Progress
 
 - [x] Server (this PR)
-- [ ] App panel
+- [x] App panel (stacked PR)
