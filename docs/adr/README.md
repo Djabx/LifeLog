@@ -53,3 +53,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0036](0036-last-connector-names-leave-the-app-core.md) | The last connector names leave the app core | implemented |
 | [0033](0033-steam-lone-broken-game-is-not-an-outage.md) | A lone broken Steam game is not an outage, and steam.http names its status | implemented |
 | [0037](0037-connector-diagnostics-panel.md) | A diagnostic panel for connector accounts | implemented |
+| [0038](0038-reread-the-history-when-the-counting-rule-changes.md) | A link reads its whole history again when the counting rule changes | implemented |

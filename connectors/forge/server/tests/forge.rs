@@ -101,8 +101,15 @@ async fn forgejo_api(req: Request) -> Response {
 }
 
 async fn gitlab(req: Request) -> Response {
-    if header(&req, "private-token") != "gl-token" {
+    let token = header(&req, "private-token");
+    if token != "gl-token" && token != "gl-rule" {
         return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if token == "gl-rule" && req.uri().path().ends_with("/commits") {
+        GL_SINCE
+            .lock()
+            .unwrap()
+            .push(query(&req, "since").unwrap_or_default());
     }
     match req.uri().path() {
         "/api/v4/user" => Json(json!({ "username": "alex", "name": "Alex Dupont", "email": "alex@example.org", "commit_email": "alex@example.org" })).into_response(),
@@ -146,6 +153,9 @@ async fn gitlab(req: Request) -> Response {
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
+
+/// The `since` of every GitLab commit list asked with the token `gl-rule` (empty: none).
+static GL_SINCE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 /// The searches GitHub received: (authorization, query).
 static SEARCHES: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
@@ -1189,4 +1199,54 @@ async fn a_failed_search_leaves_the_history_to_read_next_time() {
     assert!(st["resume_at"].is_string());
     // Not `null` (done): the next reading tries again from the start.
     assert!(st.get("search_back").is_none(), "{st}");
+}
+
+#[tokio::test]
+async fn a_link_read_under_an_older_rule_reads_its_whole_history_again() {
+    let server = forges().await;
+    let (state, c) = signed_in(&server).await;
+    let gl = account(
+        &c,
+        json!({ "kind": "gitlab", "instance": server.url("lab.example.org", ""), "token": "gl-rule" }),
+    )
+    .await;
+    let l = link(&c, "t1", &gl, json!({})).await;
+    let id = lid(&l);
+    let account_id = gl["id"].as_str().unwrap();
+    let link_state = || async {
+        state
+            .db
+            .connector_links_of(account_id)
+            .await
+            .unwrap()
+            .remove(0)
+            .state
+    };
+    // The first reading brings everything and notes the rule.
+    assert_eq!(GL_SINCE.lock().unwrap()[0], "");
+    assert_eq!(link_state().await["rule"], 2);
+
+    // A link read under the rule before this one (no `rule` kept): the next reading starts over,
+    // the two days of overlap would never bring what the new rule adds.
+    let old = json!({ "epoch": 0, "resume_at": "2026-12-16T00:00:00Z", "erased": 0 });
+    state.db.set_connector_link_state(&id, &old).await.unwrap();
+    let n = GL_SINCE.lock().unwrap().len();
+    let (s, _) = post(&c, &format!("{ACCOUNTS}/{account_id}/sync"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    for _ in 0..300 {
+        if GL_SINCE.lock().unwrap().len() > n && link_state().await["rule"] == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(GL_SINCE.lock().unwrap()[n], "", "the whole history");
+
+    // Under the current rule, only what is new: the repository untouched since is not even read.
+    let (_, list, _) = c.req("GET", ACCOUNTS, None, None).await;
+    let before = list["accounts"][0]["last_sync_at"].clone();
+    let n = GL_SINCE.lock().unwrap().len();
+    let (s, _) = post(&c, &format!("{ACCOUNTS}/{account_id}/sync"), json!({})).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    read_after(&c, account_id, 1, &before).await;
+    assert_eq!(GL_SINCE.lock().unwrap().len(), n);
 }

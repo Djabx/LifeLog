@@ -13,7 +13,7 @@
 //! the trash, or deleted for good, is not brought back.
 //!
 //! What a link keeps between two readings (`state`): `resume_at` (when the last reading started),
-//! `epoch` (a reimport moves to the next one, so what was erased for good can come back), `reset`
+//! `rule` (which commits count: another number reads the history again), `epoch` (a reimport moves to the next one, so what was erased for good can come back), `reset`
 //! (a reimport is asked), `erased` (how many commits are remembered as erased), `search_back`
 //! (GitHub's commit search reads the history newest first, a few minutes of calls per reading:
 //! the date down to which it has read, `null` when it is done; absent for a link read before it existed).
@@ -43,6 +43,11 @@ pub const INTERVAL: Duration = Duration::from_secs(30 * 60);
 /// How far back a reading looks before the previous one: commits pushed late (a branch
 /// merged today with yesterday's dates) are still found. Duplicates are skipped by id.
 pub const OVERLAP: chrono::TimeDelta = chrono::TimeDelta::days(2);
+
+/// Which commits count, as a number: a link read under an older rule reads its whole history again
+/// (the two days of overlap would never bring the commits the new rule adds). 1: addresses and the
+/// forge's login; 2: and the author's name.
+const RULE: u32 = 2;
 
 /// Id of the entry made from a commit.
 pub fn event_id(tile_id: &str, sha: &str) -> String {
@@ -143,6 +148,8 @@ struct Ask {
     since: Option<DateTime<Utc>>,
     epoch: i64,
     resume_at: Option<DateTime<Utc>>,
+    /// The counting rule of the last reading (0: before it was kept).
+    rule: u32,
     /// How far back GitHub's search has read.
     search_back: Back,
     reset: bool,
@@ -192,6 +199,7 @@ impl Ask {
             since,
             epoch: st.get("epoch").and_then(Value::as_i64).unwrap_or(0),
             resume_at: parse_utc(st.get("resume_at").and_then(Value::as_str)),
+            rule: st.get("rule").and_then(Value::as_u64).unwrap_or(0) as u32,
             search_back: match st.get("search_back") {
                 Some(Value::Null) => Back::Done,
                 Some(v) => parse_utc(v.as_str()).map_or(Back::Unknown, Back::To),
@@ -425,11 +433,15 @@ async fn read_link(
         search: remote::SearchBudget::default(),
     };
     let floor = ask.since;
-    let resume = ask.resume_at.filter(|_| !ask.reset);
-    let from = match resume {
+    // Read under another rule: the whole history, quietly (these are not new commits).
+    let resume = ask.resume_at.filter(|_| !ask.reset && ask.rule == RULE);
+    let since = |resume: Option<DateTime<Utc>>| match resume {
         Some(t) => Some(floor.map_or(t - OVERLAP, |f| f.max(t - OVERLAP))),
         None => floor,
     };
+    let from = since(resume);
+    // GitHub's search goes by login, which the rule does not change: it keeps its own window.
+    let search_from = since(ask.resume_at.filter(|_| !ask.reset));
     let emails: HashSet<&str> = ask.emails.iter().map(String::as_str).collect();
     let repos = r.repos(from).await?;
     let mut stats = Stats {
@@ -476,7 +488,7 @@ async fn read_link(
         });
         // What is new since the last reading comes first (it is small); the history still to read,
         // newest first, gets the calls that remain.
-        let (recent, past) = search_plan(start, from, origin, now);
+        let (recent, past) = search_plan(start, search_from, origin, now);
         let mut known: HashSet<String> = mine.iter().map(|c| c.sha.clone()).collect();
         let login = if ask.typed { "" } else { who.login.as_str() };
         let mut left = r.search.calls;
@@ -515,7 +527,7 @@ async fn read_link(
     stats.mine = mine.len() as u32;
     // Only a reading of the whole history can tell how many commits are remembered as erased:
     // a short one keeps the last figure.
-    let full = ask.reset || ask.resume_at.is_none();
+    let full = ask.reset || resume.is_none();
     let existing = by_sha(
         state
             .db
@@ -549,11 +561,11 @@ async fn read_link(
         // The first reading brings the past: it calls no webhook.
         state
             .db
-            .apply_with(&account.user_id, &changes, ask.resume_at.is_some())
+            .apply_with(&account.user_id, &changes, resume.is_some())
             .await?;
     }
     let mut state_after =
-        json!({ "epoch": ask.epoch, "resume_at": iso(started), "erased": stats.erased });
+        json!({ "epoch": ask.epoch, "resume_at": iso(started), "erased": stats.erased, "rule": RULE });
     // `null`: nothing left for the search to read (all of it, or a forge without search); left out
     // while it has not started (the search failed, or had no call left).
     match back {
