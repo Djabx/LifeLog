@@ -169,19 +169,8 @@ describe('connector manifests', () => {
       query: '?raw',
       import: 'default',
     });
-    // Known exceptions, to be removed one by one (audit finding ARCH-11): the list may only shrink.
-    const allowed = new Set([
-      '../origin.ts:forge',
-      '../db/attachments.ts:trace',
-      '../db/store.ts:health',
-      '../sources.svelte.ts:health',
-      '../sources.svelte.ts:lichess',
-      '../sources.svelte.ts:strava',
-      '../ui/components/Attachments.svelte:trace',
-      '../ui/components/ReadEvery.svelte:forge',
-      '../ui/components/ReadEvery.svelte:steam',
-      '../ui/components/SourceRow.svelte:strava',
-    ]);
+    // Not the connector: `trace` is also the kind of an attached file (stored with the attachment).
+    const allowed = new Set(['../db/attachments.ts:trace', '../ui/components/Attachments.svelte:trace']);
     const found: string[] = [];
     for (const [path, src] of Object.entries(files)) {
       if (path.includes('/connectors/manifests/')) continue;

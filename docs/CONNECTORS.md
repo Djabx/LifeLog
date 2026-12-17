@@ -38,7 +38,7 @@ with its own screens, a `connectors/<id>/app/index.ts` that default-exports a `C
 
 - `fileImport`: which files picked in Settings are its own (`claims`), the screen that imports them, the message when
   there is no server;
-- `eventSource`: how it reads `event.source` (origin key and name, banner, whether it owns the dates);
+- `eventSource`: how it reads `event.source` (origin key, name and icon, optional banner, whether it owns the dates; the forge reads its accounts' labels this way);
 - `sourcePanel`: a panel under its source button in the tile form (a calendar file);
 - `soloAccount`: an account read by the device itself, without a server (Lichess);
 - `eventId`: how it names an event, as the manifest and the server do.

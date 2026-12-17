@@ -229,7 +229,7 @@
         })}{#if commit.url}{' '}<a href={commit.url} target="_blank" rel="noreferrer">{t('forge.open')}</a>{/if}
       </p>
     {/if}
-    {#if source && event}
+    {#if source?.banner && event}
       <p class="banner small from">{origin.icon} {t(source.banner, { name: origin.label || source.name })}</p>
     {/if}
     {#if source?.datesLocked && event}

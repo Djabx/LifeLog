@@ -32,7 +32,7 @@ export async function loadLooks(): Promise<void> {
   chosen.looks = Object.fromEntries(rows.map((r) => [r.id, { name: r.name, icon: r.icon }]));
 }
 
-/** Sets the name and icon of any source (`hand`, `health`, `strava`, `lichess`, `forge:<id>`, `cal:<id>`…); empty means the default. */
+/** Sets the name and icon of any source (`hand`, a connector's id, `forge:<id>`, `cal:<id>`…); empty means the default. */
 export async function setLook(key: string, name: string, icon: string): Promise<void> {
   await db.write('setSourceLook', key, name || null, icon || null);
   await loadLooks();

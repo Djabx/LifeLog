@@ -4,7 +4,7 @@
   import { toast } from '../../lib/state.svelte';
 
   /**
-   * How often the server reads the accounts of one kind of source (`forge`, `steam`…): the
+   * How often the server reads the accounts of one kind of source (a forge, Steam…: the connector's id): the
    * connector's own rhythm, or a longer wait chosen here. It applies to every account of the kind.
    */
   let { kind }: { kind: string } = $props();
