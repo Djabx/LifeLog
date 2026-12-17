@@ -519,6 +519,27 @@ async fn a_game_steam_keeps_failing_on_does_not_flag_the_account() {
 async fn steam_answering_5xx_for_every_game_is_said() {
     let (steam, _state, c) = setup().await;
     steam.games.lock().unwrap().clear();
+    for _ in 0..3 {
+        steam
+            .games
+            .lock()
+            .unwrap()
+            .push((777, "Broken", 10, 1_795_000_000));
+    }
+    let a = account(&c).await;
+    let first = settled(&c, None).await;
+    link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
+    let acc = settled(&c, first["last_sync_at"].as_str()).await;
+    let err: Value = serde_json::from_str(acc["last_error"].as_str().unwrap()).unwrap();
+    assert_eq!(err["code"], "steam.http");
+    // The message can name the status: nothing is left as a bare placeholder.
+    assert_eq!(err["args"]["status"], 500, "{err}");
+}
+
+#[tokio::test]
+async fn a_lone_broken_game_left_in_a_pass_is_not_an_outage() {
+    let (steam, _state, c) = setup().await;
+    steam.games.lock().unwrap().clear();
     steam
         .games
         .lock()
@@ -528,8 +549,7 @@ async fn steam_answering_5xx_for_every_game_is_said() {
     let first = settled(&c, None).await;
     link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
     let acc = settled(&c, first["last_sync_at"].as_str()).await;
-    let err: Value = serde_json::from_str(acc["last_error"].as_str().unwrap()).unwrap();
-    assert_eq!(err["code"], "steam.http");
+    assert!(acc["last_error"].is_null(), "{acc}");
 }
 
 #[tokio::test]

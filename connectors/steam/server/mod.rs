@@ -47,6 +47,9 @@ struct Game {
     last_played: i64,
 }
 
+/// Fewer games than this answering 5xx in a pass are broken games, not a Steam outage.
+const MIN_GAMES_FOR_OUTAGE: usize = 3;
+
 /// A pause before the second try of a refused or failed call (Steam answers 403 and 5xx under load).
 const RETRY_AFTER: Duration = Duration::from_secs(2);
 
@@ -435,6 +438,7 @@ async fn read_achievements(
     let mut denied = 0;
     let mut skipped = 0;
     let mut private_games = 0;
+    let mut last_5xx = 0;
     let tried = batch.len();
     for g in batch {
         let appid = g.appid.to_string();
@@ -519,6 +523,7 @@ async fn read_achievements(
             s if s.is_server_error() => {
                 tracing::warn!("steam: {s} for game {appid}, left for the next round");
                 skipped += 1;
+                last_5xx = s.as_u16();
                 continue;
             }
             s => {
@@ -537,9 +542,15 @@ async fn read_achievements(
         denied = 0;
         seen.insert(appid, json!(g.last_played));
     }
-    // Every game of the pass answering 5xx is Steam being down, not a few broken games.
-    if tried > 0 && skipped == tried {
-        failed.get_or_insert(coded("steam.http", "Steam answered with a server error"));
+    // Every game of a pass answering 5xx is Steam being down, not a few broken games. One or two
+    // games left in a pass (the others being read or set aside) prove nothing: a game that always
+    // answers 500 would flag the account for good.
+    if tried >= MIN_GAMES_FOR_OUTAGE && skipped == tried {
+        failed.get_or_insert(
+            Coded::new("steam.http", format!("Steam answered {last_5xx}"))
+                .with("status", last_5xx)
+                .into(),
+        );
     }
     // Every game of the pass being private is the profile (or its game details) being private.
     if tried > 0 && private_games == tried {
