@@ -153,7 +153,15 @@
 <style>
   .diag {
     display: grid;
+    /* One column that may be narrower than its longest word (an address): without minmax the
+       column grows to it and the panel overflows the screen. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
+    min-width: 0;
+    /* A page wider than the screen makes iOS Safari inflate the text. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow-wrap: anywhere;
   }
   .row {
     display: flex;
