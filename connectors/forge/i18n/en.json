@@ -26,7 +26,7 @@
   "forge.reading": "⏳ Reading…",
   "forge.neverSynced": "Not read yet",
   "forge.lastSync": "Read {when}",
-  "forge.stats": "{repos} repositories read, {mine} commits of yours, {added} added",
+  "forge.stats": "{repos} repositories read · {mine} commits of yours this time ({added} new) · {total} on the tile",
   "forge.sinceDate": "Commits since {date}",
   "forge.allHistory": "All the history",
   "forge.syncNow": "🔄 Read now",

@@ -26,7 +26,7 @@
   "forge.reading": "⏳ Lecture en cours…",
   "forge.neverSynced": "Pas encore lu",
   "forge.lastSync": "Lu {when}",
-  "forge.stats": "{repos} dépôts relus, {mine} commits à toi, {added} ajoutés",
+  "forge.stats": "{repos} dépôts relus · {mine} commits à toi cette fois ({added} nouveaux) · {total} sur la tuile",
   "forge.sinceDate": "Commits depuis le {date}",
   "forge.allHistory": "Tout l'historique",
   "forge.syncNow": "🔄 Relire maintenant",
