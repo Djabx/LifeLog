@@ -175,3 +175,21 @@ async fn both_dialects_make_the_same_schema() {
     assert!(sqlite.contains_key("event"), "{sqlite:?}");
     assert_eq!(sqlite, pg);
 }
+
+/// ADR 0044: the synced tables are listed once. The server's list (plus the erasures), the shared
+/// file and the fields of `ChangeSet` name the same tables, so adding one in a single place fails here.
+#[test]
+fn the_synced_tables_are_the_keys_of_the_shared_file() {
+    use lifelog_server::db::{ChangeSet, SYNC_TABLES};
+    let mut ours: Vec<String> = SYNC_TABLES.iter().map(|t| t.to_string()).collect();
+    ours.push("purge".into());
+    let keys: Vec<String> = expected().into_keys().collect();
+    assert_eq!(sorted(ours.clone()), sorted(keys));
+    for t in &ours {
+        // Each table is a field of the change set that counts, reads and writes its rows.
+        let c: ChangeSet =
+            serde_json::from_value(serde_json::json!({ t: [{ "id": "x" }] })).unwrap();
+        assert_eq!(c.len(), 1, "{t}: a field of ChangeSet counted in len()");
+        assert_eq!(c.table(t).len(), 1, "{t}: table()");
+    }
+}

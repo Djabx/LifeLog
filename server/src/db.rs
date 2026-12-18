@@ -26,8 +26,9 @@ enum Ty {
 
 pub const TABLES: [&str; 3] = ["tile", "tile_field", "event"];
 
-/// Tables that travel through the sync: the ones of the export, and the attachments (which the
-/// export files do not carry).
+/// Tables that travel through the sync, in the order a client applies them (erasures, which come
+/// first, are the seventh synced table: see `SYNCED_TABLES`, checked by `tests/schema.rs`): the
+/// ones of the export, the attachments (which the export files do not carry) and the settings.
 pub const SYNC_TABLES: [&str; 6] = [
     "tile",
     "tile_field",
@@ -760,15 +761,8 @@ impl Db {
     ) -> Result<(ChangeSet, i64, bool)> {
         let mut all: Vec<(i64, &str, Row)> = Vec::new();
         let mut truncated = false;
-        for table in [
-            "purge",
-            "tile",
-            "tile_field",
-            "event",
-            "attachment",
-            "source_look",
-            "tag_order",
-        ] {
+        // Erasures first, then the tables in the order a client applies them.
+        for table in std::iter::once("purge").chain(SYNC_TABLES) {
             let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "SELECT * FROM {table} WHERE user_id = $1 AND server_seq > $2 ORDER BY server_seq LIMIT $3"
             )))

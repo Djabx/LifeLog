@@ -12,8 +12,8 @@ import {
   SOURCE_LOOK_COLUMNS,
   TAG_ORDER_COLUMNS,
   TAG_ORDER_ADDED,
-  SYNC_TABLES,
-  type SyncTable,
+  SYNCED_TABLES,
+  type DataTable,
 } from './schema';
 import { buildView, summaryOf, type TileView } from '../domain/view';
 import { dayTotals } from '../domain/days';
@@ -114,7 +114,7 @@ export class Store {
     this.setMeta('app_version', APP_VERSION);
     this.deviceId = deviceId;
     this.hlc = new Hlc(deviceId);
-    for (const t of [...SYNC_TABLES, 'purge', 'attachment', 'source_look', 'tag_order']) {
+    for (const t of SYNCED_TABLES) {
       const [row] = sql.all<{ m: string | null }>(`SELECT max(updated_at) AS m FROM ${t}`);
       if (row?.m) this.hlc.receive(row.m);
     }
@@ -1077,7 +1077,7 @@ export class Store {
    * Also used by the connectors' importers. `update` lists the columns an existing row takes
    * (all by default); a new row always gets every column, empty where `row` has none.
    */
-  upsert(table: SyncTable, row: Row, update: readonly string[] = COLUMNS[table]): void {
+  upsert(table: DataTable, row: Row, update: readonly string[] = COLUMNS[table]): void {
     const cols = COLUMNS[table];
     const set = update
       .filter((c) => c !== 'id')

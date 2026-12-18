@@ -5,7 +5,7 @@ import {
   SCHEMA_VERSION,
   SETTINGS_SCHEMA,
   SOURCE_LOOK_COLUMNS,
-  SYNC_TABLES,
+  DATA_TABLES,
   TAG_ORDER_COLUMNS,
 } from './schema';
 import type { Sql } from './sql';
@@ -61,7 +61,7 @@ export function writeExport(store: Store, target: Sql, only?: string[]): void {
   meta.set('created_at', store.getMeta('created_at') ?? nowIso());
   const s = store.snapshot(only);
   target.exec('BEGIN');
-  for (const t of SYNC_TABLES) {
+  for (const t of DATA_TABLES) {
     const cols = COLUMNS[t];
     for (const row of s[t]) {
       target.run(

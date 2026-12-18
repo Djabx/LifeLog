@@ -59,3 +59,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0041](0041-settings-travel-in-exports.md) | User settings travel in exports | implemented |
 | [0042](0042-link-state-keeps-the-epoch.md) | A reader cannot lose the epoch of a reimport | implemented |
 | [0043](0043-reported-lists-match-the-manifests.md) | Reported diagnostic lists are checked against the manifests | implemented |
+| [0044](0044-one-list-of-synced-tables.md) | One list of synced tables | implemented |
