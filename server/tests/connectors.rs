@@ -255,6 +255,8 @@ fn the_core_does_not_name_a_connector() {
     );
     // Known exceptions, to be removed (audit finding ARCH-11): the list may only shrink.
     let allowed: &[&str] = &[];
+    // Same: what the scan below finds and has not been moved yet.
+    let allowed_shapes: &[&str] = &[];
     let mut found = Vec::new();
     for f in files {
         let text = std::fs::read_to_string(&f).unwrap();
@@ -263,7 +265,14 @@ fn the_core_does_not_name_a_connector() {
             let quoted = format!("\"{id}\"");
             let key = format!("{}:{id}", f.file_name().unwrap().to_string_lossy());
             if code.contains(&quoted) && !allowed.contains(&key.as_str()) {
-                found.push(key);
+                found.push(key.clone());
+            }
+            // Also a coded string (`"steam.private"`) or a name (`steam_api`) that belongs to a connector (ADR 0045).
+            for (shape, what) in [(format!("\"{id}."), "code"), (format!("{id}_"), "name")] {
+                let key = format!("{key} {what}");
+                if code.contains(&shape) && !allowed_shapes.contains(&key.as_str()) {
+                    found.push(key);
+                }
             }
         }
     }
@@ -329,4 +338,18 @@ fn every_reported_list_is_in_the_manifest() {
         reported("crate::accounts::report(\n    \"a\",\n  x); accounts::report(\"b\", y)"),
         ["a".to_string(), "b".to_string()].into()
     );
+}
+
+/// ADR 0045: a connector's own settings sit under `[connectors.<id>]`, not among the core's keys.
+#[test]
+fn a_connector_reads_its_settings_from_its_own_table() {
+    let file: lifelog_server::config::FileConfig =
+        toml::from_str("[connectors.steam]\napi = \"https://mirror.example\"\n").unwrap();
+    let config = lifelog_server::config::Config::from_parts(file).unwrap();
+    assert_eq!(
+        config.connector_setting("steam", "api"),
+        Some("https://mirror.example")
+    );
+    assert_eq!(config.connector_setting("steam", "other"), None);
+    assert_eq!(config.connector_setting("forge", "api"), None);
 }

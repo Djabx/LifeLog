@@ -16,8 +16,9 @@ pub struct FileConfig {
     pub timezone: Option<String>,
     /// Key that encrypts calendar links and passwords (created if missing).
     pub secret_key_file: Option<PathBuf>,
-    /// Where the Steam Web API is (default `https://api.steampowered.com`), for tests and mirrors.
-    pub steam_api: Option<String>,
+    /// Settings of connectors that have some, by connector id (`[connectors.steam] api = "…"`): the
+    /// core keeps them as text and a connector reads its own with `Config::connector_setting`.
+    pub connectors: BTreeMap<String, BTreeMap<String, String>>,
     /// Addresses of the reverse proxies whose `X-Forwarded-For` is believed (default: this
     /// machine, `127.0.0.1` and `::1`). Anyone else's header is ignored.
     pub trusted_proxies: Option<Vec<String>>,
@@ -155,7 +156,7 @@ pub struct Config {
     pub static_dir: Option<PathBuf>,
     pub timezone: chrono_tz::Tz,
     pub secret_key_file: PathBuf,
-    pub steam_api: String,
+    pub connectors: BTreeMap<String, BTreeMap<String, String>>,
     pub trusted_proxies: Vec<std::net::IpAddr>,
     pub allow_private: crate::net::Policy,
     pub registration_enabled: bool,
@@ -182,6 +183,14 @@ fn env(key: &str) -> Option<String> {
 }
 
 impl Config {
+    /// A setting of a connector (`[connectors.<id>] <key> = "…"`), if the file gives one.
+    pub fn connector_setting(&self, connector: &str, key: &str) -> Option<&str> {
+        self.connectors
+            .get(connector)
+            .and_then(|m| m.get(key))
+            .map(String::as_str)
+    }
+
     pub fn load() -> Result<Self> {
         let file: FileConfig = match env("LIFELOG_CONFIG") {
             Some(path) => {
@@ -218,9 +227,6 @@ impl Config {
         let timezone: chrono_tz::Tz = tz_name
             .parse()
             .map_err(|_| anyhow::anyhow!("unknown time zone: {tz_name}"))?;
-        let steam_api = file
-            .steam_api
-            .unwrap_or_else(|| "https://api.steampowered.com".into());
         let trusted_proxies = match env("LIFELOG_TRUSTED_PROXIES")
             .map(|v| v.split(',').map(|a| a.trim().to_string()).collect())
             .or(file.trusted_proxies)
@@ -317,7 +323,7 @@ impl Config {
             static_dir,
             timezone,
             secret_key_file,
-            steam_api,
+            connectors: file.connectors,
             trusted_proxies,
             allow_private,
             registration_enabled,

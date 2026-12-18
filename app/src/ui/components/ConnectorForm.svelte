@@ -2,7 +2,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import type { Key } from '../../lib/i18n/fr';
   import type { FieldVariant, Form, FormField, FormLink, When } from '../../lib/connectors/manifest';
-  import { LINK_HOOKS } from '../../lib/connectors/form-hooks';
+  import { linkHooks } from '../../lib/connectors/form-hooks';
 
   /**
    * The account form of a connector, built from its manifest: text and secret fields, checkboxes,
@@ -53,7 +53,7 @@
   /** A link's address and label values: fixed, or worked out by its hook from what is typed. */
   function linkOf(l: FormLink) {
     if (l.hook) {
-      const r = LINK_HOOKS[l.hook]?.(values);
+      const r = linkHooks()[l.hook]?.(values);
       return r?.url ? { url: r.url, args: r.args } : null;
     }
     return l.url ? { url: l.url, args: undefined } : null;

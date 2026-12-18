@@ -35,7 +35,7 @@
     <ConnectorAccounts reload={connectorsStamp} bind:count={connectorCount} />
   </ul>
   {#if !connectorCount && !adding}
-    <p class="small muted">{t('forge.overview.none')}</p>
+    <p class="small muted">{t('accounts.none')}</p>
   {/if}
 {:else}
   {#each soloShown as s (s.id)}

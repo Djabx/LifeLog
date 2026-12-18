@@ -38,7 +38,6 @@
   "forge.from": "Commit {sha} dans {repo}.",
   "forge.open": "Voir le commit",
   "forge.badgeTitle": "Commit dans {repo}",
-  "forge.overview.none": "Aucun compte pour l'instant.",
   "serr.forge.unknown_kind": "Forge inconnue",
   "serr.forge.token_missing": "Jeton manquant",
   "serr.forge.since_invalid": "Date de début invalide",

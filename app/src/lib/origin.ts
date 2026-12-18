@@ -1,17 +1,20 @@
 /**
  * Where an entry comes from: typed by hand, read from an account or a file by a connector. Each origin has a stable key, so the calendar view can filter on it.
  */
-import type { ForgeKind } from './forges';
 import { connectorsOf, MANIFESTS, type Manifest } from './connectors/manifest';
 import { t } from './i18n/index.svelte';
-import { APPS } from './connectors/registry';
+import type { Key } from './i18n/fr';
+import { APPS, type OriginText } from './connectors/registry';
 import type { LifeEvent } from './types';
+
+/** The strings of the connectors (a kind of account, a commit's line), translated for the current language. */
+export const connectorText: OriginText = (key, args) => t(key as Key, args);
 
 export interface Origin {
   /** Same key for every entry of the same origin. */
   key: string;
   icon: string;
-  /** « GitHub · alex », « Perso » or « Saisie à la main »: kind is translated by the caller. */
+  /** « GitHub · alex », « Perso » or « Saisie à la main ». */
   label: string;
 }
 
@@ -24,15 +27,15 @@ const fixed = (m: Manifest): Origin => ({
 });
 
 /**
- * `kindLabel` turns `github` into « GitHub ». `look` gives the name and icon the user chose
+ * `text` translates a connector's own strings (a kind of account: « GitHub »). `look` gives the name and icon the user chose
  * for a source (by its key), which win over the ones read from the entry.
  */
 export function originsOf(
   e: Pick<LifeEvent, 'source'>,
-  kindLabel: (k: ForgeKind) => string,
+  text: OriginText,
   look?: (key: string) => { icon: string; label: string } | undefined,
 ): Origin[] {
-  const o = read(e, kindLabel);
+  const o = read(e, text);
   const style = (x: Origin): Origin => {
     const chosen = look?.(x.key);
     return chosen ? { key: x.key, icon: chosen.icon || x.icon, label: chosen.label || x.label } : x;
@@ -43,10 +46,10 @@ export function originsOf(
 /** The origins of an entry as one: the first one's key, the names joined when a second source saw it too. */
 export function originOf(
   e: Pick<LifeEvent, 'source'>,
-  kindLabel: (k: ForgeKind) => string,
+  text: OriginText,
   look?: (key: string) => { icon: string; label: string } | undefined,
 ): Origin {
-  const all = originsOf(e, kindLabel, look);
+  const all = originsOf(e, text, look);
   if (all.length === 1) return all[0];
   return { key: all[0].key, icon: all.map((x) => x.icon).join(''), label: all.map((x) => x.label).join(' + ') };
 }
@@ -74,7 +77,7 @@ function alsoOf(e: Pick<LifeEvent, 'source'>, primary: string): Origin[] {
   return out;
 }
 
-function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string): Origin {
+function read(e: Pick<LifeEvent, 'source'>, text: OriginText): Origin {
   if (!e.source) return HAND;
   let s: Record<string, unknown>;
   try {
@@ -85,7 +88,7 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
   if (!s || typeof s !== 'object') return HAND;
   const m = connectorsOf(e.source)[0];
   if (!m) return HAND;
-  const known = APPS[m.id]?.eventSource?.read(e.source, { kindLabel: (k) => kindLabel(k as ForgeKind) });
+  const known = APPS[m.id]?.eventSource?.read(e.source, { text });
   if (known === null) return HAND;
   if (known?.perSource) return { key: known.key, icon: known.icon ?? m.icon, label: known.name };
   return fixed(m);
@@ -94,13 +97,13 @@ function read(e: Pick<LifeEvent, 'source'>, kindLabel: (k: ForgeKind) => string)
 /** The labels of where a tile's entries come from (« Apple Santé », « GitHub · alex »…), hand-typed ones left out. */
 export function originLabels(
   events: readonly Pick<LifeEvent, 'source'>[],
-  kindLabel: (k: ForgeKind) => string,
+  text: OriginText,
   look?: (key: string) => { icon: string; label: string } | undefined,
 ): string[] {
   const seen = new Map<string, string>();
   for (const e of events) {
     if (!e.source) continue;
-    const o = originOf(e, kindLabel, look);
+    const o = originOf(e, text, look);
     if (o.key !== HAND.key && !seen.has(o.key)) seen.set(o.key, o.label);
   }
   return [...seen.values()].filter(Boolean);

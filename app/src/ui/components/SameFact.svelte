@@ -2,9 +2,8 @@
   import { db } from '../../lib/db/client';
   import { app } from '../../lib/state.svelte';
   import { fmtDateTime, t } from '../../lib/i18n/index.svelte';
-  import { originOf } from '../../lib/origin';
+  import { connectorText, originOf } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
-  import type { ForgeKind } from '../../lib/forges';
   import type { LifeEvent } from '../../lib/types';
 
   let { eventId }: { eventId: string } = $props();
@@ -23,7 +22,7 @@
   });
 
   const where = (e: LifeEvent) => {
-    const o = originOf({ source: e.source ?? null }, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf);
+    const o = originOf({ source: e.source ?? null }, connectorText, lookOf);
     return `${o.icon} ${o.label}`.trim();
   };
   const label = (e: LifeEvent) => `${fmtDateTime(Date.parse(e.occurred_at))} · ${where(e)}`;

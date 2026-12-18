@@ -3,7 +3,13 @@ import { defaultInstance, host, normalizeInstance, readCommitSource, shortSha, t
 
 describe('forges', () => {
   it('reads a commit source, and nothing else', () => {
-    const raw = JSON.stringify({ forge: 'a', repo: 'alex/app', sha: 'abcdef123456', url: null, note: 'n' });
+    const raw = JSON.stringify({
+      forge: 'a',
+      repo: 'alex/app',
+      sha: 'abcdef123456',
+      url: null,
+      note: 'n',
+    });
     expect(readCommitSource(raw)?.repo).toBe('alex/app');
     expect(readCommitSource(JSON.stringify({ feed: 'f', cal: 'Gigs', uid: 'u' }))).toBeNull();
     expect(readCommitSource('{oops')).toBeNull();

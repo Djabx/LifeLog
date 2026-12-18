@@ -531,6 +531,7 @@ export const en: Record<CoreKey, string> = {
   'accounts.addAny': 'Add an account',
   'accounts.live': 'Live',
   'accounts.live.help': 'Read automatically by the server.',
+  'accounts.none': 'No account yet.',
   'accounts.imported': 'Imported',
   'accounts.imported.help': 'Files dropped in Data: nothing is read again by itself.',
   'accounts.imported.last': 'Last import: {when} · {n} events',

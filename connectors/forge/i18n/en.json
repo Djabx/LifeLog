@@ -38,7 +38,6 @@
   "forge.from": "Commit {sha} in {repo}.",
   "forge.open": "See the commit",
   "forge.badgeTitle": "Commit in {repo}",
-  "forge.overview.none": "No account yet.",
   "serr.forge.unknown_kind": "Unknown forge",
   "serr.forge.token_missing": "Token missing",
   "serr.forge.since_invalid": "Invalid start date",

@@ -14,9 +14,8 @@
   import SelectionBar from '../components/SelectionBar.svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
-  import { originLabels } from '../../lib/origin';
+  import { connectorText, originLabels } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
-  import type { ForgeKind } from '../../lib/forges';
   import { tagIcon } from '../../lib/domain/source-tags';
   import {
     defaultViewMode,
@@ -148,10 +147,7 @@
   const originText = $derived(
     searchActive
       ? new Map(
-          views.map((v) => [
-            v.tile.id,
-            originLabels(samples.get(v.tile.id) ?? [], (k: ForgeKind) => t(`forge.kind.${k}`), lookOf).join(' '),
-          ]),
+          views.map((v) => [v.tile.id, originLabels(samples.get(v.tile.id) ?? [], connectorText, lookOf).join(' ')]),
         )
       : new Map<string, string>(),
   );

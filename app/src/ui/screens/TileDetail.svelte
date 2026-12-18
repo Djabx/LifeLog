@@ -1,8 +1,7 @@
 <script lang="ts">
   import { CHART_WINDOW, rangeLabel } from '../../lib/chart-range';
   import { acceptsManual } from '../../lib/domain/logbutton';
-  import type { ForgeKind } from '../../lib/forges';
-  import { HAND, originOf, originsOf, type Origin } from '../../lib/origin';
+  import { connectorText, HAND, originOf, originsOf, type Origin } from '../../lib/origin';
   import { loadSources, lookOf } from '../../lib/sources.svelte';
   import { sync } from '../../lib/sync/sync.svelte';
   import { app, clock, pastEvents, tileDetail } from '../../lib/state.svelte';
@@ -59,10 +58,10 @@
   const view = $derived(tile && detail.value ? { ...detail.value.view, tile } : null);
   const color = $derived(tile?.color ?? 'var(--accent)');
 
-  const originOfEvent = (e: LifeEvent) => originOf(e, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf);
+  const originOfEvent = (e: LifeEvent) => originOf(e, connectorText, lookOf);
   /** One icon badge per source that saw the entry; typed by hand is a source like the others. */
   const badges = (e: LifeEvent) =>
-    originsOf(e, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf).map((o) => ({
+    originsOf(e, connectorText, lookOf).map((o) => ({
       ...o,
       label: o.label || t(o.key === HAND.key ? 'origin.hand' : 'origin.forge'),
     }));

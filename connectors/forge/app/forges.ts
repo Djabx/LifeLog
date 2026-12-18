@@ -29,7 +29,11 @@ export function readCommitSource(raw: string | null | undefined): CommitSource |
   }
 }
 
-export const FORGE_ICONS: Record<ForgeKind, string> = { github: '🐙', gitlab: '🦊', forgejo: '🍵' };
+export const FORGE_ICONS: Record<ForgeKind, string> = {
+  github: '🐙',
+  gitlab: '🦊',
+  forgejo: '🍵',
+};
 
 /** The instance a kind starts with (Forgejo has none: it is always self-hosted). */
 export function defaultInstance(kind: ForgeKind): string {

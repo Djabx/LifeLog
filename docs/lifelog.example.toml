@@ -18,7 +18,9 @@ allow_private_hosts = []   # e.g. ["git.example.org", "192.168.1.0/24"]
 [webhooks]
 local_targets = true      # outgoing webhooks may call the local network (Home Assistant); false on a shared server
 
-# steam_api = "https://api.steampowered.com"   # where the Steam Web API is (tests, mirrors)
+# Settings of one connector, by its id: kept as text, read by the connector.
+# [connectors.steam]
+# api = "https://api.steampowered.com"   # where the Steam Web API is (tests, mirrors)
 
 [attachments]
 # Files attached to events (photos, GPX traces). One file per distinct content and user.

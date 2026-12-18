@@ -1,5 +1,14 @@
 import type { ConnectorApp } from '@app/lib/connectors/registry';
-import { FORGE_ICONS, host, type ForgeKind } from '@app/lib/forges';
+import {
+  defaultInstance,
+  FORGE_ICONS,
+  host,
+  normalizeInstance,
+  readCommitSource,
+  shortSha,
+  tokenPage,
+  type ForgeKind,
+} from './forges';
 
 const KINDS = new Set<string>(['github', 'gitlab', 'forgejo']);
 
@@ -15,7 +24,7 @@ const app: ConnectorApp = {
       }
       if (!s || typeof s !== 'object' || typeof s.forge !== 'string') return null;
       const kind = typeof s.kind === 'string' && KINDS.has(s.kind) ? (s.kind as ForgeKind) : null;
-      const label = (k: ForgeKind) => ctx?.kindLabel(k) ?? k;
+      const label = (k: ForgeKind) => ctx?.text(`forge.kind.${k}`) ?? k;
       const h = typeof s.host === 'string' ? s.host : '';
       const where = kind
         ? h === host(kind === 'github' ? 'github.com' : kind === 'gitlab' ? 'gitlab.com' : '')
@@ -30,6 +39,33 @@ const app: ConnectorApp = {
         perSource: true,
       };
     },
+    /** A commit says where it is: its id, its repository (with the instance it was read from) and a link. */
+    provenance(raw, ctx) {
+      const c = readCommitSource(raw);
+      if (!c) return null;
+      return {
+        line: ctx.text('forge.from', {
+          sha: shortSha(c.sha),
+          repo: c.host ? `${c.host}/${c.repo}` : c.repo,
+        }),
+        url: c.url,
+        urlLabel: ctx.text('forge.open'),
+      };
+    },
   },
+  linkHooks: {
+    /** Where to make a read-only token on the forge picked in the form. */
+    'forge.token': (v) => {
+      const kind = v.kind as ForgeKind;
+      const instance = String(v.instance ?? '');
+      return {
+        url: tokenPage(kind, instance),
+        args: {
+          host: host(normalizeInstance(instance || defaultInstance(kind))),
+        },
+      };
+    },
+  },
+  transforms: { instance: normalizeInstance },
 };
 export default app;
