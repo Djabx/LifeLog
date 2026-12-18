@@ -157,20 +157,34 @@ describe('ConnectorLinks', () => {
 });
 
 describe('Settings: accounts of a connector described by its manifest', () => {
-  it('tells how the last reading went on the row, and what failed', async () => {
+  it('keeps the figures in the diagnostic panel, and shows only what failed on the row', async () => {
     (accounts[0] as Record<string, unknown>).links = [link()];
     (accounts[0] as Record<string, unknown>).last_sync_at = '2026-12-11T10:00:00.000Z';
     (accounts[0] as Record<string, unknown>).stats = { games: 12, links: 1, added: 5, erased: 0 };
     const { unmount } = render(ConnectorAccounts, {});
+    await screen.findByText('Steam · Gabe');
+    expect(screen.queryByText(/12 games read/)).toBeNull();
+    expect(screen.queryByText(/Read /)).toBeNull();
+    const diag = screen.getByRole('button', { name: 'Diagnostics' });
+    await userEvent.click(diag);
+    expect(diag).toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByText(/12 games read, 1 tile\(s\) linked, 5 events added/)).toBeInTheDocument();
+    // a click elsewhere leaves the button pressed while its panel is open
+    await userEvent.click(document.body);
+    expect(diag).toHaveAttribute('aria-expanded', 'true');
     unmount();
     (accounts[0] as Record<string, unknown>).last_error = JSON.stringify({
       code: 'steam.private',
       args: {},
       text: 'x',
     });
-    render(ConnectorAccounts, {});
+    const { unmount: unmount2 } = render(ConnectorAccounts, {});
     expect((await screen.findAllByText(/Make your Steam profile/)).length).toBeGreaterThan(0);
+    unmount2();
+    (accounts[0] as Record<string, unknown>).links = [];
+    render(ConnectorAccounts, {});
+    expect(await screen.findByText(/Make your Steam profile/)).toBeInTheDocument();
+    expect(screen.getByText(/feeds no tile/i)).toBeInTheDocument();
   });
 
   it('names a trashed tile and sends to the trash instead of a missing page', async () => {

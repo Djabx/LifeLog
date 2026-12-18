@@ -1,7 +1,7 @@
 <script lang="ts">
   import { choose, confirmAction } from '../../lib/confirm.svelte';
   import { lastError } from '../../lib/server-errors';
-  import { t, fmtDateTime } from '../../lib/i18n/index.svelte';
+  import { t } from '../../lib/i18n/index.svelte';
   import type { Key } from '../../lib/i18n/fr';
   import {
     accountConnectors,
@@ -79,15 +79,8 @@
     count = Object.values(accounts).reduce((n, a) => n + a.length, 0);
   });
 
-  /** When it was read, how it went (the figures the connector keeps, worded by its manifest) and what failed. */
-  function sub(m: Manifest, a: Account): string {
-    const when = a.last_sync_at
-      ? t('accounts.lastRead', { when: fmtDateTime(a.last_sync_at) })
-      : t('accounts.neverRead');
-    const error = lastError(a.last_error);
-    const figures = m.stats && a.stats ? t(m.stats as Key, a.stats) : '';
-    return [!a.links.length ? t('accounts.unused') : when, error ? `⚠️ ${error}` : figures].filter(Boolean).join(' · ');
-  }
+  /** The account's figures, worded by its manifest. */
+  const figuresOf = (m: Manifest, a: Account) => (m.stats && a.stats ? t(m.stats as Key, a.stats) : '');
 
   async function syncNow(m: Manifest, a: Account) {
     try {
@@ -211,7 +204,8 @@
       lookKey={lookKey(m, a)}
       icon={lookOf(lookKey(m, a))?.icon || m.icon}
       name={nameOf(m, a)}
-      sub={sub(m, a)}
+      sub={a.links.length ? '' : t('accounts.unused')}
+      problem={a.links.length ? null : lastError(a.last_error)}
       detail={detailOf(m, a.settings)}
       feeds={[...new Set(a.links.map((l) => l.tile_id))].map((id) => ({ id, name: tileName(id), error }))}
       defaultName={defaultName(m, a)}
@@ -222,6 +216,7 @@
           {m}
           account={a}
           tiles={[...new Set(a.links.map((l) => tileName(l.tile_id)))]}
+          figures={figuresOf(m, a)}
           onreread={() => syncNow(m, a)}
         />
       {/snippet}
