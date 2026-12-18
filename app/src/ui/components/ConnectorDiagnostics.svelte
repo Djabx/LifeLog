@@ -29,12 +29,15 @@
     m,
     account,
     tiles = [],
+    figures = '',
     onreread,
   }: {
     m: Manifest;
     account: { id: string; name: string };
     /** The names of the tiles the account feeds. */
     tiles?: string[];
+    /** The account's figures worded by its manifest (« 5 repos read · 1006 commits »), kept here rather than on its line. */
+    figures?: string;
     onreread?: () => void;
   } = $props();
 
@@ -89,6 +92,7 @@
 </script>
 
 <div class="diag">
+  {#if figures}<p class="small">{figures}</p>{/if}
   {#if failed}
     <p class="small muted">{t('diag.unavailable')}</p>
   {:else if !readings}

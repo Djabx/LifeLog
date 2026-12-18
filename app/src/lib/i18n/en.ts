@@ -540,8 +540,6 @@ export const en: Record<CoreKey, string> = {
   'source.feeds': 'Feeds:',
   'source.trashed': 'trash',
   'source.settings.import': 'To import or import again, drop a file in Settings › Data.',
-  'accounts.lastRead': 'Read {when}',
-  'accounts.neverRead': 'Not read yet',
   'accounts.pick': 'Which account to add?',
   'accounts.kind.lichess.solo': 'Games and puzzles, read by this device',
   'trace.origin': 'GPS track',

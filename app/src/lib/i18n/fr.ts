@@ -542,8 +542,6 @@ export const fr = {
   'source.feeds': 'Alimente :',
   'source.trashed': 'corbeille',
   'source.settings.import': 'Pour importer ou réimporter, déposez un fichier dans Réglages › Données.',
-  'accounts.lastRead': 'Lu le {when}',
-  'accounts.neverRead': 'Pas encore lu',
   'accounts.pick': 'Quel compte ajouter ?',
   'accounts.kind.lichess.solo': 'Parties et problèmes, lus par cet appareil',
   'trace.origin': 'Trace GPS',
