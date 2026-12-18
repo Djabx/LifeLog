@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.46.0](https://github.com/Djabx/LifeLog/compare/v0.45.1...v0.46.0) (2026-12-18)
+
+
+### Features
+
+* **app:** align the source row buttons, move the reading status into the diagnostic panel ([f011d7a](https://github.com/Djabx/LifeLog/commit/f011d7a0dcad7448bea4c234ecdd89d3267d1831))
+
+
+### Bug Fixes
+
+* **export:** carry tag order and source looks in exports ([863ad9c](https://github.com/Djabx/LifeLog/commit/863ad9c4502831556cccf1967f286ebd721f3006))
+* **server:** keep the reimport epoch when a reader writes its link state ([1db14eb](https://github.com/Djabx/LifeLog/commit/1db14eb04d2638f894d33a8be8edead835075e64))
+
 ## [0.45.1](https://github.com/Djabx/LifeLog/compare/v0.45.0...v0.45.1) (2026-12-17)
 
 
