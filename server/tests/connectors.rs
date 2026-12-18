@@ -272,3 +272,61 @@ fn the_core_does_not_name_a_connector() {
         "a connector is named in the core (ADR 0006): {found:?}"
     );
 }
+
+/// ADR 0043: a list the reader reports (`accounts::report("key", …)`) and a `diagnostics` entry of
+/// its manifest are the same set. The panel shows only what the manifest declares, so a typo or a
+/// renamed key would make a list vanish without any error.
+#[test]
+fn every_reported_list_is_in_the_manifest() {
+    fn sources(dir: &std::path::Path, out: &mut String) {
+        // A connector with no server code (an app-only import) reports nothing.
+        let Ok(files) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for f in files {
+            let p = f.unwrap().path();
+            if p.is_dir() {
+                // The tests of a connector report nothing of their own.
+                if p.file_name().is_some_and(|n| n != "tests") {
+                    sources(&p, out);
+                }
+            } else if p.extension().is_some_and(|e| e == "rs") {
+                let code = std::fs::read_to_string(&p).unwrap();
+                out.push_str(code.split("\n#[cfg(test)]").next().unwrap());
+            }
+        }
+    }
+    let reported = |code: &str| -> std::collections::BTreeSet<String> {
+        let mut keys = std::collections::BTreeSet::new();
+        for part in code.split("accounts::report(").skip(1) {
+            let rest = part.trim_start();
+            let Some(rest) = rest.strip_prefix('"') else {
+                panic!(
+                    "accounts::report must be given its key as a literal: {}",
+                    &rest[..rest.len().min(40)]
+                );
+            };
+            keys.insert(rest.split('"').next().unwrap().to_string());
+        }
+        keys
+    };
+    for m in manifests() {
+        let id = m["id"].as_str().unwrap();
+        let declared: std::collections::BTreeSet<String> = m["diagnostics"]
+            .as_array()
+            .map(|a| a.iter().map(|d| s(d, "key").to_string()).collect())
+            .unwrap_or_default();
+        let mut code = String::new();
+        sources(&dir().join(id).join("server"), &mut code);
+        assert_eq!(
+            reported(&code),
+            declared,
+            "connector {id}: reported lists and manifest `diagnostics` differ"
+        );
+    }
+    // The scan itself: a key on the next line counts, a non-literal key is refused.
+    assert_eq!(
+        reported("crate::accounts::report(\n    \"a\",\n  x); accounts::report(\"b\", y)"),
+        ["a".to_string(), "b".to_string()].into()
+    );
+}
