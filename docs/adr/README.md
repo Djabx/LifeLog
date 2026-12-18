@@ -58,3 +58,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0040](0040-source-row-buttons-and-status.md) | Source rows: aligned buttons, status behind 🩺, pressed buttons | implemented |
 | [0041](0041-settings-travel-in-exports.md) | User settings travel in exports | implemented |
 | [0042](0042-link-state-keeps-the-epoch.md) | A reader cannot lose the epoch of a reimport | implemented |
+| [0043](0043-reported-lists-match-the-manifests.md) | Reported diagnostic lists are checked against the manifests | implemented |
