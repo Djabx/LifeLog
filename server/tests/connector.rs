@@ -160,3 +160,59 @@ async fn a_schedule_shorter_than_the_interval_changes_nothing() {
     }
     assert_eq!(count(&fake, "ok"), 3);
 }
+
+/// ADR 0042: the `epoch` a reimport wrote stays in a link's state whatever a reader writes after it
+/// (Lichess and Steam write only their own keys), and a reader that sets it wins.
+#[tokio::test]
+async fn a_reader_cannot_lose_the_epoch_of_a_reimport() {
+    use serde_json::{json, Map};
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let data =
+            json!({ "changes": { "tile": [tile("t1", "Games", "1795600000000-0000-dev1")] }});
+        c.req("POST", "/api/v1/changes", Some(data), None).await;
+        let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
+        let uid = me["user"]["id"].as_str().unwrap().to_string();
+        let settings = Map::new();
+        // Every connector with readers of its own keeps the contract, not only one of them.
+        for id in ["steam", "lichess", "forge", "calendar"] {
+            let acc = state
+                .db
+                .insert_connector_account(&uid, id, "Account", &settings, None)
+                .await
+                .unwrap();
+            let link = state
+                .db
+                .insert_connector_link(&uid, &acc.id, id, "t1", &settings)
+                .await
+                .unwrap();
+            let get = || async {
+                state
+                    .db
+                    .connector_link(&uid, &link.id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .state
+            };
+            state
+                .db
+                .set_connector_link_state(&link.id, &json!({ "epoch": 2, "reset": true }))
+                .await
+                .unwrap();
+            state
+                .db
+                .set_connector_link_state(&link.id, &json!({ "since": 5 }))
+                .await
+                .unwrap();
+            assert_eq!(get().await, json!({ "epoch": 2, "since": 5 }), "{url} {id}");
+            // The reader's own epoch (calendar and forge carry it forward) is the one kept.
+            state
+                .db
+                .set_connector_link_state(&link.id, &json!({ "epoch": 3 }))
+                .await
+                .unwrap();
+            assert_eq!(get().await, json!({ "epoch": 3 }), "{url} {id}");
+        }
+    }
+}

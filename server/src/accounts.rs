@@ -631,6 +631,10 @@ pub async fn set_link_settings(
     Ok(Json(json!({ "link": link })))
 }
 
+/// The key of a link's `state` that the core owns: how many times a reimport forgot what the
+/// link brought. Readers use it in the ids they make and may read it, never lose it.
+pub const EPOCH: &str = "epoch";
+
 /// POST /api/v1/connectors/{id}/links/{link}/reimport — asks the connector to read the whole
 /// history of this link again: its `state` gets the next `epoch` (what it brought and was erased
 /// for good can come back) and `reset: true` (the connector rebuilds what it brought, then
@@ -1014,8 +1018,27 @@ impl Db {
             > 0)
     }
 
-    /// What the connector keeps for a link between two readings.
+    /// What the connector keeps for a link between two readings. The `epoch` the core wrote (a
+    /// reimport, [`reimport_link`]) stays unless the reader sets it itself, so a reader that
+    /// writes only its own keys never forgets what a reimport erased (ADR 0042).
     pub async fn set_connector_link_state(&self, id: &str, state: &Value) -> Result<()> {
+        let mut state = state.clone();
+        if let Some(obj) = state.as_object_mut() {
+            if !obj.contains_key(EPOCH) {
+                let current: Option<String> =
+                    sqlx::query_scalar("SELECT state FROM connector_link WHERE id = $1")
+                        .bind(id)
+                        .fetch_optional(&self.pool)
+                        .await?
+                        .flatten();
+                let epoch = current
+                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                    .and_then(|v| v.get(EPOCH).cloned());
+                if let Some(e) = epoch {
+                    obj.insert(EPOCH.into(), e);
+                }
+            }
+        }
         sqlx::query("UPDATE connector_link SET state = $1 WHERE id = $2")
             .bind(state.to_string())
             .bind(id)

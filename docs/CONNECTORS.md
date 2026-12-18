@@ -98,7 +98,7 @@ became (or `null`).
 4a. **Server, live connector with accounts** (`steam` is the example): when the connector is only a key or a
    login plus a list of things to read, the manifest's `form` and `settings` are all the storage, routes and
    forms it needs. Implement `accounts::Reader` in `connectors/<id>/server/mod.rs` (`check`: ask the service who the account is; `read`: read it
-   into the tiles its links point to, keep what must be remembered in the link's `state`); `build.rs` finds the
+   into the tiles its links point to, keep what must be remembered in the link's `state`, see "Link state" below); `build.rs` finds the
    `impl Reader for <Type>` and registers it. The interval comes from `schedule.interval_min`. Otherwise:
 4b. **Server, live connector with its own storage**: implement `connector::Live` (`id`, `interval`, `first_delay`, `accounts`,
    `sync`), spawn it in `main.rs` with `connector::run`. In `sync`:
@@ -132,3 +132,13 @@ became (or `null`).
 - App memory does not grow with data: read in batches, write through the store.
 - Privacy: "delete for good" really removes rows; a connector never keeps what the person erased.
 - Everything in the repository is English; only the UI strings are localized.
+
+## Link state
+
+A link's `state` is a JSON object that a reader writes with `set_connector_link_state` after each reading (a cursor, what it has seen). It is shared with the core, so:
+
+- `epoch` belongs to the core. A reimport (`POST …/links/{link}/reimport`) writes `{epoch: n+1, reset: true}`: what the link brought and was later erased for good may come back, under ids that include the epoch (`event_id_at`, forge and calendar). `set_connector_link_state` keeps the stored `epoch` when the reader's object has none, so a reader writes only its own keys and never loses it; a reader that sets `epoch` itself wins. Read it with `state.get(accounts::EPOCH)`. A connector whose ids do not include the epoch (Lichess, Steam: erased entries never come back) can ignore it.
+- `reset: true` says "read the whole history again and rebuild what you brought". A reader that honours it clears it by writing its next state without it.
+- Everything else is the reader's. When a change of counting rule must make old links read their history again, store a small number with the state (forge's `rule`) and compare it before using the cursor ([ADR 0038](adr/0038-reread-the-history-when-the-counting-rule-changes.md)). A link whose settings change with `restart` keeps only its `epoch`.
+
+Test it with the shape of `a_reader_cannot_lose_the_epoch_of_a_reimport` (`server/tests/connector.rs`).
