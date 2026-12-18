@@ -2,6 +2,7 @@ import { db } from '../db/client';
 import { app } from '../state.svelte';
 import { sync, type Health } from './sync.svelte';
 import * as webauthn from './webauthn';
+import { SYNCED_TABLES } from '../db/schema';
 import type { ChangeSet } from '../types';
 import type { SyncState } from '../db/api';
 import { describeError } from '../server-errors';
@@ -97,8 +98,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** The tables of a page in the order the server applies them: attachments after their entries. */
 function inOrder(c: ChangeSet): ChangeSet {
   const out = {} as Required<ChangeSet>;
-  for (const t of ['purge', 'tile', 'tile_field', 'event', 'attachment', 'source_look', 'tag_order'] as const)
-    out[t] = c[t] ?? [];
+  for (const t of SYNCED_TABLES) out[t] = c[t] ?? [];
   return out;
 }
 

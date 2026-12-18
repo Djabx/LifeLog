@@ -6,8 +6,8 @@ import {
   PURGE_SCHEMA,
   PURGE_TABLES,
   SCHEMA_VERSION,
-  SYNC_TABLES,
-  type SyncTable,
+  DATA_TABLES,
+  type DataTable,
 } from './schema';
 import { TILE_SIZES } from '../domain/tile';
 import { validDisplay } from '../domain/display';
@@ -45,7 +45,7 @@ export function readSqliteExport(src: Sql): ChangeSet {
     if (v && Number(v.value) > SCHEMA_VERSION) throw coded('err.newer_file');
   }
   const out = {} as ChangeSet;
-  for (const t of SYNC_TABLES) {
+  for (const t of DATA_TABLES) {
     out[t] = tables.has(t) ? src.all<Row>(`SELECT * FROM ${t}`) : [];
   }
   // The settings. A file made before they were exported has a readable `source_look` (id, name, icon)
@@ -154,7 +154,7 @@ export function isTagList(s: string): boolean {
 }
 
 /** Keeps only the known columns, checks the bare minimum. */
-export function sanitize(table: SyncTable, raw: Row): Row | null {
+export function sanitize(table: DataTable, raw: Row): Row | null {
   if (!raw || typeof raw !== 'object') return null;
   const row: Row = {};
   for (const c of COLUMNS[table]) {

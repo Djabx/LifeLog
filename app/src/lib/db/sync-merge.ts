@@ -4,7 +4,8 @@ import {
   COLUMNS,
   PURGE_COLUMNS,
   SOURCE_LOOK_COLUMNS,
-  SYNC_TABLES,
+  DATA_TABLES,
+  SYNCED_TABLES,
   TAG_ORDER_COLUMNS,
 } from './schema';
 import { sanitizeAttachment, sanitizePurge, sanitize } from './export-read';
@@ -41,7 +42,7 @@ export function changesPage(
   hlc: string,
   limit: number,
 ): { changes: ChangeSet; upTo: string; more: boolean } {
-  const tables = [...SYNC_TABLES, 'purge', 'attachment', 'source_look', 'tag_order'] as const;
+  const tables = SYNCED_TABLES;
   const stamps: string[] = [];
   for (const t of tables)
     for (const r of store.sql.all<{ u: string }>(
@@ -72,7 +73,7 @@ export function changesPage(
 
 export function dataSince(store: Store, hlc: string): ChangeSet {
   const out = {} as ChangeSet;
-  for (const t of SYNC_TABLES) {
+  for (const t of DATA_TABLES) {
     out[t] = store.sql.all<Row>(`SELECT ${COLUMNS[t].join(', ')} FROM ${t} WHERE updated_at > ? ORDER BY updated_at`, [
       hlc,
     ]);
@@ -83,7 +84,7 @@ export function dataSince(store: Store, hlc: string): ChangeSet {
 /** Greatest HLC timestamp known locally. */
 export function maxHlc(store: Store): string {
   let max = '';
-  for (const t of [...SYNC_TABLES, 'purge', 'attachment', 'source_look', 'tag_order']) {
+  for (const t of SYNCED_TABLES) {
     const [r] = store.sql.all<{ m: string | null }>(`SELECT max(updated_at) AS m FROM ${t}`);
     if (r?.m && r.m > max) max = r.m;
   }
@@ -137,7 +138,7 @@ export function merge(store: Store, changes: Partial<ChangeSet>, opts: { fill?: 
       p.inserted++;
     }
     summary.byTable.purge = p;
-    for (const t of SYNC_TABLES) {
+    for (const t of DATA_TABLES) {
       const s = { inserted: 0, updated: 0, ignored: 0 };
       for (const raw of changes[t] ?? []) {
         const row = sanitize(t, raw);

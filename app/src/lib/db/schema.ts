@@ -2,11 +2,26 @@
 /** 2: counters are called tiles (tables, columns and keys). Version 1 files still import. */
 export const SCHEMA_VERSION = 2;
 
-/** Tables that are synced and exported, in insertion order (foreign keys). */
-export const SYNC_TABLES = ['tile', 'tile_field', 'event'] as const;
-export type SyncTable = (typeof SYNC_TABLES)[number];
+/** The tables that carry the data (the ones a partial export filters), in insertion order (foreign keys). */
+export const DATA_TABLES = ['tile', 'tile_field', 'event'] as const;
+export type DataTable = (typeof DATA_TABLES)[number];
 
-export const COLUMNS: Record<SyncTable, readonly string[]> = {
+/**
+ * Every synced table, in the order the server applies them (erasures first, attachments after their
+ * entries). One list: the sync, the merge and the clock read it, and a test checks it against
+ * `docs/sync-columns.json`, so a table added on one side only fails there.
+ */
+export const SYNCED_TABLES = [
+  'purge',
+  'tile',
+  'tile_field',
+  'event',
+  'attachment',
+  'source_look',
+  'tag_order',
+] as const;
+
+export const COLUMNS: Record<DataTable, readonly string[]> = {
   tile: [
     'id',
     'name',
@@ -133,7 +148,7 @@ CREATE INDEX IF NOT EXISTS event_by_updated ON event(updated_at);
 `;
 
 /** Columns added after the schema was created: added to existing databases. */
-export const ADDED_COLUMNS: { table: SyncTable; column: string; type: string }[] = [
+export const ADDED_COLUMNS: { table: DataTable; column: string; type: string }[] = [
   { table: 'tile', column: 'achievements', type: 'INTEGER' },
   { table: 'tile', column: 'size', type: 'TEXT' },
   { table: 'tile', column: 'show_next', type: 'INTEGER' },
