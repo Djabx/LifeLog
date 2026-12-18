@@ -8,8 +8,7 @@
   import { PLANNED_SLACK, needsCompletion } from '../../lib/domain/planned';
   import DateTimeInput from './DateTimeInput.svelte';
   import { sourceOf } from '../../lib/connectors/registry';
-  import { readCommitSource, shortSha, type ForgeKind } from '../../lib/forges';
-  import { originOf } from '../../lib/origin';
+  import { connectorText, originOf } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
   import StarInput from './StarInput.svelte';
   import { isRating, toRating } from '../../lib/domain/rating';
@@ -40,13 +39,10 @@
 
   /** An event a calendar brought: its date belongs to the calendar. */
   // svelte-ignore state_referenced_locally
-  const source = sourceOf(event?.source);
-  /** An entry a forge account brought: where its commit is. */
-  // svelte-ignore state_referenced_locally
-  const commit = readCommitSource(event?.source);
+  const source = sourceOf(event?.source, connectorText);
   /** The source's name and icon, as the user set them. */
   // svelte-ignore state_referenced_locally
-  const origin = originOf({ source: event?.source ?? null }, (k: ForgeKind) => t(`forge.kind.${k}`), lookOf);
+  const origin = originOf({ source: event?.source ?? null }, connectorText, lookOf);
 
   /** A measure is a number (comma or dot). Required once the event happened, optional while it is planned. */
   const NUMBER = '\\s*-?\\d+([.,]\\d+)?\\s*';
@@ -220,13 +216,16 @@
       {#if completing}✍️ {t('todo.title')}{:else}{tile.icon ?? ''}
         {event ? t('event.title') : planned ? t('up.planTitle') : t('event.newTitle')}{/if} · {tile.name}
     </h2>
-    {#if commit}
+    {#if source?.provenance}
       <p class="banner small from">
         {origin.icon}
-        {#if origin.label}<b>{origin.label}</b>{' · '}{/if}{t('forge.from', {
-          sha: shortSha(commit.sha),
-          repo: commit.host ? `${commit.host}/${commit.repo}` : commit.repo,
-        })}{#if commit.url}{' '}<a href={commit.url} target="_blank" rel="noreferrer">{t('forge.open')}</a>{/if}
+        {#if origin.label}<b>{origin.label}</b>{' · '}{/if}{source.provenance.line}{#if source.provenance.url}{' '}<a
+            href={source.provenance.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {source.provenance.urlLabel}
+          </a>{/if}
       </p>
     {/if}
     {#if source?.banner && event}

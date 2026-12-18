@@ -533,6 +533,7 @@ export const fr = {
   'accounts.addAny': 'Ajouter un compte',
   'accounts.live': 'En direct',
   'accounts.live.help': 'Lus automatiquement par le serveur.',
+  'accounts.none': "Aucun compte pour l'instant.",
   'accounts.imported': 'Importés',
   'accounts.imported.help': "Fichiers déposés dans Données : rien n'est relu tout seul.",
   'accounts.imported.last': 'Dernier import : {when} · {n} événements',

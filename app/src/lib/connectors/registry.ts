@@ -5,6 +5,16 @@ import type { Key } from '../i18n/fr';
 /** The arguments an entry id is computed from (see `ids` in the manifest and the shared fixtures). */
 export type IdArgs = Record<string, string | number | null>;
 
+/** A link worked out from the values of a form (`link.hook` in a manifest). */
+export interface HookLink {
+  url: string | null;
+  /** Values for the `{…}` of the link's label. */
+  args?: Record<string, string>;
+}
+
+/** Translates a key of the connector's own strings, with the values its `{…}` ask for. */
+export type OriginText = (key: string, args?: Record<string, string | number>) => string;
+
 /** What a connector adds to the app, on top of its manifest: `connectors/<id>/app/index.ts`. */
 export interface ConnectorApp {
   /** A file the user picks in Settings > Import, read by a screen of this connector. */
@@ -25,12 +35,21 @@ export interface ConnectorApp {
      * `perSource`: each source (a calendar, a forge account) has its own key, label and optional icon, instead of one for the whole connector. */
     read(
       raw: string | null | undefined,
-      /** `kindLabel` translates a kind of account (« GitHub »), for connectors whose accounts have kinds. */
-      ctx?: { kindLabel(kind: string): string },
+      /** `text` translates the connector's own strings (« GitHub » for the kind of an account). */
+      ctx?: { text: OriginText },
     ): { key: string; name: string; icon?: string; datesLocked?: boolean; perSource?: boolean } | null;
     /** The banner shown on such an entry (receives the origin's name); none for a connector that shows none. */
     banner?: Key;
+    /** Where the entry comes from, in the connector's words (a commit: its id, its repository and a link). */
+    provenance?(
+      raw: string | null | undefined,
+      ctx: { text: OriginText },
+    ): { line: string; url?: string | null; urlLabel?: string } | null;
   };
+  /** Links a manifest's form asks for by name (`link.hook`), worked out from what is typed. */
+  linkHooks?: Record<string, (values: Record<string, string | boolean>) => HookLink>;
+  /** Transforms a manifest's `submit.body` asks for by name (`field|transform`). */
+  transforms?: Record<string, (value: string) => string>;
   /** What a tile's form adds under this connector's source button, besides the links its manifest describes. */
   sourcePanel?: Component<{ tile: Tile; onlinked?: () => void }, { finish(): Promise<boolean> }>;
   /** An account this device reads on its own, without a server (Lichess): shown in Settings > accounts. */
@@ -64,11 +83,12 @@ export function importerOf(kind: 'zip' | 'xml', entries: { name: string }[] | nu
 }
 
 /** The connector that brought an entry, with what it knows of it (`undefined`: none, e.g. typed by hand). */
-export function sourceOf(raw: string | null | undefined) {
+export function sourceOf(raw: string | null | undefined, text?: OriginText) {
   for (const [id, a] of Object.entries(APPS)) {
     const es = a.eventSource;
     const found = es?.read(raw);
-    if (es && found) return { id, ...found, banner: es.banner };
+    if (es && found)
+      return { id, ...found, banner: es.banner, provenance: text ? (es.provenance?.(raw, { text }) ?? null) : null };
   }
   return undefined;
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { originLabels, originOf, originsOf } from './origin';
 
-const kind = (k: string) => ({ github: 'GitHub', gitlab: 'GitLab', forgejo: 'Forgejo' })[k] ?? k;
+const kind = (k: string) =>
+  ({ 'forge.kind.github': 'GitHub', 'forge.kind.gitlab': 'GitLab', 'forge.kind.forgejo': 'Forgejo' })[k] ?? k;
 const commit = (extra: object) => ({
   source: JSON.stringify({ forge: 'a1', repo: 'r', sha: 'x', url: null, note: '', ...extra }),
 });

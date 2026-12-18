@@ -113,7 +113,14 @@ async fn setup() -> (Steam, lifelog_server::AppState, Client) {
         .with_state(steam.clone());
     let server = Server::start(app).await;
     let api = server.url("api.steampowered.com", "");
-    let state = state_with_http(|f| f.steam_api = Some(api), server.http.clone()).await;
+    let state = state_with_http(
+        |f| {
+            f.connectors
+                .insert("steam".into(), [("api".into(), api)].into());
+        },
+        server.http.clone(),
+    )
+    .await;
     let c = login(&state).await;
     let mut minutes = field("fm", "play", "Minutes", "min");
     minutes["sort_order"] = json!(0);
@@ -483,7 +490,13 @@ async fn steam_routes_need_a_session() {
 #[tokio::test]
 async fn the_key_never_shows_in_an_error() {
     // Nobody listens there: the request fails, and the address (with the key) must not be said.
-    let state = state_with(|f| f.steam_api = Some("https://api.steampowered.com:1".into())).await;
+    let state = state_with(|f| {
+        f.connectors.insert(
+            "steam".into(),
+            [("api".into(), "https://api.steampowered.com:1".into())].into(),
+        );
+    })
+    .await;
     let c = login(&state).await;
     let (s, v, _) = c
         .req(

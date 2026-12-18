@@ -106,7 +106,11 @@ async fn attempt(
         .http
         .get(format!(
             "{}/{path}",
-            state.config.steam_api.trim_end_matches('/')
+            state
+                .config
+                .connector_setting("steam", "api")
+                .unwrap_or("https://api.steampowered.com")
+                .trim_end_matches('/')
         ))
         .query(query)
         .timeout(Duration::from_secs(60))

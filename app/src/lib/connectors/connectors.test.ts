@@ -15,8 +15,8 @@ import {
 } from './manifest';
 import { fixtures } from './fixtures';
 import schema from '../../../../connectors/manifest.schema.json';
-import { LINK_HOOKS, submitBody, TRANSFORMS } from './form-hooks';
-import { defaultInstance, FORGE_ICONS, FORGE_KINDS, type ForgeKind } from '../forges';
+import { bodyTransforms, linkHooks, submitBody } from './form-hooks';
+import { defaultInstance, FORGE_ICONS, FORGE_KINDS, type ForgeKind } from '../../../../connectors/forge/app/forges';
 import { nameUuid } from '../db/ids';
 import { APPS } from './registry';
 import { traceEventId } from '../io/trace-import';
@@ -183,6 +183,42 @@ describe('connector manifests', () => {
     expect(found, 'a connector is named in the core: read it from the manifests (see ADR 0006)').toEqual([]);
   });
 
+  it('is not named by the core in a string key or an import either (ADR 0045)', () => {
+    const files = import.meta.glob<string>(['../../**/*.{ts,svelte}', '!../../**/*.test.ts', '!../i18n/**'], {
+      eager: true,
+      query: '?raw',
+      import: 'default',
+    });
+    // What is left, and why. The list may only shrink: move the string or the module to the connector.
+    const allowed = new Set([
+      // Not the connector: the GPX/FIT/TCX reader and the trace kind of an attached file are core file formats.
+      '../db/api.ts:trace import',
+      '../db/store.ts:trace import',
+      // `'health.origin'` is a type for the origin keys of a manifest, not a string shown.
+      '../origin.ts:health key',
+      '../ui/screens/TileForm.svelte:health key',
+      // Not the connector: the calendar heat map of the statistics.
+      '../ui/components/StatsCalendar.svelte:calendar import',
+      // Still the connector's: error codes and screens waiting for their move (ARCH-14 follow-up).
+      '../server-errors.ts:calendar key',
+      '../ui/components/DiscoveredTicks.svelte:calendar key',
+      '../ui/components/GpxImport.svelte:trace key',
+    ]);
+    const found: string[] = [];
+    for (const [path, src] of Object.entries(files)) {
+      if (path.includes('/connectors/manifests/')) continue;
+      for (const id of Object.keys(MANIFESTS)) {
+        // `t('forge.kind.x')`, `` t(`forge.${k}`) ``: the strings of a connector are asked for by the connector.
+        const key = new RegExp(`(['"\`])${id}\\.`).test(src);
+        // `from '../forges'`, `from '../../lib/strava-import'`: a module made for one connector lives with it.
+        const imported = new RegExp(`from '[^']*/${id}[a-z-]*'`).test(src);
+        const where = `${path.replace('../../', '../')}:${id}${key ? ' key' : ' import'}`;
+        if ((key || imported) && !allowed.has(where)) found.push(where);
+      }
+    }
+    expect(found, 'a connector is named in the core: move it to connectors/<id>/app (see ADR 0045)').toEqual([]);
+  });
+
   it('gives a name to every source that has a button or can be merged', () => {
     for (const m of Object.values(MANIFESTS)) if (m.tile_button || m.dedupe) expect(m.origin, m.id).toBeTruthy();
   });
@@ -244,12 +280,12 @@ describe('connector manifests', () => {
         for (const o of x.options ?? [])
           for (const k of Object.keys(o.set ?? {})) expect(keys, `${m.id}: ${o.value} sets ${k}`).toContain(k);
         if (x.type === 'choice') expect(x.options?.length, `${m.id}.${x.key} options`).toBeGreaterThan(0);
-        if (x.link?.hook) expect(Object.keys(LINK_HOOKS), `${m.id}.${x.key}`).toContain(x.link.hook);
+        if (x.link?.hook) expect(Object.keys(linkHooks()), `${m.id}.${x.key}`).toContain(x.link.hook);
       }
       for (const spec of Object.values(f.submit?.body ?? {})) {
         const [field, transform] = spec.split('|');
         expect(keys, `${m.id} body ${spec}`).toContain(field);
-        if (transform) expect(Object.keys(TRANSFORMS), `${m.id} body ${spec}`).toContain(transform);
+        if (transform) expect(Object.keys(bodyTransforms()), `${m.id} body ${spec}`).toContain(transform);
       }
       for (const k of f.submit?.clear ?? []) expect(keys).toContain(k);
       for (const o of f.submit?.override ?? []) {

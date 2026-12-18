@@ -38,7 +38,9 @@ with its own screens, a `connectors/<id>/app/index.ts` that default-exports a `C
 
 - `fileImport`: which files picked in Settings are its own (`claims`), the screen that imports them, the message when
   there is no server;
-- `eventSource`: how it reads `event.source` (origin key, name and icon, optional banner, whether it owns the dates; the forge reads its accounts' labels this way);
+- `eventSource`: how it reads `event.source` (origin key, name and icon, optional banner, whether it owns the dates; the forge reads its accounts' labels this way), and optionally `provenance` (a line, with a link, saying where the entry comes from: a commit's id and repository; the entry dialog shows it). Its strings are asked through `ctx.text(key, args)`, so the core never names the connector's keys;
+- `linkHooks` and `transforms`: the named links (`link.hook`) and body transforms (`field|transform`) that its manifest's form asks for (the forge's token page and its instance address); the core only finds them by name;
+- any module made for one connector (the forge's kinds, icons and token pages: `connectors/forge/app/forges.ts`) lives in its own `app/` directory. `connectors.test.ts` fails when the core imports a module named after a connector or asks for a string key that starts with its id (`forge.`), apart from a short list of exceptions that may only shrink;
 - `sourcePanel`: a panel under its source button in the tile form (a calendar file);
 - `soloAccount`: an account read by the device itself, without a server (Lichess);
 - `eventId`: how it names an event, as the manifest and the server do.
@@ -78,7 +80,7 @@ became (or `null`).
      (buttons; an option can `set` other values, like a default instance) and `note` (text, or a warning banner).
      Rules: `required`, `needs` (a checkbox that wants a secret), `at_least_one`, `show_when` (only for given
      values of a choice) and `variants` (a different label, help, link or `required` for given values of a
-     choice). A link is a fixed `url` or a named `hook` (`app/src/lib/connectors/form-hooks.ts`). With `submit`
+     choice). A link is a fixed `url` or a named `hook` (the connector's `linkHooks`, found by `app/src/lib/connectors/form-hooks.ts`). With `submit`
      (path, body as `field` or `field|transform`, `override` for values a choice fixes, busy text, fields to clear) the form creates the account with
      one request: `AccountForm.svelte` does it.
      The server keeps only the fields shown for the choice made (`show_when`), so a value that a choice fixes
