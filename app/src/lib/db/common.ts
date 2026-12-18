@@ -75,6 +75,10 @@ export interface JsonExport {
   tiles: Row[];
   tile_fields: Row[];
   events: Array<Omit<Row, 'measures'> & { measures: Record<string, number> | null }>;
+  /** Names and icons of sources of entries. Absent from files made before 0.46 and from partial exports' data. */
+  source_looks?: Row[];
+  /** The order of the tag chips. Same remark. */
+  tag_orders?: Row[];
 }
 
 /** Two entries are the same when they start and end together. */

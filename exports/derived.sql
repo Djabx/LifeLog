@@ -1,5 +1,5 @@
 -- The readable layer of an export file, added on top of the tables that carry the data
--- (meta, tile, tile_field, event). Both the app and the server run this very file on a
+-- (meta, tile, tile_field, event, source_look, tag_order). Both the app and the server run this very file on a
 -- fresh export, so the two produce the same layout. Importers read only the tables of the data
 -- and ignore everything below, which is rebuilt on every export and never read back.
 -- Nothing deleted is here: rows in the trash are left out of every table and view.
@@ -37,13 +37,6 @@ CREATE TABLE attachment (
   size       INTEGER NOT NULL,
   sha256     TEXT NOT NULL,
   created_at TEXT NOT NULL
-);
-
--- The name and icon given to a source of entries, by source key (health, strava, forge:<id>…).
-CREATE TABLE source_look (
-  id   TEXT PRIMARY KEY,
-  name TEXT,
-  icon TEXT
 );
 
 INSERT INTO tile_tag (tile_id, tag, position)

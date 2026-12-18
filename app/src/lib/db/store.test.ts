@@ -682,8 +682,8 @@ describe('Store', () => {
     const sum = a.merge(stale);
     expect(sum.inserted + sum.updated).toBe(0);
     expect(count(sqlA, 'event')).toBe(0);
-    // The export contains only data.
-    expect(a.snapshot()).toEqual({ tile: [], tile_field: [], event: [] });
+    // The export contains only data and settings.
+    expect(a.snapshot()).toEqual({ tile: [], tile_field: [], event: [], source_look: [], tag_order: [] });
   });
 
   it('met les événements supprimés à la corbeille, restaurables ou effaçables', async () => {

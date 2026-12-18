@@ -56,3 +56,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0038](0038-reread-the-history-when-the-counting-rule-changes.md) | A link reads its whole history again when the counting rule changes | implemented |
 | [0039](0039-forge-diagnostics.md) | The forges use the diagnostic panel to say what they counted and left out | implemented |
 | [0040](0040-source-row-buttons-and-status.md) | Source rows: aligned buttons, status behind 🩺, pressed buttons | implemented |
+| [0041](0041-settings-travel-in-exports.md) | User settings travel in exports | implemented |

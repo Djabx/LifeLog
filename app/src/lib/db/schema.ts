@@ -182,10 +182,10 @@ export const ATTACHMENT_COLUMNS = [
   'device_id',
 ] as const;
 
-/** Columns of a source look (name and icon of a source of entries); it syncs like the rest, and is not exported. */
+/** Columns of a source look (name and icon of a source of entries); it syncs like the rest and is exported. */
 export const SOURCE_LOOK_COLUMNS = ['id', 'name', 'icon', 'updated_at', 'device_id'] as const;
 
-/** Columns of a tag's place in the home chips; it syncs like the rest, and is not exported. */
+/** Columns of a tag's place in the home chips; it syncs like the rest and is exported. */
 export const TAG_ORDER_COLUMNS = ['id', 'name', 'position', 'deleted', 'updated_at', 'device_id'] as const;
 
 /** Columns added to the tag order table after its first version. */
@@ -202,7 +202,33 @@ export const ATTACHMENT_ADDED = [
   { column: 'held', type: 'INTEGER NOT NULL DEFAULT 1' },
 ] as const;
 
-/** Local tables (attached files sync separately, only their rows do). */
+/**
+ * The user's own settings, which sync like the data and travel in exports: the name and icon of a
+ * source of entries, and the place of each tag among the home chips. Both the local database and an
+ * export file hold them (a partial export leaves them empty).
+ */
+export const SETTINGS_SCHEMA = `
+-- The name and icon the user gave to a source of entries, by source key (hand, health, strava, forge:<id>…).
+CREATE TABLE IF NOT EXISTS source_look (
+  id         TEXT PRIMARY KEY,
+  name       TEXT,
+  icon       TEXT,
+  updated_at TEXT NOT NULL,
+  device_id  TEXT NOT NULL
+);
+
+-- The place the user gave to each tag among the home chips, by tag name (lowercase).
+CREATE TABLE IF NOT EXISTS tag_order (
+  id         TEXT PRIMARY KEY,
+  name       TEXT,
+  position   INTEGER NOT NULL,
+  deleted    INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  device_id  TEXT NOT NULL
+);
+`;
+
+/** Local tables (attached files sync separately, only their rows do), and the settings. */
 export const LOCAL_SCHEMA = `
 -- Files attached to entries (their content lives in the blob store, named by sha256).
 CREATE TABLE IF NOT EXISTS attachment (
@@ -224,24 +250,7 @@ CREATE TABLE IF NOT EXISTS attachment (
 CREATE INDEX IF NOT EXISTS attachment_by_event ON attachment(event_id);
 CREATE INDEX IF NOT EXISTS attachment_by_sha ON attachment(sha256);
 
--- The name and icon the user gave to a source of entries, by source key (hand, health, strava, forge:<id>…).
-CREATE TABLE IF NOT EXISTS source_look (
-  id         TEXT PRIMARY KEY,
-  name       TEXT,
-  icon       TEXT,
-  updated_at TEXT NOT NULL,
-  device_id  TEXT NOT NULL
-);
-
--- The place the user gave to each tag among the home chips, by tag name (lowercase).
-CREATE TABLE IF NOT EXISTS tag_order (
-  id         TEXT PRIMARY KEY,
-  name       TEXT,
-  position   INTEGER NOT NULL,
-  deleted    INTEGER NOT NULL DEFAULT 0,
-  updated_at TEXT NOT NULL,
-  device_id  TEXT NOT NULL
-);
+${SETTINGS_SCHEMA}
 
 CREATE TABLE IF NOT EXISTS sync_state (
   server_url   TEXT PRIMARY KEY,

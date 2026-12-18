@@ -1,6 +1,6 @@
 //! Export / import files: SQLite (identical to the PWA) and JSON.
 
-use crate::db::{sanitize, ChangeSet, Row, TABLES};
+use crate::db::{sanitize, ChangeSet, Row};
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Value};
 use sqlx::any::AnyPoolOptions;
@@ -12,6 +12,11 @@ const EXPORT_SCHEMA: &str = include_str!("export_schema.sql");
 /// The readable layer of an export (tags, one row per measure, attachments, a view): the very file
 /// the app runs (`exports/derived.sql`, no copy), so both produce the same layout. Importers ignore it.
 const EXPORT_DERIVED: &str = include_str!("../../exports/derived.sql");
+
+/// The tables an export file carries as data, and an import reads: the tiles, their fields and
+/// entries, and the user's own settings (the names and icons of sources, the order of tags).
+/// Attachments are rows of the readable layer only: their content is in the `.zip` archive.
+pub const EXPORT_TABLES: [&str; 5] = ["tile", "tile_field", "event", "source_look", "tag_order"];
 
 /// A way to take the account's data out. Adding one is adding a variant here and in `ALL`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -89,6 +94,8 @@ pub fn to_json(data: &ChangeSet) -> Value {
         "tiles": data.tile.iter().map(|r| client_row("tile", r)).collect::<Vec<_>>(),
         "tile_fields": data.tile_field.iter().map(|r| client_row("tile_field", r)).collect::<Vec<_>>(),
         "events": events,
+        "source_looks": data.source_look.iter().map(|r| client_row("source_look", r)).collect::<Vec<_>>(),
+        "tag_orders": data.tag_order.iter().map(|r| client_row("tag_order", r)).collect::<Vec<_>>(),
     })
 }
 
@@ -131,8 +138,9 @@ pub fn from_json(v: &Value) -> Result<ChangeSet> {
         tile_field: upgrade(rows("tile_fields", "tracker_fields"), false),
         event: upgrade(rows("events", "events"), false),
         attachment: Vec::new(),
-        source_look: Vec::new(),
-        tag_order: Vec::new(),
+        // Files made before the settings were exported have neither key: nothing to restore.
+        source_look: rows("source_looks", "source_looks"),
+        tag_order: rows("tag_orders", "tag_orders"),
         purge: Vec::new(),
     })
 }
@@ -211,7 +219,7 @@ pub async fn to_sqlite(data: &ChangeSet, device_id: &str) -> Result<Vec<u8>> {
                 .await?;
         }
         let mut tx = pool.begin().await?;
-        for table in TABLES {
+        for table in EXPORT_TABLES {
             for raw in data.table(table) {
                 let row = client_row(table, raw);
                 let cols: Vec<&String> = row.keys().collect();
@@ -261,8 +269,7 @@ pub async fn to_sqlite(data: &ChangeSet, device_id: &str) -> Result<Vec<u8>> {
     result
 }
 
-/// Attachments (their rows, not their content) and the names of sources, which the readable layer
-/// cannot derive. Only the files of live entries.
+/// Attachments (their rows, not their content), which the readable layer cannot derive. Only the files of live entries.
 async fn write_extras(pool: &sqlx::AnyPool, data: &ChangeSet) -> Result<()> {
     // What counts as live is decided once, by the view of the shared SQL file.
     let live: std::collections::HashSet<String> = sqlx::query("SELECT id FROM v_event")
@@ -286,14 +293,6 @@ async fn write_extras(pool: &sqlx::AnyPool, data: &ChangeSet) -> Result<()> {
             .bind(a.get("size").and_then(Value::as_i64))
             .bind(text(a, "sha256"))
             .bind(text(a, "created_at"))
-            .execute(&mut *tx)
-            .await?;
-    }
-    for l in &data.source_look {
-        sqlx::query("INSERT INTO source_look VALUES ($1, $2, $3)")
-            .bind(text(l, "id"))
-            .bind(text(l, "name"))
-            .bind(text(l, "icon"))
             .execute(&mut *tx)
             .await?;
     }
@@ -360,7 +359,7 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
             }
         }
         let mut out = ChangeSet::default();
-        for table in TABLES {
+        for table in EXPORT_TABLES {
             if !tables.iter().any(|t| t == table) {
                 continue;
             }
@@ -372,6 +371,11 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
                     .iter()
                     .map(|r| r.get::<String, _>("name"))
                     .collect();
+            // A file made before the settings were exported has a readable `source_look` (id, name,
+            // icon) and no stamp to tell which side is newer: it is not data, leave it.
+            if !present.iter().any(|c| c == "updated_at") && !is_data_table(table) {
+                continue;
+            }
             // Reading as JSON on the SQLite side: types preserved without depending on the driver.
             let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "SELECT json_object({}) AS j FROM {table}",
@@ -385,6 +389,8 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
                     match table {
                         "tile" => out.tile.push(m),
                         "tile_field" => out.tile_field.push(m),
+                        "source_look" => out.source_look.push(m),
+                        "tag_order" => out.tag_order.push(m),
                         _ => out.event.push(m),
                     }
                 }
@@ -396,6 +402,11 @@ pub async fn from_sqlite(bytes: &[u8]) -> Result<ChangeSet> {
     .await;
     let _ = std::fs::remove_file(&path);
     result
+}
+
+/// Tables that have always been data (they were never in the readable layer).
+fn is_data_table(table: &str) -> bool {
+    !matches!(table, "source_look" | "tag_order")
 }
 
 fn json_cols(table: &str, present: &[String]) -> String {

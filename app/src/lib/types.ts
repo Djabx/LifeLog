@@ -89,9 +89,9 @@ export interface ChangeSet {
   attachment?: Row[];
   /** Permanent erasures (ids only). Absent from exports. */
   purge?: Row[];
-  /** Names and icons of the sources of entries. Not in exports. */
+  /** Names and icons of the sources of entries. In full exports (not in partial ones). */
   source_look?: Row[];
-  /** The order of the tags among the home chips. Not in exports. */
+  /** The order of the tags among the home chips. Same remark. */
   tag_order?: Row[];
 }
 

@@ -48,6 +48,13 @@ export function readSqliteExport(src: Sql): ChangeSet {
   for (const t of SYNC_TABLES) {
     out[t] = tables.has(t) ? src.all<Row>(`SELECT * FROM ${t}`) : [];
   }
+  // The settings. A file made before they were exported has a readable `source_look` (id, name, icon)
+  // with no stamp to tell which side is newer: that is not data, leave it.
+  for (const t of ['source_look', 'tag_order'] as const) {
+    const stamped =
+      tables.has(t) && src.all<{ name: string }>(`PRAGMA table_info(${t})`).some((c) => c.name === 'updated_at');
+    out[t] = stamped ? src.all<Row>(`SELECT * FROM ${t}`) : [];
+  }
   return out;
 }
 
@@ -101,6 +108,8 @@ export function readJsonExport(data: unknown): ChangeSet {
     event: upgrade(
       (d.events ?? []).map((e) => ({ ...e, measures: e.measures ? JSON.stringify(e.measures) : null })) as Row[],
     ),
+    source_look: d.source_looks ?? [],
+    tag_order: d.tag_orders ?? [],
   };
 }
 
