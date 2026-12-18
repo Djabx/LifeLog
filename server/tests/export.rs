@@ -57,7 +57,9 @@ fn data() -> ChangeSet {
         source_look: rows(
             json!([{"id": "health", "name": "Santé", "icon": "❤️", "updated_at": "x", "device_id": "d"}]),
         ),
-        tag_order: Vec::new(),
+        tag_order: rows(
+            json!([{"id": "sport", "name": "Sport", "position": 2, "deleted": 0, "updated_at": "x", "device_id": "d"}]),
+        ),
         purge: Vec::new(),
     }
 }
@@ -266,4 +268,46 @@ async fn json_from_the_rename_builds_says_version_1_but_has_tiles() {
     assert_eq!(back.tile[0]["size"], "wide");
     assert_eq!(back.tile_field[0]["tile_id"], "t1");
     assert_eq!(back.event[0]["tile_id"], "t1");
+}
+
+/// ADR 0041: the user's settings go out with the data and come back with it, so that moving from
+/// the GitHub Pages version to a server (or restoring a backup) loses neither.
+#[tokio::test]
+async fn settings_survive_a_sqlite_export_and_a_json_export() {
+    let bytes = to_sqlite(&data(), "srv").await.unwrap();
+    let back = from_sqlite(&bytes).await.unwrap();
+    assert_eq!(back.source_look, data().source_look);
+    assert_eq!(back.tag_order, data().tag_order);
+
+    let back =
+        lifelog_server::export::from_json(&lifelog_server::export::to_json(&data())).unwrap();
+    assert_eq!(back.source_look, data().source_look);
+    assert_eq!(back.tag_order, data().tag_order);
+}
+
+#[tokio::test]
+async fn files_made_before_the_settings_were_exported_still_import() {
+    // A readable `source_look` with no stamp is not data: leave it.
+    let mut old = data();
+    old.source_look.clear();
+    old.tag_order.clear();
+    let bytes = to_sqlite(&old, "srv").await.unwrap();
+    let (pool, path) = open(&bytes).await;
+    for q in [
+        "DROP TABLE source_look",
+        "DROP TABLE tag_order",
+        "CREATE TABLE source_look (id TEXT PRIMARY KEY, name TEXT, icon TEXT)",
+        "INSERT INTO source_look VALUES ('health', 'Santé', '❤️')",
+    ] {
+        sqlx::query(q).execute(&pool).await.unwrap();
+    }
+    pool.close().await;
+    let back = from_sqlite(&std::fs::read(&path).unwrap()).await.unwrap();
+    let _ = std::fs::remove_file(path);
+    assert_eq!(back.tile.len(), 1);
+    assert!(back.source_look.is_empty() && back.tag_order.is_empty());
+
+    let json = json!({"format": "lifelog", "schema_version": 2, "tiles": [], "tile_fields": [], "events": []});
+    let back = lifelog_server::export::from_json(&json).unwrap();
+    assert!(back.source_look.is_empty() && back.tag_order.is_empty());
 }

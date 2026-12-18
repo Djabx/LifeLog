@@ -74,3 +74,22 @@ CREATE TABLE IF NOT EXISTS event (
 );
 CREATE INDEX IF NOT EXISTS event_by_tile_time ON event(tile_id, occurred_at);
 CREATE INDEX IF NOT EXISTS event_by_updated ON event(updated_at);
+
+-- The user's own settings, synced like the data: the name and icon given to a source of entries
+-- (by source key: health, strava, forge:<id>...) and the place of each tag among the home chips.
+CREATE TABLE IF NOT EXISTS source_look (
+  id         TEXT PRIMARY KEY,
+  name       TEXT,
+  icon       TEXT,
+  updated_at TEXT NOT NULL,
+  device_id  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tag_order (
+  id         TEXT PRIMARY KEY,
+  name       TEXT,
+  position   INTEGER NOT NULL,
+  deleted    INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  device_id  TEXT NOT NULL
+);
