@@ -1,6 +1,6 @@
 # 0031. Tags are defined in Settings and only picked elsewhere
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-16
 - Related: Alex: create and delete tags in Settings > Tags, only select them on tiles; chosen on a decision card ("Seulement choisir"); builds on ADR 0030
 

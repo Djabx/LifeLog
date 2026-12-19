@@ -45,16 +45,16 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0022](0022-renovate-commit-types-for-releases.md) | Renovate commit types decide when a release is proposed | implemented |
 | [0023](0023-allow-private-hosts-for-connectors.md) | The administrator can allow private hosts for connectors | implemented |
 | [0024](0024-forge-rate-limit-retry.md) | A forge's "429 too many requests" is waited for | implemented |
-| [0025](0025-star-rating-measure.md) | A star rating is a measure in the unit ★ | accepted |
+| [0025](0025-star-rating-measure.md) | A star rating is a measure in the unit ★ | implemented |
 | [0026](0026-steam-denied-says-what-and-why.md) | A denied Steam request says its HTTP code, Steam's words and what to check | implemented |
-| [0027](0027-forge-commits-by-login.md) | A forge commit counts when the forge attributes it to the account | accepted |
-| [0028](0028-journal-source-filter-and-tile-sources.md) | Source filter in the journal, accounts named in a tile's external data | accepted |
-| [0029](0029-github-commit-search.md) | Commits to other repositories, read with GitHub's commit search | accepted |
-| [0030](0030-order-of-the-tag-chips.md) | The order of the tag chips is a synced table | accepted |
-| [0031](0031-tags-are-defined-in-settings.md) | Tags are defined in Settings and only picked elsewhere | accepted |
+| [0027](0027-forge-commits-by-login.md) | A forge commit counts when the forge attributes it to the account | implemented |
+| [0028](0028-journal-source-filter-and-tile-sources.md) | Source filter in the journal, accounts named in a tile's external data | implemented |
+| [0029](0029-github-commit-search.md) | Commits to other repositories, read with GitHub's commit search | implemented |
+| [0030](0030-order-of-the-tag-chips.md) | The order of the tag chips is a synced table | implemented |
+| [0031](0031-tags-are-defined-in-settings.md) | Tags are defined in Settings and only picked elsewhere | implemented |
 | [0032](0032-steam-private-game-stats.md) | A Steam game whose stats are private is left aside, not an error | implemented |
 | [0033](0033-ci-images-from-the-google-mirror.md) | CI pulls its container images from Google's Docker Hub mirror | implemented |
-| [0034](0034-github-search-reads-the-whole-history.md) | GitHub's commit search reads the whole history, in steps | accepted |
+| [0034](0034-github-search-reads-the-whole-history.md) | GitHub's commit search reads the whole history, in steps | implemented |
 | [0035](0035-forge-commits-count-by-author-name.md) | A forge commit also counts when it carries the account's name | implemented |
 | [0036](0036-last-connector-names-leave-the-app-core.md) | The last connector names leave the app core | implemented |
 | [0037](0037-connector-diagnostics-panel.md) | A diagnostic panel for connector accounts | implemented |
@@ -67,5 +67,5 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0044](0044-one-list-of-synced-tables.md) | One list of synced tables | implemented |
 | [0045](0045-the-forge-leaves-the-app-core.md) | The forge leaves the app core | implemented |
 | [0046](0046-adr-numbers-and-index-are-checked.md) | ADR numbers and the ADR index are checked by CI | implemented |
-| [0047](0047-tell-forge-accounts-apart.md) | Tell accounts of one connector apart by their instance | accepted |
+| [0047](0047-tell-forge-accounts-apart.md) | Tell accounts of one connector apart by their instance | implemented |
 | [0048](0048-steam-lone-broken-game-is-not-an-outage.md) | A lone broken Steam game is not an outage, and `steam.http` names its status | implemented |

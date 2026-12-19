@@ -1,6 +1,6 @@
 # 0027. A forge commit counts when the forge attributes it to the account
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-16
 - Related: Alex's GitHub account read 5 repositories and 0 of his commits while GitLab worked
 
