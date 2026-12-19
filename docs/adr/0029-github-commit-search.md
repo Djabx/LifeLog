@@ -1,6 +1,6 @@
 # 0029. Commits to other repositories, read with GitHub's commit search
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-16
 - Related: Alex's main GitHub use for years is pull requests to projects he is not a member of (nixpkgs); `/user/repos` does not list them. Follows ADR 0027.
 

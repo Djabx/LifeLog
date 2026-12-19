@@ -1,6 +1,6 @@
 # 0034. GitHub's commit search reads the whole history, in steps
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-16
 - Related: Alex: with the search (ADR 0029) only one GitHub commit shows, from the day before, while he made many for years; follows ADR 0029
 

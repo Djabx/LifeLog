@@ -1,6 +1,6 @@
 # 0030. The order of the tag chips is a synced table
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-16
 - Related: Alex: the home chips cannot be reordered; chosen on a decision card: synced, the same order everywhere
 
