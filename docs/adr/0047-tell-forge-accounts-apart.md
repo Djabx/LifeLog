@@ -1,4 +1,4 @@
-# 0026. Tell accounts of one connector apart by their instance
+# 0047. Tell accounts of one connector apart by their instance
 
 - Status: accepted
 - Date: 2026-12-16
