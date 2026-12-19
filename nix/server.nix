@@ -38,7 +38,7 @@ rustPlatform.buildRustPackage {
   doCheck = false;
 
   # libsqlite3-sys no longer bundles SQLite: it links to the system library
-  # (without it: « cannot find -lsqlite3 » with nixpkgs 26.11).
+  # (without it: "cannot find -lsqlite3" with nixpkgs 26.11).
   nativeBuildInputs = [
     makeWrapper
     pkg-config
