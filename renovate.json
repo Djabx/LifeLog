@@ -8,7 +8,7 @@
   ],
   "timezone": "Europe/Paris",
   "schedule": ["before 6am on monday"],
-  "description": "Plus long que le minimumReleaseAge de pnpm (1 jour) : sinon le lockfile ne peut pas être régénéré (dépendances transitives publiées en même temps).",
+  "description": "Longer than pnpm's minimumReleaseAge (1 day): otherwise the lockfile cannot be regenerated (transitive dependencies published at the same time).",
   "minimumReleaseAge": "3 days",
   "internalChecksFilter": "strict",
   "labels": ["dependencies"],
@@ -36,37 +36,37 @@
   "automergeStrategy": "rebase",
   "packageRules": [
     {
-      "description": "Mineures et correctifs : fusion automatique si la CI est verte (rebase sur main avant). Les majeures restent en relecture.",
+      "description": "Minor and patch updates: merged automatically when CI is green (rebased on main first). Major updates stay in review.",
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "automerge": true
     },
     {
-      "description": "Mises à jour mineures et correctifs npm groupés",
+      "description": "Minor and patch npm updates, grouped",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "dépendances npm (mineures)"
+      "groupName": "npm dependencies (minor)"
     },
     {
-      "description": "Cargo : on garde les plages (\"1\", \"0.8\") dans Cargo.toml et on ne met à jour que Cargo.lock",
+      "description": "Cargo: keep the ranges (\"1\", \"0.8\") in Cargo.toml and only update Cargo.lock",
       "matchManagers": ["cargo"],
       "rangeStrategy": "update-lockfile"
     },
     {
-      "description": "Cargo : mineures et correctifs compatibles groupés (>= 1.0)",
+      "description": "Cargo: compatible minor and patch updates, grouped (>= 1.0)",
       "matchManagers": ["cargo"],
       "matchCurrentVersion": ">=1.0.0",
       "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "dépendances Cargo (mineures)"
+      "groupName": "Cargo dependencies (minor)"
     },
     {
-      "description": "Cargo : correctifs des crates 0.x groupés aussi",
+      "description": "Cargo: patch updates of 0.x crates are grouped too",
       "matchManagers": ["cargo"],
       "matchCurrentVersion": "<1.0.0",
       "matchUpdateTypes": ["patch"],
-      "groupName": "dépendances Cargo (mineures)"
+      "groupName": "Cargo dependencies (minor)"
     },
     {
-      "description": "Cargo : en 0.x une mineure (0.12 → 0.13) est cassante : PR séparée, relue à la main",
+      "description": "Cargo: in 0.x a minor update (0.12 → 0.13) is breaking: separate PR, reviewed by hand",
       "matchManagers": ["cargo"],
       "matchCurrentVersion": "<1.0.0",
       "matchUpdateTypes": ["minor"],
@@ -74,36 +74,36 @@
       "labels": ["dependencies", "breaking"]
     },
     {
-      "description": "Actions GitHub groupées",
+      "description": "GitHub Actions, grouped",
       "matchManagers": ["github-actions"],
-      "groupName": "actions GitHub"
+      "groupName": "GitHub Actions"
     },
     {
-      "description": "Node.js et pnpm de la CI suivent ceux de Nix (nodejs_24, pnpm 11) : on garde l'écriture courte (\"24\", \"11\")",
+      "description": "Node.js and pnpm in CI follow those of Nix (nodejs_24, pnpm 11): keep the short form (\"24\", \"11\")",
       "matchManagers": ["github-actions"],
       "matchDepNames": ["node", "pnpm"],
       "rangeStrategy": "replace"
     },
     {
-      "description": "… et on ne change pas de majeure sans changer Nix en même temps",
+      "description": "… and never change the major version without changing Nix at the same time",
       "matchManagers": ["github-actions"],
       "matchDepNames": ["node", "pnpm"],
       "matchUpdateTypes": ["major"],
       "enabled": false
     },
     {
-      "description": "PostgreSQL épinglé sur la 16",
+      "description": "PostgreSQL pinned to 16",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["postgres"],
       "allowedVersions": "16"
     },
     {
-      "description": "svelte-check 4 ne prend pas encore en charge TypeScript 7",
+      "description": "svelte-check 4 does not support TypeScript 7 yet",
       "matchPackageNames": ["typescript"],
       "allowedVersions": "<7"
     },
     {
-      "description": "reqwest reste en 0.12 tant qu'openidconnect (via oauth2 5) en dépend : le client HTTP qu'on lui passe doit être celui de sa version",
+      "description": "reqwest stays on 0.12 while openidconnect (via oauth2 5) depends on it: the HTTP client passed to it must be the one of its version",
       "matchManagers": ["cargo"],
       "matchPackageNames": ["reqwest"],
       "allowedVersions": "<0.13"
@@ -113,7 +113,7 @@
       "matchManagers": ["npm"],
       "matchDepTypes": ["dependencies"],
       "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "dépendances npm (exécution)",
+      "groupName": "npm dependencies (runtime)",
       "semanticCommitType": "fix"
     },
     {
@@ -133,14 +133,14 @@
       "matchDepTypes": ["dependencies"],
       "matchCurrentVersion": ">=1.0.0",
       "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "dépendances Cargo (exécution)"
+      "groupName": "Cargo dependencies (runtime)"
     },
     {
       "matchManagers": ["cargo"],
       "matchDepTypes": ["dependencies"],
       "matchCurrentVersion": "<1.0.0",
       "matchUpdateTypes": ["patch"],
-      "groupName": "dépendances Cargo (exécution)"
+      "groupName": "Cargo dependencies (runtime)"
     },
     {
       "description": "Everything else (dev dependencies, Nix, GitHub Actions, lock file maintenance) stays chore(deps): no release on its own, it ships with the next one.",

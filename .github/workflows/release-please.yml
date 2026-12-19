@@ -1,11 +1,11 @@
 # Releases from the Conventional Commits (https://github.com/googleapis/release-please).
-# On each push to main, release-please keeps a « release » PR up to date: next version
+# On each push to main, release-please keeps a "release" PR up to date: next version
 # (fix → patch, feat → minor, ! → minor while in 0.x) and CHANGELOG.md.
 # Merging that PR creates the vX.Y.Z tag and the GitHub release, with the version written to
 # app/package.json, store.ts (APP_VERSION), server/Cargo.toml and server/Cargo.lock.
 # Nix reads the version from Cargo.toml and package.json: nothing to change in the flake.
 # A manual run (workflow_dispatch) only re-runs the same analysis: with no feat/fix/perf/revert commit
-# since the last tag it logs « No user facing commits found » and opens nothing (ADR 0022).
+# since the last tag it logs "No user facing commits found" and opens nothing (ADR 0022).
 name: Release
 
 on:
@@ -16,7 +16,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  issues: write # labels « autorelease: pending / tagged »
+  issues: write # labels "autorelease: pending / tagged"
 
 # No cancelling midway (creating a tag is never cut); when several PRs are merged in a
 # row, only the most recent waiting run is kept.
