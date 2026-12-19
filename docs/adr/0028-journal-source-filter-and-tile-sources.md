@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-16
-- Related: Alex, after ADR 0026: the journal cannot be filtered by source, and a tile fed by two commit accounts only says « Commits »
+- Related: Alex, after ADR 0047: the journal cannot be filtered by source, and a tile fed by two commit accounts only says « Commits »
 
 ## Context
 
@@ -11,7 +11,7 @@ The statistics tab has one chip per source to switch it on or off; the journal, 
 ## Decision
 
 - The chips are drawn above the journal as well as the statistics, from one choice (`hiddenOrigins`). The journal reads its page with the switched-off origin groups left out in SQL (`Store.pastEvents(…, hide)`), before the page limit, so a page stays full.
-- Each link of a connector in a tile's External data shows the account's instance (`account_detail` of the manifest, ADR 0026) next to its name.
+- Each link of a connector in a tile's External data shows the account's instance (`account_detail` of the manifest, ADR 0047) next to its name.
 
 ## Options considered
 

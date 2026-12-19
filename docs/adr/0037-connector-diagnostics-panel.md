@@ -2,7 +2,7 @@
 
 - Status: implemented
 - Date: 2026-12-17
-- Related: Alex's request (Steam bug threads), ADR 0011, 0026, 0032, 0033; PR #346
+- Related: Alex's request (Steam bug threads), ADR 0011, 0026, 0032, 0048; PR #346
 
 ## Context
 

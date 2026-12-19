@@ -1,4 +1,4 @@
-# 0033. A lone broken Steam game is not an outage, and `steam.http` names its status
+# 0048. A lone broken Steam game is not an outage, and `steam.http` names its status
 
 - Status: implemented
 - Date: 2026-12-17
