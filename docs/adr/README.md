@@ -70,3 +70,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0047](0047-tell-forge-accounts-apart.md) | Tell accounts of one connector apart by their instance | implemented |
 | [0048](0048-steam-lone-broken-game-is-not-an-outage.md) | A lone broken Steam game is not an outage, and `steam.http` names its status | implemented |
 | [0049](0049-audit-schedule.md) | The audit schedule is adopted: weekly architecture, monthly for the others | implemented |
+| [0050](0050-reviewer-checks-docs-and-decisions.md) | The reviewer and the PR template check docs and decisions | implemented |
