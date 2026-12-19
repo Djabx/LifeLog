@@ -22,6 +22,14 @@ Each file is a table of findings with a stable ID (`UX-1`, `SEC-1`, `ARCH-1`), a
 
 Ask Claude to run the agent (for example "run the `architect` agent on main"), or let the scheduled run do it. The agent updates its file and replies with a short summary of what is new. The changes go through a normal PR.
 
-## Schedule (proposed)
+## Schedule
 
-Weekly, one audit per agent, on different days: UX on Monday, security on Wednesday, architecture on Friday, process on the first Monday of each month. The maintainer is written to only when a run finds a new P1 or an important recommendation; otherwise the run stays silent and opens its PR.
+Scheduled runs (routines of the project) open one PR each, with only the audit file, and write to the maintainer only for a new P1 or an important recommendation:
+
+| Audit | When |
+| --- | --- |
+| `architect` | Weekly, on Friday (the code and the model change the fastest) |
+| `process-auditor` | Monthly, on the first Monday |
+| `ux-auditor`, `security-auditor` | Monthly, and after a release that changes the UI, the authentication or the deployment; asked by hand when no routine exists yet |
+
+A run that finds nothing new opens no PR. Weekly runs of the UX and security audits found little after their first run, so they stay monthly (ADR 0049).

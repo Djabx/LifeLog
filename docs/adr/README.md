@@ -69,3 +69,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0046](0046-adr-numbers-and-index-are-checked.md) | ADR numbers and the ADR index are checked by CI | implemented |
 | [0047](0047-tell-forge-accounts-apart.md) | Tell accounts of one connector apart by their instance | implemented |
 | [0048](0048-steam-lone-broken-game-is-not-an-outage.md) | A lone broken Steam game is not an outage, and `steam.http` names its status | implemented |
+| [0049](0049-audit-schedule.md) | The audit schedule is adopted: weekly architecture, monthly for the others | implemented |
