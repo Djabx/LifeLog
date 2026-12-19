@@ -1,6 +1,6 @@
 # 0028. Source filter in the journal, accounts named in a tile's external data
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-16
 - Related: Alex, after ADR 0047: the journal cannot be filtered by source, and a tile fed by two commit accounts only says « Commits »
 

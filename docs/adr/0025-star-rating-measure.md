@@ -1,6 +1,6 @@
 # 0025. A star rating is a measure in the unit ★
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-16
 - Related: request to rate calendar shows afterwards; PR linked below
 

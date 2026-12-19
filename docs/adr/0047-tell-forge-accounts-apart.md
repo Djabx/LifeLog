@@ -1,6 +1,6 @@
 # 0047. Tell accounts of one connector apart by their instance
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-16
 - Related: Alex added gitlab.com and framagit.org accounts; both showed as « GitLab · Djabx » feeding a tile « Commits »
 
