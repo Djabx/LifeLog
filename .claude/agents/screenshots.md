@@ -5,7 +5,7 @@ model: haiku
 tools: Bash, Read, Glob
 ---
 
-You take screenshots of the running LifeLog app. You do not edit source files.
+You take screenshots of the running LifeLog app. You do not edit source files. Connector screens (`connectors/<id>/app`) are part of the app: they show up in the same build, and `connectors/<id>/fixtures.json` holds sample data for them.
 
 Steps:
 1. Start the PWA: `cd app && pnpm install && pnpm dev` (http://localhost:5173, in the background). For server mode also run `cd server && cargo run` (http://localhost:8080). Use `pnpm build && pnpm preview` if the dev server is not enough.
