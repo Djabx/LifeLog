@@ -40,5 +40,5 @@ Fewer permission prompts, formatting failures caught while editing, procedures i
 ## Progress
 
 - [x] Shared settings (PR 1)
-- [ ] Formatting hook (PR 2)
+- [x] Formatting hook (PR 2)
 - [ ] Skills and auditor scope (PR 3)
