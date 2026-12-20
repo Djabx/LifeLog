@@ -1,2 +1,6 @@
 # Key files (the server writes lifelog-secret.key next to where it runs).
 *.key
+
+# Personal Claude Code overrides (the shared ones are in .claude/settings.json).
+.claude/settings.local.json
+CLAUDE.local.md

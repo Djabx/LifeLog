@@ -72,3 +72,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0049](0049-audit-schedule.md) | The audit schedule is adopted: weekly architecture, monthly for the others | implemented |
 | [0050](0050-reviewer-checks-docs-and-decisions.md) | The reviewer and the PR template check docs and decisions | implemented |
 | [0051](0051-one-report-format-for-the-auditors.md) | One report format for the auditors, and no `Write` tool | implemented |
+| [0052](0052-claude-code-settings-hooks-and-skills.md) | Shared Claude Code settings, hooks and skills | accepted |
