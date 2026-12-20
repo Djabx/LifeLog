@@ -226,6 +226,7 @@ nix flake check                 # build and test everything
 - Rust is pinned in `server/rust-toolchain.toml` to the version of the flake's nixpkgs (run `rustup toolchain install` in `server/` once); bump both together.
 - Errors thrown by the app's data layer are coded (`coded('err.…')` in `app/src/lib/errors.ts`) and said in the screen's language; server errors carry a `code` the app translates (`serr.…`).
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat(app): …`, `fix(server): …`, `build(nix): …`). Code, docs and commits are written in English; the app itself speaks English and French.
+- Claude Code settings shared by the project live in `.claude/` ([ADR 0052](docs/adr/0052-claude-code-settings-hooks-and-skills.md)): `settings.json` (allowed, asked and denied commands; personal overrides go to the ignored `settings.local.json`), then the formatting hook and the skills as they land.
 - npm, Cargo, Nix and GitHub Actions dependencies are kept up to date by [Renovate](renovate.json), which only installs versions published at least a day ago. GitHub Actions are pinned by commit SHA (with the tag in a comment) and Renovate keeps the SHAs current. A weekly job (and any change of a lock file) runs `cargo audit` and `pnpm audit --prod` ([audit.yml](.github/workflows/audit.yml)); advisories we accept are listed with their reason in `server/.cargo/audit.toml`.
 
 ## Releases
