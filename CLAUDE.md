@@ -7,7 +7,7 @@
 - Documentation: keep it up to date with every change, in the same PR (`README.md`, `docs/SPEC.md`, `docs/MODEL.md` and its SQL view, `docs/CONNECTORS.md`, whichever the change touches).
 - Decisions: every issue, evolution or significant fix is traced by an ADR in `docs/adr/` (what, why, how; template and rules in `docs/adr/README.md`). Write it before the code, link it from the PR, and keep its status and progress up to date.
 - Stacked PRs: when one task needs several PRs, stack them (each PR based on the previous PR's branch, as a GitHub stack) so they can be merged in one go. After each merge, rebase the rest of the stack on `main`.
-- Claude Code setup: shared permissions in `.claude/settings.json` (ADR 0052); personal overrides in the ignored `.claude/settings.local.json`.
+- Claude Code setup: shared permissions in `.claude/settings.json` (ADR 0052); personal overrides in the ignored `.claude/settings.local.json`; `.claude/hooks/format.sh` formats edited files and regenerates the model files.
 
 ## Sub-agents (`.claude/agents/`)
 
