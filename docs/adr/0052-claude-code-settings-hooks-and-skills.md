@@ -1,6 +1,6 @@
 # 0052. Shared Claude Code settings, hooks and skills
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-20
 - Related: study "best practices for Claude Code" (`claude-code-best-practice` repository); `PROC-*` audit findings about slips in manual procedures (ADR 0046, 0050)
 
@@ -41,4 +41,4 @@ Fewer permission prompts, formatting failures caught while editing, procedures i
 
 - [x] Shared settings (PR 1)
 - [x] Formatting hook (PR 2)
-- [ ] Skills and auditor scope (PR 3)
+- [x] Skills and auditor scope (PR 3)
