@@ -94,7 +94,7 @@ describe('connector diagnostics', () => {
     const user = userEvent.setup();
     render(ConnectorAccounts, {});
     await open(user);
-    await user.click(await screen.findByRole('tab', { name: 'History' }));
+    await user.click(await screen.findByRole('button', { name: 'History' }));
     expect(screen.getByText('The last 30 readings, kept for 30 days.')).toBeInTheDocument();
     expect(screen.getByText('✅ Succeeded')).toBeInTheDocument();
     expect(screen.getByText(/2 min/)).toBeInTheDocument();
@@ -107,8 +107,10 @@ describe('connector diagnostics', () => {
     const { unmount } = render(ConnectorAccounts, {});
     await open(user);
     expect(await screen.findByText('Not read yet.')).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'History' }));
+    await user.click(screen.getByRole('button', { name: 'History', pressed: false }));
     expect(screen.getByText('No reading noted.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'History', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Details', pressed: false })).toBeInTheDocument();
     unmount();
     diagStatus = 404;
     render(ConnectorAccounts, {});

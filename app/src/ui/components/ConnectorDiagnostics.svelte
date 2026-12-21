@@ -98,9 +98,9 @@
   {:else if !readings}
     <p class="small muted">{t('diag.loading')}</p>
   {:else}
-    <div class="row" role="tablist">
+    <div class="row">
       {#each ['details', 'history'] as const as k (k)}
-        <button class="chip" role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => (tab = k)}>
+        <button class="chip" aria-pressed={tab === k} class:on={tab === k} onclick={() => (tab = k)}>
           {t(`diag.${k}`)}
         </button>
       {/each}
@@ -175,7 +175,9 @@
   .chip {
     border: 1px solid var(--border);
     border-radius: 999px;
-    padding: 4px 12px;
+    padding: 0 14px;
+    /* 44 px hit area (ADR 0054). */
+    min-height: 44px;
     font: inherit;
     font-size: 0.85rem;
     background: var(--surface);

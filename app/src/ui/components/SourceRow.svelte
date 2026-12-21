@@ -179,7 +179,8 @@
   .chip {
     border: 1px solid var(--border, currentColor);
     border-radius: 999px;
-    padding: 2px 10px;
+    padding: 0 12px;
+    min-height: 44px;
     font: inherit;
     font-size: 0.85rem;
     background: var(--surface);
