@@ -74,3 +74,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0051](0051-one-report-format-for-the-auditors.md) | One report format for the auditors, and no `Write` tool | implemented |
 | [0052](0052-claude-code-settings-hooks-and-skills.md) | Shared Claude Code settings, hooks and skills | implemented |
 | [0053](0053-source-row-buttons-reach-44px.md) | The buttons of a source row reach the 44 px touch target | implemented |
+| [0054](0054-diagnostic-switch-is-two-pressed-buttons.md) | The diagnostic switch is two pressed-state buttons | implemented |
