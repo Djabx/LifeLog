@@ -116,6 +116,18 @@ describe('connector diagnostics', () => {
     render(ConnectorAccounts, {});
     await open(user);
     expect(await screen.findByText(/Diagnostics unavailable/)).toBeInTheDocument();
+    diagStatus = 200;
+    await user.click(screen.getByRole('button', { name: /Retry/ }));
+    expect(await screen.findByText('Not read yet.')).toBeInTheDocument();
+  });
+
+  it('says when the device is offline', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    diagStatus = 404;
+    render(ConnectorAccounts, {});
+    await open(user);
+    expect(await screen.findByText(/You are offline/)).toBeInTheDocument();
   });
 
   it('reads again and copies a report that holds what the panel shows', async () => {
