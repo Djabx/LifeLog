@@ -46,6 +46,7 @@
   let tab = $state<'details' | 'history'>('details');
 
   async function load() {
+    failed = false;
     try {
       readings = (await api<{ readings: Reading[] }>(`/api/v1/connectors/${m.id}/accounts/${account.id}/diagnostics`))
         .readings;
@@ -94,7 +95,10 @@
 <div class="diag">
   {#if figures}<p class="small">{figures}</p>{/if}
   {#if failed}
-    <p class="small muted">{t('diag.unavailable')}</p>
+    <p class="small muted">{navigator.onLine === false ? t('diag.offline') : t('diag.unavailable')}</p>
+    <div class="row">
+      <button class="btn small" onclick={() => void load()}>{t('diag.retry')}</button>
+    </div>
   {:else if !readings}
     <p class="small muted">{t('diag.loading')}</p>
   {:else}
