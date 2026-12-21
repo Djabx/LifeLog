@@ -159,6 +159,12 @@
     gap: 6px;
     flex: none;
   }
+  /* The touch target of the app's frequent actions: at least 44 px (ADR 0053). */
+  .tool {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
   /* A button stays pressed as long as its panel is open, whatever is tapped meanwhile. */
   .tool[aria-expanded='true'] {
     background: var(--accent);

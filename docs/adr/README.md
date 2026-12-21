@@ -73,3 +73,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0050](0050-reviewer-checks-docs-and-decisions.md) | The reviewer and the PR template check docs and decisions | implemented |
 | [0051](0051-one-report-format-for-the-auditors.md) | One report format for the auditors, and no `Write` tool | implemented |
 | [0052](0052-claude-code-settings-hooks-and-skills.md) | Shared Claude Code settings, hooks and skills | implemented |
+| [0053](0053-source-row-buttons-reach-44px.md) | The buttons of a source row reach the 44 px touch target | implemented |
