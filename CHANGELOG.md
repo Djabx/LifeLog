@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.47.0](https://github.com/Djabx/LifeLog/compare/v0.46.0...v0.47.0) (2026-12-21)
+
+
+### Features
+
+* **claude:** format edited files and regenerate the model from a hook ([7813c5b](https://github.com/Djabx/LifeLog/commit/7813c5bfd1204577eacced8600e985e67e0ef945))
+
+
+### Bug Fixes
+
+* **app:** let a failed diagnostics request be retried ([caaecaa](https://github.com/Djabx/LifeLog/commit/caaecaa1e8f799d5e3e24cf5ed6bd8977921ea99))
+* **app:** make the diagnostic switch pressed-state buttons of 44 px ([9a2a64f](https://github.com/Djabx/LifeLog/commit/9a2a64f97bfe5353255c37cf54d2ff1a66d481cf))
+* **app:** make the source row buttons 44 px touch targets ([b49fe33](https://github.com/Djabx/LifeLog/commit/b49fe33c317430c9533de859717fbff02a627abd))
+
 ## [0.46.0](https://github.com/Djabx/LifeLog/compare/v0.45.1...v0.46.0) (2026-12-18)
 
 

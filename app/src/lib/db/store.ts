@@ -66,7 +66,7 @@ import type {
   TileInput,
 } from '../types';
 
-export const APP_VERSION = '0.46.0'; // x-release-please-version
+export const APP_VERSION = '0.47.0'; // x-release-please-version
 
 /**
  * Access to LifeLog data. The worker calls this facade only; its parts live in their own modules
