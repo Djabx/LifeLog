@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.48.0](https://github.com/Djabx/LifeLog/compare/v0.47.0...v0.48.0) (2026-12-22)
+
+
+### Features
+
+* read Garmin activities and their traces with a personal key ([724f769](https://github.com/Djabx/LifeLog/commit/724f769e678db09a6a4980dd439ea348576159a7))
+
+
+### Bug Fixes
+
+* **server:** keep same-fact links flat when a third source is merged ([e3f59e0](https://github.com/Djabx/LifeLog/commit/e3f59e033f2b606a0d778922cc54bf97446277bb))
+
 ## [0.47.0](https://github.com/Djabx/LifeLog/compare/v0.46.0...v0.47.0) (2026-12-21)
 
 
