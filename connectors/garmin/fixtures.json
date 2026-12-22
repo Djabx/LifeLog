@@ -1,0 +1,21 @@
+{
+  "$comment": "Event ids and source samples replayed by the app and the server tests.",
+  "cases": [
+    {
+      "name": "activity",
+      "args": {
+        "tile": "0190c0de-0000-7000-8000-000000000001",
+        "uid": "21000000001"
+      },
+      "expected": "5a079820-5259-8513-8c2c-4f174b81261c"
+    }
+  ],
+  "sources": [
+    {
+      "source": {
+        "garmin": "trail_running",
+        "uid": "21000000001"
+      }
+    }
+  ]
+}

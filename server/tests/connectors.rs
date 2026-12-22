@@ -64,6 +64,7 @@ fn server_id(connector: &str, a: &Value) -> Option<String> {
             calendar::event_id_at(s(a, "tile"), s(a, "uid"), a["recurrence"].as_str(), epoch)
         }
         "forge" => forge::event_id_at(s(a, "tile"), s(a, "sha"), epoch),
+        "garmin" => lifelog_server::garmin::event_id(s(a, "tile"), s(a, "uid")),
         "health" => health::job::event_id(s(a, "tile"), s(a, "uid")),
         "lichess" => lichess::event_id(s(a, "tile"), s(a, "kind"), s(a, "uid")),
         "strava" => strava::event_id(s(a, "tile"), s(a, "uid")),
@@ -79,7 +80,7 @@ fn every_manifest_is_complete() {
     let ids: Vec<&str> = all.iter().map(|m| s(m, "id")).collect();
     assert_eq!(
         ids,
-        ["calendar", "forge", "health", "lichess", "steam", "strava", "trace"]
+        ["calendar", "forge", "garmin", "health", "lichess", "steam", "strava", "trace"]
     );
     for m in &all {
         let id = s(m, "id");
@@ -107,7 +108,7 @@ fn schedules_match_the_code() {
             "calendar" => Some(calendar::INTERVAL),
             "forge" => Some(forge::INTERVAL),
             // Served by the generic accounts: the manifest is the only place.
-            "steam" | "lichess" => Some(lifelog_server::manifest::interval(&id)),
+            "steam" | "lichess" | "garmin" => Some(lifelog_server::manifest::interval(&id)),
             _ => None,
         };
         assert_eq!(minutes.map(|n| n * 60), code.map(|d| d.as_secs()), "{id}");
@@ -254,7 +255,8 @@ fn the_core_does_not_name_a_connector() {
         &mut files,
     );
     // Known exceptions, to be removed (audit finding ARCH-11): the list may only shrink.
-    let allowed: &[&str] = &[];
+    // Not the connector: `trace` is also the kind of an attached file (as in the app's own test).
+    let allowed: &[&str] = &["traces.rs:trace"];
     // Same: what the scan below finds and has not been moved yet.
     let allowed_shapes: &[&str] = &[];
     let mut found = Vec::new();

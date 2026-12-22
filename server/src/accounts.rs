@@ -1047,6 +1047,40 @@ impl Db {
         Ok(())
     }
 
+    /// The same, for a long reading: nothing is written (`false`) when the link was removed or its
+    /// settings changed since it was read, so that a restart asked meanwhile is not lost.
+    pub async fn save_connector_link_state(&self, link: &Link, state: &Value) -> Result<bool> {
+        let Some(row) = sqlx::query("SELECT settings, state FROM connector_link WHERE id = $1")
+            .bind(&link.id)
+            .fetch_optional(&self.pool)
+            .await?
+        else {
+            return Ok(false);
+        };
+        let settings: String = row.get("settings");
+        if serde_json::from_str::<Value>(&settings)? != Value::Object(link.settings.clone()) {
+            return Ok(false);
+        }
+        let mut state = state.clone();
+        let epoch = row
+            .get::<Option<String>, _>("state")
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|v| v.get(EPOCH).cloned());
+        if let (Some(obj), Some(e)) = (state.as_object_mut(), epoch) {
+            obj.entry(EPOCH).or_insert(e);
+        }
+        Ok(
+            sqlx::query("UPDATE connector_link SET state = $1 WHERE id = $2 AND settings = $3")
+                .bind(state.to_string())
+                .bind(&link.id)
+                .bind(settings)
+                .execute(&self.pool)
+                .await?
+                .rows_affected()
+                > 0,
+        )
+    }
+
     pub async fn delete_connector_link(&self, user_id: &str, id: &str) -> Result<bool> {
         Ok(
             sqlx::query("DELETE FROM connector_link WHERE user_id = $1 AND id = $2")

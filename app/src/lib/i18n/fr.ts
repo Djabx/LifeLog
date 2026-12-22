@@ -967,7 +967,7 @@ export type CoreKey = keyof typeof fr;
  * Connectors that bring their own strings, `connectors/<id>/i18n/{fr,en}.json`. A type cannot be
  * read from the files: list them here (a test in `connectors.test.ts` says which one is missing).
  */
-export const CONNECTOR_IDS = ['steam', 'lichess', 'strava', 'health', 'calendar', 'forge'] as const;
+export const CONNECTOR_IDS = ['steam', 'lichess', 'strava', 'health', 'calendar', 'forge', 'garmin'] as const;
 export type ConnectorId = (typeof CONNECTOR_IDS)[number];
 
 /** Every key of `t()`: the app's own, and the namespaces of the connectors (`<id>.*`, `serr.<id>.*`). */

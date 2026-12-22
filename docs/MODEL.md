@@ -9,8 +9,8 @@ The words are the same in the interface, the code, the database and the API:
 - **tile**: what the user tracks (a habit, a measure, a period such as sleep). It is what the home screen draws. Table `tile`.
 - **measure**: a number an event can carry (distance, duration…); declared by the tile. Table `tile_field`. A measure whose unit is `★` is a **star rating**: a whole number from 0 to 5, never required (no table change).
 - **event**: one occurrence of a tile, at a time, with optional measures, an optional end (a period) and a note. Table `event`.
-- **account**: what a source needs to be read (a login, a token, a server address): a Steam key, a forge token, a CalDAV login or a published calendar address, a Lichess username.
-- **stream**: one kind of data an account (or the user) can feed a tile with: the achievements or the playtime of a Steam account, the commits of a forge, the events of one calendar, the games or the puzzles of Lichess. The kinds are declared in the connector's manifest (`streams`).
+- **account**: what a source needs to be read (a login, a token, a server address): a Steam or Garmin key, a forge token, a CalDAV login or a published calendar address, a Lichess username.
+- **stream**: one kind of data an account (or the user) can feed a tile with: the achievements or the playtime of a Steam account, the commits of a forge, the events of one calendar, the games or the puzzles of Lichess, the runs or the rides of Garmin. The kinds are declared in the connector's manifest (`streams`).
 - **link**: a ticked stream, stored: it says "this stream of this account feeds this tile" (account + stream + tile + the settings it fixes). Ticking a stream creates the tile and its link; linking a source from a tile creates the link. Unlinking stops the feed and keeps the events.
 - **source**: where an event comes from, written in `event.source` (by hand, a calendar, a forge, a connector, a file import).
 
@@ -34,7 +34,7 @@ flowchart LR
     EV -- "has files" --> ATT["attachments"]
 ```
 
-Where this is stored today: the measures are declared on the tile (`tile_field`) and each event says which stream produced it in `event.source`; the link rows are server-side. Steam, Strava, Apple Health, Lichess, the forges and the calendars (a published link or a CalDAV account, whose calendars are asked of the server) all use the generic `connector_account` + `connector_link`. Each reading of an account is noted in `connector_reading` (when, duration, ok, entries added, coded error, the lists its connector reported; the last 30 per account and none older than 30 days, deleted with the account; not synced, not exported).
+Where this is stored today: the measures are declared on the tile (`tile_field`) and each event says which stream produced it in `event.source`; the link rows are server-side. Steam, Garmin, Strava, Apple Health, Lichess, the forges and the calendars (a published link or a CalDAV account, whose calendars are asked of the server) all use the generic `connector_account` + `connector_link`. Each reading of an account is noted in `connector_reading` (when, duration, ok, entries added, coded error, the lists its connector reported; the last 30 per account and none older than 30 days, deleted with the account; not synced, not exported).
 
 ## Synced data
 

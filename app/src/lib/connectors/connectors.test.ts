@@ -84,6 +84,7 @@ describe('connector manifests', () => {
     expect(Object.keys(MANIFESTS).sort()).toEqual([
       'calendar',
       'forge',
+      'garmin',
       'health',
       'lichess',
       'steam',
@@ -112,7 +113,7 @@ describe('connector manifests', () => {
   });
 
   it('knows which connectors keep accounts from the manifest alone', () => {
-    expect(accountConnectors().map((m) => m.id)).toEqual(['forge', 'lichess', 'steam', 'calendar']);
+    expect(accountConnectors().map((m) => m.id)).toEqual(['forge', 'garmin', 'lichess', 'steam', 'calendar']);
   });
 
   it('is coherent: where it runs, dedupe ranks, tags', () => {
@@ -227,13 +228,22 @@ describe('connector manifests', () => {
     expect(byPriority().map((m) => m.id)).toEqual([
       'forge',
       'health',
+      'garmin',
       'strava',
       'trace',
       'lichess',
       'steam',
       'calendar',
     ]);
-    expect(sourceButtons().map((m) => m.id)).toEqual(['forge', 'health', 'strava', 'lichess', 'steam', 'calendar']);
+    expect(sourceButtons().map((m) => m.id)).toEqual([
+      'forge',
+      'health',
+      'garmin',
+      'strava',
+      'lichess',
+      'steam',
+      'calendar',
+    ]);
   });
 
   it('has account forms that are consistent and fully translated', () => {
@@ -245,6 +255,8 @@ describe('connector manifests', () => {
       'calendar',
       'forge',
       'forge',
+      'garmin',
+      'garmin',
       'lichess',
       'lichess',
       'steam',

@@ -366,9 +366,9 @@ mod tests {
             r#"source LIKE '%"garmin":%' AND source LIKE '%"uid":%'"#
         );
         assert_eq!(d[1].sql, "source IS NOT NULL");
-        // This build: Apple Health, GPS files and Strava are one group.
+        // This build: Apple Health, GPS files, Strava and Garmin are one group.
         let ids: Vec<&str> = deduped().iter().map(|d| d.id).collect();
-        assert_eq!(ids, ["health", "strava", "trace"]);
+        assert_eq!(ids, ["health", "garmin", "strava", "trace"]);
     }
 
     #[test]
@@ -418,7 +418,7 @@ mod tests {
         let order: Vec<&str> = all().iter().map(|m| m.id).collect();
         assert_eq!(
             order,
-            ["forge", "health", "strava", "trace", "lichess", "steam", "calendar"]
+            ["forge", "health", "garmin", "strava", "trace", "lichess", "steam", "calendar"]
         );
     }
 

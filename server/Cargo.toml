@@ -77,6 +77,10 @@ path = "../connectors/health/server/tests/health.rs"
 name = "calendar"
 path = "../connectors/calendar/server/tests/calendar.rs"
 
+[[test]]
+name = "garmin"
+path = "../connectors/garmin/server/tests/garmin.rs"
+
 [profile.release]
 lto = "thin"
 strip = true

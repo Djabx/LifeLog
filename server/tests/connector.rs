@@ -175,7 +175,7 @@ async fn a_reader_cannot_lose_the_epoch_of_a_reimport() {
         let uid = me["user"]["id"].as_str().unwrap().to_string();
         let settings = Map::new();
         // Every connector with readers of its own keeps the contract, not only one of them.
-        for id in ["steam", "lichess", "forge", "calendar"] {
+        for id in ["steam", "lichess", "forge", "calendar", "garmin"] {
             let acc = state
                 .db
                 .insert_connector_account(&uid, id, "Account", &settings, None)
