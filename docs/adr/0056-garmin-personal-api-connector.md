@@ -1,8 +1,8 @@
 # 0056. Garmin activities, read with a personal key
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-22
-- Related: SPEC section 8.2
+- Related: SPEC section 8.2, PR #387
 
 ## Context
 
@@ -48,5 +48,5 @@ Add a live, server-only connector `garmin` on the generic accounts (like Steam):
 
 ## Progress
 
-- [x] Connector, docs and tests
+- [x] Connector, docs and tests (#387)
 - [ ] Replace the key of an account in place (today: add the account again and link it to the same tiles)
