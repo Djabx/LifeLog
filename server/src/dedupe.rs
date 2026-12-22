@@ -1,4 +1,4 @@
-//! The same outing often arrives twice: from Apple Health and from Strava (and later from Garmin…).
+//! The same outing often arrives twice: from Apple Health and from Strava, or from Garmin.
 //! Two entries of one tile that start a few minutes apart, end close together and come from
 //! different importers are one entry: the richest source stays, takes what the other knows (its
 //! note and files) and the other one stays, marked as the same fact (`event.same_as`): the app shows
@@ -197,6 +197,16 @@ impl crate::db::Db {
         rows.iter().map(|r| decode("event", r)).collect()
     }
 
+    /// The events linked to this one as the same fact.
+    async fn same_events(&self, user_id: &str, event: &str) -> Result<Vec<Row>> {
+        let rows = sqlx::query("SELECT * FROM event WHERE user_id = $1 AND same_as = $2")
+            .bind(user_id)
+            .bind(event)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(|r| decode("event", r)).collect()
+    }
+
     async fn event_attachments(&self, user_id: &str, event: &str) -> Result<Vec<Row>> {
         let rows = sqlx::query("SELECT * FROM attachment WHERE user_id = $1 AND event_id = $2")
             .bind(user_id)
@@ -259,6 +269,16 @@ pub async fn merge_duplicates(
                 a.insert("updated_at".into(), json!(state.hlc.now()));
                 a.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
                 changes.attachment.push(a);
+            }
+            // What was already the same fact as the one that goes follows it: links stay flat.
+            for mut e in state.db.same_events(user_id, &m.drop).await? {
+                if let Some(at) = e["updated_at"].as_str() {
+                    state.hlc.receive(at);
+                }
+                e.insert("same_as".into(), json!(m.keep));
+                e.insert("updated_at".into(), json!(state.hlc.now()));
+                e.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
+                changes.event.push(e);
             }
             changes.event.push(keep);
             changes.event.push(drop);
