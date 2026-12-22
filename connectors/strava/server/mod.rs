@@ -22,7 +22,7 @@ pub fn import_routes() -> axum::Router<crate::AppState> {
         .route("/{id}/run", post(routes::start))
 }
 
-use crate::db::{now, ChangeSet, Row};
+use crate::db::{ChangeSet, Row};
 use crate::traces::{self, Stats, Trace};
 use crate::{iso, name_uuid, AppState};
 use anyhow::{anyhow, bail, Context, Result};
@@ -351,26 +351,6 @@ pub fn event_id(tile_id: &str, activity_id: &str) -> String {
     ))
 }
 
-fn attachment_id(event_id: &str, sha: &str) -> String {
-    name_uuid(&format!("lifelog-attachment\n{event_id}\n{sha}"))
-}
-
-fn mime_of(f: traces::Format) -> &'static str {
-    match f {
-        traces::Format::Gpx => "application/gpx+xml",
-        traces::Format::Tcx => "application/vnd.garmin.tcx+xml",
-        traces::Format::Fit => "application/vnd.ant.fit",
-    }
-}
-
-fn sha_hex(b: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(b)
-        .iter()
-        .map(|x| format!("{x:02x}"))
-        .collect()
-}
-
 fn round(v: f64, digits: i32) -> f64 {
     let k = 10f64.powi(digits);
     (v * k).round() / k
@@ -662,32 +642,15 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
                     dropped += 1;
                     continue;
                 }
-                let sha = sha_hex(data);
-                match crate::blobs::store(state, &uid, &sha, data).await {
-                    Ok(_) => {}
-                    Err(crate::error::AppError::QuotaFull) => {
+                let r = match traces::attach(state, &uid, event, name, *format, data).await? {
+                    traces::Attached::Row(r) => r,
+                    traces::Attached::Full => {
                         space = false;
                         dropped += 1;
                         continue;
                     }
-                    Err(e) => bail!("{e}"),
-                }
-                let mut r = Row::new();
-                for (k, v) in [
-                    ("id", json!(attachment_id(event, &sha))),
-                    ("event_id", json!(event)),
-                    ("kind", json!("trace")),
-                    ("name", json!(name)),
-                    ("mime", json!(mime_of(*format))),
-                    ("size", json!(data.len())),
-                    ("sha256", json!(sha)),
-                    ("thumb", Value::Null),
-                    ("created_at", json!(now())),
-                    ("updated_at", json!(state.hlc.now())),
-                    ("device_id", json!(crate::hlc::SERVER_DEVICE)),
-                ] {
-                    r.insert(k.into(), v);
-                }
+                    traces::Attached::Erased => continue,
+                };
                 changes.attachment.push(r);
                 kept += 1;
             }
@@ -856,6 +819,6 @@ mod tests {
     fn ids_follow_the_apps_recipe() {
         assert_eq!(event_id("t1", "5"), event_id("t1", "5"));
         assert_ne!(event_id("t1", "5"), event_id("t2", "5"));
-        assert_ne!(event_id("t1", "5"), attachment_id("t1", "5"));
+        assert_ne!(event_id("t1", "5"), traces::attachment_id("t1", "5"));
     }
 }

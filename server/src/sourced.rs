@@ -109,4 +109,20 @@ impl Db {
             .map(|r| Ok(r.try_get::<String, _>("id")?))
             .collect()
     }
+
+    /// Whether any of these rows was erased for good.
+    pub async fn erased(&self, user_id: &str, ids: &[&str]) -> Result<bool> {
+        for id in ids {
+            let found =
+                sqlx::query("SELECT id FROM purge WHERE user_id = $1 AND id = $2 AND lifted = 0")
+                    .bind(user_id)
+                    .bind(*id)
+                    .fetch_optional(&self.pool)
+                    .await?;
+            if found.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
 }
