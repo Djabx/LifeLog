@@ -2,9 +2,12 @@
 //! an entry keeps (distance, duration, elevation gain). The same recipe as the app's own reading
 //! (`app/src/lib/io/track.ts`), so a trace gives the same numbers whichever side read it.
 
+use crate::db::Row;
+use crate::AppState;
 use chrono::DateTime;
 use fitparser::profile::MesgNum;
 use fitparser::Value;
+use serde_json::json;
 use std::io::Read;
 
 /// A decompressed trace is never larger than an attached file may be.
@@ -294,6 +297,71 @@ pub fn stats(points: &[Point]) -> Stats {
     s.start = first;
     s.duration_ms = first.zip(last).map(|(a, b)| b - a);
     s
+}
+
+/// Id of the attachment made from a file: its event and its content.
+pub fn attachment_id(event_id: &str, sha: &str) -> String {
+    crate::name_uuid(&format!("lifelog-attachment\n{event_id}\n{sha}"))
+}
+
+fn mime_of(f: Format) -> &'static str {
+    match f {
+        Format::Gpx => "application/gpx+xml",
+        Format::Tcx => "application/vnd.garmin.tcx+xml",
+        Format::Fit => "application/vnd.ant.fit",
+    }
+}
+
+/// What became of a file to attach.
+pub enum Attached {
+    /// Kept: the attachment row, for the caller to write.
+    Row(Row),
+    /// No room left for the user's files.
+    Full,
+    /// The person erased this file or its event for good: nothing is kept.
+    Erased,
+}
+
+/// Keeps the file of a trace and gives the attachment row that ties it to an event. The row's id
+/// comes from the event and the content, so attaching the same file again changes nothing.
+pub async fn attach(
+    state: &AppState,
+    user_id: &str,
+    event_id: &str,
+    name: &str,
+    format: Format,
+    data: &[u8],
+) -> anyhow::Result<Attached> {
+    use sha2::{Digest, Sha256};
+    let sha: String = Sha256::digest(data)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect();
+    let id = attachment_id(event_id, &sha);
+    if state.db.erased(user_id, &[&id, event_id]).await? {
+        return Ok(Attached::Erased);
+    }
+    match crate::blobs::store(state, user_id, &sha, data).await {
+        Ok(_) => {}
+        Err(crate::error::AppError::QuotaFull) => return Ok(Attached::Full),
+        Err(e) => anyhow::bail!("{e}"),
+    }
+    let row = [
+        ("id", json!(id)),
+        ("event_id", json!(event_id)),
+        ("kind", json!("trace")),
+        ("name", json!(name)),
+        ("mime", json!(mime_of(format))),
+        ("size", json!(data.len())),
+        ("sha256", json!(sha)),
+        ("thumb", serde_json::Value::Null),
+        ("created_at", json!(crate::db::now())),
+        ("updated_at", json!(state.hlc.now())),
+        ("device_id", json!(crate::hlc::SERVER_DEVICE)),
+    ];
+    Ok(Attached::Row(
+        row.into_iter().map(|(k, v)| (k.into(), v)).collect(),
+    ))
 }
 
 #[cfg(test)]
