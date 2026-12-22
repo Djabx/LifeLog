@@ -1,0 +1,329 @@
+{
+  "$schema": "../manifest.schema.json",
+  "id": "garmin",
+  "priority": 25,
+  "kinds": ["live"],
+  "icon": "⌚",
+  "origin": "garmin.origin",
+  "live": {
+    "server": true,
+    "browser": false
+  },
+  "auth": ["token"],
+  "mode": "append",
+  "schedule": {
+    "interval_min": 60,
+    "overlap": "14d"
+  },
+  "ids": {
+    "namespace": "lifelog-garmin",
+    "parts": ["tile", "uid"],
+    "epoch": false
+  },
+  "source": {
+    "key": "garmin",
+    "match": {
+      "has": ["garmin", "uid"]
+    }
+  },
+  "stats": "garmin.stats",
+  "diagnostics": [
+    {
+      "key": "in_error",
+      "title": "garmin.diag.inError",
+      "tone": "error"
+    }
+  ],
+  "tile_button": true,
+  "streams": [
+    {
+      "key": "running",
+      "name": "garmin.kind.running",
+      "icon": "🏃",
+      "group": "Garmin",
+      "settings": {
+        "what": "running"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.distance",
+          "unit": "km"
+        },
+        {
+          "name": "garmin.field.duration",
+          "unit": "min"
+        },
+        {
+          "name": "garmin.field.ascent",
+          "unit": "m"
+        }
+      ]
+    },
+    {
+      "key": "cycling",
+      "name": "garmin.kind.cycling",
+      "icon": "🚴",
+      "group": "Garmin",
+      "settings": {
+        "what": "cycling"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.distance",
+          "unit": "km"
+        },
+        {
+          "name": "garmin.field.duration",
+          "unit": "min"
+        },
+        {
+          "name": "garmin.field.ascent",
+          "unit": "m"
+        }
+      ]
+    },
+    {
+      "key": "walking",
+      "name": "garmin.kind.walking",
+      "icon": "🚶",
+      "group": "Garmin",
+      "settings": {
+        "what": "walking"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.distance",
+          "unit": "km"
+        },
+        {
+          "name": "garmin.field.duration",
+          "unit": "min"
+        },
+        {
+          "name": "garmin.field.ascent",
+          "unit": "m"
+        }
+      ]
+    },
+    {
+      "key": "hiking",
+      "name": "garmin.kind.hiking",
+      "icon": "🥾",
+      "group": "Garmin",
+      "settings": {
+        "what": "hiking"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.distance",
+          "unit": "km"
+        },
+        {
+          "name": "garmin.field.duration",
+          "unit": "min"
+        },
+        {
+          "name": "garmin.field.ascent",
+          "unit": "m"
+        }
+      ]
+    },
+    {
+      "key": "swimming",
+      "name": "garmin.kind.swimming",
+      "icon": "🏊",
+      "group": "Garmin",
+      "settings": {
+        "what": "swimming"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.distance",
+          "unit": "m"
+        },
+        {
+          "name": "garmin.field.duration",
+          "unit": "min"
+        }
+      ]
+    },
+    {
+      "key": "fitness_equipment",
+      "name": "garmin.kind.fitness_equipment",
+      "icon": "🏋️",
+      "group": "Garmin",
+      "settings": {
+        "what": "fitness_equipment"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.duration",
+          "unit": "min"
+        },
+        {
+          "name": "garmin.field.calories",
+          "unit": "kcal"
+        }
+      ]
+    },
+    {
+      "key": "winter_sports",
+      "name": "garmin.kind.winter_sports",
+      "icon": "⛷️",
+      "group": "Garmin",
+      "settings": {
+        "what": "winter_sports"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.distance",
+          "unit": "km"
+        },
+        {
+          "name": "garmin.field.duration",
+          "unit": "min"
+        },
+        {
+          "name": "garmin.field.ascent",
+          "unit": "m"
+        }
+      ]
+    },
+    {
+      "key": "water_sports",
+      "name": "garmin.kind.water_sports",
+      "icon": "🛶",
+      "group": "Garmin",
+      "settings": {
+        "what": "water_sports"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.distance",
+          "unit": "km"
+        },
+        {
+          "name": "garmin.field.duration",
+          "unit": "min"
+        }
+      ]
+    },
+    {
+      "key": "other",
+      "name": "garmin.kind.other",
+      "icon": "🏅",
+      "group": "Garmin",
+      "settings": {
+        "what": "other"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.duration",
+          "unit": "min"
+        },
+        {
+          "name": "garmin.field.calories",
+          "unit": "kcal"
+        }
+      ]
+    }
+  ],
+  "tag": "garmin",
+  "dedupe": {
+    "group": "outing",
+    "rank": 3
+  },
+  "form": {
+    "intro": "garmin.help",
+    "fields": [
+      {
+        "key": "key",
+        "type": "secret",
+        "label": "garmin.key",
+        "required": true,
+        "mono": true,
+        "maxlength": 500,
+        "autocomplete": "off",
+        "help": "garmin.key.help",
+        "link": {
+          "label": "garmin.key.make",
+          "url": "https://connect.garmin.com/app/settings/personalApiToken"
+        }
+      }
+    ],
+    "submit": {
+      "path": "/api/v1/connectors/garmin/accounts",
+      "busy": "garmin.checking",
+      "clear": ["key"]
+    }
+  },
+  "settings": {
+    "fields": [
+      {
+        "key": "what",
+        "type": "choice",
+        "label": "garmin.what",
+        "default": "running",
+        "options": [
+          {
+            "value": "running",
+            "label": "garmin.kind.running",
+            "icon": "🏃"
+          },
+          {
+            "value": "cycling",
+            "label": "garmin.kind.cycling",
+            "icon": "🚴"
+          },
+          {
+            "value": "walking",
+            "label": "garmin.kind.walking",
+            "icon": "🚶"
+          },
+          {
+            "value": "hiking",
+            "label": "garmin.kind.hiking",
+            "icon": "🥾"
+          },
+          {
+            "value": "swimming",
+            "label": "garmin.kind.swimming",
+            "icon": "🏊"
+          },
+          {
+            "value": "fitness_equipment",
+            "label": "garmin.kind.fitness_equipment",
+            "icon": "🏋️"
+          },
+          {
+            "value": "winter_sports",
+            "label": "garmin.kind.winter_sports",
+            "icon": "⛷️"
+          },
+          {
+            "value": "water_sports",
+            "label": "garmin.kind.water_sports",
+            "icon": "🛶"
+          },
+          {
+            "value": "other",
+            "label": "garmin.kind.other",
+            "icon": "🏅"
+          }
+        ]
+      },
+      {
+        "key": "traces",
+        "type": "checkbox",
+        "label": "garmin.traces",
+        "default": true,
+        "help": "garmin.traces.help"
+      }
+    ],
+    "submit": {
+      "path": "/api/v1/connectors/garmin/links/{id}/settings",
+      "method": "PATCH",
+      "busy": "garmin.reading"
+    }
+  }
+}

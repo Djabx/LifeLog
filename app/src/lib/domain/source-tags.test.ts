@@ -6,7 +6,7 @@ const text = (k: string) =>
 
 describe('source tags', () => {
   it('knows the tagging sources and their default icons', () => {
-    expect(SOURCE_TAGS.map((s) => s.kind).sort()).toEqual(['forge', 'health', 'lichess', 'steam', 'strava']);
+    expect(SOURCE_TAGS.map((s) => s.kind).sort()).toEqual(['forge', 'garmin', 'health', 'lichess', 'steam', 'strava']);
     expect(sourceIcon('strava')).toBe('🟧');
     expect(sourceIcon('forge')).toBe('🧑‍💻');
   });

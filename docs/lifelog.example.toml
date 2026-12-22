@@ -21,6 +21,8 @@ local_targets = true      # outgoing webhooks may call the local network (Home A
 # Settings of one connector, by its id: kept as text, read by the connector.
 # [connectors.steam]
 # api = "https://api.steampowered.com"   # where the Steam Web API is (tests, mirrors)
+# [connectors.garmin]
+# api = "https://personal.connectapi.garmin.cn"   # for a Garmin account in China
 
 [attachments]
 # Files attached to events (photos, GPX traces). One file per distinct content and user.

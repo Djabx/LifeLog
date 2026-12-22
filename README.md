@@ -65,13 +65,13 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 | **Where** | The PWA on [GitHub Pages](https://djabx.github.io/LifeLog/) | Your own LifeLog server, which serves its own PWA |
 | **Account** | None | Passkey or SSO, several users per server |
 | **Data** | On your device, export a backup now and then | Synced across your devices |
-| **Extras** | Calendar from an `.ics` file | Webhooks, API tokens, live calendar links, commits from forges, Steam achievements and playtime |
+| **Extras** | Calendar from an `.ics` file | Webhooks, API tokens, live calendar links, commits from forges, Steam achievements and playtime, Garmin activities |
 
 Switch from one to the other by exporting and importing your data (Settings → Data).
 
 ## Roadmap
 
-Custom milestones per tile, reminders and push notifications, GPX / FIT / TCX and CSV import, and Strava as a data source. Details in [section 3.2 of the spec](docs/SPEC.md#32-later-not-in-v1) and [section 8](docs/SPEC.md#8-future-integrations).
+Custom milestones per tile, reminders and push notifications, and CSV import. Details in [section 3.2 of the spec](docs/SPEC.md#32-later-not-in-v1) and [section 8](docs/SPEC.md#8-future-integrations).
 
 ## Under the hood
 
@@ -139,7 +139,7 @@ Some releases change the schema in place and say so (a breaking change in the ch
    - Another PostgreSQL: drop and recreate the database named in `LIFELOG_DATABASE_URL`.
 3. **Start the server**: it creates the tables itself. `lifelog-server --check` validates the result.
 4. **Sign up again** (passkey or OIDC; allow registration for that first sign-in), then import your export in Settings, or sync from a device that still holds the data.
-5. **Add the external accounts again** (Settings → Account → External accounts): forges, calendars, Steam, Lichess. They are read again, and what you erased for good stays erased only if you import the export.
+5. **Add the external accounts again** (Settings → Account → External accounts): forges, calendars, Steam, Lichess, Garmin. They are read again, and what you erased for good stays erased only if you import the export.
 
 ### Solo mode on GitHub Pages
 
