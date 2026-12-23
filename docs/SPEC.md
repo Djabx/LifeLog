@@ -44,7 +44,7 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 - Pick the **main display mode**:
   - *abstinence*: "time since last time" (cigarette);
   - *frequency*: "how many times" per day / week / month (running).
-- Optional **measures**, one or more per tile, each with its name and unit: running = distance (km) + duration (min), blood pressure = systolic + diastolic (mmHg), sleep = duration (h). A measure in the unit `★` is a **star rating** (whole number 0 to 5): shown as five tappable stars in the entry dialog and as ★★★☆☆ in the journal, never required (so a calendar show can be rated long after, and `+1` still saves at once), averaged like any measure. It is stored as a plain number, so sync, export and import are unchanged. The tile form offers « Add a star rating ».
+- Optional **measures**, one or more per tile, each with its name and unit: running = distance (km) + duration (min), blood pressure = systolic + diastolic (mmHg), sleep = duration (h). A measure in the unit `★` is a **star rating** (whole number 0 to 5): shown as five tappable stars in the entry dialog and as ★★★☆☆ in the journal, never required (so a calendar show can be rated long after, and `+1` still saves at once), averaged like any measure. It is stored as a plain number, so sync, export and import are unchanged. The tile form offers « Add a star rating ». The dialog of a past event asks for every other measure, except those the event was saved without (its source does not know them, or the measure is newer than the event): these can stay empty ([ADR 0059](adr/0059-linked-events-show-all-sources.md)).
 
 **Events**
 - Log an event in one gesture (button on the tile's card). Timestamp = now.
