@@ -1,14 +1,15 @@
 //! HTTP routes of the outgoing webhooks (signed-in user only, never with an API token).
 
-use super::{hook_of, iso, send, Hook, EVENTS, FORMATS, HOOK_COLUMNS};
+use super::{body, hook_of, iso, send, tile_info, Hook, EVENTS, FORMATS, HOOK_COLUMNS};
 use crate::auth::{require_user, require_user_limited};
+use crate::db::Row;
 use crate::error::{bad, AppError};
 use crate::AppState;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use axum_extra::extract::CookieJar;
-use chrono::Utc;
+use chrono::{Duration, Offset, TimeZone, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -169,6 +170,81 @@ pub async fn create(
     Ok((
         StatusCode::CREATED,
         Json(json!({ "hook": hook, "secret": plain })),
+    ))
+}
+
+/// The kind of call an example shows: the one that carries the most.
+const PREVIEW_ORDER: [&str; 5] = [
+    "span.stopped",
+    "event.created",
+    "event.updated",
+    "span.started",
+    "event.deleted",
+];
+
+/// POST /api/v1/outhooks/preview — what a webhook with these settings would send, for a
+/// made-up entry that fills every measure of the tile. Nothing is saved or called.
+pub async fn preview(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Json(b): Json<HookBody>,
+) -> Result<Json<Value>, AppError> {
+    let uid = require_user(&state, &jar).await?;
+    let format = b.format.unwrap_or_else(|| "json".into());
+    check_format(&format)?;
+    let events = b.events.unwrap_or_else(|| vec!["event.created".into()]);
+    check_events(&events)?;
+    let kind = PREVIEW_ORDER
+        .into_iter()
+        .find(|k| events.iter().any(|e| e == k))
+        .expect("checked above");
+    let tile_id = b
+        .tile_id
+        .ok_or_else(|| AppError::BadRequest("a tile is required".into()))?;
+    let mut conn = state.db.pool.acquire().await?;
+    let tile = tile_info(&mut conn, &uid, &tile_id)
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?
+        .ok_or_else(|| AppError::BadRequest("unknown tile (sync first)".into()))?;
+    let now = Utc::now();
+    let measures: serde_json::Map<String, Value> = tile
+        .fields
+        .iter()
+        // A star rating goes up to 5.
+        .map(|(id, _, unit)| {
+            let v = if unit.as_deref() == Some("★") {
+                4
+            } else {
+                10
+            };
+            (id.clone(), json!(v))
+        })
+        .collect();
+    let offset = state
+        .config
+        .timezone
+        .offset_from_utc_datetime(&now.naive_utc())
+        .fix()
+        .local_minus_utc()
+        / 60;
+    let mut row = Row::new();
+    row.insert("id".into(), json!(uuid::Uuid::now_v7().to_string()));
+    let start = if tile.span {
+        now - Duration::hours(1)
+    } else {
+        now
+    };
+    row.insert("occurred_at".into(), json!(iso(start)));
+    if tile.span && kind != "span.started" {
+        row.insert("ended_at".into(), json!(iso(now)));
+    }
+    row.insert("tz_offset".into(), json!(offset));
+    row.insert("measures".into(), json!(json!(measures).to_string()));
+    row.insert("note".into(), json!("…"));
+    let call = body(kind, &tile, &row, b.include_note.unwrap_or(false), now);
+    let lang = check_lang(b.lang.as_deref().unwrap_or("fr"));
+    Ok(Json(
+        json!({ "preview": send::preview(&format, lang, &call) }),
     ))
 }
 

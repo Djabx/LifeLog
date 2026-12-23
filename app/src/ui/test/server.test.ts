@@ -549,6 +549,10 @@ describe('outgoing webhooks', () => {
     server.handlers.push(({ url, method, body }) => {
       const p = url.pathname;
       if (!p.startsWith('/api/v1/outhooks')) return;
+      if (p === '/api/v1/outhooks/preview') {
+        const b = body as { format: string; include_note: boolean };
+        return json({ preview: `example ${b.format}${b.include_note ? ' with note' : ''}` });
+      }
       if (method !== 'GET') sent.push({ method, path: p, body: (body ?? {}) as Record<string, unknown> });
       if (p === '/api/v1/outhooks' && method === 'GET') return json({ hooks: outs });
       if (p === '/api/v1/outhooks' && method === 'POST') {
@@ -688,12 +692,14 @@ describe('outgoing webhooks', () => {
     expect(add).toBeDisabled();
     await user.type(screen.getByRole('textbox', { name: 'Address' }), 'https://n8n.example.org/webhook/x');
     expect(add).toBeEnabled();
+    expect(await screen.findByText('example json')).toBeInTheDocument();
     // At least one moment.
     await user.click(screen.getByRole('checkbox', { name: 'New event' }));
     expect(add).toBeDisabled();
     await user.click(screen.getByRole('checkbox', { name: 'New event' }));
     await user.click(screen.getByRole('checkbox', { name: 'Event deleted' }));
     await user.click(screen.getByRole('checkbox', { name: 'Include the note' }));
+    expect(await screen.findByText('example json with note')).toBeInTheDocument();
     await user.click(add);
     await waitFor(() => expect(sent.at(-1)?.method).toBe('POST'));
     expect(sent.at(-1)!.body).toEqual({

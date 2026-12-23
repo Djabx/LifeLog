@@ -760,3 +760,66 @@ async fn history_keeps_the_latest_attempts() {
         .await;
     assert_eq!(v["deliveries"].as_array().unwrap().len(), 20);
 }
+
+#[tokio::test]
+async fn an_example_shows_what_would_be_sent_with_the_measures() {
+    let _serial = SERIAL.lock().await;
+    for (_, state) in backends().await {
+        reset(&state).await;
+        let c = login(&state).await;
+        let mut field = json!({ "id": "f1", "tile_id": "run", "name": "Distance", "unit": "km", "sort_order": 0 });
+        field["created_at"] = json!("2026-11-01T00:00:00.000Z");
+        field["updated_at"] = json!(hlc(50_000, 1));
+        field["device_id"] = json!("dev1");
+        let mut stars = field.clone();
+        stars["id"] = json!("f2");
+        stars["name"] = json!("Note");
+        stars["unit"] = json!("★");
+        stars["sort_order"] = json!(1);
+        push(
+        &c,
+        json!({ "tile": [tile("run", "Course", &hlc(60_000, 0)), span_tile("zz", "Sommeil")], "tile_field": [field, stars] }),
+    )
+    .await;
+
+        let ask = |body: Value| {
+            let c = &c;
+            async move {
+                let (s, v, _) = c
+                    .req("POST", "/api/v1/outhooks/preview", Some(body), None)
+                    .await;
+                (s, v["preview"].as_str().unwrap_or_default().to_string())
+            }
+        };
+        let (s, text) = ask(json!({ "tile_id": "run", "events": ["event.created"] })).await;
+        assert_eq!(s, StatusCode::OK);
+        let sent: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(sent["type"], "event.created");
+        assert_eq!(
+            sent["data"]["event"]["measures"],
+            json!([{ "name": "Distance", "unit": "km", "value": 10.0 }, { "name": "Note", "unit": "★", "value": 4.0 }])
+        );
+        assert!(sent["data"]["event"].get("note").is_none());
+
+        let (_, text) = ask(json!({ "tile_id": "zz", "events": ["span.started", "span.stopped"], "include_note": true })).await;
+        let sent: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(sent["type"], "span.stopped");
+        assert_eq!(sent["data"]["event"]["duration_minutes"], 60);
+        assert_eq!(sent["data"]["event"]["note"], "…");
+
+        for format in ["discord", "slack"] {
+            let (_, text) = ask(json!({ "tile_id": "run", "format": format })).await;
+            assert!(text.contains("Distance : 10 km"), "{text}");
+        }
+        let (_, text) = ask(json!({ "tile_id": "run", "format": "ntfy", "lang": "en" })).await;
+        assert!(text.starts_with("Title: "), "{text}");
+        assert!(text.contains("Distance: 10 km"), "{text}");
+
+        let (s, _) = ask(json!({ "tile_id": "run", "events": [] })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+        let (s, _) = ask(json!({ "tile_id": "nope" })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+        let (s, _) = ask(json!({})).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+    }
+}

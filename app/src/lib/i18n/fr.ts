@@ -793,6 +793,7 @@ export const fr = {
   'out.new': 'Envoyer vers une adresse',
   'out.editTitle': "Modifier l'envoi",
   'out.add': 'Ajouter',
+  'out.preview': 'Exemple de ce que LifeLog envoie (valeurs factices)',
   'out.url': 'Adresse',
   'out.name': 'Nom',
   'out.format': 'Format',

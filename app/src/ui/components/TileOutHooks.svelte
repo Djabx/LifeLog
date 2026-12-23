@@ -41,6 +41,8 @@
   let format = $state<OutFormat>('json');
   let events = $state<OutEvent[]>([]);
   let includeNote = $state(false);
+  /** What the webhook being set up would send, as the server builds it. */
+  let preview = $state<string | null>(null);
   /** Delivery log, per open webhook. */
   let logs = $state<Record<string, Delivery[]>>({});
 
@@ -67,6 +69,23 @@
       busy = false;
     }
   }
+
+  $effect(() => {
+    preview = null;
+    if (!editing || !events.length) return;
+    const json = { tile_id: tile.id, format, events: [...events], include_note: includeNote, lang: i18n.lang };
+    let stale = false;
+    void (async () => {
+      try {
+        await syncNow(); // the tile and its measures must be on the server
+        const r = await api<{ preview: string }>('/api/v1/outhooks/preview', { method: 'POST', json });
+        if (!stale) preview = r.preview;
+      } catch {
+        /* offline: no example */
+      }
+    })();
+    return () => (stale = true);
+  });
 
   function openForm(h: OutHook | null) {
     editing = h?.id ?? 'new';
@@ -272,6 +291,12 @@
       </fieldset>
       <label class="check"><input type="checkbox" bind:checked={includeNote} /> {t('out.note')}</label>
       <span class="small muted">{t('out.note.help')}</span>
+      {#if preview}
+        <div class="field">
+          <span>{t('out.preview')}</span>
+          <pre class="preview">{preview}</pre>
+        </div>
+      {/if}
       <label class="field">
         <span>{t('out.name')}</span>
         <input type="text" bind:value={name} maxlength="80" placeholder={t('hook.namePlaceholder')} />
@@ -324,6 +349,17 @@
   }
   .url {
     word-break: break-all;
+  }
+  .preview {
+    margin: 0;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--bg, rgba(127, 127, 127, 0.12));
+    font-size: 0.8rem;
+    font-weight: 400;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: all;
   }
   .actions {
     flex-wrap: wrap;

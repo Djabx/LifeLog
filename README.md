@@ -167,7 +167,7 @@ curl -X POST https://lifelog.example.com/hooks/lt_… -H "Content-Type: applicat
 
 ### Outgoing webhooks
 
-A tile's settings (✏️ → Webhooks → Send) also list addresses the server calls on each event: new, edited or deleted, and the start and end of a period. Pick the moments, and whether the note goes along.
+A tile's settings (✏️ → Webhooks → Send) also list addresses the server calls on each event: new, edited or deleted, and the start and end of a period. Pick the moments, and whether the note goes along; the form shows an example of what will be sent, with the tile's measures.
 
 - **Signed JSON** (n8n, Home Assistant, Node-RED, your code), signed per [Standard Webhooks](https://www.standardwebhooks.com/) with the `whsec_…` secret shown once:
 

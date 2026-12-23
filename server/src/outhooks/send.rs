@@ -134,6 +134,35 @@ pub async fn check_target(state: &AppState, url: &str) -> Result<reqwest::Url> {
     Ok(u)
 }
 
+/// The JSON a chat service gets (`discord`, otherwise Slack and Mattermost).
+fn chat_body(format: &str, msg: &text::Message) -> Value {
+    if format == "discord" {
+        let content: String = msg.plain().chars().take(2000).collect();
+        // No pings: a note never mentions @everyone.
+        json!({ "content": content, "username": "LifeLog", "allowed_mentions": { "parse": [] } })
+    } else {
+        let text = msg
+            .plain()
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        json!({ "text": text })
+    }
+}
+
+/// What a call carries, as readable text: shown before a webhook is saved.
+pub fn preview(format: &str, lang: &str, body: &Value) -> String {
+    let pretty = |v: &Value| serde_json::to_string_pretty(v).expect("JSON");
+    match format {
+        "discord" | "slack" => pretty(&chat_body(format, &text::message(body, lang))),
+        "ntfy" => {
+            let msg = text::message(body, lang);
+            format!("Title: {}\n\n{}", msg.title, msg.lines.join("\n"))
+        }
+        _ => pretty(body),
+    }
+}
+
 /// Builds the request for a body, in the webhook's format.
 pub fn request(
     client: &reqwest::Client,
@@ -146,19 +175,7 @@ pub fn request(
 ) -> Result<reqwest::RequestBuilder> {
     let msg = text::message(body, lang);
     Ok(match format {
-        "discord" => {
-            let content: String = msg.plain().chars().take(2000).collect();
-            // No pings: a note never mentions @everyone.
-            client.post(url).json(&json!({ "content": content, "username": "LifeLog", "allowed_mentions": { "parse": [] } }))
-        }
-        "slack" => {
-            let text = msg
-                .plain()
-                .replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;");
-            client.post(url).json(&json!({ "text": text }))
-        }
+        "discord" | "slack" => client.post(url).json(&chat_body(format, &msg)),
         "ntfy" => {
             let mut url = url;
             url.query_pairs_mut().append_pair("title", &msg.title);
