@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.0](https://github.com/Djabx/LifeLog/compare/v0.48.1...v0.49.0) (2026-12-23)
+
+
+### Features
+
+* **app:** full-screen trace viewer, coloured by speed, with an optional map ([ee9ebd0](https://github.com/Djabx/LifeLog/commit/ee9ebd032dc88e6836bc9aa56dc9bfba235fbe63))
+
 ## [0.48.1](https://github.com/Djabx/LifeLog/compare/v0.48.0...v0.48.1) (2026-12-23)
 
 
