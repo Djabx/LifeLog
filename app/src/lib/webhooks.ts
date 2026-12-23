@@ -1,6 +1,8 @@
 /** Webhooks of a tile: URLs, ready-made commands and the iOS Shortcuts template. */
 
+import { isRating } from './domain/rating';
 import type { Key } from './i18n/fr';
+import type { TileField } from './types';
 
 export type HookAction = 'start' | 'stop' | 'toggle';
 
@@ -33,17 +35,37 @@ export function hookUrl(url: string, action: HookAction | null = null): string {
   return u.toString();
 }
 
+/** A sample JSON body naming every measure of the tile; the server matches names case-insensitively. */
+function sampleBody(fields: Pick<TileField, 'name' | 'unit'>[]): string {
+  const measures = Object.fromEntries(fields.map((f) => [f.name, isRating(f) ? 4 : 10]));
+  return JSON.stringify({ measures, note: '…' });
+}
+
+/** A `curl` POST with a JSON body, quoted for a POSIX shell (a measure may be named « Verres d'eau »). */
+function jsonPost(url: string, body: string): string {
+  return `curl -X POST ${url} -H "Content-Type: application/json" -d '${body.replaceAll("'", `'\\''`)}'`;
+}
+
 /** `curl` lines shown once a webhook is created: label key and command. */
-export function hookExamples(url: string, span: boolean): [Key, string][] {
+export function hookExamples(
+  url: string,
+  span: boolean,
+  fields: Pick<TileField, 'name' | 'unit'>[] = [],
+): [Key, string][] {
   if (span) {
-    return (['start', 'stop', 'toggle'] as const).map((a): [Key, string] => [
+    const lines = (['start', 'stop', 'toggle'] as const).map((a): [Key, string] => [
       `hook.ex.${a}`,
       `curl -X POST "${hookUrl(url, a)}"`,
     ]);
+    // Measures are usually known when a period ends.
+    if (fields.length) lines.push(['hook.ex.stopMeasures', jsonPost(`"${hookUrl(url, 'stop')}"`, sampleBody(fields))]);
+    return lines;
   }
   return [
     ['hook.ex.now', `curl -X POST ${url}`],
-    ['hook.ex.note', `curl -X POST ${url} -H "Content-Type: application/json" -d '{"note": "…"}'`],
+    fields.length
+      ? ['hook.ex.measures', jsonPost(url, sampleBody(fields))]
+      : ['hook.ex.note', jsonPost(url, '{"note": "…"}')],
   ];
 }
 

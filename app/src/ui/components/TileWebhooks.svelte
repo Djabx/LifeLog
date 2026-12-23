@@ -1,7 +1,7 @@
 <script lang="ts">
   import { confirmAction } from '../../lib/confirm.svelte';
   import { fmtDateTime, t } from '../../lib/i18n/index.svelte';
-  import { toast } from '../../lib/state.svelte';
+  import { app, toast } from '../../lib/state.svelte';
   import { api, syncNow } from '../../lib/sync/client';
   import { sync } from '../../lib/sync/sync.svelte';
   import type { Tile } from '../../lib/types';
@@ -85,7 +85,15 @@
     }
   }
 
-  const examples = $derived(created ? hookExamples(created, span) : []);
+  const examples = $derived(
+    created
+      ? hookExamples(
+          created,
+          span,
+          app.fields.filter((f) => f.tile_id === tile.id),
+        )
+      : [],
+  );
 
   /** Copies the URL the shortcut will ask for, then opens the template in Shortcuts. */
   async function addShortcut() {
