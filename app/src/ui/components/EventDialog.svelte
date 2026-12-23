@@ -40,7 +40,7 @@
   /** An event a calendar brought: its date belongs to the calendar. */
   // svelte-ignore state_referenced_locally
   const source = sourceOf(event?.source, connectorText);
-  /** The source's name and icon, as the user set them. */
+  /** The name and icon of the event's own source, as the user set them (not of the events linked to it: the banners speak of this one). */
   // svelte-ignore state_referenced_locally
   const origin = originOf({ source: event?.source ?? null }, connectorText, lookOf);
 
@@ -140,6 +140,19 @@
   }
   /** Measures can wait while the event is planned, or the period still running. */
   const optional = $derived(planned || (spans && ongoing));
+  /**
+   * Measures an event that is already over was saved without (its source does not know them, or the measure
+   * was added to the tile later): they can stay empty. An event to complete, or a period being ended, still asks for them.
+   */
+  // svelte-ignore state_referenced_locally
+  const over =
+    !!event &&
+    !completing &&
+    Date.parse(event.occurred_at) <= Date.now() &&
+    !(spans && (!event.ended_at || Date.parse(event.ended_at) > Date.now()));
+  // svelte-ignore state_referenced_locally
+  const unknown = new Set(over ? fields.filter((f) => event?.measures?.[f.id] === undefined).map((f) => f.id) : []);
+  const canSkip = (f: TileField) => optional || unknown.has(f.id);
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -151,7 +164,7 @@
         continue;
       }
       const raw = values[f.id]?.trim() ?? '';
-      if (!raw && optional) continue;
+      if (!raw && canSkip(f)) continue;
       const n = Number(raw.replace(',', '.') || NaN);
       if (!Number.isFinite(n)) {
         toast(t('event.measureRequired'));
@@ -279,7 +292,7 @@
         <label class="field">
           <span class="measure">
             <span>{f.name}{f.unit ? ` (${unitLabel(f.unit)})` : ''}</span>
-            {#if optional}<span class="small muted optional">{t('up.optional')}</span>{/if}
+            {#if canSkip(f)}<span class="small muted optional">{t('up.optional')}</span>{/if}
           </span>
           <input
             type="text"
@@ -287,7 +300,7 @@
             class:later={optional}
             bind:value={values[f.id]}
             autocomplete="off"
-            required={!optional}
+            required={!canSkip(f)}
             pattern={NUMBER}
             placeholder={optional ? t('up.later') : undefined}
             title={t('event.measureRequired')}
