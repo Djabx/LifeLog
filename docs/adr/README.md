@@ -82,3 +82,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0059](0059-linked-events-show-all-sources.md) | An event linked by hand shows all its sources, and keeps its unknown measures empty | implemented |
 | [0060](0060-trace-viewer-full-screen.md) | A full-screen trace viewer, coloured by speed, with an optional map | implemented |
 | [0061](0061-reading-page-for-an-entry.md) | An entry of the journal opens on a reading page | implemented |
+| [0062](0062-webhook-example-names-the-measures.md) | The webhook example names the tile's measures | implemented |
