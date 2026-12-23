@@ -18,6 +18,9 @@ export interface Origin {
   label: string;
 }
 
+/** What an entry says of where it comes from: its own source, and those of the entries folded into it. */
+type Seen = Pick<LifeEvent, 'source' | 'folded_sources'>;
+
 export const HAND: Origin = { key: 'hand', icon: '✍️', label: '' };
 /** The origin of a source that has no account to tell apart (Apple Health, Strava, Lichess, a GPS file): what its manifest says. */
 const fixed = (m: Manifest): Origin => ({
@@ -31,27 +34,34 @@ const fixed = (m: Manifest): Origin => ({
  * for a source (by its key), which win over the ones read from the entry.
  */
 export function originsOf(
-  e: Pick<LifeEvent, 'source'>,
+  e: Seen,
   text: OriginText,
   look?: (key: string) => { icon: string; label: string } | undefined,
 ): Origin[] {
-  const o = read(e, text);
+  // The entry itself, then the sources the server merged into it, then those of the entries linked to it.
+  const all = [e.source ?? null, ...(e.folded_sources ?? [])].flatMap((source) => {
+    const o = read({ source }, text);
+    return [o, ...alsoOf({ source }, o.key)];
+  });
+  const seen = new Map<string, Origin>();
+  for (const o of all) if (!seen.has(o.key)) seen.set(o.key, o);
   const style = (x: Origin): Origin => {
     const chosen = look?.(x.key);
     return chosen ? { key: x.key, icon: chosen.icon || x.icon, label: chosen.label || x.label } : x;
   };
-  return [o, ...alsoOf(e, o.key)].map(style);
+  return [...seen.values()].map(style);
 }
 
 /** The origins of an entry as one: the first one's key, the names joined when a second source saw it too. */
 export function originOf(
-  e: Pick<LifeEvent, 'source'>,
+  e: Seen,
   text: OriginText,
   look?: (key: string) => { icon: string; label: string } | undefined,
 ): Origin {
   const all = originsOf(e, text, look);
   if (all.length === 1) return all[0];
-  return { key: all[0].key, icon: all.map((x) => x.icon).join(''), label: all.map((x) => x.label).join(' + ') };
+  const labels = all.map((x) => x.label).filter(Boolean);
+  return { key: all[0].key, icon: all.map((x) => x.icon).join(''), label: labels.join(' + ') };
 }
 
 /** The server merges the same outing brought by two sources: the entry keeps the other one in `also`. */

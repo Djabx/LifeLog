@@ -3,25 +3,29 @@ import { toEvent } from './common';
 import type { LifeEvent, Row } from '../types';
 import type { Store } from './store';
 
+/** What an entry folded into its primary brings to it. */
+export interface Folded {
+  measures: Record<string, number> | null;
+  source: string | null;
+}
+
 /**
  * Entries that are the same fact as another one (`event.same_as`), as they read: the secondary
  * entries (live, in the tile of a live primary) are left out and their measures complete the
- * primary one. The primary wins; a secondary only fills what it lacks, oldest secondary first. Only direct, flat links
+ * primary one, which also learns their sources (`folded_sources`, for the icons of the journal). The primary wins; a
+ * secondary only fills what it lacks, oldest secondary first. Only direct, flat links
  * count: if two devices link in opposite ways (a cycle or a chain), every entry of it stays visible.
  */
-export function folding(
-  store: Store,
-  ids?: string[],
-): { hidden: Set<string>; extra: Map<string, Record<string, number>[]> } {
+export function folding(store: Store, ids?: string[]): { hidden: Set<string>; extra: Map<string, Folded[]> } {
   const hidden = new Set<string>();
-  const extra = new Map<string, Record<string, number>[]>();
+  const extra = new Map<string, Folded[]>();
   // Only the links that touch the entries in hand, when they are known: the cost follows them,
   // not every linked entry of the database.
   const only = ids
     ? 'AND (s.id IN (SELECT value FROM json_each(?1)) OR s.same_as IN (SELECT value FROM json_each(?1)))'
     : '';
   const rows = store.sql.all<Row>(
-    `SELECT s.id, s.same_as AS root, s.measures FROM event s
+    `SELECT s.id, s.same_as AS root, s.measures, s.source FROM event s
      JOIN event r ON r.id = s.same_as AND r.deleted_at IS NULL AND r.same_as IS NULL AND r.tile_id = s.tile_id
      WHERE s.same_as IS NOT NULL AND s.deleted_at IS NULL ${only} ORDER BY s.occurred_at`,
     ids ? [JSON.stringify(ids)] : [],
@@ -29,7 +33,10 @@ export function folding(
   for (const r of rows) {
     hidden.add(String(r.id));
     const list = extra.get(String(r.root)) ?? [];
-    if (r.measures) list.push(JSON.parse(String(r.measures)));
+    list.push({
+      measures: r.measures ? JSON.parse(String(r.measures)) : null,
+      source: r.source === null ? null : String(r.source),
+    });
     extra.set(String(r.root), list);
   }
   return { hidden, extra };
@@ -45,10 +52,11 @@ export function fold(store: Store, events: LifeEvent[], all = false): LifeEvent[
     if (hidden.has(e.id)) continue;
     const more = extra.get(e.id);
     if (more?.length) {
-      const merged: Record<string, number> = {};
-      for (const m of [e.measures ?? {}, ...more])
-        for (const [k, v] of Object.entries(m)) if (!(k in merged)) merged[k] = v;
-      e.measures = merged;
+      const merged: Record<string, number> = { ...e.measures };
+      for (const { measures } of more)
+        for (const [k, v] of Object.entries(measures ?? {})) if (!(k in merged)) merged[k] = v;
+      if (Object.keys(merged).length) e.measures = merged;
+      e.folded_sources = more.map((m) => m.source);
     }
     out.push(e);
   }

@@ -104,7 +104,7 @@ erDiagram
     }
 ```
 
-`event.same_as` points to the primary event of the same fact (two sources saw the same run). Linked events are shown as one: the primary event's measures win and the others fill the gaps; the linked event comes back if the primary is deleted. Links are flat (a primary never points elsewhere). The rule that links them automatically is the connector's `dedupe` in its manifest.
+`event.same_as` points to the primary event of the same fact (two sources saw the same run). Linked events are shown as one: the primary event's measures win and the others fill the gaps, and the journal shows the icon of every source ([ADR 0059](adr/0059-linked-events-show-all-sources.md)); the linked event comes back if the primary is deleted. Links are flat (a primary never points elsewhere). The rule that links them automatically is the connector's `dedupe` in its manifest.
 
 ## Server only: accounts, links and webhooks
 

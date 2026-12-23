@@ -76,6 +76,8 @@ export interface LifeEvent extends Partial<SyncMeta> {
   source?: string | null;
   /** The entry that shows the same fact (a run read from two sources); null: its own fact. */
   same_as?: string | null;
+  /** Read only, never stored: the `source` of each entry folded into this one (null: typed by hand). */
+  folded_sources?: (string | null)[];
 }
 
 /** Raw row as stored / exchanged (measures as JSON text). */
