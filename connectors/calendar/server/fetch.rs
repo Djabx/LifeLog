@@ -93,6 +93,8 @@ pub struct RemoteCalendar {
     pub color: Option<String>,
 }
 
+/// Sends one CalDAV request. The address is checked here because it may come from the answer of the
+/// remote server (principal, home) and not only from the user.
 async fn dav(
     http: &reqwest::Client,
     acc: &Account<'_>,
@@ -101,8 +103,9 @@ async fn dav(
     depth: &str,
     xml: &str,
 ) -> Result<(Url, String)> {
+    let url = check_url(url.as_str())?;
     let res = http
-        .request(Method::from_bytes(method.as_bytes())?, url.clone())
+        .request(Method::from_bytes(method.as_bytes())?, url)
         .basic_auth(acc.username, Some(acc.password))
         .header("Depth", depth)
         .header("Content-Type", "application/xml; charset=utf-8")
@@ -173,7 +176,6 @@ pub async fn list(http: &reqwest::Client, acc: &Account<'_>) -> Result<Vec<Remot
         &first_href(&doc, "calendar-home-set")
             .ok_or_else(|| coded("calendar.no_calendar", "no calendar"))?,
     )?;
-    check_url(home.as_str())?;
     // 3. Which ones hold events?
     let props = r#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop><d:displayname/><d:resourcetype/><c:supported-calendar-component-set/><a:calendar-color/></d:prop></d:propfind>"#;
     let (at, xml) = dav(http, acc, "PROPFIND", &home, "1", props).await?;

@@ -48,7 +48,8 @@ fn user(headers: &HeaderMap) -> Option<(String, String)> {
     Some((u.into(), p.into()))
 }
 
-/// A CalDAV server: `alex` answers on the root, `wk` only on /.well-known/caldav.
+/// A CalDAV server: `alex` answers on the root, `wk` only on /.well-known/caldav; the principals of
+/// `lan` and `plain` are addresses that must not be requested.
 async fn dav(req: Request) -> Response {
     let Some((name, pass)) = user(req.headers()) else {
         return StatusCode::UNAUTHORIZED.into_response();
@@ -56,8 +57,13 @@ async fn dav(req: Request) -> Response {
     if pass != "app-pw" {
         return StatusCode::UNAUTHORIZED.into_response();
     }
+    let at = match name.as_str() {
+        "lan" => "https://127.0.0.1",
+        "plain" => "http://dav.example.org",
+        _ => "",
+    };
     let principal = format!(
-        r#"<d:response><d:href>/</d:href><d:propstat><d:prop><d:current-user-principal><d:href>/principals/{name}/</d:href></d:current-user-principal></d:prop></d:propstat></d:response>"#
+        r#"<d:response><d:href>/</d:href><d:propstat><d:prop><d:current-user-principal><d:href>{at}/principals/{name}/</d:href></d:current-user-principal></d:prop></d:propstat></d:response>"#
     );
     match (req.method().as_str(), req.uri().path()) {
         ("PROPFIND", "/") if name == "wk" => StatusCode::NOT_FOUND.into_response(),
@@ -623,6 +629,17 @@ async fn caldav_without_calendars() {
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+}
+
+#[tokio::test]
+async fn caldav_principal_on_a_refused_address() {
+    let server = calendars().await;
+    let (_, c) = signed_in(&server).await;
+    for (user, code) in [("lan", "url.local_refused"), ("plain", "url.bad_scheme")] {
+        let (s, v) = post(&c, ACCOUNTS, caldav(&server, user, "app-pw")).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{user}: {v}");
+        assert_eq!(v["code"], code, "{user}: {v}");
+    }
 }
 
 #[tokio::test]
