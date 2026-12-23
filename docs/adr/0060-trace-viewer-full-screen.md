@@ -2,7 +2,7 @@
 
 - Status: implemented
 - Date: 2026-12-23
-- Related: the trace viewer (GPX, TCX, FIT)
+- Related: the trace viewer (GPX, TCX, FIT), PR #395
 
 ## Context
 
