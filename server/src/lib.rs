@@ -222,6 +222,7 @@ pub fn router(state: AppState) -> Router {
             "/outhooks",
             get(outhooks::routes::list).post(outhooks::routes::create),
         )
+        .route("/outhooks/preview", post(outhooks::routes::preview))
         .route(
             "/outhooks/{id}",
             patch(outhooks::routes::update).delete(outhooks::routes::remove),

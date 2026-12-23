@@ -787,6 +787,7 @@ export const en: Record<CoreKey, string> = {
   'out.new': 'Send to an address',
   'out.editTitle': 'Edit sender',
   'out.add': 'Add',
+  'out.preview': 'Example of what LifeLog sends (made-up values)',
   'out.url': 'Address',
   'out.name': 'Name',
   'out.format': 'Format',
