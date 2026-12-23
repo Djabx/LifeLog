@@ -55,6 +55,22 @@ describe('hookExamples', () => {
     expect(ex[0][1]).toBe(`curl -X POST ${URL_}`);
     expect(ex[1][1]).toContain('"note"');
   });
+  it('names the measures of the tile in the body', () => {
+    const ex = hookExamples(URL_, false, [
+      { name: 'Distance', unit: 'km' },
+      { name: 'Note', unit: '★' },
+    ]);
+    expect(ex.map(([k]) => k)).toEqual(['hook.ex.now', 'hook.ex.measures']);
+    expect(ex[1][1]).toBe(
+      `curl -X POST ${URL_} -H "Content-Type: application/json" -d '{"measures":{"Distance":10,"Note":4},"note":"…"}'`,
+    );
+  });
+  it('gives the measures when a period ends, quoted for the shell', () => {
+    const ex = hookExamples(URL_, true, [{ name: "Verres d'eau", unit: null }]);
+    expect(ex.map(([k]) => k)).toEqual(['hook.ex.start', 'hook.ex.stop', 'hook.ex.toggle', 'hook.ex.stopMeasures']);
+    expect(ex[3][1]).toContain(`"${URL_}?action=stop"`);
+    expect(ex[3][1]).toContain(`"Verres d'\\''eau":10`);
+  });
 });
 
 describe('isIOS', () => {

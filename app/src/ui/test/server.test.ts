@@ -430,10 +430,14 @@ describe('tile webhooks', () => {
     });
   });
 
-  async function openHooks(input: TileInput, existing: (id: string) => Hook[] = () => []) {
+  async function openHooks(
+    input: TileInput,
+    existing: (id: string) => Hook[] = () => [],
+    fields: { id: string; name: string; unit: string | null }[] = [],
+  ) {
     let id = '';
     const m = await loadApp('#/', (api) => {
-      id = api.saveTile(input, []).id;
+      id = api.saveTile(input, fields).id;
       hooks = existing(id);
     });
     await waitFor(() => expect(m.sync.user).not.toBeNull());
@@ -477,6 +481,13 @@ describe('tile webhooks', () => {
       }),
     );
     await waitFor(() => expect(screen.queryByText('NFC tag', { selector: 'strong' })).not.toBeInTheDocument());
+  });
+
+  it('gives the measures of the tile in the example', async () => {
+    const user = userEvent.setup();
+    await openHooks({ ...base }, undefined, [{ id: 'f1', name: 'Distance', unit: 'km' }]);
+    await user.click(await screen.findByRole('button', { name: /Create a webhook/ }));
+    expect(await screen.findByText(/-d '\{"measures":\{"Distance":10\},"note":"…"\}'/)).toBeInTheDocument();
   });
 
   it('shows start, stop and toggle commands for a period tile', async () => {

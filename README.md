@@ -147,7 +147,7 @@ The `.github/workflows/pages.yml` workflow publishes the PWA on every push to `m
 
 ## Webhooks
 
-In the app connected to the server, open a tile's settings and create a webhook. The URL is shown only once.
+In the app connected to the server, open a tile's settings and create a webhook. The URL is shown only once, with `curl` examples that name the tile's measures.
 
 ```sh
 curl -X POST https://lifelog.example.com/hooks/lt_…                          # one event, now
