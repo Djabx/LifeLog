@@ -28,4 +28,4 @@ The example is built when the webhook is created, from the measures saved at tha
 
 ## Progress
 
-- [x] Implementation and tests
+- [x] Implementation and tests (#398)
