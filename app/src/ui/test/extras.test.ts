@@ -131,7 +131,7 @@ describe('entry dialog for periods', () => {
     await user.click(screen.getByRole('button', { name: 'Statistics' }));
     const bar = document.querySelector<HTMLElement>('.card button, .card [role=button]')!;
     await user.click(bar);
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Edit the event' })).toBeInTheDocument();
   });
 });
 

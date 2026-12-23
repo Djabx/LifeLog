@@ -98,18 +98,22 @@ describe('tile page', () => {
     const user = userEvent.setup();
     const m = await open(runs);
     await user.click(screen.getByText('park').closest('button')!);
+    await user.click(await screen.findByRole('button', { name: 'Edit the event' }));
     let dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading')).toHaveTextContent('Event');
     const note = within(dialog).getByRole('textbox', { name: 'Note' });
     await user.clear(note);
     await user.type(note, 'forest');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(screen.getByText('forest')).toBeInTheDocument());
+    // Back on the reading page, up to date.
+    await waitFor(() => expect(document.querySelector('.note')).toHaveTextContent('forest'));
 
-    await user.click(screen.getByText('forest').closest('button')!);
+    await user.click(await screen.findByRole('button', { name: 'Edit the event' }));
     dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(m.app.deletedEvents).toHaveLength(1));
+    // Nothing left to read: the journal comes back.
+    await waitFor(() => expect(document.querySelector('.read')).toBeNull());
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(m.app.deletedEvents).toHaveLength(0));
   });
@@ -348,12 +352,13 @@ describe('tile page', () => {
     await user.click(screen.getByRole('button', { name: '+1' }));
     await waitFor(async () => expect(await events()).toHaveLength(2));
     await user.click(screen.getByText('Hamlet'));
+    await user.click(await screen.findByRole('button', { name: 'Edit the event' }));
     const dialog = await screen.findByRole('dialog');
     const group = within(dialog).getByRole('radiogroup', { name: 'Rating' });
     await user.click(within(group).getByRole('radio', { name: '4 of 5 stars' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(async () => expect(JSON.stringify(await events())).toMatch(/:4[,}]/));
-    expect(await screen.findByText('★★★★☆')).toBeInTheDocument();
+    expect((await screen.findAllByText('★★★★☆')).length).toBeGreaterThan(0);
   });
 
   it('goes back and to the form', async () => {

@@ -43,7 +43,7 @@
 {:else if sync.mode === 'server' && !sync.user}
   <Login />
 {:else if router.route.name === 'tile'}
-  {#key router.route.id}<TileDetail id={router.route.id} />{/key}
+  {#key router.route.id}<TileDetail id={router.route.id} eventId={router.route.event ?? null} />{/key}
 {:else if router.route.name === 'edit'}
   {#key router.route.id}<TileForm id={router.route.id} />{/key}
 {:else if router.route.name === 'new'}

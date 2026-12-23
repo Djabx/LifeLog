@@ -559,21 +559,55 @@ export class Store {
    * most: the journal reads them a page at a time. Entries of the origin groups in `hide` are left out.
    */
   pastEvents(tileId: string, now: number, limit: number, hide: readonly string[] = []): LifeEvent[] {
+    const { where, args } = this.journalRows(tileId, now, hide);
+    const rows = this.sql.all<Row>(`SELECT * FROM event WHERE ${where} ORDER BY occurred_at DESC, id DESC LIMIT ?`, [
+      ...args,
+      Math.floor(limit),
+    ]);
+    return this.fold(rows.map(toEvent));
+  }
+
+  /**
+   * One entry of the journal among its neighbours, oldest first: at most `reach` on each side.
+   * `null` when it is not a row of the journal (deleted, planned, folded into another one).
+   */
+  journalAround(
+    tileId: string,
+    eventId: string,
+    now: number,
+    hide: readonly string[] = [],
+    reach = 6,
+  ): { events: LifeEvent[]; at: number } | null {
+    const { where, args } = this.journalRows(tileId, now, []);
+    const [mine] = this.sql.all<Row>(`SELECT * FROM event WHERE ${where} AND id = ?`, [...args, eventId]);
+    if (!mine) return null;
+    const rows = this.journalRows(tileId, now, hide);
+    const side = (cmp: '<' | '>', order: 'DESC' | 'ASC') =>
+      this.sql.all<Row>(
+        `SELECT * FROM event WHERE ${rows.where} AND (occurred_at, id) ${cmp} (?, ?)
+         ORDER BY occurred_at ${order}, id ${order} LIMIT ?`,
+        [...rows.args, mine.occurred_at, mine.id, reach],
+      );
+    const older = side('<', 'DESC').reverse();
+    const events = this.fold([...older, mine, ...side('>', 'ASC')].map(toEvent));
+    return { events, at: events.findIndex((e) => e.id === eventId) };
+  }
+
+  /** The rows of a tile's journal: past, finished, of a shown origin, each fact once. */
+  private journalRows(tileId: string, now: number, hide: readonly string[]) {
     const nowIso = new Date(now).toISOString();
     const tile = this.getTile(tileId);
     const spans = !!tile && isSpan(tile);
-    const rows = this.sql.all<Row>(
-      `SELECT * FROM event WHERE tile_id = ? AND deleted_at IS NULL AND occurred_at <= ?
+    return {
+      where: `tile_id = ? AND deleted_at IS NULL AND occurred_at <= ?
        ${spans ? 'AND ended_at IS NOT NULL AND ended_at <= ?' : ''}
        -- An entry folded into another one (see folding) is not a row of the journal: leave it
        -- out before the limit, or a page would come out short.
        AND NOT EXISTS (SELECT 1 FROM event r WHERE r.id = event.same_as AND r.deleted_at IS NULL
                        AND r.same_as IS NULL AND r.tile_id = event.tile_id)
-       ${hide.length ? `AND (${originGroupSql()}) NOT IN (${hide.map(() => '?').join(',')})` : ''}
-       ORDER BY occurred_at DESC LIMIT ?`,
-      [tileId, nowIso, ...(spans ? [nowIso] : []), ...hide, Math.floor(limit)],
-    );
-    return this.fold(rows.map(toEvent));
+       ${hide.length ? `AND (${originGroupSql()}) NOT IN (${hide.map(() => '?').join(',')})` : ''}`,
+      args: [tileId, nowIso, ...(spans ? [nowIso] : []), ...hide],
+    };
   }
 
   /** A tile's entries counted on a local day (`evDay`), past and planned, with the origins in `hide` left out. */

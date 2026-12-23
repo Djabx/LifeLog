@@ -106,7 +106,7 @@ export class Attachments {
     return out;
   }
 
-  /** The first route file (GPX, TCX, FIT) of each of these entries. */
+  /** The first route file (GPX, TCX, FIT) of each of these entries, else of another source's entry linked to it. */
   traces(eventIds: string[]): Record<string, Attachment> {
     const out: Record<string, Attachment> = {};
     for (let i = 0; i < eventIds.length; i += 500) {
@@ -116,6 +116,13 @@ export class Attachments {
         part,
       );
       for (const r of rows) out[r.event_id] ??= r;
+      const linked = this.sql.all<Attachment & { shown_as: string }>(
+        `SELECT a.*, e.same_as AS shown_as FROM attachment a JOIN event e ON e.id = a.event_id
+         WHERE a.kind = 'trace' AND e.deleted_at IS NULL AND e.same_as IN (${part.map(() => '?').join(', ')})
+         ORDER BY a.created_at, a.id`,
+        part,
+      );
+      for (const { shown_as, ...r } of linked) out[shown_as] ??= r;
     }
     return out;
   }

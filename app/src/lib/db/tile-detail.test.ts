@@ -107,4 +107,23 @@ describe('the screen of one tile, read in the worker (ADR 0002)', () => {
     expect(s.previewView(draft, [], null, NOW).stats.count).toBe(0);
     expect(s.broughtIn(t.id)).toEqual({ forge: { n: 1, last: expect.any(String) } });
   });
+
+  it('gives an entry among its neighbours, in the order of the journal', async () => {
+    const { s, t, add } = await setup();
+    // Two at the same moment: each is still visited once.
+    const ids = ['01', '02', '02', '03', '04'].map((d) => add(`2026-06-${d}T08:00:00Z`).id);
+    const planned = add('2026-07-01T08:00:00Z');
+    const order = s.pastEvents(t.id, NOW, 10).map((e) => e.id);
+    const mid = s.journalAround(t.id, order[2], NOW, [], 1)!;
+    expect(mid.events.map((e) => e.id)).toEqual([order[3], order[2], order[1]]);
+    expect(mid.at).toBe(1);
+    const all = s.journalAround(t.id, ids[4], NOW)!;
+    expect(all.events.map((e) => e.id)).toEqual([...order].reverse());
+    expect(all.at).toBe(4);
+    // Origins switched off are not neighbours; the entry itself still reads.
+    expect(s.journalAround(t.id, ids[0], NOW, [''])).toMatchObject({ at: 0, events: [{ id: ids[0] }] });
+    expect(s.journalAround(t.id, planned.id, NOW)).toBeNull();
+    s.linkEvents(ids[0], ids[1]);
+    expect(s.journalAround(t.id, ids[1], NOW)).toBeNull();
+  });
 });

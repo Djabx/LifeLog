@@ -59,7 +59,9 @@ describe('attachments in the entry dialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByRole('img', { name: '1 attached file(s)' })).toBeInTheDocument();
 
+    // With a route, the entry opens on its reading page.
     await user.click(screen.getByText('morning run').closest('button')!);
+    await user.click(await screen.findByRole('button', { name: 'Edit the event' }));
     dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Remove morning.gpx' }));
     await waitFor(() => expect(within(dialog).queryByText('morning.gpx')).not.toBeInTheDocument());
