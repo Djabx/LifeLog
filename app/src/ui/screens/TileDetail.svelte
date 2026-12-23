@@ -1,4 +1,6 @@
 <script lang="ts">
+  import TraceViewer from '../components/TraceViewer.svelte';
+  import type { Attachment } from '../../lib/db/attachments';
   import { CHART_WINDOW, rangeLabel } from '../../lib/chart-range';
   import { acceptsManual } from '../../lib/domain/logbutton';
   import { connectorText, HAND, originOf, originsOf, type Origin } from '../../lib/origin';
@@ -227,10 +229,14 @@
   let stopping = $state(false);
   /** How many files each shown entry carries. */
   let attachCounts = $state<Record<string, number>>({});
+  /** The route of the shown entries that have one, opened from the journal. */
+  let traces = $state.raw<Record<string, Attachment>>({});
+  let showing = $state.raw<Attachment | null>(null);
   $effect(() => {
     void app.rev;
     const ids = [...(view?.upcoming ?? []), ...history.slice(0, shown)].map((e) => e.id);
     void db.call('attachmentCounts', ids).then((c) => (attachCounts = c));
+    void db.call('attachmentTraces', ids).then((c) => (traces = c));
   });
   const todoIds = $derived(new Set(view?.todo.map((e) => e.id) ?? []));
   let allAch = $state(false);
@@ -460,6 +466,15 @@
                   {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
                   {#if e.note}<span class="small muted">{e.note}</span>{/if}
                 </button>
+                {#if traces[e.id]}
+                  <button
+                    class="btn small route"
+                    onclick={() => (showing = traces[e.id])}
+                    aria-label="{t('track.view')} {traces[e.id].name}"
+                  >
+                    📍 {t('track.route')}
+                  </button>
+                {/if}
               </li>
             {/each}
           </ul>
@@ -704,7 +719,12 @@
   {/if}
 {/if}
 
+{#if showing}<TraceViewer file={showing} onclose={() => (showing = null)} />{/if}
+
 <style>
+  .route {
+    margin: 0 0 10px;
+  }
   .origins {
     display: flex;
     flex-wrap: wrap;

@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { haversine, parseTrack, project, thin, trackStats, traceFormat } from './track';
+import {
+  haversine,
+  mercator,
+  parseTrack,
+  speedBucket,
+  speedRange,
+  speeds,
+  SPEED_COLOURS,
+  thin,
+  trackStats,
+  traceFormat,
+} from './track';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -92,27 +103,39 @@ describe('track', () => {
     expect(thin([1, 2, 3], 10)).toEqual([1, 2, 3]);
   });
 
-  it('projects inside the box without stretching the shape', () => {
-    expect(project([], 100, 100)).toEqual([]);
-    const pts = project(
-      [
-        { lat: 0, lon: 0 },
-        { lat: 1, lon: 0 },
-        { lat: 1, lon: 1 },
-      ],
-      200,
-      100,
-      10,
-    );
-    for (const [x, y] of pts) {
-      expect(x).toBeGreaterThanOrEqual(10 - 1e-6);
-      expect(x).toBeLessThanOrEqual(190 + 1e-6);
-      expect(y).toBeGreaterThanOrEqual(10 - 1e-6);
-      expect(y).toBeLessThanOrEqual(90 + 1e-6);
-    }
-    // North is up: the first point (lat 0) is lower than the second (lat 1).
-    expect(pts[0][1]).toBeGreaterThan(pts[1][1]);
-    // A single point does not blow up.
-    expect(project([{ lat: 3, lon: 3 }], 100, 100)[0].every(Number.isFinite)).toBe(true);
+  it('places positions on the Web Mercator square', () => {
+    expect(mercator({ lat: 0, lon: 0 })).toEqual([0.5, 0.5]);
+    // North is up, east is right, and the poles stay inside the square.
+    expect(mercator({ lat: 48, lon: 2 })[1]).toBeLessThan(0.5);
+    expect(mercator({ lat: 48, lon: 2 })[0]).toBeGreaterThan(0.5);
+    expect(mercator({ lat: 90, lon: 0 })[1]).toBeCloseTo(0, 6);
+  });
+
+  it('takes the speed around each point, when the file has times', () => {
+    // 10 m every 5 s: 2 m/s everywhere.
+    const points = [0, 1, 2, 3, 4, 5].map((i) => ({ lat: 0, lon: 0, ele: null, time: i * 5000 }));
+    const cumul = points.map((_, i) => i * 10);
+    expect(speeds(points, cumul)).toEqual([2, 2, 2, 2, 2, 2]);
+    // Sparse recording: the neighbours are still used.
+    const sparse = points.map((p, i) => ({ ...p, time: i * 60_000 }));
+    expect(speeds(sparse, cumul)[2]).toBeCloseTo(10 / 60);
+    expect(
+      speeds(
+        points.map((p) => ({ ...p, time: null })),
+        cumul,
+      ),
+    ).toEqual(points.map(() => null));
+    expect(speeds([points[0]], [0])).toEqual([null]);
+  });
+
+  it('spreads the colours between slow and fast, ignoring spikes', () => {
+    const values = [null, ...Array.from({ length: 100 }, (_, i) => 1 + i / 100), 50];
+    const range = speedRange(values)!;
+    expect(range[0]).toBeGreaterThan(1);
+    expect(range[1]).toBeLessThan(2.1);
+    expect(speedBucket(0, range)).toBe(0);
+    expect(speedBucket(50, range)).toBe(SPEED_COLOURS.length - 1);
+    expect(speedBucket(3, [3, 3])).toBe(3);
+    expect(speedRange([null, 0])).toBeNull();
   });
 });

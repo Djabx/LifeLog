@@ -145,9 +145,22 @@ describe('GPX import in Settings', () => {
 
     goTo(`#/t/${m.app.tiles[0].id}`);
     await waitFor(() => expect(document.querySelector('button.ev')).not.toBeNull());
+    // One tap from the journal.
+    await user.click(await screen.findByRole('button', { name: 'View track 123456.fit' }));
+    expect(await screen.findByRole('slider')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('slider')).toBeNull());
+
+    // In the entry: a preview on top, which opens the same viewer.
     await user.click(document.querySelector('button.ev')!);
-    await user.click(await screen.findByRole('button', { name: /^View track/ }));
-    expect(await screen.findByRole('img', { name: 'Route outline' })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('button.preview')).not.toBeNull());
+    await user.click(document.querySelector('button.preview')!);
+    expect(await screen.findByRole('slider')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    // Removing the file takes the preview away at once.
+    await user.click(screen.getByRole('button', { name: 'Remove 123456.fit' }));
+    await waitFor(() => expect(document.querySelector('button.preview')).toBeNull());
   });
 
   it('leaves a compressed file that is not a trace to the usual "unrecognized" message', async () => {

@@ -106,6 +106,20 @@ export class Attachments {
     return out;
   }
 
+  /** The first route file (GPX, TCX, FIT) of each of these entries. */
+  traces(eventIds: string[]): Record<string, Attachment> {
+    const out: Record<string, Attachment> = {};
+    for (let i = 0; i < eventIds.length; i += 500) {
+      const part = eventIds.slice(i, i + 500);
+      const rows = this.sql.all<Attachment>(
+        `SELECT * FROM attachment WHERE kind = 'trace' AND event_id IN (${part.map(() => '?').join(', ')}) ORDER BY created_at, id`,
+        part,
+      );
+      for (const r of rows) out[r.event_id] ??= r;
+    }
+    return out;
+  }
+
   /** Attaches a file to an entry. The same content attached twice to one entry is kept once. */
   async add(
     eventId: string,

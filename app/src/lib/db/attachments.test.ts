@@ -233,4 +233,13 @@ describe('OpfsBlobs', () => {
       else delete (navigator as unknown as Record<string, unknown>).storage;
     }
   });
+
+  it('gives the first route file of each entry', async () => {
+    const { event, atts } = await setup();
+    await atts.add(event.id, { name: 'note.txt', mime: 'text/plain', bytes: new Uint8Array([1]) });
+    expect(atts.traces([event.id])).toEqual({});
+    const trace = await atts.add(event.id, { name: 'a.gpx', mime: '', bytes: new Uint8Array([2]) });
+    await atts.add(event.id, { name: 'b.gpx', mime: '', bytes: new Uint8Array([3]) });
+    expect(atts.traces([event.id, 'nope'])).toEqual({ [event.id]: expect.objectContaining({ name: trace.name }) });
+  });
 });

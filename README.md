@@ -56,7 +56,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 2. **Your data belongs to you.** One click exports it to a SQLite file any tool can read, and it imports back without loss.
 3. **The server is optional and multi-user.** A self-hosted Rust server backs up and syncs your devices, on PostgreSQL or SQLite. Sign in with a passkey or SSO (OpenID Connect), never a password.
 4. **Logging is one gesture.** From the home screen, always.
-5. **For you only.** No social feed, no analytics. Third-party services can feed data in, nothing goes out.
+5. **For you only.** No social feed, no analytics. Third-party services can feed data in, nothing goes out, except the OpenStreetMap background of the route viewer if you turn it on (OpenStreetMap then sees the area shown).
 
 ## Two ways to use it
 
