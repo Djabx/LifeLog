@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Store } from './store';
 import { Attachments, AttachmentError, DEFAULT_CAP, MAX_FILE, kindOf } from './attachments';
 import { MemoryBlobs, OpfsBlobs } from './blobs';
@@ -238,9 +238,17 @@ describe('OpfsBlobs', () => {
     const { event, atts } = await setup();
     await atts.add(event.id, { name: 'note.txt', mime: 'text/plain', bytes: new Uint8Array([1]) });
     expect(atts.traces([event.id])).toEqual({});
-    const trace = await atts.add(event.id, { name: 'a.gpx', mime: '', bytes: new Uint8Array([2]) });
-    await atts.add(event.id, { name: 'b.gpx', mime: '', bytes: new Uint8Array([3]) });
-    expect(atts.traces([event.id, 'nope'])).toEqual({ [event.id]: expect.objectContaining({ name: trace.name }) });
+    // Two files of the same millisecond have no order: give each its own.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime('2026-11-01T10:00:00Z');
+      const trace = await atts.add(event.id, { name: 'a.gpx', mime: '', bytes: new Uint8Array([2]) });
+      vi.setSystemTime('2026-11-01T10:00:01Z');
+      await atts.add(event.id, { name: 'b.gpx', mime: '', bytes: new Uint8Array([3]) });
+      expect(atts.traces([event.id, 'nope'])).toEqual({ [event.id]: expect.objectContaining({ name: trace.name }) });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('gives an entry the route of another entry linked to it', async () => {
