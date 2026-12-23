@@ -40,6 +40,7 @@ async function open() {
   });
   goTo(`#/t/${id}`);
   await user.click((await screen.findByText('from my watch')).closest('button')!);
+  await user.click(await screen.findByRole('button', { name: 'Edit the event' }));
   return { user, id, dialog: await screen.findByRole('dialog') };
 }
 

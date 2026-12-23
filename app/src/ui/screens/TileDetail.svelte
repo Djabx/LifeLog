@@ -1,5 +1,8 @@
 <script lang="ts">
-  import TraceViewer from '../components/TraceViewer.svelte';
+  import { tick, untrack } from 'svelte';
+  import RouteThumb from '../components/RouteThumb.svelte';
+  import EventPage from './EventPage.svelte';
+  import { mainMeasure, valueText } from '../../lib/reading';
   import type { Attachment } from '../../lib/db/attachments';
   import { CHART_WINDOW, rangeLabel } from '../../lib/chart-range';
   import { acceptsManual } from '../../lib/domain/logbutton';
@@ -22,7 +25,7 @@
     t,
     untilLabel,
   } from '../../lib/i18n/index.svelte';
-  import { back, go } from '../../lib/router.svelte';
+  import { back, go, replace } from '../../lib/router.svelte';
   import { figureOf, spanFigure } from '../../lib/figure';
   import { evDay, leadPeriods, periodSeries, periodWindow } from '../../lib/domain/stats';
   import {
@@ -39,7 +42,7 @@
   import LineChart from '../components/LineChart.svelte';
   import { db } from '../../lib/db/client';
   import { toast } from '../../lib/state.svelte';
-  import type { ChartPeriod, LifeEvent } from '../../lib/types';
+  import type { ChartPeriod, LifeEvent, TileField } from '../../lib/types';
   import GoalBar from '../components/GoalBar.svelte';
   import StatsCalendar from '../components/StatsCalendar.svelte';
   import BarChart from '../components/BarChart.svelte';
@@ -49,7 +52,8 @@
   import { durationOf } from '../../lib/domain/span';
   import { startSpan, stopSpan } from '../../lib/spans';
 
-  let { id }: { id: string } = $props();
+  /** `eventId`: the entry being read; the tile's page waits behind, as it was. */
+  let { id, eventId = null }: { id: string; eventId?: string | null } = $props();
 
   const tile = $derived(app.tiles.find((x) => x.id === id) ?? app.archived.find((x) => x.id === id));
   // The tile's entries stay in the worker: the page reads views without entries and day totals (ADR 0002).
@@ -231,13 +235,69 @@
   let attachCounts = $state<Record<string, number>>({});
   /** The route of the shown entries that have one, opened from the journal. */
   let traces = $state.raw<Record<string, Attachment>>({});
-  let showing = $state.raw<Attachment | null>(null);
   $effect(() => {
     void app.rev;
     const ids = [...(view?.upcoming ?? []), ...history.slice(0, shown)].map((e) => e.id);
     void db.call('attachmentCounts', ids).then((c) => (attachCounts = c));
     void db.call('attachmentTraces', ids).then((c) => (traces = c));
   });
+  /**
+   * A tile whose entries have something to read (measures, a length, a route) opens them on a
+   * reading page; the others (a coffee) keep the entry form one tap away.
+   */
+  const readable = $derived(!!view && (view.fields.length > 0 || !!view.span || Object.keys(traces).length > 0));
+  /** Where the journal was scrolled, and whether a page of ours is behind the reading page. */
+  let scroll = 0;
+  let opened = false;
+  function openEvent(e: LifeEvent) {
+    const running = !!view?.span && !e.ended_at;
+    if (!readable || running || todoIds.has(e.id) || Date.parse(e.ended_at ?? e.occurred_at) > clock.now) {
+      editing = e;
+      return;
+    }
+    scroll = window.scrollY;
+    opened = true;
+    go(`t/${id}/e/${e.id}`);
+  }
+  function closeEvent() {
+    if (opened) back();
+    else replace(`t/${id}`);
+    opened = false;
+  }
+  $effect(() => {
+    if (eventId || !untrack(() => scroll)) return;
+    void tick().then(() => {
+      window.scrollTo(0, scroll);
+      scroll = 0;
+    });
+  });
+
+  /** The journal by month, newest first, with each month's totals (all its entries, not only the shown ones). */
+  const months = $derived.by(() => {
+    // Entries follow each other in absolute time, months in each entry's own time zone: a month met again is reused.
+    const out = new Map<string, { key: string; events: LifeEvent[]; totals: string }>();
+    for (const e of history.slice(0, shown)) {
+      const key = periodKey(evDay(e), 'month');
+      if (!out.has(key)) out.set(key, { key, events: [], totals: monthTotals(key) });
+      out.get(key)!.events.push(e);
+    }
+    return [...out.values()];
+  });
+  function monthTotals(key: string): string {
+    const inMonth = daysInRange(days, 'month', key, key);
+    const n = inMonth.reduce((s, d) => s + d.count, 0);
+    // Only a distance adds up without thinking; a sum of heart rates means nothing.
+    const km = view?.fields.find((f) => f.unit === 'km');
+    const total = km ? fieldSummariesOfDays([km], inMonth)[0].total : 0;
+    return [
+      t(n === 1 ? 'read.count.one' : 'read.count', { n }),
+      total ? valueText(km!, Math.round(total * 10) / 10) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  const headline = $derived(view ? mainMeasure(view.fields, !!view.span) : null);
+
   const todoIds = $derived(new Set(view?.todo.map((e) => e.id) ?? []));
   let allAch = $state(false);
   /** Achievements obtained + the next 3 of each family. */
@@ -286,15 +346,12 @@
     });
   }
 
-  function measureText(e: LifeEvent): string {
+  /** The measures of an entry on one line, but the one already shown large. */
+  function measureText(e: LifeEvent, but: TileField | null = null): string {
     if (!view || !e.measures) return '';
     return view.fields
-      .filter((f) => e.measures?.[f.id] !== undefined)
-      .map((f) =>
-        isRating(f)
-          ? starsText(e.measures![f.id])
-          : `${f.name} ${fmtNumber(e.measures![f.id])}${f.unit ? ' ' + unitLabel(f.unit) : ''}`,
-      )
+      .filter((f) => e.measures?.[f.id] !== undefined && f.id !== but?.id)
+      .map((f) => (isRating(f) ? '' : `${f.name} `) + valueText(f, e.measures![f.id]))
       .join(' · ');
   }
 </script>
@@ -318,13 +375,61 @@
   {/if}
 {/snippet}
 
+<!-- One entry of the journal. With a route: its shape, and the main figure large. -->
+{#snippet entry(e: LifeEvent)}
+  {@const trace = traces[e.id]}
+  {@const big = trace && headline ? headline.of(e) : null}
+  <button class="ev" class:routed={!!trace} onclick={() => openEvent(e)}>
+    {#if trace}<RouteThumb file={trace} />{/if}
+    <span class="lines">
+      <span>
+        {fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtEnd(e.occurred_at, e.ended_at)} ·
+          <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">
+            ✍️ {t('todo.badge')}
+          </span>{/if}{#if attachCounts[e.id]}{' '}<span
+            class="badge"
+            role="img"
+            aria-label={t('attach.badge', { n: attachCounts[e.id] })}
+          >
+            📎 {attachCounts[e.id]}
+          </span>{/if}{#each badges(e) as o, i (o.key + i)}{' '}<span
+            class="badge cal"
+            role="img"
+            title={o.label}
+            aria-label={o.label}
+          >
+            {o.icon}
+          </span>{/each}
+      </span>
+      {#if big !== null}<span class="main">{headline!.text(big)}</span>{/if}
+      {#if measureText(e, big !== null ? headline!.field : null)}<span class="small">
+          {measureText(e, big !== null ? headline!.field : null)}
+        </span>{/if}
+      {#if e.note}<span class="small muted">{e.note}</span>{/if}
+    </span>
+  </button>
+{/snippet}
+
 {#if !tile || !view}
   <div class="page">
     <header class="topbar"><button class="icon-btn" onclick={back} aria-label={t('common.back')}>←</button></header>
     <p class="muted">{app.ready && !tile ? '404' : t('common.loading')}</p>
   </div>
 {:else}
-  <div class="page" style:--c={color}>
+  {#if eventId}
+    <div style:--c={color}>
+      <EventPage
+        {tile}
+        fields={view.fields}
+        id={eventId}
+        {days}
+        hide={hiddenGroups}
+        onedit={(e) => (editing = e)}
+        onback={closeEvent}
+      />
+    </div>
+  {/if}
+  <div class="page" style:--c={color} style:display={eventId ? 'none' : null}>
     <header class="topbar">
       <button class="icon-btn" onclick={back} aria-label={t('common.back')}>←</button>
       <h1>{tile.icon ?? ''} {tile.name}</h1>
@@ -440,44 +545,21 @@
         {#if history.length === 0 && !view.running}
           <p class="muted">{t('detail.noEvents')}</p>
         {:else}
-          <ul class="list card" style="padding:0 16px">
-            {#each history.slice(0, shown) as e (e.id)}
-              <li>
-                <button class="ev" onclick={() => (editing = e)}>
-                  <span>
-                    {fmtDateTime(e.occurred_at)}{#if e.ended_at}{' → '}{fmtEnd(e.occurred_at, e.ended_at)} ·
-                      <b>{clockDuration(durationOf(e))}</b>{/if}{#if todoIds.has(e.id)}{' '}<span class="badge todo">
-                        ✍️ {t('todo.badge')}
-                      </span>{/if}{#if attachCounts[e.id]}{' '}<span
-                        class="badge"
-                        role="img"
-                        aria-label={t('attach.badge', { n: attachCounts[e.id] })}
-                      >
-                        📎 {attachCounts[e.id]}
-                      </span>{/if}{#each badges(e) as o, i (o.key + i)}{' '}<span
-                        class="badge cal"
-                        role="img"
-                        title={o.label}
-                        aria-label={o.label}
-                      >
-                        {o.icon}
-                      </span>{/each}
-                  </span>
-                  {#if measureText(e)}<span class="small">{measureText(e)}</span>{/if}
-                  {#if e.note}<span class="small muted">{e.note}</span>{/if}
-                </button>
-                {#if traces[e.id]}
-                  <button
-                    class="btn small route"
-                    onclick={() => (showing = traces[e.id])}
-                    aria-label="{t('track.view')} {traces[e.id].name}"
-                  >
-                    📍 {t('track.route')}
-                  </button>
-                {/if}
-              </li>
+          {#if readable}
+            {#each months as m (m.key)}
+              <div class="month">
+                <h3>{fmtKey(m.key, { month: 'long', year: 'numeric' })}</h3>
+                <span class="small muted">{m.totals}</span>
+              </div>
+              <ul class="list card" style="padding:0 16px">
+                {#each m.events as e (e.id)}<li>{@render entry(e)}</li>{/each}
+              </ul>
             {/each}
-          </ul>
+          {:else}
+            <ul class="list card" style="padding:0 16px">
+              {#each history.slice(0, shown) as e (e.id)}<li>{@render entry(e)}</li>{/each}
+            </ul>
+          {/if}
           {#if history.length > shown}
             <button class="btn" style="margin-top:8px" onclick={() => (shown += 50)}>{t('detail.more')}</button>
           {/if}
@@ -490,7 +572,7 @@
         {#if sv.span.recent.length}
           <section class="section">
             <h2>{t('span.recent', { n: sv.span.recent.length })}</h2>
-            <div class="card"><SpanBars bars={sv.span.recent} {color} onpick={(b) => (editing = b.event)} /></div>
+            <div class="card"><SpanBars bars={sv.span.recent} {color} onpick={(b) => openEvent(b.event)} /></div>
           </section>
         {/if}
         <section class="section">
@@ -690,7 +772,7 @@
             measure={calField ? calField.name + (calField.unit ? ` (${unitLabel(calField.unit)})` : '') : null}
             span={!!sv.span && !calField}
             describe={eventLine}
-            onpick={(e) => (editing = e)}
+            onpick={openEvent}
           />
         </div>
       </section>
@@ -719,11 +801,36 @@
   {/if}
 {/if}
 
-{#if showing}<TraceViewer file={showing} onclose={() => (showing = null)} />{/if}
-
 <style>
-  .route {
-    margin: 0 0 10px;
+  .month {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin: 14px 0 6px;
+  }
+  .month h3 {
+    margin: 0;
+    font-size: 1rem;
+  }
+  .month h3::first-letter {
+    text-transform: uppercase;
+  }
+  .ev.routed {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .lines {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .main {
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.15;
   }
   .origins {
     display: flex;

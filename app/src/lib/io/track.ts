@@ -304,3 +304,52 @@ export function speedBucket(speed: number, [lo, hi]: [number, number]): number {
   if (hi - lo < 1e-6) return Math.floor(n / 2);
   return Math.max(0, Math.min(n - 1, Math.floor(((speed - lo) / (hi - lo)) * n)));
 }
+
+/** An SVG line of values along the distance, in a `w` x `h` box; empty with fewer than two values. */
+export function chartPath(
+  dist: number[],
+  values: (number | null)[],
+  lo: number,
+  span: number,
+  w: number,
+  h: number,
+): string {
+  const total = dist[dist.length - 1] || 1;
+  const parts: string[] = [];
+  values.forEach((v, i) => {
+    if (v == null) return;
+    const x = (dist[i] / total) * w;
+    const y = h - 3 - ((v - lo) / span) * (h - 8);
+    parts.push(`${parts.length ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`);
+  });
+  return parts.length > 1 ? parts.join('') : '';
+}
+
+/** The elevation profile of a drawing, or an empty string without elevation. */
+export function elevationPath(d: Drawing, w: number, h: number): string {
+  const { minEle, maxEle, distance } = d.stats;
+  if (minEle == null || maxEle == null || !(distance > 0)) return '';
+  const ele = d.points.map((p) => p.ele);
+  return chartPath(d.dist, ele, minEle, Math.max(maxEle - minEle, 10), w, h);
+}
+
+/** A route small enough for a list: one path per colour in a `size` x `size` box. */
+export function miniature(d: Drawing, size: number, margin = 10): [colour: string, path: string][] {
+  const idx = thin(
+    d.points.map((_, i) => i),
+    90,
+  );
+  const world = idx.map((i) => mercator(d.points[i]));
+  const xs = world.map((p) => p[0]);
+  const ys = world.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const k = (size - 2 * margin) / Math.max(x1 - x0, y1 - y0, 1e-9);
+  const at = (i: number) =>
+    `${(size / 2 + (xs[i] - (x0 + x1) / 2) * k).toFixed(1)} ${(size / 2 + (ys[i] - (y0 + y1) / 2) * k).toFixed(1)}`;
+  const by = new Map<string, string>();
+  for (let i = 0; i + 1 < idx.length; i++) {
+    const c = d.colours[idx[i]];
+    by.set(c, `${by.get(c) ?? ''}M${at(i)}L${at(i + 1)}`);
+  }
+  return [...by];
+}

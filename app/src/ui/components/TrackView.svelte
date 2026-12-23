@@ -1,6 +1,6 @@
 <script lang="ts">
   import { fmtNumber, humanDuration, t } from '../../lib/i18n/index.svelte';
-  import { drawing, SPEED_COLOURS, type Drawing } from '../../lib/io/track';
+  import { chartPath, drawing, elevationPath, SPEED_COLOURS, type Drawing } from '../../lib/io/track';
   import TrackMap from './TrackMap.svelte';
 
   /** A GPX/TCX/FIT trace: the route coloured by speed, its figures, and profiles to slide along. */
@@ -17,17 +17,6 @@
 
   type View = Drawing & { charts: Chart[] };
 
-  function path(dist: number[], total: number, values: (number | null)[], lo: number, span: number): string {
-    const parts: string[] = [];
-    values.forEach((v, i) => {
-      if (v == null) return;
-      const x = (dist[i] / total) * PW;
-      const y = PH - 3 - ((v - lo) / span) * (PH - 8);
-      parts.push(`${parts.length ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`);
-    });
-    return parts.length > 1 ? parts.join('') : '';
-  }
-
   const km = (m: number) => `${fmtNumber(m / 1000, m < 10000 ? 2 : 1)} ${t('track.km')}`;
   const metres = (m: number) => `${fmtNumber(m, 0)} ${t('track.m')}`;
   const kmh = (ms: number) => `${fmtNumber(ms * 3.6, 1)} ${t('track.kmh')}`;
@@ -40,14 +29,13 @@
     const { minEle, maxEle, distance } = d.stats;
     if (distance > 0) {
       if (minEle != null && maxEle != null) {
-        const ele = d.points.map((p) => p.ele);
-        const line = path(d.dist, distance, ele, minEle, Math.max(maxEle - minEle, 10));
+        const line = elevationPath(d, PW, PH);
         if (line) charts.push({ label: 'altitude', line, range: `${metres(minEle)} – ${metres(maxEle)}` });
       }
       if (d.maxSpeed != null) {
         const top = d.maxSpeed;
         const capped = d.speed.map((v) => (v == null ? null : Math.min(v, top)));
-        const line = path(d.dist, distance, capped, 0, top);
+        const line = chartPath(d.dist, capped, 0, top, PW, PH);
         if (line) charts.push({ label: 'speed', line, range: `0 – ${kmh(top)}` });
       }
     }

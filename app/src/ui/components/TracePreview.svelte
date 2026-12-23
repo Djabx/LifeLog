@@ -1,10 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { fileBytes } from '../../lib/attach';
   import type { Attachment } from '../../lib/db/attachments';
   import { db } from '../../lib/db/client';
   import { fmtNumber, humanDuration, t } from '../../lib/i18n/index.svelte';
-  import { drawing, type Drawing } from '../../lib/io/track';
+  import type { Drawing } from '../../lib/io/track';
+  import { routeOf } from '../../lib/routes';
   import { app } from '../../lib/state.svelte';
   import TraceViewer from './TraceViewer.svelte';
   import TrackMap from './TrackMap.svelte';
@@ -28,11 +28,9 @@
         return;
       }
       if (first.id === untrack(() => file?.id)) return;
-      const bytes = await fileBytes(first);
-      const d = bytes ? drawing(bytes) : null;
-      const drawn = d && typeof d !== 'string' ? d : null;
-      file = drawn ? first : null;
-      route = drawn;
+      const drawn = await routeOf(first);
+      file = typeof drawn === 'string' ? null : first;
+      route = typeof drawn === 'string' ? null : drawn;
     });
   });
 

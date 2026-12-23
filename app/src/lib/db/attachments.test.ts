@@ -242,4 +242,15 @@ describe('OpfsBlobs', () => {
     await atts.add(event.id, { name: 'b.gpx', mime: '', bytes: new Uint8Array([3]) });
     expect(atts.traces([event.id, 'nope'])).toEqual({ [event.id]: expect.objectContaining({ name: trace.name }) });
   });
+
+  it('gives an entry the route of another entry linked to it', async () => {
+    const { store, event, atts } = await setup();
+    const other = store.saveEvent({ tile_id: event.tile_id });
+    const trace = await atts.add(other.id, { name: 'a.gpx', mime: '', bytes: new Uint8Array([2]) });
+    expect(atts.traces([event.id])).toEqual({});
+    store.linkEvents(event.id, other.id);
+    expect(atts.traces([event.id])).toEqual({
+      [event.id]: expect.objectContaining({ id: trace.id, event_id: other.id }),
+    });
+  });
 });

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  drawing,
+  elevationPath,
   haversine,
   mercator,
+  miniature,
   parseTrack,
   speedBucket,
   speedRange,
@@ -10,6 +13,7 @@ import {
   thin,
   trackStats,
   traceFormat,
+  type Drawing,
 } from './track';
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -137,5 +141,19 @@ describe('track', () => {
     expect(speedBucket(50, range)).toBe(SPEED_COLOURS.length - 1);
     expect(speedBucket(3, [3, 3])).toBe(3);
     expect(speedRange([null, 0])).toBeNull();
+  });
+
+  it('draws a miniature inside its box and an elevation profile', () => {
+    const d = drawing(enc(GPX)) as Drawing;
+    const paths = miniature(d, 92);
+    const xy = paths.flatMap(([, p]) => p.match(/-?[\d.]+ -?[\d.]+/g)!.map((v) => v.split(' ').map(Number)));
+    expect(xy.length).toBeGreaterThan(2);
+    for (const [x, y] of xy) {
+      expect(Math.min(x, y)).toBeGreaterThanOrEqual(9.9);
+      expect(Math.max(x, y)).toBeLessThanOrEqual(82.1);
+    }
+    expect(elevationPath(d, 350, 56)).toMatch(/^M0\.0 .*L350\.0 /);
+    const flat = { ...d, stats: { ...d.stats, minEle: null } };
+    expect(elevationPath(flat, 350, 56)).toBe('');
   });
 });

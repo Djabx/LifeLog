@@ -74,6 +74,13 @@ export function createApi(
     listAllEvents: () => store.listAllEvents(),
     summaries: (now: number) => store.summaries(now),
     tileDetail: (id: string, now: number, hide?: string[]) => store.tileDetail(id, now, hide),
+    /** What the reading page of an entry shows: the entry, its neighbours, its files and its route. */
+    readEvent: (tileId: string, id: string, now: number, hide?: string[]) => {
+      const around = store.journalAround(tileId, id, now, hide);
+      if (!around) return null;
+      const trace = attachments.traces([id])[id] ?? null;
+      return { ...around, trace, files: attachments.list(id).filter((f) => f.id !== trace?.id) };
+    },
     pastEvents: (id: string, now: number, limit: number, hide?: string[]) => store.pastEvents(id, now, limit, hide),
     dayEvents: (id: string, day: string, hide?: string[]) => store.dayEvents(id, day, hide),
     previewView: (draft: Tile, fields: TileField[], id: string | null, now: number) =>

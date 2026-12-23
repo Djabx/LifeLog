@@ -1,6 +1,6 @@
 export type Route =
   | { name: 'dashboard' }
-  | { name: 'tile'; id: string }
+  | { name: 'tile'; id: string; event?: string }
   | { name: 'edit'; id: string }
   | { name: 'new'; template?: string }
   | { name: 'settings' }
@@ -8,8 +8,9 @@ export type Route =
 
 function parse(hash: string): Route {
   const path = hash.replace(/^#\/?/, '').split('?')[0];
-  const [a, b, c] = path.split('/');
+  const [a, b, c, d] = path.split('/');
   if (a === 't' && b && c === 'edit') return { name: 'edit', id: b };
+  if (a === 't' && b && c === 'e' && d) return { name: 'tile', id: b, event: d };
   if (a === 't' && b) return { name: 'tile', id: b };
   if (a === 'new') return { name: 'new', template: b };
   if (a === 'settings') return { name: 'settings' };

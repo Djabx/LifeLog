@@ -121,6 +121,15 @@ export function pastEvents(id: () => string | undefined, limit: () => number, hi
   );
 }
 
+/** An entry read on its own page, with its neighbours (see `readEvent` in the worker's api). */
+export function eventReading(args: () => [tileId: string, id: string, hide: string[]]) {
+  return fromWorker(
+    () => [...args(), clock.now] as const,
+    ([tid, id, hide, now]) => db.call('readEvent', tid, id, now, [...hide]).then((r) => (r ? { ...r, id } : r)),
+    undefined,
+  );
+}
+
 /** The view of a tile being edited, with its saved entries read in the worker (see `Store.previewView`). */
 export function previewView(draft: () => [Tile, TileField[], string | null]) {
   return fromWorker(
