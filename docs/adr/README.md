@@ -77,3 +77,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0054](0054-diagnostic-switch-is-two-pressed-buttons.md) | The diagnostic switch is two pressed-state buttons | implemented |
 | [0055](0055-diagnostics-retry-and-offline.md) | A failed diagnostics request can be retried and says when offline | implemented |
 | [0056](0056-garmin-personal-api-connector.md) | Garmin activities, read with a personal key | implemented |
+| [0057](0057-caldav-checks-every-address.md) | CalDAV checks every address it requests | implemented |
