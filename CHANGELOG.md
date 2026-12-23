@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.48.1](https://github.com/Djabx/LifeLog/compare/v0.48.0...v0.48.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **app:** do not ask a past event for a measure its source does not know ([0235799](https://github.com/Djabx/LifeLog/commit/02357998de424bdf3696385e62a4da6482d56e65))
+* **app:** show the icon of every source of an event linked by hand ([4e0bf06](https://github.com/Djabx/LifeLog/commit/4e0bf06c7904dadf87e88ce68325492ee500735a))
+* **calendar:** check every address CalDAV discovery requests ([6d59de9](https://github.com/Djabx/LifeLog/commit/6d59de98cb7ba7d36fb226feccf3c8f2c4e1124a))
+
 ## [0.48.0](https://github.com/Djabx/LifeLog/compare/v0.47.0...v0.48.0) (2026-12-22)
 
 
