@@ -466,10 +466,10 @@ export class Store {
   /**
    * Entries that are the same fact as another one (`event.same_as`), as they read: the secondary
    * entries (live, in the tile of a live primary) are left out and their measures complete the
-   * primary one. The primary wins; a secondary only fills what it lacks, oldest secondary first. Only direct, flat links
+   * primary one, which also learns their sources. The primary wins; a secondary only fills what it lacks, oldest secondary first. Only direct, flat links
    * count: if two devices link in opposite ways (a cycle or a chain), every entry of it stays visible.
    */
-  folding(ids?: string[]): { hidden: Set<string>; extra: Map<string, Record<string, number>[]> } {
+  folding(ids?: string[]): { hidden: Set<string>; extra: Map<string, sameFact.Folded[]> } {
     return sameFact.folding(this, ids);
   }
 

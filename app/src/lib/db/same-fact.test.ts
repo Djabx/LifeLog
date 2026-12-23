@@ -129,6 +129,24 @@ describe('same fact, read in parts', () => {
 });
 
 describe('same fact, edge cases', () => {
+  it('gives the primary the sources of the entries folded into it, without storing them', async () => {
+    const { s, t } = await setup();
+    const a = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:00:00Z' });
+    const b = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:01:00Z' });
+    const source = JSON.stringify({ trace: 'gpx', uid: 'u' });
+    const row = { ...s.getEvent(b.id)!, source, updated_at: '9999-01-01T00:00:00.000Z-0000-zz' };
+    s.merge({ event: [row as never] } as never);
+    expect(s.listEvents(t.id)[0].folded_sources).toBeUndefined();
+    s.linkEvents(a.id, b.id);
+    for (const list of [s.listEvents(t.id), s.pastEvents(t.id, Date.parse('2026-01-02T00:00:00Z'), 10)]) {
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({ source: null, measures: null, folded_sources: [source] });
+    }
+    expect(s.getEvent(a.id)).not.toHaveProperty('folded_sources');
+    s.unlinkEvent(b.id);
+    expect(s.listEvents(t.id).every((e) => !e.folded_sources)).toBe(true);
+  });
+
   it('keeps every entry visible when two devices linked in opposite ways', async () => {
     const { s, t } = await setup();
     const a = s.saveEvent({ tile_id: t.id, occurred_at: '2026-01-01T08:00:00Z' });

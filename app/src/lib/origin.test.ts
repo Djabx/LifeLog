@@ -138,6 +138,16 @@ describe("origins read from the connectors' manifests", () => {
     };
     expect(originsOf(e, kind).map((o) => o.key)).toEqual(['strava', 'health']);
   });
+  it('adds the sources of the entries linked to it, each once', () => {
+    const src = (o: object) => JSON.stringify(o);
+    const strava = src({ trace: 'fit', uid: 'strava:1', from: 'strava', h: '', also: ['health'] });
+    const e = { source: commit({}).source, folded_sources: [strava, strava, null] };
+    expect(originsOf(e, kind).map((o) => o.key)).toEqual(['forge:a1', 'strava', 'health', 'hand']);
+    // A source without a name leaves no dangling « + » in the joined label.
+    expect(
+      originOf({ source: commit({ kind: 'github', login: 'alex' }).source, folded_sources: [null] }, kind).label,
+    ).toBe('forge.kind.github · alex');
+  });
   it('keeps a calendar event without a readable calendar as typed by hand', () => {
     expect(originOf({ source: JSON.stringify({ uid: 'u', feed: 5 }) }, kind).key).toBe('hand');
   });

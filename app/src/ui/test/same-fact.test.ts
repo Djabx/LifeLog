@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { loadApp, goTo } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
-import type { TileInput } from '../../lib/types';
+import type { LifeEvent, TileInput } from '../../lib/types';
 
 const base: TileInput = {
   name: 'Run',
@@ -50,5 +50,33 @@ describe('the same fact seen twice', () => {
     await user.click(await within(dialog).findByRole('button', { name: 'Not the same' }));
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByText('from the app')).toBeInTheDocument();
+  });
+
+  it('shows the icon of both sources in the journal, and names only its own calendar in the dialog', async () => {
+    const user = userEvent.setup();
+    let id = '';
+    await loadApp('#/', (api) => {
+      const t = api.saveTile({ ...base }, []);
+      const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+      const a = api.saveEvent({ tile_id: t.id, occurred_at: at(60), note: 'club run' });
+      const b = api.saveEvent({ tile_id: t.id, occurred_at: at(58) });
+      const from = (e: LifeEvent, source: object) => ({
+        ...e,
+        source: JSON.stringify(source),
+        updated_at: '9999-01-01T00:00:00.000Z-0000-zz',
+      });
+      api.merge({
+        event: [from(a, { feed: 'f1', cal: 'Club', uid: 'u', note: null }), from(b, { health: 'w', uid: 'u', h: '' })],
+      } as never);
+      api.linkEvents(a.id, b.id);
+      id = t.id;
+    });
+    goTo(`#/t/${id}`);
+    const row = (await screen.findByText('club run')).closest('button')!;
+    expect(row).toHaveTextContent('📆');
+    expect(row).toHaveTextContent('❤️');
+    await user.click(row);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/“Club”/)).toBeInTheDocument();
   });
 });
