@@ -14,11 +14,8 @@
       "Bash(cargo llvm-cov:*)",
       "Bash(python3 docs/model-sql.py:*)",
       "Bash(docs/check-adr.sh)",
-      "Bash(git status:*)",
-      "Bash(git diff:*)",
-      "Bash(git log:*)",
-      "Bash(git show:*)",
-      "Bash(git fetch:*)"
+      "Bash(git fetch origin)",
+      "Bash(git fetch origin main)"
     ],
     "ask": ["Bash(git push:*)", "Bash(rm:*)"],
     "deny": [
