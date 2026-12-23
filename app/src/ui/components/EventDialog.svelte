@@ -13,6 +13,7 @@
   import StarInput from './StarInput.svelte';
   import { isRating, toRating } from '../../lib/domain/rating';
   import Attachments from './Attachments.svelte';
+  import TracePreview from './TracePreview.svelte';
   import SameFact from './SameFact.svelte';
   import { attachAll, type PendingFile } from '../../lib/attach';
 
@@ -229,6 +230,7 @@
       {#if completing}✍️ {t('todo.title')}{:else}{tile.icon ?? ''}
         {event ? t('event.title') : planned ? t('up.planTitle') : t('event.newTitle')}{/if} · {tile.name}
     </h2>
+    {#if event}<TracePreview eventId={event.id} />{/if}
     {#if source?.provenance}
       <p class="banner small from">
         {origin.icon}

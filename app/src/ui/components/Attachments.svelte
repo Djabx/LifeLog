@@ -3,7 +3,7 @@
   import type { Attachment } from '../../lib/db/attachments';
   import { t } from '../../lib/i18n/index.svelte';
   import { app } from '../../lib/state.svelte';
-  import TrackView from './TrackView.svelte';
+  import TraceViewer from './TraceViewer.svelte';
   import { attachAll, downloadAttachment, fileBytes, fmtBytes, readFile, type PendingFile } from '../../lib/attach';
 
   /**
@@ -14,20 +14,9 @@
 
   let list = $state<Attachment[]>([]);
   let busy = $state(false);
-  /** The trace currently shown (one at a time, its bytes dropped when closed). */
-  let open = $state<{ id: string; bytes: Uint8Array | null | undefined } | null>(null);
-
+  /** The route shown full screen. */
+  let open = $state.raw<Attachment | null>(null);
   const viewable = (a: Attachment) => a.kind === 'trace' && /\.(gpx|tcx|fit)$/i.test(a.name);
-
-  async function toggle(a: Attachment) {
-    if (open?.id === a.id) {
-      open = null;
-      return;
-    }
-    open = { id: a.id, bytes: undefined };
-    const bytes = await fileBytes(a);
-    if (open?.id === a.id) open = { id: a.id, bytes };
-  }
 
   $effect(() => {
     void app.rev;
@@ -75,10 +64,10 @@
             <button
               type="button"
               class="btn small"
-              onclick={() => void toggle(a)}
-              aria-expanded={open?.id === a.id}
-              aria-label="{open?.id === a.id ? t('track.hide') : t('track.view')} {a.name}"
-              title={open?.id === a.id ? t('track.hide') : t('track.view')}
+              onclick={() => (open = a)}
+              aria-haspopup="dialog"
+              aria-label="{t('track.view')} {a.name}"
+              title={t('track.view')}
             >
               🗺️
             </button>
@@ -100,13 +89,6 @@
             ✕
           </button>
         </li>
-        {#if open?.id === a.id}
-          <li class="viewer">
-            {#if open.bytes}<TrackView bytes={open.bytes} />{:else if open.bytes === null}<p class="muted">
-                {t('attach.err.gone')}
-              </p>{/if}
-          </li>
-        {/if}
       {/each}
       {#each pending as p, i (i)}
         <li class="row">
@@ -133,6 +115,7 @@
     ＋ {t('attach.add')}
     <input type="file" multiple onchange={pick} disabled={busy} aria-label={t('attach.add')} />
   </label>
+  {#if open}<TraceViewer file={open} onclose={() => (open = null)} />{/if}
 </section>
 
 <style>

@@ -134,11 +134,13 @@ async fn static_cache(mut req: Request, next: Next) -> Response {
 }
 
 /// What the app needs and nothing else: its own scripts (and the SQLite WebAssembly module), its
-/// own styles (Svelte sets some `style` attributes), pictures from itself, data: and blob:, and
+/// own styles (Svelte sets some `style` attributes), pictures from itself, data: and blob: (plus
+/// OpenStreetMap tiles, which the trace viewer only asks for once turned on), and
 /// connections to the server it came from. No framing, no plugins, no `<base>` tricks.
 pub const CONTENT_SECURITY_POLICY: &str =
     "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
-style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; \
+style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; \
+connect-src 'self'; \
 worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; \
 form-action 'self'; frame-ancestors 'none'";
 

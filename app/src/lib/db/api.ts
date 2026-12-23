@@ -108,6 +108,7 @@ export function createApi(
     attachmentCounts: (eventIds: string[]) => attachments.counts(eventIds),
     addAttachment: (eventId: string, file: { name: string; mime: string; bytes: Uint8Array; thumb?: string | null }) =>
       attachments.add(eventId, file),
+    attachmentTraces: (eventIds: string[]) => attachments.traces(eventIds),
     readAttachment: (id: string) => attachments.read(id),
     removeAttachment: (id: string) => attachments.remove(id),
     allAttachments: (only?: string[]) => attachments.all(only),

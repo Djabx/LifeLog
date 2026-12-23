@@ -203,32 +203,104 @@ export function thin<T>(items: T[], max: number): T[] {
   return out;
 }
 
+/** A position on the Web Mercator square, both axes in 0..1, y downwards: what map tiles use. */
+export function mercator(p: Pick<TrackPoint, 'lat' | 'lon'>): [number, number] {
+  const lat = Math.max(-85.05112878, Math.min(85.05112878, p.lat));
+  return [(p.lon + 180) / 360, (1 - Math.asinh(Math.tan(rad(lat))) / Math.PI) / 2];
+}
+
 /**
- * Projects the points to an `w` x `h` box (SVG user units, y downwards) keeping the aspect ratio,
- * with a margin. Longitude is scaled by cos(latitude) so the shape is not stretched.
+ * Speed (m/s) around each point, over about `window` milliseconds so GPS jitter does not show,
+ * or null where the file has no usable time.
  */
-export function project(
-  points: Pick<TrackPoint, 'lat' | 'lon'>[],
-  w: number,
-  h: number,
-  margin = 12,
-): [number, number][] {
-  if (!points.length) return [];
-  let minLat = Infinity,
-    maxLat = -Infinity,
-    minLon = Infinity,
-    maxLon = -Infinity;
-  for (const p of points) {
-    minLat = Math.min(minLat, p.lat);
-    maxLat = Math.max(maxLat, p.lat);
-    minLon = Math.min(minLon, p.lon);
-    maxLon = Math.max(maxLon, p.lon);
+export function speeds(points: TrackPoint[], cumul: number[], window = 20_000): (number | null)[] {
+  const half = window / 2;
+  let a = 0;
+  let b = 0;
+  return points.map((p, i) => {
+    const now = p.time;
+    if (now == null) return null;
+    while (a < i && (points[a].time == null || now - points[a].time! > half)) a++;
+    // Sparse recordings: keep at least the previous point.
+    const from = a === i && i > 0 && points[i - 1].time != null ? i - 1 : a;
+    b = Math.max(b, i);
+    while (b + 1 < points.length && points[b + 1].time != null && points[b + 1].time! - now <= half) b++;
+    const to = b === i && i + 1 < points.length && points[i + 1].time != null ? i + 1 : b;
+    const t0 = points[from].time;
+    const t1 = points[to].time;
+    if (t0 == null || t1 == null || t1 <= t0) return null;
+    return (cumul[to] - cumul[from]) / ((t1 - t0) / 1000);
+  });
+}
+
+/** Slow to fast, as sports watches draw it. */
+export const SPEED_COLOURS = ['#2563eb', '#0891b2', '#16a34a', '#65a30d', '#eab308', '#f97316', '#dc2626'];
+
+/** The speeds the colour scale runs between: the 5th and 95th percentiles, so one spike does not flatten it. */
+export function speedRange(values: (number | null)[]): [number, number] | null {
+  const v = values.filter((x): x is number => x != null).sort((x, y) => x - y);
+  if (!v.length || v[v.length - 1] <= 0) return null;
+  const at = (q: number) => v[Math.round(q * (v.length - 1))];
+  return [at(0.05), at(0.95)];
+}
+
+const DRAWN = 1500;
+/** The colour of a route whose file has no usable time. */
+const PLAIN = '#5b3df5';
+
+/** What the screens draw from a trace file. Only the kept points stay in memory. */
+export interface Drawing {
+  name: string | null;
+  stats: TrackStats;
+  points: TrackPoint[];
+  /** Metres from the start, elapsed ms and speed (m/s) at each kept point. */
+  dist: number[];
+  elapsed: (number | null)[];
+  speed: (number | null)[];
+  /** The 99th percentile of the speeds, so that one GPS jump is not the record. */
+  maxSpeed: number | null;
+  range: [number, number] | null;
+  /** One colour per segment. */
+  colours: string[];
+}
+
+/** Reads and thins a trace for drawing, or says why it cannot be drawn. */
+export function drawing(bytes: Uint8Array): Drawing | 'empty' | 'unsupported' {
+  try {
+    const track = parseTrack(bytes);
+    const stats = trackStats(track.points);
+    const all = speeds(track.points, stats.cumul);
+    const idx = thin(
+      track.points.map((_, i) => i),
+      DRAWN,
+    );
+    const points = idx.map((i) => track.points[i]);
+    const speed = idx.map((i) => all[i]);
+    const t0 = track.points.find((p) => p.time != null)?.time;
+    const range = speedRange(all);
+    const sorted = all.filter((v): v is number => v != null).sort((a, b) => a - b);
+    return {
+      name: track.name,
+      stats,
+      points,
+      dist: idx.map((i) => stats.cumul[i]),
+      elapsed: points.map((p) => (p.time != null && t0 != null ? p.time - t0 : null)),
+      speed,
+      maxSpeed: range ? sorted[Math.round(0.99 * (sorted.length - 1))] : null,
+      range,
+      colours: speed.slice(1).map((v, i) => {
+        const both = v ?? speed[i];
+        return range && both != null ? SPEED_COLOURS[speedBucket(both, range)] : PLAIN;
+      }),
+    };
+  } catch (e) {
+    return e instanceof Error && e.message === 'track:empty' ? 'empty' : 'unsupported';
   }
-  const k = Math.cos(rad((minLat + maxLat) / 2));
-  const spanX = Math.max((maxLon - minLon) * k, 1e-9);
-  const spanY = Math.max(maxLat - minLat, 1e-9);
-  const scale = Math.min((w - 2 * margin) / spanX, (h - 2 * margin) / spanY);
-  const offX = (w - spanX * scale) / 2;
-  const offY = (h - spanY * scale) / 2;
-  return points.map((p) => [offX + (p.lon - minLon) * k * scale, offY + (maxLat - p.lat) * scale]);
+}
+
+/** Index in `SPEED_COLOURS` for a speed. */
+export function speedBucket(speed: number, [lo, hi]: [number, number]): number {
+  const n = SPEED_COLOURS.length;
+  if (hi - lo < 1e-6) return Math.floor(n / 2);
+  return Math.max(0, Math.min(n - 1, Math.floor(((speed - lo) / (hi - lo)) * n)));
 }

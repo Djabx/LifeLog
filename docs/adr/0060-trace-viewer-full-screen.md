@@ -1,6 +1,6 @@
 # 0060. A full-screen trace viewer, coloured by speed, with an optional map
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-23
 - Related: the trace viewer (GPX, TCX, FIT)
 
@@ -10,6 +10,8 @@ The viewer was a small outline inside the entry dialog: no zoom, no link between
 
 ## Decision
 
+- Placement: the route is previewed at the top of its entry, and the journal has a « Route » button that opens the viewer in one tap (Alex: what matters is where the map is and how one interacts with it, more than its looks).
+- A tap on the route shows that point on the map itself; a double tap zooms; the figures fold away to leave the whole screen to the map.
 - The trace opens full screen: the route on top, the figures and profiles below.
 - The route is coloured by speed, from blue (slow) to red (fast), between the 5th and 95th percentiles so one GPS spike does not flatten the scale. Speed is taken over about 20 s. A file without times keeps one colour.
 - Drag, pinch, wheel and buttons zoom the route. Sliding on a profile, or the slider under it, marks the matching point with its distance, elapsed time, speed and elevation.
