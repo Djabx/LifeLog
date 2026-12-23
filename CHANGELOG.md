@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.50.0](https://github.com/Djabx/LifeLog/compare/v0.49.0...v0.50.0) (2026-12-23)
+
+
+### Features
+
+* **app:** read an entry on its own page and move to the next one ([a02903c](https://github.com/Djabx/LifeLog/commit/a02903cc9baa1f10208ce2ffeec87ddcca937b08))
+* **app:** the webhook example names the tile's measures ([9744606](https://github.com/Djabx/LifeLog/commit/9744606b9b08d9ba9e465932594c3184f9a483fd))
+* show what an outgoing webhook will send, measures included ([35c106d](https://github.com/Djabx/LifeLog/commit/35c106decbdf16d20e95fde59a05a58f3afa7ae4))
+
 ## [0.49.0](https://github.com/Djabx/LifeLog/compare/v0.48.1...v0.49.0) (2026-12-23)
 
 
