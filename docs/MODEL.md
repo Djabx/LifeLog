@@ -127,7 +127,7 @@ erDiagram
 ```
 
 - A tile follows either forges or calendars, not both (a `connector_link` of a forge or of a calendar on a tile refuses the other: `forge.tile_follows` / `calendar.tile_follows`, from the manifests' `excludes`).
-- Merging tiles moves the links of the merged tiles to the kept one (`/api/v1/tiles/merge-links`) and can be undone (`unmerge-links`).
+- Merging tiles moves the links of the merged tiles to the kept one (`/api/v1/tiles/merge-links`) and can be undone (`unmerge-links`). The events keep their ids, so the next readings recognise them by their source ([ADR 0063](adr/0063-events-of-a-merged-tile-are-recognised.md)).
 - Deleting a tile for good erases its links (and its webhooks).
 
 ## SQL view

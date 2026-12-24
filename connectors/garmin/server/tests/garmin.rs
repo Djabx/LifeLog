@@ -635,3 +635,64 @@ async fn files_wait_when_there_is_no_room_left() {
         (3, 1)
     );
 }
+
+/// Merges the tile `from` into `to` as the app does: the events move with their ids, then the links.
+async fn merge_tiles(c: &Client, from: &str, to: &str) {
+    let mut moved = events(c, from).await;
+    for e in &mut moved {
+        e["tile_id"] = json!(to);
+        e["updated_at"] = json!("9000000000000-0000-dev1");
+    }
+    let mut old = tile(from, "Merged", "9000000000000-0001-dev1");
+    old["deleted_at"] = json!("2026-12-23T09:00:00Z");
+    let push = json!({ "changes": { "event": moved, "tile": [old] } });
+    let (s, v, _) = c.req("POST", "/api/v1/changes", Some(push), None).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let body = json!({ "target": to, "sources": [from] });
+    let (s, v, _) = c
+        .req("POST", "/api/v1/tiles/merge-links", Some(body), None)
+        .await;
+    assert_eq!((s, &v["moved"]), (StatusCode::OK, &json!(1)), "{v}");
+}
+
+#[tokio::test]
+async fn activities_that_followed_a_merged_tile_are_not_read_twice() {
+    let (garmin, _state, c) = setup().await;
+    garmin
+        .files
+        .lock()
+        .unwrap()
+        .insert(5, StatusCode::INTERNAL_SERVER_ERROR);
+    let acc = account(&c).await;
+    link(&c, &acc, "run", json!({})).await;
+    let acc = settled(&c, &acc).await;
+    // The last run still waits for its trace when its tile is merged into another one.
+    assert_eq!(rows(&c, "attachment").await.len(), 2);
+    merge_tiles(&c, "run", "rest").await;
+
+    garmin.files.lock().unwrap().clear();
+    garmin
+        .activities
+        .lock()
+        .unwrap()
+        .insert(0, activity(6, "running", 0));
+    let acc = sync(&c, &acc).await;
+    let runs = events(&c, "rest").await;
+    let notes: Vec<_> = runs.iter().map(|e| e["note"].as_str().unwrap()).collect();
+    assert_eq!(notes, ["Outing 1", "Outing 2", "Outing 5", "Outing 6"]);
+    // Its trace follows it, under the id it kept.
+    let files = rows(&c, "attachment").await;
+    assert_eq!(files.len(), 4);
+    assert!(files
+        .iter()
+        .any(|f| f["event_id"] == event_id("run", "5").as_str()));
+
+    // One that is put in the trash after the merge stays there.
+    let mut gone = runs[2].clone();
+    gone["deleted_at"] = json!("2026-12-23T10:00:00Z");
+    gone["updated_at"] = json!("9000000000001-0000-dev1");
+    let push = json!({ "changes": { "event": [gone] } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    sync(&c, &acc).await;
+    assert_eq!(events(&c, "rest").await.len(), 3);
+}

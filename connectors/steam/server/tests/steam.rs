@@ -798,3 +798,43 @@ async fn only_the_last_30_readings_are_kept_and_they_go_with_the_account() {
         "readings of a removed account must be purged"
     );
 }
+
+#[tokio::test]
+async fn achievements_that_followed_a_merged_tile_are_not_read_twice() {
+    let (steam, _state, c) = setup().await;
+    let a = account(&c).await;
+    let first = settled(&c, None).await;
+    link(&c, a["id"].as_str().unwrap(), "ach", json!({})).await;
+    let acc = settled(&c, first["last_sync_at"].as_str()).await;
+    // The app moves the events of a merged tile with their ids, then the links.
+    let mut moved = events(&c, "ach").await;
+    assert_eq!(moved.len(), 2);
+    for e in &mut moved {
+        e["tile_id"] = json!("play");
+        e["updated_at"] = json!("9000000000000-0000-dev1");
+    }
+    let push = json!({ "changes": { "event": moved } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    let body = json!({ "target": "play", "sources": ["ach"] });
+    let (s, v, _) = c
+        .req("POST", "/api/v1/tiles/merge-links", Some(body), None)
+        .await;
+    assert_eq!((s, &v["moved"]), (StatusCode::OK, &json!(1)), "{v}");
+
+    // The game is played again: all its achievements are asked for once more.
+    {
+        let mut games = steam.games.lock().unwrap();
+        games[0].2 += 30;
+        games[0].3 += 3_600;
+    }
+    let asked = steam.calls.lock().unwrap().len();
+    let path = format!(
+        "/api/v1/connectors/steam/accounts/{}/sync",
+        a["id"].as_str().unwrap()
+    );
+    c.req("POST", &path, None, None).await;
+    settled(&c, acc["last_sync_at"].as_str()).await;
+    let calls = steam.calls.lock().unwrap()[asked..].to_vec();
+    assert!(calls.iter().any(|c| c.contains("GetPlayerAchievements")));
+    assert_eq!(events(&c, "play").await.len(), 2);
+}
