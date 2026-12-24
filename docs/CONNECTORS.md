@@ -106,7 +106,7 @@ became (or `null`).
    `sync`), spawn it in `main.rs` with `connector::run`. In `sync`:
    - take `state.engine.guard(ID, account)` (one reading at a time; `None` → another is running),
    - read, then `state.engine.record(ID, account, ok)` (failing accounts are read every 2nd, 4th, 8th round),
-   - write events with `connector::append` (skips what is in the trash or erased for good),
+   - write events with `connector::append` (skips what is already there, by id or by the `uid` of its `source`, what is in the trash and what was erased for good),
    - store status with the account: `last_error` through `error::describe`, never a bare string.
    Call `state.engine.forget(ID, account)` when a person asks for a reading or removes the account.
 5. **Server, file import**: implement `imports::ImportJob`, take your jobs with `state.imports.of::<YourJob>()`

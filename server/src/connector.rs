@@ -271,18 +271,54 @@ impl Db {
             .collect())
     }
 
-    /// Ids of all the entries of a tile, trashed ones included.
-    pub async fn tile_event_ids(&self, user_id: &str, tile_id: &str) -> Result<HashSet<String>> {
-        Ok(
-            sqlx::query("SELECT id FROM event WHERE user_id = $1 AND tile_id = $2")
-                .bind(user_id)
-                .bind(tile_id)
-                .fetch_all(&self.pool)
-                .await?
-                .iter()
-                .map(|r| r.get::<String, _>("id"))
-                .collect(),
-        )
+    /// The events a tile already has, trashed ones included.
+    pub async fn known_events(&self, user_id: &str, tile_id: &str) -> Result<Known> {
+        let rows = sqlx::query("SELECT id, source FROM event WHERE user_id = $1 AND tile_id = $2")
+            .bind(user_id)
+            .bind(tile_id)
+            .fetch_all(&self.pool)
+            .await?;
+        let mut known = Known::default();
+        for r in rows {
+            let id: String = r.get("id");
+            if let Some(key) = seen_as(r.get::<Option<String>, _>("source").as_deref()) {
+                known.by_source.insert(key, id.clone());
+            }
+            known.ids.insert(id);
+        }
+        Ok(known)
+    }
+}
+
+/// What a source calls the thing an event was made from: the connector, and its `uid`.
+fn seen_as(source: Option<&str>) -> Option<(&'static str, String)> {
+    let (connector, _) = crate::manifest::connector_of(source)?;
+    let v: Value = serde_json::from_str(source?).ok()?;
+    Some((connector, v["uid"].as_str()?.to_string()))
+}
+
+/// The events a tile already has. An id is made from the tile and the `uid`, but an event that came
+/// with a merged tile keeps the id it had there: it is then recognised by its source.
+#[derive(Default)]
+pub struct Known {
+    ids: HashSet<String>,
+    by_source: HashMap<(&'static str, String), String>,
+}
+
+impl Known {
+    pub fn contains(&self, id: &str) -> bool {
+        self.ids.contains(id)
+    }
+
+    /// The id an event has in the tile, `id` (the one it would get today) when it is not there.
+    pub fn id_of(&self, connector: &'static str, uid: &str, id: String) -> String {
+        if self.ids.contains(&id) {
+            return id;
+        }
+        self.by_source
+            .get(&(connector, uid.to_string()))
+            .cloned()
+            .unwrap_or(id)
     }
 }
 
@@ -296,13 +332,21 @@ pub async fn append(
     entries: Vec<NewEvent>,
     notify: bool,
 ) -> Result<(u32, u32)> {
-    let existing = state.db.tile_event_ids(user_id, tile_id).await?;
+    if entries.is_empty() {
+        return Ok((0, 0));
+    }
+    let known = state.db.known_events(user_id, tile_id).await?;
     let purged = state.db.purged_event_ids(user_id).await?;
     let mut changes = ChangeSet::default();
     let mut seen = HashSet::new();
     let mut erased = 0;
     for e in entries {
-        if existing.contains(&e.id) || !seen.insert(e.id.clone()) {
+        if known.contains(&e.id) || !seen.insert(e.id.clone()) {
+            continue;
+        }
+        // It came with a merged tile, under another id.
+        let source = seen_as(e.row.get("source").and_then(Value::as_str));
+        if source.is_some_and(|s| known.by_source.contains_key(&s)) {
             continue;
         }
         if purged.contains(&e.id) {

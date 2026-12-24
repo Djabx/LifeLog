@@ -15,7 +15,7 @@
 //! is linked as the same fact (`dedupe.rs`).
 
 use crate::accounts::{Account, Checked, Link, Reader};
-use crate::connector::{self, event_row, EventInput, NewEvent};
+use crate::connector::{self, event_row, EventInput, Known, NewEvent};
 use crate::db::{ChangeSet, Db};
 use crate::error::{coded, Coded};
 use crate::traces::{self, Attached};
@@ -51,6 +51,12 @@ const PAUSE: Duration = Duration::from_millis(200);
 /// Id of the event made from an activity, same recipe as in the manifest.
 pub fn event_id(tile_id: &str, uid: &str) -> String {
     crate::name_uuid(&format!("lifelog-garmin\n{tile_id}\n{uid}"))
+}
+
+/// The id of an activity's event in a tile: the one it already has there, if any.
+fn known_id(known: &Known, tile_id: &str, activity: u64) -> String {
+    let uid = activity.to_string();
+    known.id_of(ID, &uid, event_id(tile_id, &uid))
 }
 
 pub struct Garmin;
@@ -419,12 +425,12 @@ async fn write(
         .into_iter()
         .unzip();
     let periods = state.db.garmin_periods(user, &link.tile_id).await?;
-    let before = state.db.tile_event_ids(user, &link.tile_id).await?;
+    let before = state.db.known_events(user, &link.tile_id).await?;
     let entries = mine
         .iter()
         .map(|a| {
             let uid = a.id.to_string();
-            let id = event_id(&link.tile_id, &uid);
+            let id = known_id(&before, &link.tile_id, a.id);
             let source = json!({ "garmin": a.kind, "uid": uid });
             let mut row = event_row(
                 state,
@@ -463,7 +469,7 @@ async fn write(
         queue = mine
             .iter()
             .filter(|a| !a.no_route && !known.contains(&a.id))
-            .filter(|a| !done || !before.contains(&event_id(&link.tile_id, &a.id.to_string())))
+            .filter(|a| !done || !before.contains(&known_id(&before, &link.tile_id, a.id)))
             .map(|a| (a.id, 0))
             .collect();
         if done && !queue.is_empty() {
@@ -487,7 +493,7 @@ async fn write(
     }
     // Events in the trash, erased, or with a file already have nothing to wait for.
     let bare = state.db.garmin_bare_events(user, &link.tile_id).await?;
-    queue.retain(|(id, _)| bare.contains(&event_id(&link.tile_id, &id.to_string())));
+    queue.retain(|(id, _)| bare.contains(&known_id(&before, &link.tile_id, *id)));
     Ok(Written {
         added,
         erased,
@@ -522,6 +528,11 @@ async fn attach_traces(
     let mut stop = None;
     for (at, queue) in queues.iter_mut() {
         let link = &links[*at];
+        let known = if queue.is_empty() {
+            Known::default()
+        } else {
+            state.db.known_events(user, &link.tile_id).await?
+        };
         let batch: Waiting = queue.drain(..queue.len().min(left)).collect();
         left -= batch.len();
         // What failed goes to the end, so that a broken file does not hold the others back.
@@ -535,7 +546,7 @@ async fn attach_traces(
                 end = true;
                 break;
             }
-            let event = event_id(&link.tile_id, &id.to_string());
+            let event = known_id(&known, &link.tile_id, id);
             // It may have been erased, or got a file from another source, since it was queued.
             let bare = state.db.garmin_bare_events(user, &link.tile_id).await?;
             if !bare.contains(&event) {
