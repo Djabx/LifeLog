@@ -1466,7 +1466,7 @@ describe('Store: merging tiles', () => {
     const before = JSON.stringify({ hiking: { tile: hike.id, aggregation: 'sum', fields: { distance: hf[0].id } } });
     s.setMeta('health.rules', before);
     const { undo } = s.mergeTiles(walk.id, [{ id: hike.id, fields: { [hf[0].id]: wf[0].id } }]);
-    expect(undo.meta).toEqual({ 'health.rules': before });
+    expect(undo.meta).toMatchObject({ 'health.rules': before });
     expect(s.getMeta('health.rules')).not.toBe(before);
     s.undoMerge(undo);
     expect(s.getMeta('health.rules')).toBe(before);

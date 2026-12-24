@@ -3,6 +3,8 @@ import { screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { loadApp } from '@app/test/app.svelte';
 import { rawApi } from '@app/test/db';
+import { blankTile } from '@app/lib/connectors/streams';
+import { db } from '@app/lib/db/client';
 
 const game = (id: string, winner: 'white' | 'black') =>
   JSON.stringify({
@@ -41,7 +43,16 @@ describe('Lichess in Settings', () => {
     await waitFor(() => expect(m.app.tiles.map((t) => t.name)).toEqual(['Lichess games']));
     expect((await rawApi()).listEvents(m.app.tiles[0].id)).toHaveLength(2);
     expect(JSON.parse(localStorage.getItem('lifelog.lichess')!)).toMatchObject({ username: 'Alex', token: 'tok' });
-    await user.click(screen.getByRole('button', { name: 'Open the tile' }));
+    await screen.findByRole('button', { name: 'Open the tile' });
+    // Merged into another tile: the button opens that one.
+    const own = m.app.tiles[0].id;
+    const kept = (await db.write('saveTile', blankTile('All games', '🎲'), [])).id;
+    await db.write('mergeTiles', kept, [{ id: own, fields: {} }]);
+    await waitFor(() => expect(m.app.tiles.map((t) => t.id)).toEqual([kept]));
+    await waitFor(async () => {
+      await user.click(screen.getByRole('button', { name: 'Open the tile' }));
+      expect(location.hash).toBe(`#/t/${kept}`);
+    });
     vi.unstubAllGlobals();
   });
 
