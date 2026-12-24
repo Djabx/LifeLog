@@ -84,3 +84,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0061](0061-reading-page-for-an-entry.md) | An entry of the journal opens on a reading page | implemented |
 | [0062](0062-webhook-example-names-the-measures.md) | The webhook examples name the tile's measures | implemented |
 | [0063](0063-events-of-a-merged-tile-are-recognised.md) | Events that came with a merged tile are recognised by their source | implemented |
+| [0064](0064-calendars-and-strava-after-a-merge.md) | Linked calendars and Strava imports find the events of a merged tile | implemented |
