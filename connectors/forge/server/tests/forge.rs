@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use axum::{Json, Router};
+use common::contract::{self, More, Subject};
 use common::https::Server;
 use common::*;
 use serde_json::{json, Value};
@@ -255,6 +256,11 @@ fn too_many() -> Response {
 }
 
 async fn forges() -> Server {
+    forges_on(|app| app).await
+}
+
+/// The same, changed by `wrap`.
+async fn forges_on(wrap: impl FnOnce(Router) -> Router) -> Server {
     // `slow` asks to wait once, then answers; `limited` never stops asking.
     let waited = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let app = Router::new().fallback(any(move |req: Request| {
@@ -273,7 +279,7 @@ async fn forges() -> Server {
             }
         }
     }));
-    Server::start(app).await
+    Server::start(wrap(app)).await
 }
 
 async fn signed_in(server: &Server) -> (lifelog_server::AppState, Client) {
@@ -1294,3 +1300,60 @@ async fn the_diagnostics_list_the_repositories_and_the_authors_left_out() {
     // No GitHub search for GitLab.
     assert!(det.get("history").is_none(), "{det}");
 }
+
+/// A Forgejo for the rules every connector follows (`common/contract.rs`).
+struct Contract {
+    more: More,
+    account: contract::Account,
+    _server: Server,
+}
+
+impl Subject for Contract {
+    const ID: &'static str = "forge";
+
+    async fn start() -> (Self, Client) {
+        let more = More::default();
+        let server = forges_on(|app| {
+            more.over(app, |req| {
+                let first = query(req, "page").as_deref() == Some("1");
+                (first && req.uri().path() == "/api/v1/repos/alex/app/commits").then(|| {
+                    let mine = |sha: &str, email: &str, at: &str, message: &str| {
+                        gh_commit(sha, email, &format!("2026-11-{at}:00+01:00"), message)
+                    };
+                    Json(json!([
+                        mine(
+                            MIRRORED,
+                            "alex@example.org",
+                            "30T09:00",
+                            "feat: one\n\nbody"
+                        ),
+                        mine("bbbb02", "alex@work.example", "29T22:30", "fix: two"),
+                        mine("ffff09", "alex@example.org", "28T09:00", "feat: three"),
+                    ]))
+                    .into_response()
+                })
+            })
+        })
+        .await;
+        let (_state, c) = signed_in(&server).await;
+        let account = contract::Account::add(&c, Self::ID, forgejo(&server)).await;
+        let s = Contract {
+            more,
+            account,
+            _server: server,
+        };
+        (s, c)
+    }
+    async fn read(&self, c: &Client, tile: &str) {
+        self.account.link(c, tile, json!({})).await;
+    }
+    async fn read_again(&self, c: &Client, _tile: &str) {
+        // New settings read the whole history again.
+        self.account.set(c, json!({ "since": "2026-11-01" })).await;
+    }
+    fn one_more(&self) {
+        self.more.on();
+    }
+}
+
+contract!(Contract);

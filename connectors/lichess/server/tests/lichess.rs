@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::any;
 use axum::Router;
+use common::contract::{self, More, Subject};
 use common::https::Server;
 use common::*;
 use serde_json::{json, Value};
@@ -67,8 +68,15 @@ fn lichess(seen: Seen) -> Router {
 }
 
 async fn setup() -> (Server, Seen, lifelog_server::AppState, Client) {
+    setup_on(|app| app).await
+}
+
+/// The same, with the fake Lichess changed by `wrap`.
+async fn setup_on(
+    wrap: impl FnOnce(Router) -> Router,
+) -> (Server, Seen, lifelog_server::AppState, Client) {
     let seen: Seen = Default::default();
-    let server = Server::start(lichess(seen.clone())).await;
+    let server = Server::start(wrap(lichess(seen.clone()))).await;
     let state = state_with_http(|_| {}, server.http.clone()).await;
     let c = login(&state).await;
     let mut win = field("fw", "games", "Win", "%");
@@ -500,3 +508,57 @@ async fn games_that_followed_a_merged_tile_are_not_read_twice() {
     );
     assert_eq!(events(&c, "puzzles").await.len(), 3);
 }
+
+/// Lichess for the rules every connector follows (`common/contract.rs`).
+struct Contract {
+    more: More,
+    account: contract::Account,
+    _server: Server,
+}
+
+impl Subject for Contract {
+    const ID: &'static str = "lichess";
+
+    async fn start() -> (Self, Client) {
+        let more = More::default();
+        let (server, _seen, _state, c) = setup_on(|app| {
+            more.over(app, |req| {
+                (req.uri().path() == "/api/games/user/alex").then(|| {
+                    [Some("white"), Some("black"), None, Some("white")]
+                        .into_iter()
+                        .zip(0..)
+                        .map(|(winner, i)| {
+                            game(
+                                &format!("g{}", i + 1),
+                                winner,
+                                1_795_000_000_000 + i * 100_000,
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                        .into_response()
+                })
+            })
+        })
+        .await;
+        let account = contract::Account::add(&c, Self::ID, body(&server, json!({}))).await;
+        let s = Contract {
+            more,
+            account,
+            _server: server,
+        };
+        (s, c)
+    }
+    async fn read(&self, c: &Client, tile: &str) {
+        self.account.link(c, tile, json!({ "what": "games" })).await;
+    }
+    async fn read_again(&self, c: &Client, _tile: &str) {
+        // This Lichess gives every game, whatever the date it is asked from.
+        self.account.sync(c).await;
+    }
+    fn one_more(&self) {
+        self.more.on();
+    }
+}
+
+contract!(Contract);
