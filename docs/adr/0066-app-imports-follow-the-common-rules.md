@@ -36,4 +36,4 @@ The rules do not say where a reading goes after a merge: the Lichess account of 
 
 - [x] Rules, on the calendar, Apple Health, Lichess and trace connectors
 - [x] Fixes and docs ([#404](https://github.com/Djabx/lifelog/pull/404))
-- Not done: the Lichess account of a device follows a merged tile
+- The Lichess account of a device follows a merged tile: [ADR 0067](0067-lichess-account-follows-a-merged-tile.md)
