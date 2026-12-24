@@ -22,6 +22,7 @@ pub fn import_routes() -> axum::Router<crate::AppState> {
         .route("/{id}/run", post(routes::start))
 }
 
+use crate::connector::Known;
 use crate::db::{ChangeSet, Row};
 use crate::traces::{self, Stats, Trace};
 use crate::{iso, name_uuid, AppState};
@@ -405,6 +406,8 @@ fn tile_rows(state: &AppState, n: &NewTile, order: f64) -> (Row, [Row; 3], [Stri
 struct Made {
     row: Row,
     hash: String,
+    /// It came with a merged tile, under another id.
+    moved: bool,
 }
 
 fn entry(
@@ -469,7 +472,11 @@ fn entry(
     ] {
         row.insert(k.into(), v);
     }
-    Some(Made { row, hash })
+    Some(Made {
+        row,
+        hash,
+        moved: false,
+    })
 }
 
 fn set(job: &Arc<Mutex<Job>>, f: impl FnOnce(&mut Progress)) {
@@ -557,6 +564,13 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
         p.total = acts.len();
     });
     let purged = state.db.purged_event_ids(&uid).await?;
+    // What each tile has: an activity that came with a merged tile keeps the id it had there.
+    let mut known: HashMap<String, Known> = HashMap::new();
+    for (tile, ..) in targets.values() {
+        if !known.contains_key(tile) {
+            known.insert(tile.clone(), state.db.known_events(&uid, tile).await?);
+        }
+    }
     let mut space = true;
     for chunk in acts.chunks(BATCH) {
         let mut changes = ChangeSet::default();
@@ -592,13 +606,18 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
                 create: None,
                 span: *span,
             };
-            let Some(e) = entry(state, tile, &m, fields, a, &trace, &s) else {
+            let Some(mut e) = entry(state, tile, &m, fields, a, &trace, &s) else {
                 bad += 1;
                 if names.len() < NAMED {
                     names.push(a.id.clone());
                 }
                 continue;
             };
+            let id = event_id(tile, &a.id);
+            let there = known[tile].id_of("strava", &format!("strava:{}", a.id), id.clone());
+            e.moved = there != id;
+            let id = there;
+            e.row.insert("id".into(), json!(id));
             let ext = trace.format.as_str();
             files.push((
                 e.row["id"].as_str().unwrap_or_default().to_string(),
@@ -626,6 +645,9 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
                     attach.push(i);
                 }
                 Some((true, _)) => skipped += 1,
+                // The merge gave its measures other fields, so its hash says nothing: it is left
+                // as it is rather than losing what the person changed.
+                Some((false, _)) if m.moved => unchanged += 1,
                 Some((false, h)) if h.as_deref() == Some(m.hash.as_str()) => unchanged += 1,
                 Some((false, _)) => {
                     updated += 1;

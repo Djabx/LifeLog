@@ -613,3 +613,58 @@ async fn an_apple_health_entry_for_the_same_outing_is_merged_into_the_strava_one
         );
     }
 }
+
+#[tokio::test]
+async fn activities_that_followed_a_merged_tile_are_not_imported_twice() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let data = json!({ "changes": {
+            "tile": [
+                tile("old", "Vélo", "1795600000000-0000-dev1"),
+                tile("new", "Sorties", "1795600000000-0000-dev1"),
+            ],
+            "tile_field": [
+                field("fo", "old", "Distance", "km"),
+                field("fn", "new", "Distance", "km"),
+            ],
+        }});
+        c.req("POST", "/api/v1/changes", Some(data), None).await;
+        let import = |tile: &'static str, field: &'static str| {
+            let c = &c;
+            async move {
+                let (_, _, v) = c.raw("POST", "/api/v1/import/strava", export(), &[]).await;
+                let v: Value = serde_json::from_slice(&v).unwrap();
+                let id = v["id"].as_str().unwrap().to_string();
+                let body = json!({ "keep_files": true, "mapping": {
+                    "Vélo": { "tile_id": tile, "fields": { "distance": { "id": field, "factor": 1.0 } } }
+                } });
+                let run = format!("/api/v1/import/strava/{id}/run");
+                c.req("POST", &run, Some(body), None).await;
+                wait_done(c, &id).await
+            }
+        };
+        assert_eq!(import("old", "fo").await["added"], 1, "{url}");
+
+        // The app moves the event with its id, its measures renamed.
+        let mut e = pull(&c).await["event"][0].clone();
+        let id = e["id"].clone();
+        e["tile_id"] = json!("new");
+        e["measures"] = json!(e["measures"].as_str().unwrap().replace("fo", "fn"));
+        e["note"] = json!("My own words");
+        e["updated_at"] = json!("9000000000000-0000-dev1");
+        let push = json!({ "changes": { "event": [e] } });
+        c.req("POST", "/api/v1/changes", Some(push), None).await;
+
+        let p = import("new", "fn").await;
+        assert_eq!(
+            (&p["added"], &p["unchanged"]),
+            (&json!(0), &json!(1)),
+            "{url} {p}"
+        );
+        let ch = pull(&c).await;
+        let events = ch["event"].as_array().unwrap();
+        assert_eq!((events.len(), &events[0]["id"]), (1, &id), "{url}");
+        assert_eq!(events[0]["note"], "My own words", "{url}");
+        assert_eq!(ch["attachment"].as_array().unwrap().len(), 1, "{url}");
+    }
+}
