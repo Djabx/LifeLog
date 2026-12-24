@@ -5,6 +5,7 @@
   import { t } from '@app/lib/i18n/index.svelte';
   import { LichessError, PUZZLE_TOKEN_PAGE } from './io';
   import {
+    followTile,
     forgetAccount,
     readAccount,
     saveAccount,
@@ -25,15 +26,29 @@
   let progress = $state(0);
 
   const dirty = $derived(name.trim() !== account.username || token.trim() !== account.token);
-  const tileOf = (k: Kind) => app.tiles.find((x) => x.id === (k === 'game' ? account.games : account.puzzles));
 
   const backend: Backend = {
+    getMeta: (key) => db.call('getMeta', key),
     getTile: (id) => db.call('getTile', id),
     listFields: (id) => db.call('listFields', id),
     saveTile: (input, fields) => db.write('saveTile', input, fields),
     importLichess: async (id, items) =>
       (await db.write('importFrom', 'lichess', id, items)) as { added: number; unchanged: number; skipped: number },
   };
+
+  /** The tile each kind goes to, for the « open » button: looked up again when tiles are merged or trashed. */
+  let tiles = $state<Record<Kind, string | null>>({ game: null, puzzle: null });
+  $effect(() => {
+    void app.tiles;
+    let current = true;
+    const own = { game: account.games, puzzle: account.puzzles };
+    void (async () => {
+      const of = async (id: string | null) => (id ? ((await followTile(id, backend))?.id ?? null) : null);
+      const found = { game: await of(own.game), puzzle: await of(own.puzzle) };
+      if (current) tiles = found;
+    })();
+    return () => (current = false);
+  });
 
   function save() {
     account = { ...account, username: name.trim(), token: token.trim() };
@@ -113,7 +128,7 @@
   {#if dirty}<div class="row"><button class="btn" onclick={save}>{t('lichess.save')}</button></div>{/if}
 
   {#each ['game', 'puzzle'] as const as kind (kind)}
-    {@const tr = tileOf(kind)}
+    {@const tile = tiles[kind]}
     {@const blocked = !name.trim() || (kind === 'puzzle' && !token.trim())}
     <h3>{kind === 'game' ? '♟️' : '🧩'} {t(kind === 'game' ? 'lichess.games.title' : 'lichess.puzzles.title')}</h3>
     <div class="row">
@@ -121,7 +136,7 @@
         {busy === kind ? t('lichess.reading', { n: progress }) : t('lichess.read')}
       </button>
       <button class="btn" disabled={!!busy || blocked} onclick={() => read(kind, true)}>{t('lichess.readAll')}</button>
-      {#if tr}<button class="btn" onclick={() => go(`t/${tr.id}`)}>{t('lichess.open')}</button>{/if}
+      {#if tile}<button class="btn" onclick={() => go(`t/${tile}`)}>{t('lichess.open')}</button>{/if}
     </div>
     {#if kind === 'puzzle' && !token.trim()}<p class="small muted">{t('lichess.needToken')}</p>{/if}
   {/each}

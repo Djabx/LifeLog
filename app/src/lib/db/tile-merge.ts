@@ -118,6 +118,9 @@ export function undoMerge(store: Store, undo: MergeResult['undo']): void {
       if (f) store.upsert('tile_field', store.stamp(f, { deleted_at: nowIso() }));
     }
     store.restoreTiles(undo.sources);
-    for (const [key, value] of Object.entries(undo.meta)) if (value !== null) store.setMeta(key, value);
+    for (const [key, value] of Object.entries(undo.meta)) {
+      // A key the merge itself created is emptied: what it says is no longer true.
+      if (value !== null || store.getMeta(key) !== null) store.setMeta(key, value ?? '');
+    }
   });
 }

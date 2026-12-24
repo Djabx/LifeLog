@@ -17,6 +17,8 @@ import {
   type Slot,
 } from './io';
 import { MANIFESTS } from '@app/lib/connectors/manifest';
+import { unitFactor } from '@app/lib/domain/units';
+import { MERGED_KEY, readMerged } from './merged';
 import { makeTile, streamByKey } from '@app/lib/connectors/streams';
 import type { FieldInput, Tile, TileField, TileInput } from '@app/lib/types';
 
@@ -25,7 +27,7 @@ export type Kind = 'game' | 'puzzle';
 export interface LichessAccount {
   username: string;
   token: string;
-  /** The tile each kind goes to (null: not made yet). */
+  /** The tile made for each kind (null: not made yet). Once merged into another one, its events go to that one. */
   games: string | null;
   puzzles: string | null;
   /** Newest entry read, per kind (ms): the next reading starts there. */
@@ -67,6 +69,7 @@ export function noteOf(p: NoteParts): string {
 
 /** The few things the sync needs from the database, so tests can stand in for it. */
 export interface Backend {
+  getMeta(key: string): Promise<string | null>;
   getTile(id: string): Promise<Tile | null | undefined>;
   listFields(id: string): Promise<TileField[]>;
   saveTile(input: TileInput & { id?: string }, fields: FieldInput[]): Promise<{ id: string }>;
@@ -79,18 +82,47 @@ export interface Backend {
 /** The measures of each kind, in the order of its stream's `fields` in the manifest. */
 const SPEC = { game: { slots: GAME_SLOTS }, puzzle: { slots: PUZZLE_SLOTS } } as const;
 
-/** The tile of a kind, made (with its measures, showing this month's success rate) when it is not there. */
+/**
+ * Where the events of a tile go now: itself, or the tile it was merged into (which may have been merged too), with
+ * the field that takes each measure, in the order of the first tile's fields. Null when there is no such tile left.
+ */
+export async function followTile(
+  id: string,
+  db: Pick<Backend, 'getTile' | 'getMeta' | 'listFields'>,
+): Promise<{ id: string; fields: (TileField | undefined)[] } | null> {
+  const merged = readMerged(await db.getMeta(MERGED_KEY));
+  const seen = new Set<string>();
+  /** The fields the measures went to, once a merge was followed. */
+  let ids: (string | null)[] | null = null;
+  while (!seen.has(id)) {
+    seen.add(id);
+    const tile = await db.getTile(id);
+    if (tile && !tile.deleted_at) {
+      const fields = await db.listFields(id);
+      return { id, fields: ids ? ids.map((f) => fields.find((x) => x.id === f)) : fields };
+    }
+    const next = merged[id];
+    if (!next) return null;
+    ids = ids ? ids.map((f) => (f && next.fields[next.from.indexOf(f)]) || null) : next.fields;
+    id = next.tile;
+  }
+  return null;
+}
+
+/**
+ * The tile of a kind, made (with its measures, showing this month's success rate) when it is not there.
+ * `own` is the one the account remembers: a merge can be undone, and its events then go back to it.
+ */
 export async function tileFor(
   kind: Kind,
-  id: string | null,
+  own: string | null,
   db: Backend,
-): Promise<{ id: string; fields: TileField[] }> {
-  if (id) {
-    const tr = await db.getTile(id);
-    if (tr && !tr.deleted_at) return { id, fields: await db.listFields(id) };
-  }
+): Promise<{ id: string; own: string; fields: (TileField | undefined)[] }> {
+  const there = own ? await followTile(own, db) : null;
+  if (own && there) return { ...there, own };
   // What it holds (name, measures, what the tile shows) is the manifest's stream.
-  return makeTile(streamByKey(MANIFESTS.lichess, kind === 'game' ? 'games' : 'puzzles')!, db);
+  const made = await makeTile(streamByKey(MANIFESTS.lichess, kind === 'game' ? 'games' : 'puzzles')!, db);
+  return { ...made, own: made.id };
 }
 
 export interface SyncResult {
@@ -119,8 +151,9 @@ export async function syncLichess(
   const last = kind === 'game' ? account.gamesSince : account.puzzlesSince;
   const since = opts.full || !last ? undefined : last;
   const own = kind === 'game' ? account.games : account.puzzles;
+  // Ids are made from the account's own tile, wherever the events go: what was trashed or erased before a merge
+  // is still known by them.
   const tile = await tileFor(kind, own, db);
-  const slotField = (i: number) => tile.fields[i]?.id;
   const slots = SPEC[kind].slots;
 
   let newest = last ?? 0;
@@ -131,8 +164,9 @@ export async function syncLichess(
       const measures: Record<string, number> = {};
       slots.forEach((s, i) => {
         const v = it.slots[s.id as Slot];
-        const f = slotField(i);
-        if (v !== undefined && f) measures[f] = v;
+        const f = tile.fields[i];
+        // The tile it was merged into may count in another unit (hours for minutes).
+        if (v !== undefined && f) measures[f.id] = Math.round(v * (unitFactor(s.unit, f.unit) || 1) * 1e6) / 1e6;
       });
       return {
         id: it.id,
@@ -159,7 +193,7 @@ export async function syncLichess(
         const items: LichessItem[] = [];
         for (const g of games) {
           newest = Math.max(newest, g.createdAt ?? 0);
-          const it = await gameItem(tile.id, g, account.username);
+          const it = await gameItem(tile.own, g, account.username);
           if (it) items.push(it);
         }
         await add(items);
@@ -173,7 +207,7 @@ export async function syncLichess(
         const items: LichessItem[] = [];
         for (const a of acts) {
           newest = Math.max(newest, a.date ?? 0);
-          const it = await puzzleItem(tile.id, a, account.username);
+          const it = await puzzleItem(tile.own, a, account.username);
           if (it) items.push(it);
         }
         await add(items);
@@ -185,7 +219,7 @@ export async function syncLichess(
   const next = newest ? newest - 86_400_000 : null;
   const updated: LichessAccount =
     kind === 'game'
-      ? { ...account, games: tile.id, gamesSince: next }
-      : { ...account, puzzles: tile.id, puzzlesSince: next };
+      ? { ...account, games: tile.own, gamesSince: next }
+      : { ...account, puzzles: tile.own, puzzlesSince: next };
   return { result: { kind, ...total }, account: updated };
 }

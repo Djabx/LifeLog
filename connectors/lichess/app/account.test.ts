@@ -3,6 +3,7 @@ import { Store } from '@app/lib/db/store';
 import { memorySql } from '@app/test/sqlite';
 import { forgetAccount, noteOf, readAccount, saveAccount, syncLichess, type Backend } from './account';
 import { importLichess } from './import';
+import { blankTile } from '@app/lib/connectors/streams';
 import { parseDisplay } from '@app/lib/domain/display';
 
 const game = (id: string, createdAt: number, winner: 'white' | 'black' | undefined) => ({
@@ -21,6 +22,7 @@ const fetchOf = (rows: unknown[]) => vi.fn(async () => new Response(body(rows)))
 async function setup() {
   const store = new Store(await memorySql());
   const db: Backend = {
+    getMeta: async (key) => store.getMeta(key),
     getTile: async (id) => store.getTile(id),
     listFields: async (id) => store.listFields(id),
     saveTile: async (input, fields) => store.saveTile(input as never, fields),
@@ -104,6 +106,77 @@ describe('syncLichess', () => {
     const again = await syncLichess('game', first.account, db, { fetch: fetchOf(rows) as never });
     expect(again.account.games).not.toBe(first.account.games);
     expect(again.result.added).toBe(1);
+  });
+
+  it('goes on in the tile its own was merged into, and comes back when the merge is undone', async () => {
+    const { store, db } = await setup();
+    const rows = [game('g1', D, 'white'), game('g2', D + 3_600_000, 'black')];
+    const read = async (account: typeof acct, n: number) =>
+      (await syncLichess('game', account, db, { fetch: fetchOf(rows.slice(0, n)) as never })) as {
+        result: { added: number };
+        account: typeof acct;
+      };
+    const { account } = await read(acct, 1);
+    const own = account.games as unknown as string;
+    const [win, , , length] = store.listFields(own);
+    const board = (name: string) => {
+      const id = store.saveTile({ ...blankTile(name, '🎲') }, [
+        { name: 'Players', unit: null },
+        { name: 'Time', unit: 'h' },
+        { name: 'Rate', unit: '%' },
+      ]).id;
+      return { id, fields: store.listFields(id).map((f) => f.id) };
+    };
+    const [a, b] = [board('Games'), board('All games')];
+    // Two merges in a row: the measures follow their fields, whatever their place, and convert to their unit.
+    store.mergeTiles(a.id, [{ id: own, fields: { [win.id]: a.fields[2], [length.id]: a.fields[1] } }]);
+    const { undo } = store.mergeTiles(b.id, [
+      { id: a.id, fields: { [a.fields[0]]: null, [a.fields[1]]: b.fields[1], [a.fields[2]]: b.fields[2] } },
+    ]);
+    const tiles = store.listTiles().length;
+    const after = await read(account, 2);
+    expect(after.result.added).toBe(1);
+    expect(store.listTiles()).toHaveLength(tiles);
+    const [last] = store.listEvents(b.id);
+    expect(last.measures).toMatchObject({ [b.fields[1]]: expect.closeTo(1 / 6, 5), [b.fields[2]]: 0 });
+    expect(last.measures).not.toHaveProperty(b.fields[0]);
+
+    store.undoMerge(undo);
+    rows.push(game('g3', D + 7_200_000, 'white'));
+    await read(after.account, 3);
+    expect(store.listEvents(a.id).map((e) => e.occurred_at)).toContain(new Date(D + 7_200_000).toISOString());
+  });
+
+  it('leaves out, after a merge, what was trashed or erased for good before it', async () => {
+    const { store, db } = await setup();
+    const rows = [game('g1', D, 'white'), game('g2', D + 1000, 'white'), game('g3', D + 2000, 'white')];
+    const read = (account: typeof acct) =>
+      syncLichess('game', account, db, { fetch: fetchOf(rows) as never, full: true });
+    const { account } = await read(acct);
+    const [one, two] = store.listEvents(account.games!);
+    store.deleteEvent(one.id);
+    store.deleteEvent(two.id);
+    store.purgeEvent(two.id);
+    const kept = store.saveTile(blankTile('Games', '🎲')).id;
+    store.mergeTiles(kept, [{ id: account.games!, fields: {} }]);
+    expect((await read(account as typeof acct)).result).toMatchObject({ added: 0, unchanged: 1, skipped: 2 });
+    expect(store.listEvents(kept)).toHaveLength(1);
+  });
+
+  it('makes a new tile when the one it was merged into is gone, or when the merge was undone', async () => {
+    const { store, db } = await setup();
+    const read = (account: typeof acct) =>
+      syncLichess('game', account, db, { fetch: fetchOf([game('g1', D, 'white')]) as never });
+    const { account } = await read(acct);
+    const kept = store.saveTile(blankTile('Games', '🎲')).id;
+    const { undo } = store.mergeTiles(kept, [{ id: account.games!, fields: {} }]);
+    store.undoMerge(undo);
+    store.deleteTile(account.games!);
+    const again = (await read(account as typeof acct)).account;
+    expect([account.games, kept]).not.toContain(again.games);
+    store.mergeTiles(kept, [{ id: again.games!, fields: {} }]);
+    store.deleteTile(kept);
+    expect([again.games, kept]).not.toContain((await read(again as typeof acct)).account.games);
   });
 
   it('reads puzzles with the token into their own tile', async () => {
