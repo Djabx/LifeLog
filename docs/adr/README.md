@@ -88,3 +88,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0065](0065-common-rules-tested-on-every-connector.md) | The same rules are tested on every connector | implemented |
 | [0066](0066-app-imports-follow-the-common-rules.md) | The imports of the app follow the common rules | implemented |
 | [0067](0067-lichess-account-follows-a-merged-tile.md) | The Lichess account of a device follows a merged tile | implemented |
+| [0068](0068-time-to-resume-ends-with-the-first-event.md) | "Time to resume" ends with the first event of the period | implemented |
