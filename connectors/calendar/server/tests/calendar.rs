@@ -730,3 +730,102 @@ async fn the_engine_reads_calendar_accounts_one_at_a_time() {
     );
     assert!(state.engine.due("calendar", &id));
 }
+
+#[tokio::test]
+async fn events_that_followed_a_merged_tile_are_not_read_twice() {
+    let server = calendars().await;
+    let (_, c) = signed_in(&server).await;
+    let acc = account(&c, published(&server, "/pub/gigs.ics")).await;
+    let a = link(
+        &c,
+        "t1",
+        &acc,
+        json!({ "calendar": "link", "name": "Gigs" }),
+    )
+    .await;
+    let (feed, acc_id) = (lid(&a), acc["id"].as_str().unwrap().to_string());
+
+    // The app moves the events with their ids, then the links; the merged tile is erased later on.
+    let (mut moved, _) = raw(&c, "t1").await;
+    assert_eq!(moved.len(), 3);
+    for e in &mut moved {
+        e["tile_id"] = json!("t2");
+        e["updated_at"] = json!("9000000000000-0000-dev1");
+    }
+    let ids = |v: &[Value]| {
+        let mut ids: Vec<_> = v.iter().map(|e| e["id"].to_string()).collect();
+        ids.sort();
+        ids
+    };
+    let kept = ids(&moved);
+    let push = json!({ "changes": { "event": moved } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    let body = json!({ "target": "t2", "sources": ["t1"] });
+    let (s, v) = post(&c, "/api/v1/tiles/merge-links", body).await;
+    assert_eq!((s, &v["moved"]), (StatusCode::OK, &json!(1)), "{v}");
+    let purge = json!({ "changes": { "purge": [{ "id": "t1", "tbl": "tile", "updated_at": "9000000000000-0001-dev1", "device_id": "dev1" }] } });
+    c.req("POST", "/api/v1/changes", Some(purge), None).await;
+
+    // A reading, then a reimport, find them where they are.
+    post(&c, &format!("{ACCOUNTS}/{acc_id}/sync"), json!({})).await;
+    let a = read_after(&c, &acc_id, 1, &a["last_sync_at"]).await;
+    assert_eq!(
+        (&a["stats"]["added"], &a["stats"]["removed"]),
+        (&json!(0), &json!(0)),
+        "{a}"
+    );
+    assert_eq!(ids(&raw(&c, "t2").await.0), kept);
+    post(&c, &format!("{LINKS}/{feed}/reimport"), json!({})).await;
+    read_after(&c, &acc_id, 1, &a["last_sync_at"]).await;
+    let (events, purged) = raw(&c, "t2").await;
+    assert_eq!(ids(&events), kept);
+    assert!(events.iter().all(|e| e["deleted_at"].is_null()));
+    assert_eq!(purged, ["t1"]);
+}
+
+#[tokio::test]
+async fn after_a_merge_each_calendar_keeps_the_event_it_brought() {
+    let server = calendars().await;
+    let (_, c) = signed_in(&server).await;
+    let push = json!({ "changes": { "tile": [tile("t3", "Both", "1795600000000-0000-dev1")] } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    // The same calendar through two accounts: the same events, each account on its own tile.
+    let mut accounts = vec![];
+    for t in ["t1", "t2"] {
+        let acc = account(&c, published(&server, "/pub/gigs.ics")).await;
+        let settings = json!({ "calendar": "link", "name": "Gigs" });
+        accounts.push(link(&c, t, &acc, settings).await);
+    }
+    let mut moved = raw(&c, "t1").await.0;
+    moved.extend(raw(&c, "t2").await.0);
+    assert_eq!(moved.len(), 6);
+    for e in &mut moved {
+        e["tile_id"] = json!("t3");
+        e["updated_at"] = json!("9000000000000-0000-dev1");
+    }
+    let by_id = |v: Vec<Value>| {
+        v.iter()
+            .map(|e| (e["id"].to_string(), e["source"].to_string()))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let kept = by_id(moved.clone());
+    let push = json!({ "changes": { "event": moved } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    let body = json!({ "target": "t3", "sources": ["t1", "t2"] });
+    let (_, v) = post(&c, "/api/v1/tiles/merge-links", body).await;
+    assert_eq!(v["moved"], 2, "{v}");
+
+    for a in &accounts {
+        let id = a["id"].as_str().unwrap();
+        post(&c, &format!("{ACCOUNTS}/{id}/sync"), json!({})).await;
+        let a = read_after(&c, id, 1, &a["last_sync_at"]).await;
+        assert_eq!(
+            (&a["stats"]["added"], &a["stats"]["removed"]),
+            (&json!(0), &json!(0)),
+            "{a}"
+        );
+    }
+    let (events, _) = raw(&c, "t3").await;
+    assert!(events.iter().all(|e| e["deleted_at"].is_null()));
+    assert_eq!(by_id(events), kept);
+}
