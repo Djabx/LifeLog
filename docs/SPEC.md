@@ -84,7 +84,7 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 - Works 100% offline after the first visit. Installable on the home screen.
 
 **Goals**
-- Optional, on any tile, good or bad: "at most 5 cigarettes a week", "at least 3 runs a week".
+- Optional, on any tile, good or bad: "at most 5 cigarettes a week", "at least 3 runs a week". When the last finished period missed an "at least" goal, the "time since" tile turns red ("Time to resume") until something is done again in the running period ([ADR 0068](adr/0068-time-to-resume-ends-with-the-first-event.md)).
 - Progress shown for the current period, and related achievements ("4 weeks in a row within the goal").
 
 **Interface**

@@ -181,7 +181,7 @@ export interface GoalStatus {
   /** Consecutive finished periods where the goal was met. */
   streak: number;
   bestStreak: number;
-  /** The last finished period missed the goal (min: not reached; max: exceeded). A « min » goal already met in the running period is back on track. */
+  /** The last finished period missed the goal (min: not reached; max: exceeded). A « min » goal is back on track as soon as something was done in the running period. */
   lapsed: boolean;
   /** What target and current count: events, or minutes of periods (span tiles). */
   unit: 'count' | 'minutes';
@@ -224,7 +224,7 @@ export function goalStatus(tile: Tile, events: LifeEvent[], now: number, tzOffse
     met: ok(current),
     streak: run,
     bestStreak,
-    lapsed: keys.length > 0 && run === 0 && !(kind === 'min' && ok(current)),
+    lapsed: keys.length > 0 && run === 0 && !(kind === 'min' && current > 0),
     unit: minutes ? 'minutes' : 'count',
   };
 }

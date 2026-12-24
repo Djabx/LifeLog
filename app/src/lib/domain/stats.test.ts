@@ -123,6 +123,21 @@ describe('goal lapsed', () => {
     // Created today: no finished period yet.
     expect(goalStatus(t, [], created + 3_600_000, 60)!.lapsed).toBe(false);
   });
+
+  it('is over as soon as the habit is taken up again, before the goal is met', () => {
+    const t = tile({
+      polarity: 'good',
+      created_at: '2026-10-05T08:00:00Z',
+      goal_kind: 'min',
+      goal_count: 2,
+      goal_period: 'month',
+    });
+    const now = Date.parse('2026-12-24T10:00:00Z');
+    const october = ev(Date.parse('2026-10-10T17:00:00Z'));
+    expect(goalStatus(t, [october], now, 60)!.lapsed).toBe(true);
+    const g = goalStatus(t, [october, ev(Date.parse('2026-12-22T16:27:00Z'))], now, 60)!;
+    expect(g).toMatchObject({ current: 1, met: false, streak: 0, lapsed: false });
+  });
 });
 
 describe('périodes affichées', () => {
