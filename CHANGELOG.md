@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.50.1](https://github.com/Djabx/LifeLog/compare/v0.50.0...v0.50.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **app:** imports recognise the events of a merged tile and leave erased ones out ([e20f5b2](https://github.com/Djabx/LifeLog/commit/e20f5b2e46a9f6a499f59a322148c674998236a5))
+* **calendar:** do not read again the events that came with a merged tile ([53e566a](https://github.com/Djabx/LifeLog/commit/53e566a986c079d436f641d0b4305137d9513870))
+* **deps:** update cargo dependencies (runtime) ([2cfccf4](https://github.com/Djabx/LifeLog/commit/2cfccf4d9df33c24cd311a5a685304caacae0778))
+* **deps:** update rust crate quick-xml to 0.43 ([fc8e087](https://github.com/Djabx/LifeLog/commit/fc8e0878ac7f1eb1155c5909488dce1656329846))
+* **lichess:** readings made by the app follow a merged tile ([5974230](https://github.com/Djabx/LifeLog/commit/5974230880fab87f83edc041c1224fa2f47da76a))
+* **server:** do not read again the events that came with a merged tile ([b20accb](https://github.com/Djabx/LifeLog/commit/b20accbf93ae5aeb98c65e045ea2d64116953b15))
+* **strava:** do not import again the activities that came with a merged tile ([e0fdd2d](https://github.com/Djabx/LifeLog/commit/e0fdd2d70f7528e78ee1375a9a12e358acae18d0))
+
 ## [0.50.0](https://github.com/Djabx/LifeLog/compare/v0.49.0...v0.50.0) (2026-12-23)
 
 
