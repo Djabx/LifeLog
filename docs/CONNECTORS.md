@@ -127,8 +127,9 @@ became (or `null`).
    service, read it, read it again, give one more thing) and call `contract!(Contract)`. It checks that events say
    where they come from, that reading again changes nothing, that an edited note stays, that trashed and erased events do
    not come back, and that events are recognised after their tile is merged. `every_connector_follows_the_common_rules`
-   fails when a connector is left out. For what only the app reads (a file import), test in the app that
-   importing twice adds nothing and that trashed and erased events do not come back.
+   fails when a connector is left out. What the app reads or imports on its own (`browser: true`)
+   follows the same rules in the app ([ADR 0066](adr/0066-app-imports-follow-the-common-rules.md)): call `contract` (`app/src/test/contract.ts`) in
+   `connectors/<id>/app/contract.test.ts`; a test fails when it is missing.
 9. **Docs**: one paragraph in `docs/SPEC.md` (routes, tables, what is read) and, if it is new for users,
    a line in `README.md`.
 

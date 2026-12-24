@@ -29,9 +29,9 @@ beforeEach(() => {
 const fold = (title: string) =>
   screen.getAllByRole('button', { name: new RegExp(`^${title}`) }).find((b) => b.hasAttribute('aria-expanded'))!;
 
-async function edit(arrange: (api: Api) => { id: string }) {
+async function edit(arrange: (api: Api) => { id: string } | Promise<{ id: string }>) {
   let id = '';
-  const m = await loadApp('#/', (api) => void (id = arrange(api).id));
+  const m = await loadApp('#/', async (api) => void (id = (await arrange(api)).id));
   goTo(`#/t/${id}/edit`);
   await screen.findByRole('heading', { name: 'Edit tile' });
   return { ...m, id };
@@ -374,9 +374,9 @@ describe('tile form', () => {
 
   it('counts what calendars and forges brought like any other source', async () => {
     const user = userEvent.setup();
-    await edit((api) => {
+    await edit(async (api) => {
       const t = api.saveTile({ ...base, name: 'Shows' }, []);
-      api.importFrom('calendar', t.id, 'Spectacles', [
+      await api.importFrom('calendar', t.id, 'Spectacles', [
         { id: 'a', uid: 'a', start: '2026-01-01T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
       ]);
       return t;

@@ -1,4 +1,5 @@
 import type { Store } from '@app/lib/db/store';
+import { finderBySource } from '@app/lib/db/moved';
 import type { Row } from '@app/lib/types';
 import { META_KEY, readHealthSource, type HealthImportSummary, type HealthItem } from './plan';
 
@@ -15,31 +16,13 @@ export function importHealth(store: Store, tileId: string, items: HealthItem[], 
   const tile = store.liveTile(tileId);
   const sum: HealthImportSummary = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
   const seen = new Set<string>();
-  // Samples already in this tile, by origin, read once (a lookup per item would scan the
-  // whole tile each time: minutes for a big export).
-  let byOrigin: Map<string, string> | null = null;
-  const origins = () => {
-    if (!byOrigin) {
-      byOrigin = new Map();
-      for (const r of store.sql.all<{ id: string; k: string; u: string }>(
-        `SELECT id, json_extract(source, '$.health') AS k, json_extract(source, '$.uid') AS u FROM event WHERE tile_id = ? AND source IS NOT NULL`,
-        [tileId],
-      )) {
-        if (r.k != null && r.u != null) byOrigin.set(`${r.k}\n${r.u}`, r.id);
-      }
-    }
-    return byOrigin;
-  };
+  const moved = finderBySource(store, tileId, '$.health');
   store.tx(() => {
     for (const it of items) {
       if (seen.has(it.id)) continue;
       seen.add(it.id);
-      let [row] = store.sql.all<Row>('SELECT * FROM event WHERE id = ?', [it.id]);
       // An entry moved here by a merge keeps its old id: recognise it by the sample it comes from.
-      if (!row) {
-        const movedId = origins().get(`${it.key}\n${it.uid}`);
-        if (movedId) [row] = store.sql.all<Row>('SELECT * FROM event WHERE id = ?', [movedId]);
-      }
+      const row = store.sql.all<Row>('SELECT * FROM event WHERE id = ?', [it.id])[0] ?? moved(it.key, it.uid);
       const source = JSON.stringify({ health: it.key, uid: it.uid, h: it.hash });
       const measures = it.measures ? JSON.stringify(it.measures) : null;
       if (!row) {

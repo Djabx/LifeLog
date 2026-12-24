@@ -28,6 +28,19 @@ const computeApp = (id: string): ((a: Args) => Promise<string>) | null =>
   id === 'trace' ? (a) => traceEventId(a.tile as string, a.uid as string) : (APPS[id]?.eventId ?? null);
 
 describe('connector manifests', () => {
+  it('has the common rules run on every connector the app reads or imports on its own (ADR 0066)', () => {
+    const files = import.meta.glob<string>('../../../../connectors/*/app/contract.test.ts', {
+      eager: true,
+      query: '?raw',
+      import: 'default',
+    });
+    for (const m of Object.values(MANIFESTS)) {
+      if (!m.live?.browser && !m.import?.browser) continue;
+      const file = `connectors/${m.id}/app/contract.test.ts`;
+      expect(files[`../../../../${file}`], `${file}: call \`contract\``).toMatch(/^contract\(\{$/m);
+    }
+  });
+
   it('follows its JSON Schema (and the schema rejects what it should)', () => {
     const ajv = new Ajv({
       allErrors: true,

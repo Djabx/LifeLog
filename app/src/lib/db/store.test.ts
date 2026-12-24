@@ -200,7 +200,7 @@ describe('Store', () => {
       },
       [],
     );
-    s.importFrom('calendar', t.id, 'Spectacles', [
+    await s.importFrom('calendar', t.id, 'Spectacles', [
       { id: 'a', uid: 'a', start: '2026-01-01T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
       { id: 'b', uid: 'b', start: '2026-01-02T10:00:00Z', end: null, tz_offset: 0, note: '', cancelled: false },
     ]);
