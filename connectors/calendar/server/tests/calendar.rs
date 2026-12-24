@@ -10,6 +10,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::Router;
 use base64::Engine;
+use common::contract::{self, More, Subject};
 use common::https::Server;
 use common::*;
 use serde_json::{json, Value};
@@ -89,6 +90,11 @@ async fn dav(req: Request) -> Response {
 }
 
 async fn calendars() -> Server {
+    calendars_on(|app| app).await
+}
+
+/// The same, changed by `wrap`.
+async fn calendars_on(wrap: impl FnOnce(Router) -> Router) -> Server {
     let app = Router::new()
         .route(
             "/pub/gigs.ics",
@@ -104,7 +110,7 @@ async fn calendars() -> Server {
         .route("/pub/gone", get(|| async { StatusCode::GONE }))
         .route("/pub/oops", get(|| async { StatusCode::BAD_GATEWAY }))
         .fallback(any(dav));
-    Server::start(app).await
+    Server::start(wrap(app)).await
 }
 
 async fn signed_in(server: &Server) -> (lifelog_server::AppState, Client) {
@@ -829,3 +835,53 @@ async fn after_a_merge_each_calendar_keeps_the_event_it_brought() {
     assert!(events.iter().all(|e| e["deleted_at"].is_null()));
     assert_eq!(by_id(events), kept);
 }
+
+/// A published calendar for the rules every connector follows (`common/contract.rs`).
+struct Contract {
+    more: More,
+    account: contract::Account,
+    _server: Server,
+}
+
+impl Subject for Contract {
+    const ID: &'static str = "calendar";
+
+    async fn start() -> (Self, Client) {
+        let more = More::default();
+        let server = calendars_on(|app| {
+            more.over(app, |req| {
+                (req.uri().path() == "/pub/gigs.ics").then(|| {
+                    ics(&[
+                        ("g1", PAST, "Old show"),
+                        ("g2", FUTURE, "Big show"),
+                        ("g3", FUTURE, "Small gig"),
+                        ("g4", FUTURE, "New gig"),
+                    ])
+                    .into_response()
+                })
+            })
+        })
+        .await;
+        let (_state, c) = signed_in(&server).await;
+        let form = published(&server, "/pub/gigs.ics");
+        let account = contract::Account::add(&c, Self::ID, form).await;
+        let s = Contract {
+            more,
+            account,
+            _server: server,
+        };
+        (s, c)
+    }
+    async fn read(&self, c: &Client, tile: &str) {
+        let settings = json!({ "calendar": "link", "name": "Gigs" });
+        self.account.link(c, tile, settings).await;
+    }
+    async fn read_again(&self, c: &Client, _tile: &str) {
+        self.account.sync(c).await;
+    }
+    fn one_more(&self) {
+        self.more.on();
+    }
+}
+
+contract!(Contract);

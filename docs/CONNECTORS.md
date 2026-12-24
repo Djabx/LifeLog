@@ -122,8 +122,13 @@ became (or `null`).
    a CalDAV account) says `discover: true` and its reader implements `Reader::streams`. Source names and
    icons, tags and the tile-form button come from the manifest.
 8. **Tests** (coverage target 80 %): the shared fixtures, the connector's own reading (server tests with a
-   fake HTTP server; see `connectors/steam/server/tests/steam.rs`), idempotence (reading twice adds nothing), and that
-   trashed/erased events do not come back.
+   fake HTTP server; see `connectors/steam/server/tests/steam.rs`), and, for a connector the server reads or imports, the
+   common rules of `server/tests/common/contract.rs` ([ADR 0065](adr/0065-common-rules-tested-on-every-connector.md)): implement `Subject` (start the fake
+   service, read it, read it again, give one more thing) and call `contract!(Contract)`. It checks that events say
+   where they come from, that reading again changes nothing, that an edited note stays, that trashed and erased events do
+   not come back, and that events are recognised after their tile is merged. `every_connector_follows_the_common_rules`
+   fails when a connector is left out. For what only the app reads (a file import), test in the app that
+   importing twice adds nothing and that trashed and erased events do not come back.
 9. **Docs**: one paragraph in `docs/SPEC.md` (routes, tables, what is read) and, if it is new for users,
    a line in `README.md`.
 

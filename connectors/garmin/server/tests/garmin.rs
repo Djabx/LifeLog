@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use axum::{Json, Router};
+use common::contract::{self, Subject};
 use common::https::Server;
 use common::*;
 use lifelog_server::config::{FileConfig, Size};
@@ -696,3 +697,32 @@ async fn activities_that_followed_a_merged_tile_are_not_read_twice() {
     sync(&c, &acc).await;
     assert_eq!(events(&c, "rest").await.len(), 3);
 }
+
+/// Garmin for the rules every connector follows (`common/contract.rs`).
+struct Contract(Garmin, contract::Account);
+
+impl Subject for Contract {
+    const ID: &'static str = "garmin";
+    const UNIT: &'static str = "km";
+
+    async fn start() -> (Self, Client) {
+        let (garmin, _state, c) = setup().await;
+        // All recent: each reading lists the last days again.
+        *garmin.activities.lock().unwrap() =
+            (1..4).map(|i| activity(i, "running", i as i64)).collect();
+        let account = contract::Account::add(&c, Self::ID, json!({ "key": "KEY" })).await;
+        (Contract(garmin, account), c)
+    }
+    async fn read(&self, c: &Client, tile: &str) {
+        self.1.link(c, tile, json!({})).await;
+    }
+    async fn read_again(&self, c: &Client, _tile: &str) {
+        self.1.sync(c).await;
+    }
+    fn one_more(&self) {
+        let mut all = self.0.activities.lock().unwrap();
+        all.insert(0, activity(9, "running", 0));
+    }
+}
+
+contract!(Contract);

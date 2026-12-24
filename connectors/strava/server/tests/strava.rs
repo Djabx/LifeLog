@@ -4,6 +4,7 @@
 mod common;
 
 use axum::http::StatusCode;
+use common::contract::{self, More, Subject};
 use common::*;
 use serde_json::{json, Value};
 use std::io::Write;
@@ -30,6 +31,11 @@ fn gzip(b: &[u8]) -> Vec<u8> {
 
 /// A French export: 3 trace files (one gzip-compressed), a manual activity and a broken file.
 fn export() -> Vec<u8> {
+    export_with(false)
+}
+
+/// The same, with one more ride if asked.
+fn export_with(more: bool) -> Vec<u8> {
     let header = "ID de l'activité,Date de l'activité,Nom de l'activité,Type d'activité,Description de l'activité,Temps écoulé,Distance,Fréquence cardiaque max.,Effort relatif,Déplacement-transport,Note privée sur les activités,Matériel utilisé pour l'activité,Nom du fichier";
     let rows = [
         r#"101,"1 déc. 2026, 08:00:00","Course, le matin",Course à pied,"",900,"0,3",,,false,,,activities/101.gpx"#,
@@ -38,6 +44,12 @@ fn export() -> Vec<u8> {
         r#"104,"4 déc. 2026, 08:00:00",Yoga,Yoga,"",900,0,,,false,,,"#,
         r#"105,"5 déc. 2026, 08:00:00",Cassée,Vélo,"",900,0,,,false,,,activities/105.gpx"#,
     ];
+    let mut rows = rows.to_vec();
+    if more {
+        rows.push(
+            r#"106,"6 déc. 2026, 08:00:00",Encore,Vélo,"",900,"0,3",,,false,,,activities/106.gpx"#,
+        );
+    }
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let opt = zip::write::SimpleFileOptions::default();
     zip.start_file("activities.csv", opt).unwrap();
@@ -51,6 +63,7 @@ fn export() -> Vec<u8> {
         ),
         ("activities/103.gpx", gpx("Vélo", 48.2, 3).into_bytes()),
         ("activities/105.gpx", b"not a trace".to_vec()),
+        ("activities/106.gpx", gpx("Encore", 48.3, 6).into_bytes()),
     ] {
         zip.start_file(name, opt).unwrap();
         zip.write_all(&data).unwrap();
@@ -668,3 +681,31 @@ async fn activities_that_followed_a_merged_tile_are_not_imported_twice() {
         assert_eq!(ch["attachment"].as_array().unwrap().len(), 1, "{url}");
     }
 }
+
+/// The export for the rules every connector follows (`common/contract.rs`).
+struct Contract(More);
+
+impl Subject for Contract {
+    const ID: &'static str = "strava";
+    const UNIT: &'static str = "km";
+
+    async fn start() -> (Self, Client) {
+        let c = login(&state_with(|_| {}).await).await;
+        (Contract(More::default()), c)
+    }
+    async fn read(&self, c: &Client, tile: &str) {
+        let field = json!({ "id": contract::field_of(tile), "factor": 1.0 });
+        let run = json!({ "keep_files": true, "mapping": {
+            "Vélo": { "tile_id": tile, "fields": { "distance": field } }
+        } });
+        contract::import(c, Self::ID, export_with(self.0.is_on()), run).await;
+    }
+    async fn read_again(&self, c: &Client, tile: &str) {
+        self.read(c, tile).await;
+    }
+    fn one_more(&self) {
+        self.0.on();
+    }
+}
+
+contract!(Contract);

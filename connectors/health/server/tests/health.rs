@@ -4,6 +4,7 @@
 mod common;
 
 use axum::http::StatusCode;
+use common::contract::{self, More, Subject};
 use common::*;
 use serde_json::{json, Value};
 use std::io::Write;
@@ -314,3 +315,37 @@ async fn an_entry_in_the_trash_or_erased_for_good_is_not_brought_back() {
         assert_eq!(lifted[0]["id"], events[1]["id"], "{url}");
     }
 }
+
+/// The export for the rules every connector follows (`common/contract.rs`).
+struct Contract(More);
+
+impl Subject for Contract {
+    const ID: &'static str = "health";
+    const UNIT: &'static str = "kg";
+
+    async fn start() -> (Self, Client) {
+        let c = login(&state_with(|_| {}).await).await;
+        (Contract(More::default()), c)
+    }
+    async fn read(&self, c: &Client, tile: &str) {
+        let one_more = r#" <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Balance" unit="kg" startDate="2026-12-05 07:00:00 +0100" endDate="2026-12-05 07:00:00 +0100" value="80.1"/>
+</HealthData>"#;
+        let xml = if self.0.is_on() {
+            XML.replace("</HealthData>", one_more)
+        } else {
+            XML.to_string()
+        };
+        let run = json!({ "mapping": { MASS: {
+            "tile_id": tile, "fields": { "value": contract::field_of(tile) }, "aggregation": "each"
+        } } });
+        contract::import(c, Self::ID, zip_of(&xml), run).await;
+    }
+    async fn read_again(&self, c: &Client, tile: &str) {
+        self.read(c, tile).await;
+    }
+    fn one_more(&self) {
+        self.0.on();
+    }
+}
+
+contract!(Contract);

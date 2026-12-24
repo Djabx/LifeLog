@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::any;
 use axum::{Json, Router};
+use common::contract::{self, More, Subject};
 use common::https::Server;
 use common::*;
 use serde_json::{json, Value};
@@ -98,6 +99,13 @@ async fn handle(
 }
 
 async fn setup() -> (Steam, lifelog_server::AppState, Client) {
+    setup_on(|app| app).await
+}
+
+/// The same, with the fake Steam changed by `wrap`.
+async fn setup_on(
+    wrap: impl FnOnce(Router) -> Router,
+) -> (Steam, lifelog_server::AppState, Client) {
     let steam = Steam {
         games: Arc::new(Mutex::new(vec![
             (620, "Portal 2", 600, 1_795_100_000),
@@ -111,7 +119,7 @@ async fn setup() -> (Steam, lifelog_server::AppState, Client) {
     let app = Router::new()
         .fallback(any(handle))
         .with_state(steam.clone());
-    let server = Server::start(app).await;
+    let server = Server::start(wrap(app)).await;
     let api = server.url("api.steampowered.com", "");
     let state = state_with_http(
         |f| {
@@ -838,3 +846,48 @@ async fn achievements_that_followed_a_merged_tile_are_not_read_twice() {
     assert!(calls.iter().any(|c| c.contains("GetPlayerAchievements")));
     assert_eq!(events(&c, "play").await.len(), 2);
 }
+
+/// Steam for the rules every connector follows (`common/contract.rs`).
+struct Contract(Steam, More, contract::Account);
+
+impl Subject for Contract {
+    const ID: &'static str = "steam";
+
+    async fn start() -> (Self, Client) {
+        let more = More::default();
+        let (steam, _state, c) = setup_on(|app| {
+            more.over(app, |req| {
+                let asked = req.uri().path().contains("GetPlayerAchievements")
+                    && req.uri().query().unwrap_or("").contains("appid=620");
+                let got = |api: &str, name: &str, at: i64| json!({ "apiname": api, "achieved": 1, "unlocktime": at, "name": name });
+                asked.then(|| {
+                    Json(json!({ "playerstats": { "success": true, "achievements": [
+                        got("ACH_A", "Wake up call", 1_795_000_000), got("ACH_B", "Not yet", 1_795_200_000), got("ACH_C", "Lab rat", 1_795_100_000),
+                    ] } }))
+                    .into_response()
+                })
+            })
+        })
+        .await;
+        let form = json!({ "steamid": "gaben", "key": "KEY" });
+        let account = contract::Account::add(&c, Self::ID, form).await;
+        (Contract(steam, more, account), c)
+    }
+    async fn read(&self, c: &Client, tile: &str) {
+        self.2.link(c, tile, json!({})).await;
+    }
+    async fn read_again(&self, c: &Client, _tile: &str) {
+        // Only a game played since is asked for its achievements, all of them.
+        {
+            let mut games = self.0.games.lock().unwrap();
+            games[0].2 += 30;
+            games[0].3 += 3_600;
+        }
+        self.2.sync(c).await;
+    }
+    fn one_more(&self) {
+        self.1.on();
+    }
+}
+
+contract!(Contract);

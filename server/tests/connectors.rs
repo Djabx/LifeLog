@@ -234,6 +234,26 @@ fn every_connector_test_has_its_test_target() {
     }
 }
 
+/// ADR 0065: every connector that the server reads or imports follows the common rules
+/// (`tests/common/contract.rs`).
+#[test]
+fn every_connector_follows_the_common_rules() {
+    for m in manifests() {
+        let id = s(&m, "id");
+        let on_server = ["live", "import"].iter().any(|k| m[k]["server"] == true);
+        if !on_server {
+            continue;
+        }
+        let path = dir().join(format!("{id}/server/tests/{id}.rs"));
+        let tests = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            tests.lines().any(|l| l.starts_with("contract!(")),
+            "connector {id}: implement `Subject` and call `contract!` in {}",
+            path.display()
+        );
+    }
+}
+
 /// The core does not name a connector: no connector id as a string in `server/src` (outside the
 /// test modules at the end of each file); what depends on a connector comes from its manifest.
 #[test]

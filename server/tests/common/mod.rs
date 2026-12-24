@@ -2,6 +2,7 @@
 //! session cookie, and rows as the app sends them.
 #![allow(dead_code)]
 
+pub mod contract;
 pub mod https;
 pub mod oidc;
 pub mod passkey;
