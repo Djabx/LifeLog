@@ -29,6 +29,7 @@ import type { Sql } from './sql';
 import type { TagRow } from '../types';
 import * as exportWrite from './export-write';
 import * as syncMerge from './sync-merge';
+import { finderBySource } from './moved';
 import * as tileMerge from './tile-merge';
 import * as trash from './trash';
 import * as sameFact from './same-fact';
@@ -768,8 +769,8 @@ export class Store {
 
   /**
    * Brings entries made from GPX / TCX / FIT files into a tile. An entry is recognised by its id
-   * (from the file's content), so importing a file again adds nothing. Each item says what
-   * happened to it, so the caller can attach the file to the entries that exist.
+   * (from the file's content), so importing a file again adds nothing. One that came with a merged
+   * tile is recognised by its file and left as it is (ADR 0066). Each item says what happened to it, so the caller can attach the file to the entries that exist.
    */
   importTraces(
     tileId: string,
@@ -778,9 +779,15 @@ export class Store {
   ): { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] {
     const tile = this.liveTile(tileId);
     const out: { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] = [];
+    const moved = finderBySource(this, tileId, '$.trace');
     this.tx(() => {
       for (const it of items) {
         const [row] = this.sql.all<Row>('SELECT * FROM event WHERE id = ?', [it.id]);
+        const other = row ? undefined : moved(it.trace, it.uid);
+        if (other) {
+          out.push({ id: String(other.id), status: other.deleted_at ? 'skipped' : 'unchanged' });
+          continue;
+        }
         const source = JSON.stringify({ trace: it.trace, uid: it.uid, h: it.hash });
         const measures = it.measures ? JSON.stringify(it.measures) : null;
         if (!row) {

@@ -31,9 +31,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-async function detail(arrange: (api: Api) => { id: string }) {
+async function detail(arrange: (api: Api) => { id: string } | Promise<{ id: string }>) {
   let id = '';
-  const m = await loadApp('#/', (api) => void (id = arrange(api).id));
+  const m = await loadApp('#/', async (api) => void (id = (await arrange(api)).id));
   goTo(`#/t/${id}`);
   await screen.findByRole('button', { name: 'Edit' });
   return { ...m, id };
@@ -85,9 +85,9 @@ describe('entry dialog for periods', () => {
 
   it('shows a calendar event read-only, and edits its note', async () => {
     const user = userEvent.setup();
-    const m = await detail((api) => {
+    const m = await detail(async (api) => {
       const t = api.saveTile({ ...base, name: 'Shows', span: null }, []);
-      api.importFrom('calendar', t.id, 'Gigs', [
+      await api.importFrom('calendar', t.id, 'Gigs', [
         {
           id: '0190a0c0-0000-7000-8000-000000000001',
           uid: 'u1',

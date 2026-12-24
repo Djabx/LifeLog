@@ -85,9 +85,12 @@ describe('ics', () => {
     });
     const now = Date.parse('2026-11-28T12:00:00Z');
     const items = async (text: string) => calendarItems(t.id, parseIcs(text, 'UTC'), { now });
-    const first = importCalendar(s, t.id, 'Nos spectacles', await items(SAMPLE), now);
+    const first = await importCalendar(s, t.id, 'Nos spectacles', await items(SAMPLE), now);
     expect(first).toEqual({ added: 2, updated: 0, removed: 0, upcoming: 1, past: 1 });
-    expect(importCalendar(s, t.id, 'Nos spectacles', await items(SAMPLE), now)).toMatchObject({ added: 0, updated: 0 });
+    expect(await importCalendar(s, t.id, 'Nos spectacles', await items(SAMPLE), now)).toMatchObject({
+      added: 0,
+      updated: 0,
+    });
 
     const [lion] = s.listEvents(t.id).filter((e) => e.note?.startsWith('Le Roi Lion'));
     expect(readSource(lion.source)).toEqual({
@@ -103,15 +106,47 @@ describe('ics', () => {
 
     // Le Roi Lion moves, Muse is renamed.
     const moved = SAMPLE.replace('20261212T200000', '20261213T200000').replace('SUMMARY:Muse', 'SUMMARY:Muse (live)');
-    expect(importCalendar(s, t.id, 'Nos spectacles', await items(moved), now)).toMatchObject({ added: 0, updated: 2 });
+    expect(await importCalendar(s, t.id, 'Nos spectacles', await items(moved), now)).toMatchObject({
+      added: 0,
+      updated: 2,
+    });
     expect(s.getEvent(lion.id)!.occurred_at).toBe('2026-12-13T19:00:00.000Z');
     expect(s.getEvent(muse.id)).toMatchObject({ note: 'Génial', measures: { f: 9 } });
 
     // Cancelled: to the trash, and it stays there.
     const cancelled = moved.replace('SUMMARY:Le Roi Lion', 'SUMMARY:Le Roi Lion\r\nSTATUS:CANCELLED');
-    expect(importCalendar(s, t.id, 'Nos spectacles', await items(cancelled), now).removed).toBe(1);
-    expect(importCalendar(s, t.id, 'Nos spectacles', await items(moved), now)).toMatchObject({ added: 0, updated: 0 });
+    expect((await importCalendar(s, t.id, 'Nos spectacles', await items(cancelled), now)).removed).toBe(1);
+    expect(await importCalendar(s, t.id, 'Nos spectacles', await items(moved), now)).toMatchObject({
+      added: 0,
+      updated: 0,
+    });
     expect(s.getEvent(lion.id)!.deleted_at).not.toBeNull();
+  });
+
+  it('updates the event that is left when one of two copies is in the trash', async () => {
+    const s = new Store(await memorySql());
+    const tile = (name: string) =>
+      s.saveTile({
+        name,
+        icon: null,
+        color: null,
+        polarity: 'good',
+        display_mode: 'frequency',
+        goal_kind: null,
+        goal_count: null,
+        goal_period: null,
+      }).id;
+    const [a, b] = [tile('A'), tile('B')];
+    const items = (id: string, text = SAMPLE) => calendarItems(id, parseIcs(text, 'UTC'));
+    await importCalendar(s, b, 'Shows', await items(b));
+    const copies = s.listEvents(b).map((e) => e.id);
+    for (const id of copies) s.deleteEvent(id);
+    await importCalendar(s, a, 'Shows', await items(a));
+    s.mergeTiles(b, [{ id: a, fields: {} }]);
+    const renamed = await items(b, SAMPLE.replace('SUMMARY:Muse', 'SUMMARY:Muse (live)'));
+    expect(await importCalendar(s, b, 'Shows', renamed)).toMatchObject({ added: 0, updated: 1 });
+    expect(s.listEvents(b).map((e) => e.note)).toContain('Muse (live)');
+    for (const id of copies) expect(s.getEvent(id)?.deleted_at).toBeTruthy();
   });
 
   it('filters by title and leaves the past out on demand', async () => {

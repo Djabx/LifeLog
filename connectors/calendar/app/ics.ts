@@ -215,6 +215,8 @@ function build(props: Prop[], tz: string): CalEvent | null {
 export interface CalendarItem {
   id: string;
   uid: string;
+  /** See `CalEvent.recurrence`. */
+  recurrence: string | null;
   start: string;
   end: string | null;
   tz_offset: number;
@@ -252,6 +254,7 @@ export async function calendarItems(
     kept.map(async (e) => ({
       id: await calendarEventId(tileId, e.uid, e.recurrence),
       uid: e.uid,
+      recurrence: e.recurrence,
       start: e.start,
       end: e.end,
       tz_offset: e.tz_offset,
