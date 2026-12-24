@@ -128,16 +128,48 @@ pub async fn plan(
         .into_iter()
         .filter_map(|r| Some((r.get("id")?.as_str()?.to_string(), r)))
         .collect();
+    // The ids an event can have in a tile, newest epoch first.
+    let ids_in = |tile: &str, e: &CalEvent| -> Vec<String> {
+        (0..=epoch)
+            .rev()
+            .map(|n| event_id_at(tile, &e.uid, e.recurrence.as_deref(), n))
+            .collect()
+    };
+    // Calendar events with an id this tile does not give: they came with a merged tile.
+    let own: HashSet<String> = events.iter().flat_map(|e| ids_in(tile_id, e)).collect();
+    let moved: HashSet<&String> = existing
+        .iter()
+        .filter(|(id, row)| !own.contains(*id) && source_feed(row).is_some())
+        .map(|(id, _)| id)
+        .collect();
+    let tiles = if moved.is_empty() {
+        vec![]
+    } else {
+        state.db.all_tile_ids(user_id).await?
+    };
     let mut stats = Stats::default();
     let mut out = ChangeSet::default();
     let mut seen = HashSet::new();
     let now_s = iso(now_at);
     for e in events {
-        // The entry is the one already there at any epoch, else a new one at this epoch.
-        let id = (0..=epoch)
-            .rev()
-            .map(|n| event_id_at(tile_id, &e.uid, e.recurrence.as_deref(), n))
-            .find(|i| existing.contains_key(i))
+        // The entry is the one already there at any epoch, else the one that came with a merged
+        // tile (its id is made from that tile), else a new one at this epoch. Two calendars can
+        // hold the same event (an invitation): the one this calendar brought goes first.
+        let there: Vec<String> = ids_in(tile_id, e)
+            .into_iter()
+            .filter(|i| existing.contains_key(i))
+            .chain(
+                tiles
+                    .iter()
+                    .flat_map(|t| ids_in(t, e))
+                    .filter(|i| moved.contains(i)),
+            )
+            .collect();
+        let id = there
+            .iter()
+            .find(|i| source_feed(&existing[*i]).as_deref() == Some(feed_id))
+            .or(there.first())
+            .cloned()
             .unwrap_or_else(|| event_id_at(tile_id, &e.uid, e.recurrence.as_deref(), epoch));
         if !seen.insert(id.clone()) {
             continue;
@@ -556,6 +588,20 @@ impl Db {
         .and_then(|r| r.try_get::<Option<i64>, _>("span").ok().flatten())
         .unwrap_or(0)
             != 0)
+    }
+
+    /// Ids of all the tiles the user has or had: in the trash and erased for good included.
+    async fn all_tile_ids(&self, user_id: &str) -> Result<Vec<String>> {
+        Ok(sqlx::query(
+            "SELECT id FROM tile WHERE user_id = $1 \
+             UNION SELECT id FROM purge WHERE user_id = $1 AND tbl = 'tile'",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?
+        .iter()
+        .map(|r| r.get("id"))
+        .collect())
     }
 
     /// Events of a tile that came from a calendar (trashed ones included).
