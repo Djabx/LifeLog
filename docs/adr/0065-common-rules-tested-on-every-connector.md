@@ -38,4 +38,4 @@ A new connector gets the rules from the start, and a new rule is tried on all of
 
 - [x] Rules, on the calendar, forge, Garmin, Apple Health, Lichess, Steam and Strava connectors
 - [x] Check that no connector is left out ([#403](https://github.com/Djabx/lifelog/pull/403))
-- Not done: the same rules for the imports of the app
+- Not done: the same rules for the imports of the app: see [ADR 0066](0066-app-imports-follow-the-common-rules.md)
