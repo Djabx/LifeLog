@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.50.2](https://github.com/Djabx/LifeLog/compare/v0.50.1...v0.50.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **app:** stop asking to resume a habit that was taken up again ([595335c](https://github.com/Djabx/LifeLog/commit/595335c2a20266443d705c6a51a33cdec497d094))
+
 ## [0.50.1](https://github.com/Djabx/LifeLog/compare/v0.50.0...v0.50.1) (2026-12-24)
 
 

@@ -1946,7 +1946,7 @@ dependencies = [
 
 [[package]]
 name = "lifelog-server"
-version = "0.50.1"
+version = "0.50.2"
 dependencies = [
  "anyhow",
  "axum",
