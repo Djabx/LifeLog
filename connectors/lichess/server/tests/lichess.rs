@@ -460,3 +460,43 @@ async fn changing_the_settings_of_a_link_keeps_its_cursor() {
         before["since"]
     );
 }
+
+#[tokio::test]
+async fn games_that_followed_a_merged_tile_are_not_read_twice() {
+    let (server, _seen, _state, c) = setup().await;
+    let id = with_games(&server, &c, json!({})).await;
+    let first = settled(&c).await;
+    let mut moved = events(&c, "games").await;
+    assert_eq!(moved.len(), 3);
+    // The app moves the events of a merged tile with their ids, then the links.
+    for e in &mut moved {
+        e["tile_id"] = json!("puzzles");
+        e["updated_at"] = json!("9000000000000-0000-dev1");
+    }
+    let push = json!({ "changes": { "event": moved } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    let body = json!({ "target": "puzzles", "sources": ["games"] });
+    let (s, v, _) = c
+        .req("POST", "/api/v1/tiles/merge-links", Some(body), None)
+        .await;
+    assert_eq!((s, &v["moved"]), (StatusCode::OK, &json!(1)), "{v}");
+
+    // This Lichess gives every game again, whatever the date it is asked from.
+    c.req("POST", &format!("{ACCOUNTS}/{id}/sync"), None, None)
+        .await;
+    let mut acc = settled(&c).await;
+    for _ in 0..200 {
+        if acc["last_sync_at"] != first["last_sync_at"] {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        acc = settled(&c).await;
+    }
+    assert_ne!(acc["last_sync_at"], first["last_sync_at"]);
+    assert_eq!(
+        (&acc["stats"]["games"], &acc["stats"]["added"]),
+        (&json!(3), &json!(0)),
+        "{acc}"
+    );
+    assert_eq!(events(&c, "puzzles").await.len(), 3);
+}
