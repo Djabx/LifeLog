@@ -86,3 +86,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0063](0063-events-of-a-merged-tile-are-recognised.md) | Events that came with a merged tile are recognised by their source | implemented |
 | [0064](0064-calendars-and-strava-after-a-merge.md) | Linked calendars and Strava imports find the events of a merged tile | implemented |
 | [0065](0065-common-rules-tested-on-every-connector.md) | The same rules are tested on every connector | implemented |
+| [0066](0066-app-imports-follow-the-common-rules.md) | The imports of the app follow the common rules | implemented |

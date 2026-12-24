@@ -29,7 +29,7 @@ The `uid` alone does not name a calendar event: all the occurrences of a recurri
 
 ## Consequences
 
-Copies made before this fix stay. As in ADR 0063, an event erased for good after a merge can come back; so can one put in the trash before it, since a merge only moves the live events. Files imported by the app itself (`.ics`, GPX, TCX, FIT) still match by id alone.
+Copies made before this fix stay. As in ADR 0063, an event erased for good after a merge can come back; so can one put in the trash before it, since a merge only moves the live events. Files imported by the app itself (`.ics`, GPX, TCX, FIT) still match by id alone (fixed by [ADR 0066](0066-app-imports-follow-the-common-rules.md)).
 
 ## Progress
 
