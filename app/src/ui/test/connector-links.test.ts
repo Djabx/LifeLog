@@ -53,6 +53,42 @@ afterEach(() => {
 
 const tile = { id: 't1' } as Tile;
 
+describe('Replacing the secret of an account', () => {
+  it('sends only the new key, and keeps the account', async () => {
+    const user = userEvent.setup();
+    accounts = [{ ...accounts[0], settings: { steamid: '765' }, last_error: '{"code":"steam.bad_key"}' }];
+    render(ConnectorAccounts);
+    await user.click(await screen.findByRole('button', { name: 'Source settings' }));
+    await user.click(screen.getByRole('button', { name: /^🔑 Replace: / }));
+    // Nothing else of the account is asked again.
+    expect(screen.queryByLabelText(/SteamID/)).toBeNull();
+    const save = screen.getByRole('button', { name: 'Replace' });
+    expect(save).toBeDisabled();
+    await user.type(screen.getByLabelText(/key/i), ' NEW ');
+    await user.click(save);
+    await waitFor(() => expect(toasts.list.at(-1)?.text).toMatch(/Gabe/));
+    expect(sent).toEqual([{ method: 'PATCH', path: '/api/v1/connectors/steam/accounts/a1', body: { key: 'NEW' } }]);
+    expect(screen.queryByRole('button', { name: 'Replace' })).toBeNull();
+  });
+
+  it('says why a key is refused, and can be cancelled', async () => {
+    const user = userEvent.setup();
+    server.handlers.unshift(({ method }) =>
+      method === 'PATCH'
+        ? json({ error: 'no', code: 'accounts.other_account', args: { name: 'Bob' } }, 400)
+        : undefined,
+    );
+    render(ConnectorAccounts);
+    await user.click(await screen.findByRole('button', { name: 'Source settings' }));
+    await user.click(screen.getByRole('button', { name: /^🔑 Replace: / }));
+    await user.type(screen.getByLabelText(/key/i), 'BOB');
+    await user.click(screen.getByRole('button', { name: 'Replace' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('another account (Bob)');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('ConnectorLinks', () => {
   it('asks for an account first when there is none', async () => {
     accounts = [];

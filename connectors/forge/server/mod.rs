@@ -675,6 +675,10 @@ impl Reader for Forge {
         })
     }
 
+    fn same_account(before: &Account, now: &Checked) -> bool {
+        text(&before.settings, "login").eq_ignore_ascii_case(text(&now.settings, "login"))
+    }
+
     fn check_link(account: &Account, settings: &Map<String, Value>) -> Result<()> {
         let since = text(settings, "since").trim();
         if !since.is_empty() && since_in(since).is_none() {

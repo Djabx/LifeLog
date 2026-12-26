@@ -926,6 +926,9 @@ export const en: Record<CoreKey, string> = {
   'diag.reread': '🔄 Read again now',
   'diag.entries': 'Entries: {n}',
   'accounts.syncNow': '🔄 Read now',
+  'accounts.replace': 'Replace: {what}',
+  'accounts.replaceSave': 'Replace',
+  'accounts.replaced': 'Access of {name} replaced, reading now',
   'accounts.reading': '{name}: reading…',
   'accounts.added.connector': '{name} account added, link it to a tile from its form',
   'accounts.unused': 'Feeds no tile yet',
@@ -975,5 +978,6 @@ export const en: Record<CoreKey, string> = {
   'serr.tile.gone': 'The tile no longer exists',
   'serr.connector.busy': 'A reading is already running',
   'serr.secrets.unavailable': "The server's secret key is unavailable (see the logs)",
+  'serr.accounts.other_account': 'This access belongs to another account ({name}): add it as a new account',
   'serr.accounts.no_key': 'The server has no encryption key',
 };
