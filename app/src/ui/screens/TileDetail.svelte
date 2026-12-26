@@ -340,7 +340,8 @@
   .origin {
     border: 1px solid var(--border, currentColor);
     border-radius: 999px;
-    padding: 3px 10px;
+    min-height: 44px;
+    padding: 3px 12px;
     font: inherit;
     font-size: 0.85rem;
     background: var(--surface);
