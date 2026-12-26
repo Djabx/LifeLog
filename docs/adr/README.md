@@ -94,3 +94,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0071](0071-replace-the-secret-of-an-account.md) | The secret of an account can be replaced | implemented |
 | [0072](0072-the-tabs-of-a-tile-are-components.md) | The tabs of a tile's page are components | implemented |
 | [0073](0073-svelte-warnings-fail-the-check.md) | Svelte warnings fail the check | implemented |
+| [0074](0074-moved-events-are-looked-up-per-batch.md) | Events of a merged tile are looked up per batch | implemented |

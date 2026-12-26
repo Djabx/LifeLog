@@ -779,7 +779,12 @@ export class Store {
   ): { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] {
     const tile = this.liveTile(tileId);
     const out: { id: string; status: 'added' | 'updated' | 'unchanged' | 'skipped' }[] = [];
-    const moved = finderBySource(this, tileId, '$.trace');
+    const moved = finderBySource(
+      this,
+      tileId,
+      '$.trace',
+      items.map((it) => it.uid),
+    );
     this.tx(() => {
       for (const it of items) {
         const [row] = this.sql.all<Row>('SELECT * FROM event WHERE id = ?', [it.id]);

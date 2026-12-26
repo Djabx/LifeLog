@@ -21,7 +21,12 @@ export function importLichess(
 ): { added: number; unchanged: number; skipped: number } {
   store.liveTile(tileId);
   const out = { added: 0, unchanged: 0, skipped: 0 };
-  const moved = finderBySource(store, tileId, '$.lichess');
+  const moved = finderBySource(
+    store,
+    tileId,
+    '$.lichess',
+    items.map((it) => it.uid),
+  );
   store.tx(() => {
     for (const it of items) {
       const row =
