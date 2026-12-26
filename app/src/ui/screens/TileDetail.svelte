@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import EventPage from './EventPage.svelte';
   import type { Attachment } from '../../lib/db/attachments';
+  import { parseDisplay } from '../../lib/domain/display';
   import { acceptsManual } from '../../lib/domain/logbutton';
   import { connectorText, HAND, originOf, type Origin } from '../../lib/origin';
   import { loadSources, lookOf } from '../../lib/sources.svelte';
@@ -80,10 +81,15 @@
   /** The shown entries' totals per day: what the charts and the calendar read. */
   const days = $derived(detail.value?.days ?? []);
 
-  /** What the chart of the statistics shows, kept here so that it survives a change of tab. */
+  /** What the statistics show, kept here so that it survives a change of tab. */
   let chart = $state<ChartView>({ period: 'week', offset: 0, show: 'count' });
+  /** The tab opens on the goal's period and on the measure the tile shows; then the user's choice stays. */
+  let chartOf = '';
   $effect.pre(() => {
-    if (tile?.goal_period) chart.period = tile.goal_period;
+    if (!tile || chartOf === tile.id) return;
+    chartOf = tile.id;
+    const d = parseDisplay(tile.display);
+    chart = { period: tile.goal_period ?? d?.period ?? 'week', offset: 0, show: d?.field ?? 'count' };
   });
   let shown = $state(10);
   /** The journal: the newest past entries, one more than shown to know whether there are more. */

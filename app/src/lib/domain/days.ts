@@ -5,7 +5,7 @@
 import type { ChartPeriod, LifeEvent, TileField } from '../types';
 import { durationOf } from './span';
 import { evDay, type FieldSummary, type MeasurePoint } from './stats';
-import { periodKey } from './time';
+import { nextPeriod, periodKey, previousPeriod } from './time';
 
 /** A measure over one day: how many values, their sum, smallest, largest, and the latest one. */
 export interface DayMeasure {
@@ -73,6 +73,48 @@ export function periodTotals(days: readonly DayTotal[], period: ChartPeriod, w: 
     out.set(k, (out.get(k) ?? 0) + weighDay(d, w));
   }
   return out;
+}
+
+/** The figures of a period kind (« per week »), for what adds up: entries, hours, glasses. */
+export interface PeriodFigures {
+  total: number;
+  /** The running period. */
+  current: number;
+  /** The one before; null when nothing had been logged yet. */
+  previous: number | null;
+  /** Average of the finished periods since the first entry, empty ones included; null without any. */
+  average: number | null;
+  /** The highest period, the running one included; null without entries. */
+  max: number | null;
+}
+
+export function periodFigures(
+  days: readonly DayTotal[],
+  period: ChartPeriod,
+  w: DayWeight,
+  todayKey: string,
+): PeriodFigures {
+  // A measure added later on starts with its first value: the periods before do not count as zeros.
+  const own = typeof w === 'object' ? days.filter((d) => d.m[w.field]) : days;
+  const totals = periodTotals(own, period, w);
+  const now = periodKey(todayKey, period);
+  const current = totals.get(now) ?? 0;
+  const values = [...totals.values()];
+  const total = values.reduce((n, v) => n + v, 0);
+  const first = own.length ? periodKey(own[0].day, period) : now;
+  let finished = 0;
+  let sum = 0;
+  for (let k = first; k < now; k = nextPeriod(k, period)) {
+    finished++;
+    sum += totals.get(k) ?? 0;
+  }
+  return {
+    total,
+    current,
+    previous: finished ? (totals.get(previousPeriod(now, period)) ?? 0) : null,
+    average: finished ? sum / finished : null,
+    max: values.length ? Math.max(...values) : null,
+  };
 }
 
 /** The days whose period falls between two inclusive keys. */

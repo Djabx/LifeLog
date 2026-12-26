@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { bareValue, fieldTitle, measureText } from '../../lib/reading';
+  import { bareValue, fieldTitle, measureText, valueText } from '../../lib/reading';
   import { CHART_WINDOW, rangeLabel } from '../../lib/chart-range';
   import { clock } from '../../lib/state.svelte';
   import {
@@ -21,11 +21,13 @@
     daysInRange,
     fieldSummariesOfDays,
     measureSeriesOfDays,
+    periodFigures,
     periodTotals,
     type DayWeight,
     type DayTotal,
   } from '../../lib/domain/days';
-  import { dayKey, periodKey } from '../../lib/domain/time';
+  import { totals } from '../../lib/domain/overview';
+  import { dayKey, periodKey, previousPeriod } from '../../lib/domain/time';
   import { localOffset } from '../../lib/db/store';
   import { PALETTE } from '../../lib/templates';
   import LineChart from './LineChart.svelte';
@@ -51,7 +53,7 @@
     /** The shown entries' totals per day. */
     days: DayTotal[];
     color: string;
-    /** What the chart shows; `offset`: windows gone back into the past (0 = up to the current period). */
+    /** The period and the measure of the whole tab; `offset`: windows gone back into the past (0 = up to the current period). */
     chart: ChartView;
     loadDay: (day: string) => Promise<LifeEvent[]>;
     onopen: (e: LifeEvent) => void;
@@ -135,6 +137,43 @@
   const calField = $derived(view.fields.find((f) => f.id === chart.show) ?? null);
   const calWeight = $derived<DayWeight>(calField ? { field: calField.id } : view.span ? 'hours' : 'count');
 
+  /** The measure picked does not add up (a weight): its figures are averages. */
+  const averaged = $derived(!!calField && !totals(view.tile, calField));
+  /** The figures of the picked measure (or the count), by the picked period. */
+  const figures = $derived.by((): { label: string; value: string }[] => {
+    const p = chart.period;
+    const today = dayKey(clock.now, localOffset());
+    const or = (n: number | null, text: (n: number) => string) => (n === null ? '–' : text(n));
+    if (averaged && calField) {
+      const f = calField;
+      const text = (n: number) => valueText(f, n);
+      const now = periodKey(today, p);
+      const before = previousPeriod(now, p);
+      const of = (list: DayTotal[]) => fieldSummariesOfDays([f], list)[0];
+      const all = of(days);
+      return [
+        { label: t(`detail.this.${p}`), value: or(of(daysInRange(days, p, now, now)).average, text) },
+        { label: t(`detail.last.${p}`), value: or(of(daysInRange(days, p, before, before)).average, text) },
+        { label: t('detail.measure.avg'), value: or(all.average, text) },
+        {
+          label: t('detail.measure.minmax'),
+          value: all.count ? `${bareValue(f, all.min!)} – ${bareValue(f, all.max!)}` : '–',
+        },
+      ];
+    }
+    const x = periodFigures(days, p, calWeight, today);
+    const text = (n: number) =>
+      calField ? valueText(calField, n) : view.span ? clockDuration(n * 3_600_000) : fmtNumber(n, 1);
+    return [
+      // The total of a period tile stays the number of periods: hours over years say little.
+      { label: t('detail.total'), value: view.span && !calField ? fmtNumber(view.stats.count) : text(x.total) },
+      { label: t(`detail.this.${p}`), value: text(x.current) },
+      { label: t(`detail.last.${p}`), value: or(x.previous, text) },
+      { label: t(`detail.avg.${p}`), value: or(x.average, text) },
+      { label: t(`detail.max.${p}`), value: or(x.max, text) },
+    ];
+  });
+
   /** One line about an event in the calendar's day list: when, how long, its measures and note. */
   function eventLine(e: LifeEvent): string {
     const start = Date.parse(e.occurred_at);
@@ -151,6 +190,37 @@
   }
 </script>
 
+{#snippet stat(label: string, value: string)}
+  <div class="stat">
+    <div class="label">{label}</div>
+    <div class="value">{value}</div>
+  </div>
+{/snippet}
+
+<!-- What the figures, the chart and the calendar below all follow. -->
+<section class="section">
+  <div class="segmented" role="group" aria-label={t('detail.period')}>
+    {#each ['day', 'week', 'month', 'year'] as const as p (p)}
+      <button aria-pressed={chart.period === p} onclick={() => setPeriod(p)}>{t(`period.${p}`)}</button>
+    {/each}
+  </div>
+  {#if view.fields.length}
+    <div class="segmented show" role="group" aria-label={t('detail.chart.show')}>
+      <button aria-pressed={!calField && chart.show !== 'all'} onclick={() => (chart.show = 'count')}>
+        {t('detail.chart.count')}
+      </button>
+      {#each view.fields as f (f.id)}
+        <button aria-pressed={chart.show === f.id} onclick={() => (chart.show = f.id)}>{f.name}</button>
+      {/each}
+      {#if view.fields.length > 1}
+        <button aria-pressed={chart.show === 'all'} onclick={() => (chart.show = 'all')}>
+          {t('detail.chart.allMeasures')}
+        </button>
+      {/if}
+    </div>
+  {/if}
+</section>
+
 {#if view.span}
   {#if view.span.recent.length}
     <section class="section">
@@ -158,70 +228,29 @@
       <div class="card"><SpanBars bars={view.span.recent} {color} onpick={(b) => onopen(b.event)} /></div>
     </section>
   {/if}
-  <section class="section">
-    <div class="stats-grid">
-      <div class="stat">
-        <div class="label">{t('span.avgLen')}</div>
-        <div class="value">{view.span.avgMs !== null ? clockDuration(view.span.avgMs) : '–'}</div>
-      </div>
-      <div class="stat">
-        <div class="label">{t('span.longest')}</div>
-        <div class="value">{view.span.longestMs ? clockDuration(view.span.longestMs) : '–'}</div>
-      </div>
-      <div class="stat">
-        <div class="label">{t('span.avgStart')}</div>
-        <div class="value">{view.span.avgStart !== null ? fmtMinuteOfDay(view.span.avgStart) : '–'}</div>
-      </div>
-      <div class="stat">
-        <div class="label">{t('span.avgEnd')}</div>
-        <div class="value">{view.span.avgEnd !== null ? fmtMinuteOfDay(view.span.avgEnd) : '–'}</div>
-      </div>
-      <div class="stat">
-        <div class="label">{t('detail.total')}</div>
-        <div class="value">{view.stats.count}</div>
-      </div>
-      <div class="stat">
-        <div class="label">{t('detail.streak')}</div>
-        <div class="value">{t('detail.days', { n: view.stats.currentStreak })}</div>
-      </div>
-    </div>
-  </section>
-{:else}
-  <section class="section">
-    <div class="stats-grid">
-      {#if view.tile.display_mode === 'abstinence' && view.stats.longestGap}
-        <div class="stat">
-          <div class="label">{t('detail.record')}</div>
-          <div class="value">{humanDuration(view.stats.longestGap.from, view.stats.longestGap.to)}</div>
-        </div>
-      {/if}
-      <div class="stat">
-        <div class="label">{t('detail.total')}</div>
-        <div class="value">{view.stats.count}</div>
-      </div>
-      <div class="stat">
-        <div class="label">{t('detail.thisWeek')}</div>
-        <div class="value">{view.stats.thisWeek}</div>
-      </div>
-      <div class="stat">
-        <div class="label">{t('detail.thisMonth')}</div>
-        <div class="value">{view.stats.thisMonth}</div>
-      </div>
-      <div class="stat">
-        <div class="label">{t('detail.thisYear')}</div>
-        <div class="value">{view.stats.thisYear}</div>
-      </div>
-      <div class="stat">
-        <div class="label">{t('detail.streak')}</div>
-        <div class="value">{t('detail.days', { n: view.stats.currentStreak })}</div>
-      </div>
-      <div class="stat">
-        <div class="label">{t('detail.bestStreak')}</div>
-        <div class="value">{t('detail.days', { n: view.stats.longestStreak })}</div>
-      </div>
-    </div>
-  </section>
 {/if}
+<section class="section">
+  <div class="stats-grid">
+    {#if view.span}
+      {@render stat(t('span.avgLen'), view.span.avgMs !== null ? clockDuration(view.span.avgMs) : '–')}
+      {@render stat(t('span.longest'), view.span.longestMs ? clockDuration(view.span.longestMs) : '–')}
+      {@render stat(t('span.avgStart'), view.span.avgStart !== null ? fmtMinuteOfDay(view.span.avgStart) : '–')}
+      {@render stat(t('span.avgEnd'), view.span.avgEnd !== null ? fmtMinuteOfDay(view.span.avgEnd) : '–')}
+    {:else if view.tile.display_mode === 'abstinence' && view.stats.longestGap}
+      {@render stat(t('detail.record'), humanDuration(view.stats.longestGap.from, view.stats.longestGap.to))}
+    {/if}
+    {#each figures as f (f.label)}
+      {@render stat(f.label, f.value)}
+    {/each}
+    {@render stat(t('detail.streak'), t('detail.days', { n: view.stats.currentStreak }))}
+    {#if !view.span}
+      {@render stat(t('detail.bestStreak'), t('detail.days', { n: view.stats.longestStreak }))}
+    {/if}
+  </div>
+  {#if averaged}
+    <p class="small muted" style="margin:8px 0 0">{t('detail.averaged')}</p>
+  {/if}
+</section>
 
 {#if view.goal}
   <section class="section">
@@ -242,30 +271,8 @@
 {/if}
 
 <section class="section">
-  <div class="row" style="justify-content:space-between">
-    <h2 class="h2" style="margin:0">{t('detail.chart', { period: t(`period.${chart.period}`) })}</h2>
-    <div class="segmented">
-      {#each ['day', 'week', 'month', 'year'] as const as p (p)}
-        <button aria-pressed={chart.period === p} onclick={() => setPeriod(p)}>{t(`period.${p}`)}</button>
-      {/each}
-    </div>
-  </div>
-  {#if view.fields.length}
-    <div class="segmented show" role="group" aria-label={t('detail.chart.show')}>
-      <button aria-pressed={chart.show === 'count'} onclick={() => (chart.show = 'count')}>
-        {t('detail.chart.count')}
-      </button>
-      {#each view.fields as f (f.id)}
-        <button aria-pressed={chart.show === f.id} onclick={() => (chart.show = f.id)}>{f.name}</button>
-      {/each}
-      {#if view.fields.length > 1}
-        <button aria-pressed={chart.show === 'all'} onclick={() => (chart.show = 'all')}>
-          {t('detail.chart.allMeasures')}
-        </button>
-      {/if}
-    </div>
-  {/if}
-  <div class="card" style="margin-top:8px">
+  <h2>{t('detail.chart', { period: t(`period.${chart.period}`) })}</h2>
+  <div class="card">
     <div class="row chart-nav">
       <button
         class="icon-btn"
@@ -361,10 +368,6 @@
 </section>
 
 <style>
-  .h2 {
-    font-size: 1.05rem;
-    font-weight: 700;
-  }
   .chart-nav {
     margin-bottom: 8px;
     flex-wrap: nowrap;
