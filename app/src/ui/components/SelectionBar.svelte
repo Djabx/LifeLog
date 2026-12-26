@@ -4,7 +4,7 @@
    * The bar of the home screen's « Organiser » mode: what can be done to the ticked tiles at once
    * (tags, pin, merge, export, archive, trash), each with its undo.
    */
-  import { mergeLinks, unmergeLinks } from '../../lib/sync/client';
+  import { mergeLinks, undoMerge } from '../../lib/sync/client';
   import { app, toast } from '../../lib/state.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { db } from '../../lib/db/client';
@@ -111,11 +111,7 @@
         icon: '🔀',
         action: {
           label: t('common.undo'),
-          run: () =>
-            void (async () => {
-              await db.write('undoMerge', r.undo);
-              await unmergeLinks(target, r.undo.links).catch(() => toast(t('merge.linksFailed'), { icon: '⚠️' }));
-            })(),
+          run: () => void undoMerge(r.undo).catch(() => toast(t('merge.linksFailed'), { icon: '⚠️' })),
         },
       });
       // The accounts and calendars that fed the merged tiles feed the kept one (server only).
