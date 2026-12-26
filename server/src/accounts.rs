@@ -7,7 +7,7 @@
 //! (`/api/v1/connectors/{id}/accounts` and `/links`), reads each account on a schedule and keeps
 //! its status. A connector only brings a [`Reader`]: how to check an account, and how to read it.
 
-use crate::auth::require_user;
+use crate::auth::{require_user, require_user_limited};
 use crate::connector::Live;
 use crate::db::{now, Db};
 use crate::error::{bad, AppError, Coded};
@@ -295,11 +295,21 @@ impl<R: Reader> Live for Generic<R> {
         let acc = state.db.connector_account_by_id(account).await?;
         Ok(acc.as_ref().map(R::lane).unwrap_or_default())
     }
+    /// Reads the account once. A reading asked for meanwhile goes on in the background: a round must
+    /// not wait for one person's requests (ADR 0083).
     async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
         let Some(acc) = state.db.connector_account_by_id(account).await? else {
             return Ok(());
         };
-        sync::<R>(state, &acc).await.map(|_| ())
+        let Some(guard) = state.engine.guard(R::ID, &acc.id) else {
+            return Ok(());
+        };
+        let result = read_once::<R>(state, &acc).await;
+        if let Some(asked) = guard.done() {
+            drop(asked);
+            spawn_read(state, &acc);
+        }
+        result.map(|_| ())
     }
 }
 
@@ -380,10 +390,14 @@ fn spawn_read(state: &AppState, acc: &Account) {
     if !state.engine.ask(&acc.connector, &acc.id) {
         return;
     }
-    let (state, acc) = (state.clone(), acc.clone());
+    let (state, connector, id) = (state.clone(), acc.connector.clone(), acc.id.clone());
     tokio::spawn(async move {
         // Another request may have started one since: it may have read the links before this change.
-        while state.engine.ask(&acc.connector, &acc.id) {
+        while state.engine.ask(&connector, &id) {
+            // What was changed may be the account itself (its key, or it is gone).
+            let Ok(Some(acc)) = state.db.connector_account_by_id(&id).await else {
+                break;
+            };
             if !matches!(read_now(&state, &acc).await, Ok(None)) {
                 break;
             }
@@ -610,7 +624,7 @@ pub async fn sync_account(
     Path((connector, id)): Path<(String, String)>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     known(&connector)?;
-    let uid = require_user(&state, &jar).await?;
+    let uid = require_user_limited(&state, &jar, "account-sync").await?;
     let acc = owned(&state, &uid, &connector, &id).await?;
     // Asked by hand: an account that kept failing is read again at once.
     state.engine.forget(&connector, &id);

@@ -158,6 +158,6 @@ A tile can be merged, and a setting changed, while a reading is going on ([ADR 0
 
 - just before it writes events, and between two steps of a long reading, it asks `link_unchanged(link)` and stops when the answer is no;
 - `save_connector_link_state(link, …)` writes nothing, and answers `false`, when the link has another tile, other settings or another epoch than the ones read: a cursor is never kept for a link it does not describe;
-- the core reads the account again as soon as the reading in progress ends. A merge that leaves events of the connector behind (written since the device last synced) also restarts the link; `Reader::rereads` says `false` for what the service cannot give twice.
+- the core reads the account again as soon as the reading in progress ends. A round does not wait for that second reading ([ADR 0083](adr/0083-a-round-reads-an-account-once.md)). A merge that leaves events of the connector behind (written since the device last synced) also restarts the link; `Reader::rereads` says `false` for what the service cannot give twice.
 
 Test it with the shape of `a_reader_cannot_lose_the_epoch_of_a_reimport` (`server/tests/connector.rs`).

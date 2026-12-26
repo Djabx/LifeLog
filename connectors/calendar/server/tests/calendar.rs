@@ -928,3 +928,147 @@ impl Live for Contract {
 }
 
 contract!(Contract, live);
+
+/// SEC-12: a person who asks for a reading during each reading of their account keeps only that
+/// account busy, not the round that reads everybody's.
+#[tokio::test]
+async fn a_round_does_not_wait_for_the_readings_asked_meanwhile() {
+    use lifelog_server::accounts::Generic;
+    use lifelog_server::calendar::Calendar;
+    use lifelog_server::connector::round;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Arc, OnceLock};
+
+    // Once set, every request of a reading asks for another reading of the account.
+    #[derive(Clone, Default)]
+    struct Asker {
+        account: Arc<OnceLock<(lifelog_server::AppState, String)>>,
+        on: Arc<AtomicBool>,
+        requests: Arc<AtomicUsize>,
+    }
+    async fn ask(
+        axum::extract::State(asker): axum::extract::State<Asker>,
+        req: Request,
+        next: axum::middleware::Next,
+    ) -> Response {
+        if asker.on.load(Ordering::SeqCst) {
+            asker.requests.fetch_add(1, Ordering::SeqCst);
+            let (state, id) = asker.account.get().unwrap();
+            state.engine.ask("calendar", id);
+        }
+        next.run(req).await
+    }
+
+    let asker = Asker::default();
+    let layer = axum::middleware::from_fn_with_state(asker.clone(), ask);
+    let server = calendars_on(|app| app.layer(layer)).await;
+    let (state, c) = signed_in(&server).await;
+    let acc = account(&c, published(&server, "/pub/gigs.ics")).await;
+    let id = acc["id"].as_str().unwrap().to_string();
+    let settings = json!({ "calendar": "link", "name": "Gigs" });
+    link(&c, "t1", &acc, settings).await;
+    let idle = || async {
+        while state.engine.running("calendar", &id) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let limit = Duration::from_secs(20);
+    tokio::time::timeout(limit, idle()).await.unwrap();
+    let _ = asker.account.set((state.clone(), id.clone()));
+    asker.on.store(true, Ordering::SeqCst);
+    tokio::time::timeout(limit, round(&state, &Generic::<Calendar>::new()))
+        .await
+        .expect("the round ends");
+    // The reading asked for is not lost: it goes on, on its own.
+    let before = asker.requests.load(Ordering::SeqCst);
+    let more = async {
+        while asker.requests.load(Ordering::SeqCst) <= before {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(limit, more).await.expect("read again");
+    asker.on.store(false, Ordering::SeqCst);
+    tokio::time::timeout(limit, idle()).await.expect("ends");
+}
+
+/// The secrets replaced while a round reads the account are the ones of the reading that follows.
+#[tokio::test]
+async fn the_reading_after_a_round_uses_the_new_secrets() {
+    use lifelog_server::accounts::Generic;
+    use lifelog_server::calendar::Calendar;
+    use lifelog_server::connector::round;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use tokio::sync::Notify;
+
+    let (hold, reached, go) = (
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(Notify::new()),
+        Arc::new(Notify::new()),
+    );
+    let read_new = Arc::new(AtomicUsize::new(0));
+    let old = {
+        let (hold, reached, go) = (hold.clone(), reached.clone(), go.clone());
+        get(move || async move {
+            if hold.swap(false, Ordering::SeqCst) {
+                reached.notify_one();
+                go.notified().await;
+            }
+            ics(&[("g1", PAST, "Old show")])
+        })
+    };
+    let new = {
+        let read_new = read_new.clone();
+        get(move || async move {
+            read_new.fetch_add(1, Ordering::SeqCst);
+            ics(&[("g1", PAST, "Old show")])
+        })
+    };
+    let server =
+        calendars_on(|app| app.route("/pub/old.ics", old).route("/pub/new.ics", new)).await;
+    let (state, c) = signed_in(&server).await;
+    let acc = account(&c, published(&server, "/pub/old.ics")).await;
+    let id = acc["id"].as_str().unwrap().to_string();
+    let settings = json!({ "calendar": "link", "name": "Gigs" });
+    link(&c, "t1", &acc, settings).await;
+
+    hold.store(true, Ordering::SeqCst);
+    let live = Generic::<Calendar>::new();
+    let limit = Duration::from_secs(20);
+    let change = async {
+        reached.notified().await;
+        let body = json!({ "url": server.url("cal.example.org", "/pub/new.ics") });
+        let (status, v) = patch(&c, &format!("{ACCOUNTS}/{id}"), body).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        // Read once so far, to check it.
+        assert_eq!(read_new.load(Ordering::SeqCst), 1);
+        go.notify_one();
+    };
+    tokio::time::timeout(limit, async { tokio::join!(round(&state, &live), change) })
+        .await
+        .expect("the round ends");
+    let read = async {
+        while read_new.load(Ordering::SeqCst) < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(limit, read)
+        .await
+        .expect("read again with the new address");
+}
+
+#[tokio::test]
+async fn asking_for_readings_is_rate_limited() {
+    let server = calendars().await;
+    let (state, c) = signed_in(&server).await;
+    let acc = account(&c, published(&server, "/pub/gigs.ics")).await;
+    let uri = format!("{ACCOUNTS}/{}/sync", acc["id"].as_str().unwrap());
+    assert_eq!(post(&c, &uri, json!({})).await.0, StatusCode::ACCEPTED);
+    let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
+    let key = format!("account-sync:{}", me["user"]["id"].as_str().unwrap());
+    while state.rate_limit.allows(&key) {
+        state.rate_limit.record(&key);
+    }
+    let (status, _) = post(&c, &uri, json!({})).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+}
