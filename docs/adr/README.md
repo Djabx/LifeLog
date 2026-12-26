@@ -107,3 +107,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0084](0084-a-backup-says-which-files-it-lacks.md) | A backup says which attached files it lacks | implemented |
 | [0085](0085-month-and-year-overview.md) | Month and year overview across tiles | implemented |
 | [0086](0086-search-the-events.md) | The home search also finds events | implemented |
+| [0087](0087-garmin-health-data.md) | Garmin health data are streams of the Garmin account | implemented |
