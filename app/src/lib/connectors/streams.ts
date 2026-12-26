@@ -60,7 +60,10 @@ export async function makeTile(
   detail = '',
 ): Promise<{ id: string; fields: TileField[] }> {
   const name = t(stream.name as Key);
-  const base = blankTile(detail ? `${name} · ${detail}` : name, stream.icon, stream.group ?? null);
+  const base = {
+    ...blankTile(detail ? `${name} · ${detail}` : name, stream.icon, stream.group ?? null),
+    span: stream.span ? 1 : null,
+  };
   const made = await db.saveTile(
     base,
     stream.fields.map((f) => ({ name: t(f.name as Key), unit: f.unit ?? null })),

@@ -137,6 +137,8 @@ export interface Stream {
   /** The link settings that feed this stream. */
   settings?: Record<string, string | boolean>;
   fields: { name: string; unit?: string | null }[];
+  /** The tile keeps periods: its events have an end. */
+  span?: boolean;
   /** What the tile shows big: the measure at this position of `fields`, averaged or summed over a period. */
   display?: { field: number; agg: 'sum' | 'avg'; period: 'day' | 'week' | 'month' } | null;
 }

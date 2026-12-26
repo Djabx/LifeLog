@@ -197,6 +197,10 @@
               }
             }
           },
+          "span": {
+            "type": "boolean",
+            "description": "The tile keeps periods: its events have an end (a night)."
+          },
           "display": {
             "type": ["object", "null"],
             "description": "What the tile shows big: the measure at this position of `fields`, aggregated over a period.",
