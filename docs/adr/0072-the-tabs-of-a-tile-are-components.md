@@ -1,6 +1,6 @@
 # 0072. The tabs of a tile's page are components
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-26
 - Related: audit finding `ARCH-20`, [ADR 0002](0002-memory-bounded-sync-and-tile-screens.md), [ADR 0008](0008-store-and-screens-in-parts.md)
 
@@ -27,4 +27,4 @@ A new journal feature touches `TileJournal.svelte` only, unless it reads more da
 
 ## Progress
 
-- [x] Split, test of the kept state
+- [x] Split, test of the kept state ([#418](https://github.com/Djabx/lifelog/pull/418))
