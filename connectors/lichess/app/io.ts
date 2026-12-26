@@ -187,7 +187,13 @@ export class LichessError extends Error {
 
 type Fetch = typeof fetch;
 
-/** Reads the lines as they arrive and hands them over in batches, so nothing needs to be held whole. */
+/**
+ * Lines handed over at once. The network cuts where it wants, often after one line, and each batch reads the tile
+ * once. Lichess sends 20 to 60 games per second: a batch every few seconds.
+ */
+export const BATCH = 100;
+
+/** Reads the lines as they arrive and hands them over in batches of `BATCH`, so nothing needs to be held whole. */
 async function stream<T>(
   url: string,
   token: string | null,
@@ -207,13 +213,19 @@ async function stream<T>(
   if (res.status === 429) throw new LichessError('rate', 429);
   if (!res.ok) throw new LichessError('http', res.status);
   let n = 0;
-  const give = async (batch: T[]) => {
-    if (!batch.length) return;
-    n += batch.length;
-    await onBatch(batch);
+  let waiting: T[] = [];
+  /** Hands over the full batches; `all`: the last, shorter one too. */
+  const give = async (lines: T[], all = false) => {
+    waiting = waiting.concat(lines);
+    while (waiting.length >= BATCH || (all && waiting.length)) {
+      const batch = waiting.slice(0, BATCH);
+      waiting = waiting.slice(BATCH);
+      n += batch.length;
+      await onBatch(batch);
+    }
   };
   if (!res.body) {
-    await give(parseNdjson<T>(await res.text()));
+    await give(parseNdjson<T>(await res.text()), true);
     return n;
   }
   const reader = res.body.getReader();
@@ -224,6 +236,8 @@ async function stream<T>(
     try {
       chunk = await reader.read();
     } catch {
+      // What arrived before the cut is kept.
+      await give([], true);
       throw new LichessError('network');
     }
     rest += decoder.decode(chunk.value, { stream: !chunk.done });
@@ -235,7 +249,7 @@ async function stream<T>(
     }
     if (chunk.done) break;
   }
-  await give(parseNdjson<T>(rest));
+  await give(parseNdjson<T>(rest), true);
   return n;
 }
 
