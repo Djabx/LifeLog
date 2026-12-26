@@ -44,6 +44,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 - **Planned events** and countdowns, with measures to fill in afterwards.
 - **Goals**: at most or at least N per day, week or month.
 - **Stats**: streaks, records, charts, a calendar heatmap, averages over any period, and milestones reached ("1 year without", "100 times").
+- **Month and year overview** across all tiles (📊): totals, comparison with the previous period and highlights, opened only when you want it.
 - **External data**: an iCloud or CalDAV calendar, or an `.ics` file, feeds a tile (concerts, shows); so do your commits on GitHub, GitLab and Forgejo/Gitea (server mode).
 - **Export and import**: SQLite, JSON and CSV export; SQLite and JSON import, merged without duplicates.
 - **Trash** with real, permanent erasure: nothing is kept behind your back.

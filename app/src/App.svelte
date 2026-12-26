@@ -7,6 +7,7 @@
   import TileDetail from './ui/screens/TileDetail.svelte';
   import TileForm from './ui/screens/TileForm.svelte';
   import Settings from './ui/screens/Settings.svelte';
+  import Overview from './ui/screens/Overview.svelte';
   import About from './ui/screens/About.svelte';
   import Login from './ui/screens/Login.svelte';
   import { sync } from './lib/sync/sync.svelte';
@@ -48,6 +49,8 @@
   {#key router.route.id}<TileForm id={router.route.id} />{/key}
 {:else if router.route.name === 'new'}
   {#key router.route.template}<TileForm template={router.route.template ?? null} />{/key}
+{:else if router.route.name === 'overview'}
+  <Overview period={router.route.period} periodKey={router.route.key} />
 {:else if router.route.name === 'settings'}
   <Settings />
 {:else}
