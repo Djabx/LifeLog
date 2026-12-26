@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { loadApp } from '@app/test/app.svelte';
 import { FakeServer } from '@app/test/server';
-import { sampleZip } from './fixtures';
+import { makeZip } from '@app/test/zip';
 import { rawApi } from '@app/test/db';
 
 const progress = {
@@ -213,7 +213,9 @@ describe('Apple Health file in Settings without a server', () => {
     await user.click(await screen.findByRole('button', { name: /^Data|^Données/ }));
     await user.upload(
       screen.getByLabelText('Import a file'),
-      new File([await sampleZip()], 'export.zip', { type: 'application/zip' }),
+      new File([await makeZip({ 'apple_health_export/export.xml': '<HealthData/>' })], 'export.zip', {
+        type: 'application/zip',
+      }),
     );
     expect(await screen.findByText(/needs a LifeLog server/)).toBeInTheDocument();
   });

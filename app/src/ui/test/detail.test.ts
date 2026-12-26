@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { loadApp } from '../../test/app.svelte';
+import { addImported } from '../../test/imported';
 import { FakeServer } from '../../test/server';
 import type { Api } from '../../lib/db/api';
 import type { TileInput } from '../../lib/types';
@@ -75,19 +76,7 @@ describe('tile page', () => {
     await open((api) => {
       const t = api.saveTile({ ...base }, []);
       api.saveEvent({ tile_id: t.id, occurred_at: ago(HOUR), note: 'typed' });
-      api.importFrom('health', t.id, [
-        {
-          id: 'e1',
-          key: 'bp',
-          uid: 'u1',
-          start: ago(2 * HOUR),
-          end: null,
-          tz_offset: 60,
-          measures: null,
-          note: null,
-          hash: 'h',
-        },
-      ]);
+      addImported(api, t.id, { health: 'bp', uid: 'u1', h: 'h' }, ago(2 * HOUR));
       return t;
     });
     expect(screen.getAllByRole('img', { name: 'Typed by hand' })).toHaveLength(1);

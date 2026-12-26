@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { loadApp } from '../../test/app.svelte';
+import { addImported } from '../../test/imported';
 import { FakeServer } from '../../test/server';
 import type { TileInput } from '../../lib/types';
 
@@ -105,19 +106,7 @@ describe('settings', () => {
     const user = userEvent.setup();
     await loadApp('#/settings', (api) => {
       const t = api.saveTile({ ...base }, []);
-      api.importFrom('health', t.id, [
-        {
-          id: 'e1',
-          key: 'bp',
-          uid: 'u1',
-          start: '2026-12-02T07:00:00.000Z',
-          end: null,
-          tz_offset: 60,
-          measures: null,
-          note: null,
-          hash: 'h',
-        },
-      ]);
+      addImported(api, t.id, { health: 'bp', uid: 'u1', h: 'h' }, '2026-12-02T07:00:00.000Z');
     });
     await user.click(await screen.findByRole('button', { name: /^Account and sync/ }));
     await user.click(await screen.findByRole('button', { name: /^External accounts/ }));
