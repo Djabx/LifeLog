@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportBackup } from './backup';
 import { readZipEntries } from './zip';
 import { rawApi, resetDb } from '../../test/db';
@@ -7,6 +7,8 @@ import { SqliteSql } from '../db/sql';
 import { sqlite3 } from '../../test/sqlite';
 import { exportAs, EXPORT_FORMATS } from './export';
 import * as dl from './download';
+import * as attach from '../attach';
+import { answer, confirmState } from '../confirm.svelte';
 
 const base = {
   icon: null,
@@ -177,5 +179,82 @@ describe('export formats', () => {
     expect(file.all('SELECT * FROM attachment')).toEqual([]);
     expect(file.all('SELECT * FROM v_event')).toEqual([]);
     file.close();
+  });
+});
+
+describe('a backup that would lack attached files', () => {
+  /** One tile with three attachments over two contents, none of them held here: `served` says what comes. */
+  async function setup(served: (name: string) => Uint8Array | 'gone' | 'away') {
+    const api = await rawApi();
+    const run = await api.saveTile({ ...base, name: 'Run' }, []);
+    const e = await api.saveEvent({ tile_id: run.id });
+    const other = await api.saveEvent({ tile_id: run.id });
+    for (const [name, byte] of [
+      ['a.gpx', 1],
+      ['b.gpx', 1],
+      ['c.gpx', 2],
+    ] as const)
+      await api.addAttachment(name === 'b.gpx' ? other.id : e.id, {
+        name,
+        mime: 'application/gpx+xml',
+        bytes: new Uint8Array([byte]),
+      });
+    const read = vi.spyOn(attach, 'fileBytes').mockImplementation(async (a) => served(a.name));
+    const download = vi.spyOn(dl, 'download').mockImplementation(() => {});
+    confirmState.hosted = true;
+    return { read, download };
+  }
+
+  async function question() {
+    await vi.waitFor(() => expect(confirmState.current).not.toBeNull());
+    return confirmState.current!;
+  }
+
+  const labels = () => confirmState.current!.choices.map((c) => c.value);
+
+  async function files(blob: unknown) {
+    return (await readZipEntries(blob as Blob)).filter((e) => e.name.startsWith('files/'));
+  }
+
+  afterEach(() => {
+    answer(null);
+    confirmState.hosted = false;
+    vi.restoreAllMocks();
+  });
+
+  it('counts them, then reads only those again on retry', async () => {
+    let online = false;
+    const { read, download } = await setup((name) =>
+      name === 'c.gpx' || online ? new Uint8Array([name === 'c.gpx' ? 2 : 1]) : 'away',
+    );
+    const done = exportAs('zip');
+    expect((await question()).message).toContain('2.');
+    expect(labels()).toEqual(['save', 'retry']);
+    expect(read).toHaveBeenCalledTimes(2); // the shared content is read once
+    online = true;
+    answer('retry');
+    await done;
+    expect(read).toHaveBeenCalledTimes(3); // the file already there is not read again
+    expect(await files(download.mock.calls[0][0])).toHaveLength(2);
+    expect(confirmState.current).toBeNull();
+  });
+
+  it('exports without them when asked to, and offers no retry for lost ones', async () => {
+    const { download } = await setup((name) => (name === 'c.gpx' ? new Uint8Array([2]) : 'gone'));
+    const done = exportAs('zip');
+    await question();
+    expect(labels()).toEqual(['save']);
+    answer('save');
+    await done;
+    expect(await files(download.mock.calls[0][0])).toHaveLength(1);
+  });
+
+  it('downloads nothing when cancelled', async () => {
+    const { download } = await setup(() => 'away');
+    const done = exportAs('zip');
+    await question();
+    answer(null);
+    await done;
+    expect(download).not.toHaveBeenCalled();
   });
 });

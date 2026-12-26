@@ -534,6 +534,9 @@ export const en: Record<CoreKey, string> = {
     'This browser cannot save data on this device (private window?): it will be lost when you close it. Export it before leaving.',
   'settings.storage.notPersisted':
     'Your data is only in this browser, which may clear it when space runs low. Install the app on your home screen and export regularly.',
+  'export.missing.away': 'Attached files your server did not send: {n}.',
+  'export.missing.gone': 'Attached files whose content cannot be found: {n}.',
+  'export.missing.save': 'Export without them',
   'settings.export': 'Export',
   'settings.export.zip': 'Full archive (.zip)',
   'settings.export.sqlite': 'SQLite file',

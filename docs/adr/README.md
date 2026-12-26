@@ -104,3 +104,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0081](0081-focus-follows-the-reading-page.md) | Focus follows the reading page | implemented |
 | [0082](0082-a-measured-duration-reads-as-a-duration.md) | A measured duration reads as a duration everywhere | implemented |
 | [0083](0083-a-round-reads-an-account-once.md) | A round reads an account once | implemented |
+| [0084](0084-a-backup-says-which-files-it-lacks.md) | A backup says which attached files it lacks | implemented |
