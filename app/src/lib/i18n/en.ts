@@ -204,8 +204,8 @@ export const en: Record<CoreKey, string> = {
   'merge.done': '{n} events merged',
   'merge.linksKept':
     '{n} source link(s) could not follow: a tile follows forges or calendars, not both. They stay with the trashed tile.',
-  'merge.linksFailed':
-    'The sources of the merged tiles were not carried over. Try merging again once the server is reachable.',
+  'merge.linksLater': 'The sources of the merged tiles will follow at the next sync.',
+  'merge.linksFailed': 'The sources could not go back to their tiles. Check them in the settings of the tiles.',
   'dash.export.button': 'Export',
   'dash.export.title': 'Export {n} tile(s)',
   'dash.export.note': 'Only the selected tiles and their live events. Nothing deleted goes into this file.',

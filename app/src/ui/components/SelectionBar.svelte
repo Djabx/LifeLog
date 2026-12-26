@@ -107,33 +107,22 @@
     await working(async () => {
       const r: MergeResult = await db.write('mergeTiles', target, sources);
       stopSelecting();
-      const carried = carryLinks(target, r.undo.sources);
       toast(t('merge.done', { n: r.moved }), {
         icon: '🔀',
         action: {
           label: t('common.undo'),
           run: () =>
             void (async () => {
-              // The sources go back where they were, then the tiles come back.
-              const l = await carried;
-              if (l) await unmergeLinks(target, l.moves).catch(() => toast(t('merge.linksFailed'), { icon: '⚠️' }));
               await db.write('undoMerge', r.undo);
+              await unmergeLinks(target, r.undo.links).catch(() => toast(t('merge.linksFailed'), { icon: '⚠️' }));
             })(),
         },
       });
-      await carried;
+      // The accounts and calendars that fed the merged tiles feed the kept one (server only).
+      const l = await mergeLinks(r.undo.links);
+      if (l === 'later') toast(t('merge.linksLater'), { icon: '🔗' });
+      else if (l?.skipped) toast(t('merge.linksKept', { n: l.skipped }), { icon: '🔗' });
     });
-  }
-  /** The accounts and calendars that fed the merged tiles feed the kept one (server only). */
-  async function carryLinks(target: string, sources: string[]) {
-    try {
-      const l = await mergeLinks(target, sources);
-      if (l && l.skipped) toast(t('merge.linksKept', { n: l.skipped }), { icon: '🔗' });
-      return l;
-    } catch {
-      toast(t('merge.linksFailed'), { icon: '⚠️' });
-      return null;
-    }
   }
   async function trashPicked() {
     const ids = $state.snapshot(picked);

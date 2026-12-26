@@ -345,6 +345,8 @@ JSON HTTP API, versioned under `/api/v1`. Authentication described in 5.5.
 Client cycle:
 1. **Push**: send the rows whose `updated_at` is later than the last successful push.
 2. **Pull**: request `changes?since=cursor` in a loop until `has_more = false`, merge, save the `cursor`.
+3. **Links** of the tiles merged on this device since: `tiles/merge-links`, tried again at the next sync until the server answers ([ADR 0076](adr/0076-links-of-a-merge-made-offline.md)).
+4. **Files**: send the contents the server does not have yet.
 
 The server has no business logic (no achievement computation). It stores, merges and redistributes.
 

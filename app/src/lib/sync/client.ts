@@ -118,6 +118,18 @@ async function pull(st: SyncState, fill?: string[]): Promise<boolean> {
   }
 }
 
+/** Sends the local changes made since the last push. */
+async function push(st: SyncState): Promise<void> {
+  for (;;) {
+    const page = await db.call('changesPage', st.pushedHlc, PUSH_CHUNK);
+    if (page.upTo <= st.pushedHlc) break;
+    await api('/api/v1/changes', { method: 'POST', json: { changes: inOrder(page.changes) } });
+    st.pushedHlc = page.upTo;
+    await db.call('setSyncState', st);
+    if (!page.more) break;
+  }
+}
+
 async function syncOnce(): Promise<void> {
   const user = sync.user;
   if (!user) return;
@@ -137,17 +149,13 @@ async function syncOnce(): Promise<void> {
   // 1. Push local changes, one page at a time: neither the worker nor the page ever holds
   //    every change at once (a first sign-in pushes the whole database), and a push cut short
   //    resumes after the last page sent.
-  for (;;) {
-    const page = await db.call('changesPage', st.pushedHlc, PUSH_CHUNK);
-    if (page.upTo <= st.pushedHlc) break;
-    await api('/api/v1/changes', { method: 'POST', json: { changes: inOrder(page.changes) } });
-    st.pushedHlc = page.upTo;
-    await db.call('setSyncState', st);
-    if (!page.more) break;
-  }
+  await push(st);
 
   // 2. Pull remote changes.
   if (await pull(st)) changed = true;
+  // 3. The links of merged tiles, now that the server knows the merge. Before the files: one that cannot be
+  //    sent must not hold them.
+  await carryLinks(st);
   await uploadFiles();
   st.lastSyncAt = new Date().toISOString();
   await db.call('setSyncState', st);
@@ -203,22 +211,51 @@ export interface MergedLinks {
   moves: { table: string; col: string; id: string; from: string }[];
 }
 
+/** What the server answered for each merge told since the app was opened, by the id of its note. */
+const carried = new Map<string, MergedLinks>();
+
 /**
- * After tiles are merged, the sources that fed them (accounts, calendars, Lichess…) feed the one
- * that was kept. The server must know the moved events first, so this syncs, and stops when it cannot:
- * events the server still sees in a merged tile would be read again into the kept one. `null` without a server.
+ * Tells the server which tiles were merged, so that the sources that fed them (accounts, calendars, Lichess…) feed
+ * the kept one. Only once the merge itself is pushed: events that the server still sees in a merged tile would be
+ * read again into the kept one.
  */
-export async function mergeLinks(target: string, sources: string[]): Promise<MergedLinks | null> {
-  if (sync.mode !== 'server' || !sync.user) return null;
-  await syncNow();
-  if (app.displaced || !sync.user || sync.status === 'error') throw new Error('not synced');
-  return api<MergedLinks>('/api/v1/tiles/merge-links', { method: 'POST', json: { target, sources } });
+async function carryLinks(st: SyncState): Promise<void> {
+  const notes = await db.call('pendingLinks');
+  // One of them may have been made since the push. A merge made from here on waits for the next round.
+  if (notes.length) await push(st);
+  for (const { id, target, sources } of notes) {
+    // Undone meanwhile.
+    if (!(await db.call('pendingLinks')).some((p) => p.id === id)) continue;
+    try {
+      const l = await api<MergedLinks>('/api/v1/tiles/merge-links', { method: 'POST', json: { target, sources } });
+      carried.set(id, l);
+    } catch (e) {
+      // The kept tile is gone since: there is nothing to feed. Anything else is tried again at the next sync.
+      if (!(e instanceof HttpError && (e.status === 400 || e.status === 404))) throw e;
+    }
+    await db.call('forgetLinks', id);
+  }
 }
 
-/** Puts the links a merge moved back where they were (the merge was undone). */
-export async function unmergeLinks(target: string, moves: MergedLinks['moves']): Promise<void> {
-  if (!moves.length || sync.mode !== 'server' || !sync.user) return;
+/**
+ * Syncs after a merge and says what became of its links (`links`: the id of its note). `later`: the server could not be
+ * told yet, the next sync that works does it. `null` when there is nothing to tell.
+ */
+export async function mergeLinks(links: string | null): Promise<MergedLinks | 'later' | null> {
+  if (!links || sync.mode !== 'server' || !sync.user) return null;
+  await syncNow();
+  if (carried.has(links)) return carried.get(links)!;
+  return (await db.call('pendingLinks')).some((p) => p.id === links) ? 'later' : null;
+}
+
+/** Puts the links a merge moved back where they were (the merge was undone, and its note with it). */
+export async function unmergeLinks(target: string, links: string | null): Promise<void> {
+  // The server may be hearing of the merge right now.
+  await running;
+  const moves = links ? carried.get(links)?.moves : null;
+  if (!moves?.length) return;
   await api('/api/v1/tiles/unmerge-links', { method: 'POST', json: { target, moves } });
+  carried.delete(links!);
 }
 
 /** Starts a sync (only one at a time; reruns if requested meanwhile). */
