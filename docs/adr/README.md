@@ -108,3 +108,5 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0085](0085-month-and-year-overview.md) | Month and year overview across tiles | implemented |
 | [0086](0086-search-the-events.md) | The home search also finds events | implemented |
 | [0087](0087-garmin-health-data.md) | Garmin health data are streams of the Garmin account | implemented |
+| [0088](0088-a-map-of-every-route.md) | A map of every route, coloured by how often each place was passed | accepted |
+| [0088](0088-a-map-of-every-route.md) | A map of every route, coloured by how often each place was passed | implemented |
