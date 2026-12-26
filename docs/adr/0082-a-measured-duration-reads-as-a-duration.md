@@ -23,7 +23,7 @@ Tiles, the statistics table and the curves write such a measure as the journal d
 
 ## Consequences
 
-From 48 hours, a total reads in days ("2 d 9 h"), as elsewhere. Seconds are not a unit the app offers and stay as they are.
+From 48 hours, a total reads in days ("2 d 9 h"), as elsewhere. Measures in seconds stay as they are: they are mostly short times (a plank, a lap), which a duration rounded to the minute would lose.
 
 ## Progress
 

@@ -7,7 +7,8 @@
     labelOf,
     fmt,
   }: {
-    series: { name: string; color: string; points: MeasurePoint[] }[];
+    /** `fmt`: how the values of a curve read, when it is not as on the axis. */
+    series: { name: string; color: string; points: MeasurePoint[]; fmt?: (n: number) => string }[];
     labelOf: (key: string) => string;
     fmt: (n: number) => string;
   } = $props();
@@ -56,7 +57,8 @@
     <line class="grid" x1={PAD.left} x2={W - PAD.right} y1={y(bounds.lo)} y2={y(bounds.lo)} />
     <text class="axis" x={PAD.left - 4} y={y(bounds.hi) + 3} text-anchor="end">{fmt(bounds.hi)}</text>
     <text class="axis" x={PAD.left - 4} y={y(bounds.lo) + 3} text-anchor="end">{fmt(bounds.lo)}</text>
-    {#each series as s (s.name)}
+    {#each series as s, k (k)}
+      {const text = $derived(s.fmt ?? fmt)}
       {#each segments(s.points) as pts, i (i)}
         <polyline
           points={pts}
@@ -71,8 +73,8 @@
         {#if p.avg !== null}
           <circle cx={x(i)} cy={y(p.avg)} r="3" fill={s.color}>
             <title>
-              {s.name} · {labelOf(p.key)} : {fmt(p.avg)}{p.count > 1
-                ? ` (${fmt(p.min ?? 0)} – ${fmt(p.max ?? 0)})`
+              {s.name} · {labelOf(p.key)} : {text(p.avg)}{p.count > 1
+                ? ` (${text(p.min ?? 0)} – ${text(p.max ?? 0)})`
                 : ''}
             </title>
           </circle>
@@ -87,7 +89,7 @@
   </svg>
   {#if series.length > 1}
     <div class="legend">
-      {#each series as s (s.name)}
+      {#each series as s, k (k)}
         <span><i style:background={s.color}></i>{s.name}</span>
       {/each}
     </div>

@@ -15,7 +15,7 @@ import { TALLY_MAX } from './domain/tile';
 import type { Display } from './domain/display';
 import { localOffset } from './db/store';
 import { displayFields, digestOf, type Digest, type TileView } from './domain/view';
-import { unitLabel } from './templates';
+import { bareUnit, bareValue, isDuration } from './reading';
 import type { LifeEvent, TileSize, TileField } from './types';
 
 /** What a tile (or a preview of it) shows: one big figure and a line under it. */
@@ -39,12 +39,13 @@ export interface Figure {
 }
 
 /**
- * « 4 verres », « 1 verre », « 12,5 km » : a value with its unit, or the field's name when it
+ * « 4 verres », « 1 verre », « 12,5 km », « 1 h 03 » : a value with its unit, or the field's name when it
  * has none (a name in the plural, « Verres », loses its « s » for one: under 2 in French).
  */
 function withUnit(n: number, f: TileField): string {
-  const u = unitLabel(f.unit);
-  if (u) return `${fmtNumber(n, 1)} ${u}`;
+  const u = bareUnit(f);
+  if (u) return `${bareValue(f, n, 1)} ${u}`;
+  if (isDuration(f)) return bareValue(f, n);
   const name = f.name.toLocaleLowerCase();
   const one = locale().startsWith('fr') ? Math.abs(n) < 2 : Math.abs(n) === 1;
   return `${fmtNumber(n, 1)} ${one && /[^s]s$/.test(name) ? name.slice(0, -1) : name}`;
@@ -140,12 +141,13 @@ export function figureOf(view: TileView, d: Display, now: number, size: TileSize
       const last = recent.at(-1);
       if (!last) return d.field ? { big: '—', sub: f.name, small: '—', none: true } : count(view);
       // « 12,5 / 8 mmHg » : one value per measure, the unit only when it is shared.
-      const vals = fields.map((x) => last.measures![x.id]).filter((n) => n !== undefined);
+      const vals = fields.filter((x) => last.measures![x.id] !== undefined);
       const units = new Set(fields.map((x) => x.unit));
       const big =
         fields.length === 1
-          ? withUnit(vals[0], f)
-          : vals.map((n) => fmtNumber(n, 1)).join(' / ') + (units.size === 1 && f.unit ? ` ${unitLabel(f.unit)}` : '');
+          ? withUnit(last.measures![f.id], f)
+          : vals.map((x) => bareValue(x, last.measures![x.id], 1)).join(' / ') +
+            (units.size === 1 && bareUnit(f) ? ` ${bareUnit(f)}` : '');
       return { big, sub: fmtRelative(Date.parse(last.occurred_at), now), small: big, spark: sparkOf(recent, fields) };
     }
     case 'avg': {
