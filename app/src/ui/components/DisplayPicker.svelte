@@ -51,11 +51,11 @@
 
 <div class="pick" role="radiogroup" aria-label={t('display.big')}>
   {#each [null, ...options] as d (d ? key(d) : 'auto')}
-    {@const fig = figureOf(view, d ?? auto, now)}
-    {@const k = d ? key(d) : 'auto'}
+    {const fig = $derived(figureOf(view, d ?? auto, now))}
+    {const k = $derived(d ? key(d) : 'auto')}
     <button type="button" class="opt" role="radio" aria-checked={selected === k} onclick={() => onpick(d)}>
       <span class="k">{d ? displayLabel(d, view) : t('display.auto')}</span>
-      <span class="v" class:none={fig.none}>{fig.small}</span>
+      <span class={['v', { none: fig.none }]}>{fig.small}</span>
       <span class="s">{d ? fig.sub || ' ' : displayLabel(auto, view)}</span>
     </button>
   {/each}

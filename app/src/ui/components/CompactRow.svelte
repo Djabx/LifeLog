@@ -27,9 +27,9 @@
     <span class="icon" aria-hidden="true">{tr.icon ?? '•'}</span>
     <span class="text">
       <span class="name">{tr.name}</span>
-      <span class="when" class:lapsed={fig.lapsed}>{fig.sub || fig.small}</span>
+      <span class={['when', { lapsed: fig.lapsed }]}>{fig.sub || fig.small}</span>
     </span>
-    <span class="val" class:none={fig.none} class:lapsed={fig.lapsed}>{fig.big}</span>
+    <span class={['val', { none: fig.none, lapsed: fig.lapsed }]}>{fig.big}</span>
   </button>
   {#if !readOnly}
     <button

@@ -159,7 +159,7 @@
                 vector-effect="non-scaling-stroke"
               />
               {#if cursor != null}
-                {@const x = (view.dist[cursor] / view.stats.distance) * PW}
+                {const x = $derived((view.dist[cursor] / view.stats.distance) * PW)}
                 <line x1={x} x2={x} y1="0" y2={PH} stroke="var(--text)" vector-effect="non-scaling-stroke" />
               {/if}
             </svg>

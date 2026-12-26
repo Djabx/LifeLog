@@ -128,8 +128,8 @@
   {#if dirty}<div class="row"><button class="btn" onclick={save}>{t('lichess.save')}</button></div>{/if}
 
   {#each ['game', 'puzzle'] as const as kind (kind)}
-    {@const tile = tiles[kind]}
-    {@const blocked = !name.trim() || (kind === 'puzzle' && !token.trim())}
+    {const tile = $derived(tiles[kind])}
+    {const blocked = $derived(!name.trim() || (kind === 'puzzle' && !token.trim()))}
     <h3>{kind === 'game' ? '♟️' : '🧩'} {t(kind === 'game' ? 'lichess.games.title' : 'lichess.puzzles.title')}</h3>
     <div class="row">
       <button class="btn primary" disabled={!!busy || blocked} onclick={() => read(kind, false)}>

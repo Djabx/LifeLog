@@ -357,7 +357,7 @@
 
   {#key template}
     <form onsubmit={save}>
-      <div class="preview {autoTile}" class:fixed={size} inert aria-hidden="true">
+      <div class={[`preview ${autoTile}`, { fixed: size }]} inert aria-hidden="true">
         <span class="label">{t('form.preview')}</span>
         <div class="tile {size ?? autoTile}"><TileCard view={preview} now={clock.now} onlog={() => {}} /></div>
       </div>
@@ -539,7 +539,7 @@
               {#each [null, ...TILE_SIZES] as sz (sz ?? 'auto')}
                 <button type="button" class="size" aria-pressed={size === sz} onclick={() => (size = sz)}>
                   <span class="mini" aria-hidden="true">
-                    {#each { length: 12 } as _, i (i)}<b class:x={MINI[sz ?? autoTile].includes(i)}></b>{/each}
+                    {#each { length: 12 } as _, i (i)}<b class={{ x: MINI[sz ?? autoTile].includes(i) }}></b>{/each}
                   </span>
                   {t(`form.tile.${sz ?? 'auto'}`)}
                 </button>
@@ -568,8 +568,7 @@
             <div class="srcs" role="group" aria-label={t('sources.kind')}>
               <button
                 type="button"
-                class="src"
-                class:on={manual}
+                class={['src', { on: manual }]}
                 aria-pressed={manual}
                 onclick={() => (manual = !manual)}
               >
@@ -578,9 +577,7 @@
               {#each SOURCES as b (b.key)}
                 <button
                   type="button"
-                  class="src"
-                  class:on={b.on}
-                  class:open={panel === b.key}
+                  class={['src', { on: b.on, open: panel === b.key }]}
                   aria-expanded={panel === b.key}
                   onclick={() => togglePanel(b.key as NonNullable<typeof panel>)}
                 >
@@ -606,7 +603,7 @@
                 </div>
                 {#if GENERIC.includes(b.key)}
                   <ConnectorLinks connector={b.key} tile={existing} onlinked={linked} />
-                  {@const Panel = APPS[b.key]?.sourcePanel}
+                  {const Panel = $derived(APPS[b.key]?.sourcePanel)}
                   {#if Panel}<Panel bind:this={panels[b.key]} tile={existing} onlinked={linked} />{/if}
                 {:else if !brought[b.key]}
                   <p class="small muted">{t(`sources.${b.key}.none` as 'sources.health.none')}</p>

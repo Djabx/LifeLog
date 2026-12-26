@@ -49,8 +49,7 @@
   {/each}
   {#if sync.health?.auth.passkey && supported()}
     <button
-      class="btn"
-      class:primary={!sync.health?.auth.oidc.length}
+      class={['btn', { primary: !sync.health?.auth.oidc.length }]}
       disabled={busy}
       onclick={() => run(passkeyLogin)}
     >

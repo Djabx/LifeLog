@@ -22,7 +22,7 @@
   {#if shown.length}
     <div class="chips" role="group" aria-label={t('form.tags')}>
       {#each shown as tag (tag)}
-        <button type="button" class="chip" class:on={has(tag)} aria-pressed={has(tag)} onclick={() => toggle(tag)}>
+        <button type="button" class={['chip', { on: has(tag) }]} aria-pressed={has(tag)} onclick={() => toggle(tag)}>
           {tag}
         </button>
       {/each}

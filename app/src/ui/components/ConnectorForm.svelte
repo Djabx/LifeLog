@@ -82,18 +82,18 @@
         </div>
       </div>
     {:else if f.type === 'note'}
-      {@const link = f.link ? linkOf(f.link) : null}
+      {const link = $derived(f.link ? linkOf(f.link) : null)}
       <p class={f.tone === 'warn' ? 'banner warn small' : f.help ? 'small muted' : 'small'}>
         {text(f.help)}
         {#if f.link && link}<a href={link.url} target="_blank" rel="noreferrer">{text(f.link.label, link.args)}</a>{/if}
       </p>
     {:else}
-      {@const link = f.link ? linkOf(f.link) : null}
+      {const link = $derived(f.link ? linkOf(f.link) : null)}
       <label class="field">
         <span>{text(f.label)}</span>
         <input
           type={f.type === 'secret' ? 'password' : 'text'}
-          class:mono={f.mono}
+          class={{ mono: f.mono }}
           bind:value={values[f.key] as string}
           autocomplete={(f.autocomplete ?? 'off') as 'off'}
           autocapitalize={f.autocapitalize}

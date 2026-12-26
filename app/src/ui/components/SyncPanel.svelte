@@ -220,7 +220,7 @@
     {#if outHooks.length}
       <ul class="list card" style="padding:0 16px">
         {#each outHooks as h (h.id)}
-          {@const health = hookHealth(h)}
+          {const health = $derived(hookHealth(h))}
           <li class="row" style="padding:8px 0">
             <span class="grow">
               <strong>{h.name}</strong> · {t(formatKey(h.format))} · {tileName(h.tile_id)}<br />
