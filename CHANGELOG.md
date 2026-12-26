@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.54.0](https://github.com/Djabx/LifeLog/compare/v0.53.0...v0.54.0) (2026-12-26)
+
+
+### Features
+
+* **app:** draw the measures that add up as bars of totals ([afff143](https://github.com/Djabx/LifeLog/commit/afff14350746ec4cae08da47baeb40d00d2caaeb))
+
 ## [0.53.0](https://github.com/Djabx/LifeLog/compare/v0.52.0...v0.53.0) (2026-12-26)
 
 
