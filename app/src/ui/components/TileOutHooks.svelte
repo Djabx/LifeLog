@@ -206,8 +206,8 @@
   <p class="small muted">{t('out.help')}</p>
 
   {#each hooks as h (h.id)}
-    {@const health = hookHealth(h)}
-    <div class="hook" class:bad={health === 'retrying' || health === 'off'}>
+    {const health = $derived(hookHealth(h))}
+    <div class={['hook', { bad: health === 'retrying' || health === 'off' }]}>
       <div class="row head">
         <strong class="grow">{h.name}</strong>
         <span class="badge">{t(formatKey(h.format))}</span>

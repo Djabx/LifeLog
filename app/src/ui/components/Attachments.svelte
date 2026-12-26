@@ -111,7 +111,7 @@
       {/each}
     </ul>
   {/if}
-  <label class="btn small add" class:busy>
+  <label class={['btn small add', { busy }]}>
     ＋ {t('attach.add')}
     <input type="file" multiple onchange={pick} disabled={busy} aria-label={t('attach.add')} />
   </label>

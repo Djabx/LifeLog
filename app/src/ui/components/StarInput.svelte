@@ -34,8 +34,7 @@
   {#each stars as n (n)}
     <button
       type="button"
-      class="star"
-      class:on={value !== null && n <= value}
+      class={['star', { on: value !== null && n <= value }]}
       role="radio"
       aria-checked={value === n}
       aria-label={t('rating.stars', { n })}

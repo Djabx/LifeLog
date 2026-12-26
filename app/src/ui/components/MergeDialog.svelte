@@ -75,7 +75,7 @@
       {/each}
     </fieldset>
     {#each sources as id (id)}
-      {@const info = infoOf(id)}
+      {const info = $derived(infoOf(id))}
       <section class="src card">
         <h3>{nameOf(id)} → {nameOf(target)}</h3>
         {#if info}
@@ -99,8 +99,8 @@
               <option value="">✕ {t('merge.ignore')}</option>
             </select>
           </label>
-          {@const note = noteFor(f, maps[id]?.[f.id])}
-          {#if note}<p class="small note" class:warn={note.warn} role="note">{note.text}</p>{/if}
+          {const note = $derived(noteFor(f, maps[id]?.[f.id]))}
+          {#if note}<p class={['small note', { warn: note.warn }]} role="note">{note.text}</p>{/if}
         {/each}
       </section>
     {/each}

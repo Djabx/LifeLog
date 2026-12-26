@@ -188,8 +188,7 @@
     <div class="origins" role="group" aria-label={t('origin.filter')}>
       {#each origins as o (o.key)}
         <button
-          class="origin"
-          class:off={hiddenOrigins.includes(o.key)}
+          class={['origin', { off: hiddenOrigins.includes(o.key) }]}
           aria-pressed={!hiddenOrigins.includes(o.key)}
           onclick={() => toggleOrigin(o.key)}
         >
@@ -236,7 +235,7 @@
 
     <section class="hero">
       {#if view.span}
-        {@const sf = spanFigure(view, clock.now)}
+        {const sf = $derived(spanFigure(view, clock.now))}
         {#if sf.live}<div class="live"><span class="dot" aria-hidden="true"></span>{sf.live}</div>{/if}
         <div class="big">{sf.big}</div>
         {#if sf.sub}<div class="muted">{sf.sub}</div>{/if}
@@ -250,9 +249,9 @@
             <span style:width="{sf.bar * 100}%"></span>
           </div>{/if}
       {:else}
-        {@const fig = figureOf(view, view.display, clock.now, 'wide')}
-        <div class="big" class:lapsed={fig.lapsed}>{fig.big}</div>
-        {#if fig.sub}<div class="muted" class:lapsed={fig.lapsed}>{fig.sub}</div>{/if}
+        {const fig = $derived(figureOf(view, view.display, clock.now, 'wide'))}
+        <div class={['big', { lapsed: fig.lapsed }]}>{fig.big}</div>
+        {#if fig.sub}<div class={['muted', { lapsed: fig.lapsed }]}>{fig.sub}</div>{/if}
       {/if}
       {#if acceptsManual(tile)}
         <div class="hero-actions">

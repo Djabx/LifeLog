@@ -8,7 +8,7 @@
 
 <ul class="ach">
   {#each list as a (a.id)}
-    <li class:unlocked={a.unlocked} class:active={a.active}>
+    <li class={{ unlocked: a.unlocked, active: a.active }}>
       <span class="medal" aria-hidden="true">{a.unlocked ? (a.active ? '🏆' : '🏅') : '🔒'}</span>
       <span class="txt">
         <span class="name">{achievementLabel(a)}</span>

@@ -267,7 +267,7 @@
       {...fold('data')}
     >
       <div class="card">
-        <p class="banner" class:warn={dataWarn} style="margin-top:0">
+        <p class={['banner', { warn: dataWarn }]} style="margin-top:0">
           {storageMessage}
           {#if app.storageProblem?.issue === 'locked'}<button class="btn small retry" onclick={() => location.reload()}>
               {t('storage.retry')}
