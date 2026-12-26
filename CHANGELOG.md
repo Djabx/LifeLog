@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.51.0](https://github.com/Djabx/LifeLog/compare/v0.50.2...v0.51.0) (2026-12-26)
+
+
+### Features
+
+* **connectors:** replace the key or password of an account ([2a5a95d](https://github.com/Djabx/LifeLog/commit/2a5a95d701ca0e3323abac3512d96a35af847c6b))
+
+
+### Bug Fixes
+
+* **app:** close the route viewer with a 44 px button, clear of the home indicator ([7fa68a2](https://github.com/Djabx/LifeLog/commit/7fa68a26b4c9a45f5bc0dc638ca5fd763372737c))
+* **app:** keep the zoom buttons of the route map on touch screens ([a7eabf1](https://github.com/Djabx/LifeLog/commit/a7eabf13d43d02e8742b14371574c124b715d57c))
+* **app:** make the source filter chips 44 px high ([f3b5a2b](https://github.com/Djabx/LifeLog/commit/f3b5a2b7e2ceec5aac59486078a60dc4a3ea61f0))
+* **app:** move the events that reach a merged tile late ([c9f556e](https://github.com/Djabx/LifeLog/commit/c9f556ed627a70387b41e046ab88a2b215b6f342))
+* **app:** move the focus with the reading page and back to the journal ([696f9ce](https://github.com/Djabx/LifeLog/commit/696f9ce796c2ab02455ce457102cf578dee5b376))
+* **app:** move the links of a merge made offline at the next sync ([6f64172](https://github.com/Djabx/LifeLog/commit/6f6417217aba635f043ef796575e75ae00b0dd93))
+* **app:** only link an entry to a web address ([66698ff](https://github.com/Djabx/LifeLog/commit/66698ff3db019d1c06f7d934771110398d56e25e))
+* **app:** say when a file is out of reach, and offer to read it again ([b053cad](https://github.com/Djabx/LifeLog/commit/b053cad9cd016cdf9fc0f1a95f06551da8efda00))
+* **app:** write measured durations as durations on tiles and in the statistics ([c49bd35](https://github.com/Djabx/LifeLog/commit/c49bd350c0c9885dc4d93fb3622993ade247d9c8))
+* **server:** a merge or new settings during a reading lose nothing ([4612180](https://github.com/Djabx/LifeLog/commit/4612180e0d17e995324b93edfd7e8bab9531941b))
+* **server:** a round does not wait for the readings asked meanwhile ([cb996af](https://github.com/Djabx/LifeLog/commit/cb996af3fc1c2f51dc1d6f5310ab16c6d93e5a77))
+* **server:** stop a file import when its tile goes ([4d99b6f](https://github.com/Djabx/LifeLog/commit/4d99b6f195c4e90bcd3f52b909f595caaa13f4e8))
+
+
+### Performance Improvements
+
+* **app:** look up the events of a merged tile per batch ([c0c3b3d](https://github.com/Djabx/LifeLog/commit/c0c3b3d6725bf18fa8fd966316e9d0a958026085))
+* **server:** read several accounts of a connector at once ([fbfcc0f](https://github.com/Djabx/LifeLog/commit/fbfcc0f1a4e572bc75e548eae7680b0e72292e2b))
+
 ## [0.50.2](https://github.com/Djabx/LifeLog/compare/v0.50.1...v0.50.2) (2026-12-24)
 
 
