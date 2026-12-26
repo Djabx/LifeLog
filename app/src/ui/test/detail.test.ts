@@ -141,6 +141,11 @@ describe('tile page', () => {
     await user.click(screen.getByRole('button', { name: 'Statistics' }));
     expect(screen.getByText('At least 3 per week')).toBeInTheDocument();
     expect(screen.getByText('In this range')).toBeInTheDocument();
+    // A duration reads as in the journal, without its unit in the title of the row.
+    const cells = (name: string) =>
+      [...screen.getByRole('rowheader', { name }).closest('tr')!.cells].slice(1).map((c) => c.textContent);
+    expect(cells('Time')).toEqual(['37 min', '30 min – 43 min', '8 h 31']);
+    expect(cells('Distance (km)')).toEqual(['11.5', '5 – 18', '161']);
 
     // Measures as curves: one, then all.
     const show = screen.getByRole('group', { name: 'Show' });

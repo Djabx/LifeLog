@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spanFigure } from './figure';
+import { figureOf, spanFigure } from './figure';
 import { buildView } from './domain/view';
 import type { LifeEvent, Tile } from './types';
 
@@ -66,8 +66,7 @@ describe('spanFigure', () => {
 });
 
 describe('success rate tile', () => {
-  it('shows the average of a measure over the month, with the measure name', async () => {
-    const { figureOf } = await import('./figure');
+  it('shows the average of a measure over the month, with the measure name', () => {
     const f = { id: 'w', tile_id: 't', name: 'Win', unit: '%', sort_order: 0 } as never;
     const ev = (at: string, v: number) =>
       ({ id: at, tile_id: 't', occurred_at: at, tz_offset: 0, measures: { w: v }, note: null }) as LifeEvent;
@@ -89,5 +88,30 @@ describe('success rate tile', () => {
     expect(fig.sub).toBe("Win · this month's average");
     const none = figureOf(buildView(tr, [f], [ev('2026-11-20T10:00:00Z', 0)], NOW, 0), v.display, NOW);
     expect(none).toMatchObject({ big: '—', none: true });
+  });
+});
+
+describe('a measured duration on a tile', () => {
+  const field = (id: string, unit: string) => ({ id, tile_id: 't', name: id, unit, sort_order: 0 }) as never;
+  const ev = (at: string, measures: Record<string, number>) =>
+    ({ id: at, tile_id: 't', occurred_at: at, tz_offset: 0, measures, note: null }) as LifeEvent;
+  const big = (display: string, fields: never[], events: LifeEvent[]) => {
+    const v = buildView({ ...tile, span: null, display } as Tile, fields, events, NOW, 0);
+    return figureOf(v, v.display, NOW).big;
+  };
+
+  it('reads as in the journal, for the last value, a total and an average', () => {
+    const events = [ev('2026-12-01T10:00:00Z', { time: 63 }), ev('2026-12-02T10:00:00Z', { time: 90 })];
+    expect(big('measure:time', [field('time', 'min')], events)).toBe('1 h 30');
+    expect(big('measure:time:sum:month', [field('time', 'min')], events)).toBe('2 h 33');
+    expect(big('measure:time:avg:month', [field('time', 'min')], events)).toBe('1 h 17');
+    expect(big('measure:time', [field('time', 'h')], [ev('2026-12-01T10:00:00Z', { time: 7.5 })])).toBe('7 h 30');
+  });
+
+  it('writes the unit once for several measures, and leaves the other units alone', () => {
+    const both = [ev('2026-12-01T10:00:00Z', { a: 63, b: 12.25 })];
+    expect(big('measure', [field('a', 'min'), field('b', 'min')], both)).toBe('1 h 03 / 12 min');
+    expect(big('measure', [field('a', 'km'), field('b', 'km')], both)).toBe('63 / 12.3 km');
+    expect(big('measure', [field('a', 'km')], both)).toBe('63 km');
   });
 });

@@ -7,10 +7,13 @@ import type { LifeEvent, TileField } from './types';
 /** Milliseconds in a unit of time a measure can be in. */
 const TIME: Record<string, number> = { s: 1000, min: 60_000, h: 3_600_000 };
 
+/** Measured in minutes or hours: its values read as durations, unit included. */
+export const isDuration = (f: Pick<TileField, 'unit'>) => f.unit === 'min' || f.unit === 'h';
+
 /** A measure as it reads: « 6,02 km », « 1 h 03 », « ★★★☆☆ ». */
 export function valueText(f: Pick<TileField, 'unit'>, v: number): string {
   if (isRating(f)) return starsText(v);
-  if (f.unit === 'min' || f.unit === 'h') return clockDuration(v * TIME[f.unit]);
+  if (isDuration(f)) return clockDuration(v * TIME[f.unit!]);
   return `${fmtNumber(v)}${f.unit ? ' ' + unitLabel(f.unit) : ''}`;
 }
 
@@ -20,6 +23,20 @@ export function measureText(fields: TileField[], e: LifeEvent, but: TileField | 
     .filter((f) => e.measures?.[f.id] !== undefined && f.id !== but?.id)
     .map((f) => (isRating(f) ? '' : `${f.name} `) + valueText(f, e.measures![f.id]))
     .join(' · ');
+}
+
+/** A value whose unit is written elsewhere (a table, an axis): « 6,02 », but « 1 h 03 » for a duration. */
+export function bareValue(f: Pick<TileField, 'unit'>, v: number, digits = 2): string {
+  return isDuration(f) ? valueText(f, v) : fmtNumber(v, digits);
+}
+
+/** The unit to write beside bare values: none for a duration, which carries its own. */
+export const bareUnit = (f: Pick<TileField, 'unit'>) => (isDuration(f) ? '' : unitLabel(f.unit));
+
+/** The title of bare values: « Distance (km) », « Durée ». */
+export function fieldTitle(f: Pick<TileField, 'name' | 'unit'>): string {
+  const unit = bareUnit(f);
+  return unit ? `${f.name} (${unit})` : f.name;
 }
 
 /** Average speed in km/h, when the entry has a distance in km and a duration. */

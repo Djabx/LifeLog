@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { measureText } from '../../lib/reading';
+  import { bareValue, fieldTitle, measureText } from '../../lib/reading';
   import { CHART_WINDOW, rangeLabel } from '../../lib/chart-range';
   import { clock } from '../../lib/state.svelte';
   import {
@@ -27,7 +27,7 @@
   } from '../../lib/domain/days';
   import { dayKey, periodKey } from '../../lib/domain/time';
   import { localOffset } from '../../lib/db/store';
-  import { PALETTE, unitLabel } from '../../lib/templates';
+  import { PALETTE } from '../../lib/templates';
   import LineChart from './LineChart.svelte';
   import type { ChartPeriod, LifeEvent } from '../../lib/types';
   import GoalBar from './GoalBar.svelte';
@@ -99,7 +99,8 @@
   const lineColors = $derived([view.tile.color ?? PALETTE[0], ...PALETTE.filter((c) => c !== view.tile.color)]);
   const lineSeries = $derived(
     shownFields.map((f, i) => ({
-      name: f.name + (f.unit ? ` (${unitLabel(f.unit)})` : ''),
+      name: fieldTitle(f),
+      fmt: (n: number) => bareValue(f, n, 1),
       color: lineColors[i % lineColors.length],
       points: measureSeriesOfDays(
         days,
@@ -109,6 +110,8 @@
       ),
     })),
   );
+  /** The axis reads as the measures do when they share a unit, else in plain numbers. */
+  const axisField = $derived(new Set(shownFields.map((f) => f.unit)).size === 1 ? shownFields[0] : { unit: null });
   /** Average, min, max and total of each measure over the displayed range. */
   const rangeSummaries = $derived(
     series.length
@@ -305,7 +308,7 @@
         fmt={view.span ? (n) => fmtNumber(n, n < 10 ? 1 : 0) : String}
       />
     {:else}
-      <LineChart series={lineSeries} labelOf={periodLabel} fmt={(n) => fmtNumber(n, 1)} />
+      <LineChart series={lineSeries} labelOf={periodLabel} fmt={(n) => bareValue(axisField, n, 1)} />
       <p class="small muted" style="margin:4px 0 0;text-align:center">
         {t('detail.chart.avgHint', { period: t(`period.${chart.period}`) })}
       </p>
@@ -323,11 +326,11 @@
         <tbody>
           {#each rangeSummaries as m (m.field.id)}
             <tr>
-              <th scope="row">{m.field.name}{m.field.unit ? ` (${unitLabel(m.field.unit)})` : ''}</th>
+              <th scope="row">{fieldTitle(m.field)}</th>
               {#if m.count}
-                <td>{fmtNumber(m.average ?? 0, 1)}</td>
-                <td>{fmtNumber(m.min ?? 0)} – {fmtNumber(m.max ?? 0)}</td>
-                <td>{fmtNumber(m.total)}</td>
+                <td>{bareValue(m.field, m.average ?? 0, 1)}</td>
+                <td>{bareValue(m.field, m.min ?? 0)} – {bareValue(m.field, m.max ?? 0)}</td>
+                <td>{bareValue(m.field, m.total)}</td>
               {:else}
                 <td>–</td><td>–</td><td>–</td>
               {/if}
@@ -349,7 +352,7 @@
       todayKey={dayKey(clock.now, localOffset())}
       {color}
       weight={calWeight}
-      measure={calField ? calField.name + (calField.unit ? ` (${unitLabel(calField.unit)})` : '') : null}
+      measure={calField ? fieldTitle(calField) : null}
       span={!!view.span && !calField}
       describe={eventLine}
       onpick={onopen}
