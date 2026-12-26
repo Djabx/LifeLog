@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.53.0](https://github.com/Djabx/LifeLog/compare/v0.52.0...v0.53.0) (2026-12-26)
+
+
+### Features
+
+* **app:** the picked period and measure set all the statistics ([00fcc82](https://github.com/Djabx/LifeLog/commit/00fcc8227760b4245dc8471d796e5b1ad4bd3c05))
+
 ## [0.52.0](https://github.com/Djabx/LifeLog/compare/v0.51.0...v0.52.0) (2026-12-26)
 
 
