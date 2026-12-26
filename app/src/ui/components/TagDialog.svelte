@@ -59,7 +59,7 @@
             aria-checked={marks[tag] === 'some' ? 'mixed' : marks[tag] === 'all'}
             onclick={() => cycle(tag)}
           >
-            <span class="box" class:on={marks[tag] === 'all'} class:mid={marks[tag] === 'some'}>
+            <span class={['box', { on: marks[tag] === 'all', mid: marks[tag] === 'some' }]}>
               {marks[tag] === 'all' ? '✓' : marks[tag] === 'some' ? '–' : ''}
             </span>
             <span class="name">{tag}</span>

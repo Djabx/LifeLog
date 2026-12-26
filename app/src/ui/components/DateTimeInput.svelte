@@ -175,9 +175,7 @@
           {#each days as d (d.getTime())}
             <button
               type="button"
-              class="day"
-              class:other={d.getMonth() !== shown.getMonth()}
-              class:today={d.getTime() === today}
+              class={['day', { other: d.getMonth() !== shown.getMonth(), today: d.getTime() === today }]}
               aria-pressed={sameDay(d, sel)}
               aria-label={dayLabel(d)}
               onclick={() => pickDay(d)}
@@ -198,7 +196,7 @@
           {#each monthNames as name, m (m)}
             <button
               type="button"
-              class:today={shown.getFullYear() === thisYear && m === thisMonth}
+              class={{ today: shown.getFullYear() === thisYear && m === thisMonth }}
               aria-pressed={sel.getFullYear() === shown.getFullYear() && sel.getMonth() === m}
               onclick={() => pickMonth(m)}
             >
@@ -216,7 +214,7 @@
           {#each years as y (y)}
             <button
               type="button"
-              class:today={y === thisYear}
+              class={{ today: y === thisYear }}
               aria-pressed={sel.getFullYear() === y}
               onclick={() => pickYear(y)}
             >

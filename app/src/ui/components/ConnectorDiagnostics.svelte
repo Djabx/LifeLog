@@ -104,7 +104,7 @@
   {:else}
     <div class="row">
       {#each ['details', 'history'] as const as k (k)}
-        <button class="chip" aria-pressed={tab === k} class:on={tab === k} onclick={() => (tab = k)}>
+        <button class={['chip', { on: tab === k }]} aria-pressed={tab === k} onclick={() => (tab = k)}>
           {t(`diag.${k}`)}
         </button>
       {/each}
@@ -113,7 +113,7 @@
       {#if last}
         <p class="small">
           {t('diag.last', { when: fmtDateTime(last.at), took: took(last.duration_ms), added: last.added })}<br />
-          <span class:danger={!last.ok}>{outcome(last)}</span>
+          <span class={{ danger: !last.ok }}>{outcome(last)}</span>
         </p>
       {:else}
         <p class="small muted">{t('diag.never')}</p>
@@ -143,9 +143,9 @@
       {#if readings.length}
         <ol class="timeline">
           {#each readings as r (r.id)}
-            <li class:bad={!r.ok}>
+            <li class={{ bad: !r.ok }}>
               <strong>{fmtDateTime(r.at)}</strong> · {took(r.duration_ms)} · {t('diag.entries', { n: r.added })}
-              <br /><span class="small" class:danger={!r.ok}>{outcome(r)}</span>
+              <br /><span class={['small', { danger: !r.ok }]}>{outcome(r)}</span>
             </li>
           {/each}
         </ol>

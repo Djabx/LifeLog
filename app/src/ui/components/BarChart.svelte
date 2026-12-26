@@ -32,11 +32,10 @@
         {d.count ? fmt(d.count) : ''}{#if d.planned}<span class="plus">{d.count ? ' ' : ''}+{fmt(d.planned)}</span>{/if}
       </span>
       {#if d.planned}<div
-          class="bar planned"
-          class:alone={!d.count}
+          class={['bar planned', { alone: !d.count }]}
           style:height="{(d.planned / max) * 100}%"
         ></div>{/if}
-      <div class="bar" class:under={!!d.planned} style:height="{(d.count / max) * 100}%"></div>
+      <div class={['bar', { under: !!d.planned }]} style:height="{(d.count / max) * 100}%"></div>
       <span class="lbl">{(data.length - 1 - i) % step === 0 ? labelOf(d.key) : ''}</span>
     </div>
   {/each}

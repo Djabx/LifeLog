@@ -158,10 +158,7 @@
       {#each grid.columns as col, c (col[0].key)}
         {#each col as d, r (d.key)}
           <button
-            class="sq l{d.level}"
-            class:future={d.future}
-            class:planned={d.planned}
-            class:today={d.today}
+            class={[`sq l${d.level}`, { future: d.future, planned: d.planned, today: d.today }]}
             style:grid-column={c + 2}
             style:grid-row={r + 2}
             aria-label={label(d)}
@@ -198,10 +195,7 @@
       {#each days as d, i (d?.key ?? 'pad' + i)}
         {#if d}
           <button
-            class="day l{d.level}"
-            class:future={d.future}
-            class:planned={d.planned}
-            class:today={d.today}
+            class={[`day l${d.level}`, { future: d.future, planned: d.planned, today: d.today }]}
             aria-pressed={selected === d.key}
             aria-label={label(d)}
             onclick={() => (selected = d.key)}

@@ -1,6 +1,6 @@
 # 0073. Svelte warnings fail the check
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-26
 - Related: audit finding `ARCH-21`
 
@@ -27,4 +27,4 @@ A Svelte update that deprecates something else fails its Renovate PR until the c
 
 ## Progress
 
-- [x] Conversion and flag
+- [x] Conversion and flag ([#419](https://github.com/Djabx/lifelog/pull/419))

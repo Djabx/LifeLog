@@ -15,7 +15,7 @@
 
 <div class="modes">
   {#each modes as m (m.id)}
-    <div class="mode" class:on={current === m.id} aria-current={current === m.id ? 'true' : undefined}>
+    <div class={['mode', { on: current === m.id }]} aria-current={current === m.id ? 'true' : undefined}>
       {#if current === m.id}<span class="here">{t('about.here')}</span>{/if}
       <h3>{m.icon} {t(m.title)}</h3>
       <p>{t(short ? m.brief : m.body)}</p>

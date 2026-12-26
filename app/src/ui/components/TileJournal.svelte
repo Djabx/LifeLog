@@ -80,9 +80,9 @@
 
 <!-- One entry of the journal. With a route: its shape, and the main figure large. -->
 {#snippet entry(e: LifeEvent)}
-  {@const trace = traces[e.id]}
-  {@const big = trace && headline ? headline.of(e) : null}
-  <button class="ev" class:routed={!!trace} onclick={() => onopen(e)}>
+  {const trace = $derived(traces[e.id])}
+  {const big = $derived(trace && headline ? headline.of(e) : null)}
+  <button class={['ev', { routed: !!trace }]} onclick={() => onopen(e)}>
     {#if trace}<RouteThumb file={trace} />{/if}
     <span class="lines">
       <span>

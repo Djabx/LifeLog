@@ -144,7 +144,7 @@
     </p>
     <ul class="types">
       {#each summary.types as ty (ty.type)}
-        {@const c = choices[ty.type]}
+        {const c = $derived(choices[ty.type])}
         <li>
           <span aria-hidden="true">{iconOfType(ty.type)}</span> <b>{ty.type}</b>
           <span class="small muted">{t('strava.count', { n: ty.count, files: ty.with_file })}</span>

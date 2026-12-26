@@ -299,7 +299,7 @@
           <input
             type="text"
             inputmode="decimal"
-            class:later={optional}
+            class={{ later: optional }}
             bind:value={values[f.id]}
             autocomplete="off"
             required={!canSkip(f)}

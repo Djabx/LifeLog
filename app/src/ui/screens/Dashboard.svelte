@@ -409,8 +409,7 @@
     <SyncBadge />
     {#if app.tiles.length > 1}
       <button
-        class="icon-btn"
-        class:on={reordering}
+        class={['icon-btn', { on: reordering }]}
         onclick={reordering ? finishReorder : startReorder}
         aria-pressed={reordering}
         aria-label={t('dash.reorder')}
@@ -421,8 +420,7 @@
     {/if}
     {#if app.tiles.length > 1 && !reordering}
       <button
-        class="icon-btn"
-        class:on={searching}
+        class={['icon-btn', { on: searching }]}
         onclick={searching ? closeSearch : openSearch}
         aria-pressed={searching}
         aria-label={t('dash.search')}
@@ -472,9 +470,9 @@
     </div>
     <ol class="reorder card" onpointermove={drag} onpointerup={drop} onpointercancel={drop}>
       {#each shownOrder as id, i (id)}
-        {@const tr = byId.get(id)}
+        {const tr = $derived(byId.get(id))}
         {#if tr}
-          <li data-id={id} class:dragging={dragging === id} style:--c={tr.color ?? 'var(--accent)'}>
+          <li data-id={id} class={{ dragging: dragging === id }} style:--c={tr.color ?? 'var(--accent)'}>
             <input
               type="checkbox"
               checked={picked.includes(id)}
@@ -482,8 +480,7 @@
               aria-label={t('dash.select.row', { name: tr.name })}
             />
             <span
-              class="handle"
-              class:off={orgSort !== 'manual'}
+              class={['handle', { off: orgSort !== 'manual' }]}
               role="button"
               tabindex="-1"
               aria-label={t('dash.reorder.drag', { name: tr.name })}
@@ -538,7 +535,7 @@
     {#if (groups.length || hasPinned) && !searchActive}
       <nav class="chips" aria-label={t('form.tags')}>
         {#each chips as c (c.key)}
-          <button class="chip" class:on={c.on} aria-pressed={c.on} onclick={() => pickGroup(c.key)}>
+          <button class={['chip', { on: c.on }]} aria-pressed={c.on} onclick={() => pickGroup(c.key)}>
             {#if c.icon}<span aria-hidden="true">{c.icon}</span>
             {/if}{c.label} <small>{c.count}</small>
           </button>
@@ -556,8 +553,7 @@
     {/if}
     <!-- svelte-ignore a11y_no_static_element_interactions (the keyboard goes through ↕️ Réorganiser) -->
     <div
-      class="grid"
-      class:dragging={lifted}
+      class={['grid', { dragging: lifted }]}
       bind:this={grid}
       onpointerdown={tileDown}
       onpointermove={tileMove}
@@ -575,9 +571,10 @@
     >
       {#each tileViews as v (v.tile.id)}
         <div
-          class="cell {tileSize(v.tile, v.display)}"
-          class:placeholder={lifted === v.tile.id}
-          class:pressing={pressing === v.tile.id}
+          class={[
+            `cell ${tileSize(v.tile, v.display)}`,
+            { placeholder: lifted === v.tile.id, pressing: pressing === v.tile.id },
+          ]}
           data-cell={v.tile.id}
           style:--c={v.tile.color ?? 'var(--accent)'}
           animate:flip={{ duration: FLIP_MS, easing: cubicOut }}
@@ -598,8 +595,7 @@
     {/if}
     {#if ghost && liftedView}
       <div
-        class="ghost"
-        class:dropping={ghost.dropping}
+        class={['ghost', { dropping: ghost.dropping }]}
         style:width="{ghost.w}px"
         style:height="{ghost.h}px"
         style:transform="translate3d({ghost.x}px, {ghost.y}px, 0)"

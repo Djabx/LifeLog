@@ -28,8 +28,8 @@
 <fieldset class="streams">
   <legend class="small muted">{t('connector.streams')}</legend>
   {#each streams as st (st.key)}
-    {@const to = feeding[st.key]}
-    {@const pending = busy.includes(st.key)}
+    {const to = $derived(feeding[st.key])}
+    {const pending = $derived(busy.includes(st.key))}
     <label class="stream">
       <input
         type="checkbox"

@@ -21,7 +21,7 @@
   );
 </script>
 
-<div class="goal" class:compact>
+<div class={['goal', { compact }]}>
   <div
     class="progress"
     role="progressbar"
