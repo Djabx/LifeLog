@@ -13,22 +13,55 @@ export function isBackup(entries: ZipEntry[]): boolean {
   return entries.some((e) => e.name === BACKUP_DB);
 }
 
+/** Attached files that a backup does not hold yet, by why (see `fetchFile`): one count per attachment. */
+export interface MissingFiles {
+  /** The server did not answer: trying again may bring them. */
+  away: number;
+  /** Nobody has their content any more. */
+  gone: number;
+}
+
+export type MissingAnswer = 'retry' | 'save' | 'cancel';
+
 /**
  * Database and attached files in one archive: what to keep, or to move to another device.
  * `only`: the ids of the tiles to keep (everything when omitted).
+ * `ask`: called while some files cannot be had; a retry reads those only. Without it, the archive is
+ * built without them. The manifest lists them all the same, and the import skips those with no content.
  */
-export async function exportBackup(only?: string[]): Promise<Blob> {
+export async function exportBackup(only?: string[]): Promise<Blob>;
+export async function exportBackup(
+  only: string[] | undefined,
+  ask: (missing: MissingFiles) => Promise<MissingAnswer>,
+): Promise<Blob | null>;
+export async function exportBackup(
+  only?: string[],
+  ask?: (missing: MissingFiles) => Promise<MissingAnswer>,
+): Promise<Blob | null> {
   const zip = new ZipWriter();
   zip.add(BACKUP_DB, (await db.call('exportSqlite', only)) as Uint8Array);
   const rows = (await db.call('allAttachments', only)) as Attachment[];
   zip.add(BACKUP_MANIFEST, new TextEncoder().encode(JSON.stringify(rows)));
   const done = new Set<string>();
-  for (const a of rows) {
-    if (done.has(a.sha256)) continue;
-    const bytes = await fileBytes(a);
-    if (typeof bytes === 'string') continue; // content lost or out of reach: the manifest still lists it, the import skips it
-    zip.add(FILES + a.sha256, bytes);
-    done.add(a.sha256);
+  for (;;) {
+    const missing: MissingFiles = { away: 0, gone: 0 };
+    const failed = new Map<string, 'away' | 'gone'>();
+    for (const a of rows) {
+      if (done.has(a.sha256)) continue;
+      // The same content attached twice is read once per round, and counted twice.
+      const bytes = failed.get(a.sha256) ?? (await fileBytes(a));
+      if (typeof bytes === 'string') {
+        failed.set(a.sha256, bytes);
+        missing[bytes]++;
+        continue;
+      }
+      zip.add(FILES + a.sha256, bytes);
+      done.add(a.sha256);
+    }
+    if (!ask || (!missing.away && !missing.gone)) break;
+    const answer = await ask(missing);
+    if (answer === 'cancel') return null;
+    if (answer === 'save') break;
   }
   return zip.finish();
 }

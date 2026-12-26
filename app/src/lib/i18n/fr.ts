@@ -535,6 +535,9 @@ export const fr = {
     "Ce navigateur ne permet pas d'enregistrer les données sur l'appareil (navigation privée ?) : elles seront perdues à la fermeture. Exporte-les avant de partir.",
   'settings.storage.notPersisted':
     "Tes données sont uniquement dans ce navigateur, qui peut les effacer si l'espace manque. Installe l'app sur l'écran d'accueil et exporte régulièrement.",
+  'export.missing.away': 'Pièces jointes que ton serveur n’a pas envoyées : {n}.',
+  'export.missing.gone': 'Pièces jointes dont le contenu est introuvable : {n}.',
+  'export.missing.save': 'Exporter sans elles',
   'settings.export': 'Exporter',
   'settings.export.zip': 'Archive complète (.zip)',
   'settings.export.sqlite': 'Fichier SQLite',

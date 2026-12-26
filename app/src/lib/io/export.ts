@@ -1,7 +1,9 @@
 import { db } from '../db/client';
 import type { Key } from '../i18n/fr';
+import { t } from '../i18n/index.svelte';
+import { choose, type Choice } from '../confirm.svelte';
 import { download, stamp } from './download';
-import { exportBackup } from './backup';
+import { exportBackup, type MissingAnswer, type MissingFiles } from './backup';
 
 /**
  * A way to take data out of LifeLog. Adding one is adding an entry to `EXPORT_FORMATS`: the buttons of
@@ -15,7 +17,16 @@ export interface ExportFormat {
   /** File extension, with what comes before it (`.lifelog.sqlite`). */
   extension: string;
   mime: string;
-  build(only?: string[]): Promise<BlobPart>;
+  /** The content of the file, or null when the person gave the export up. */
+  build(only?: string[]): Promise<BlobPart | null>;
+}
+
+/** Says which attached files the archive would lack; retrying is offered when it can help. */
+async function askMissing({ away, gone }: MissingFiles): Promise<MissingAnswer> {
+  const lines = [away ? t('export.missing.away', { n: away }) : '', gone ? t('export.missing.gone', { n: gone }) : ''];
+  const choices: Choice<MissingAnswer>[] = [{ label: t('export.missing.save'), value: 'save' }];
+  if (away) choices.push({ label: t('storage.retry'), value: 'retry' });
+  return (await choose(lines.filter(Boolean).join('\n'), choices)) ?? 'cancel';
 }
 
 export const EXPORT_FORMATS = [
@@ -24,7 +35,7 @@ export const EXPORT_FORMATS = [
     label: 'settings.export.zip',
     extension: '.lifelog.zip',
     mime: 'application/zip',
-    build: (only) => exportBackup(only),
+    build: (only) => exportBackup(only, askMissing),
   },
   {
     id: 'sqlite',
@@ -54,5 +65,6 @@ export type ExportKind = (typeof EXPORT_FORMATS)[number]['id'];
 /** Downloads an export in the given format. */
 export async function exportAs(kind: ExportKind, only?: string[]): Promise<void> {
   const format: ExportFormat = EXPORT_FORMATS.find((f) => f.id === kind)!;
-  download(await format.build(only), `lifelog-${stamp()}${format.extension}`, format.mime);
+  const content = await format.build(only);
+  if (content !== null) download(content, `lifelog-${stamp()}${format.extension}`, format.mime);
 }
