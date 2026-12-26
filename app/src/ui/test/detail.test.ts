@@ -147,11 +147,24 @@ describe('tile page', () => {
     expect(cells('Time')).toEqual(['37 min', '30 min – 43 min', '8 h 31']);
     expect(cells('Distance (km)')).toEqual(['11.5', '5 – 18', '161']);
 
-    // Measures as curves: one, then all.
+    // A measure that adds up as bars of totals; all of them as one chart each.
     const show = screen.getByRole('group', { name: 'Show' });
     await user.click(within(show).getByRole('button', { name: 'Distance' }));
-    expect(screen.getByText('Average per week')).toBeInTheDocument();
+    expect(screen.getByText('161 km over the range')).toBeInTheDocument();
+    expect(screen.queryByText('Average per week')).not.toBeInTheDocument();
+    // Above the bars, a duration is in hours; its title has it in full.
+    await user.click(within(show).getByRole('button', { name: 'Time' }));
+    expect(screen.getByText('8 h 31 over the range')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'year' }));
+    const totals = [...document.querySelectorAll('.chart .col')].filter((c) =>
+      c.querySelector('.n')!.textContent.trim(),
+    );
+    expect(totals.at(-1)!.getAttribute('title')).toMatch(/^\d{4} : .*(h|min)/);
+    await user.click(screen.getByRole('button', { name: 'week' }));
     await user.click(within(show).getByRole('button', { name: 'All measures' }));
+    expect(screen.getByRole('heading', { name: 'Distance 161 km' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Time 8 h 31' })).toBeInTheDocument();
+    expect(screen.queryByText('Average per week')).not.toBeInTheDocument();
     await user.click(within(show).getByRole('button', { name: 'Count' }));
 
     for (const p of ['month', 'year', 'week', 'day']) await user.click(screen.getByRole('button', { name: p }));
@@ -211,6 +224,9 @@ describe('tile page', () => {
       '6',
       '6',
     ]);
+    // The bars are the glasses of each day.
+    expect(screen.getByText('11 over the range')).toBeInTheDocument();
+    expect([...document.querySelectorAll('.chart .n')].map((n) => n.textContent.trim()).slice(-2)).toEqual(['6', '5']);
     // The runs of days do not depend on the measure.
     expect(figure('Current streak')).toBe('2 d');
 
@@ -224,11 +240,82 @@ describe('tile page', () => {
     ]);
     expect(screen.queryByText('Total', { selector: '.label' })).not.toBeInTheDocument();
     expect(screen.getByText(/does not add up/)).toBeInTheDocument();
+    expect(screen.getByText('Average per day')).toBeInTheDocument();
 
     await user.click(within(show).getByRole('button', { name: 'All measures' }));
+    // The glasses as bars, the weight as a curve.
+    expect(screen.getByRole('heading', { name: 'Glasses 11' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Weight (kg)' })).toBeInTheDocument();
+    expect(screen.getByText('Average per day')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'year' }));
     expect(figure('Total')).toBe('3');
     expect(screen.getByText('Last year')).toBeInTheDocument();
+  });
+
+  const above = () => [...document.querySelectorAll('.chart .n')].map((n) => n.textContent.trim()).filter(Boolean);
+
+  it('writes totals above the bars in little room, planned ones included', async () => {
+    const user = userEvent.setup();
+    await open((api) => {
+      const t = api.saveTile({ ...base, name: 'Gym', goal_kind: null, goal_count: null, goal_period: null }, [
+        { name: 'Plank', unit: 's' },
+        { name: 'Row', unit: 'min' },
+        { name: 'Steps', unit: '{steps}' },
+        { name: 'Balance', unit: null },
+      ]);
+      const [plank, row, steps, balance] = api.listFields(t.id);
+      const log = (at: number, m: number[]) =>
+        api.saveEvent({
+          tile_id: t.id,
+          occurred_at: ago(at),
+          measures: { [plank.id]: m[0], [row.id]: m[1], [steps.id]: m[2], [balance.id]: m[3] },
+        });
+      log(1000, [180, 30, 12_345, -2]);
+      log(-2 * DAY, [90, 90, 8000, 1]);
+      return t;
+    });
+    await user.click(screen.getByRole('button', { name: 'Statistics' }));
+    await user.click(screen.getByRole('button', { name: 'day' }));
+    const show = within(screen.getByRole('group', { name: 'Show' }));
+    // Never seconds; one unit for the whole chart, said under it.
+    await user.click(show.getByRole('button', { name: 'Plank' }));
+    expect(above()).toEqual(['3', '+1.5']);
+    expect(screen.getByText('Minutes per day')).toBeInTheDocument();
+    await user.click(show.getByRole('button', { name: 'Row' }));
+    expect(above()).toEqual(['0.5', '+1.5']);
+    expect(screen.getByText('Hours per day')).toBeInTheDocument();
+    expect(screen.getByText('30 min over the range · 1 h 30 planned')).toBeInTheDocument();
+    await user.click(show.getByRole('button', { name: 'Steps' }));
+    expect(above()).toEqual(['12k', '+8,000']);
+    // Values below zero have no bar: a curve.
+    await user.click(show.getByRole('button', { name: 'Balance' }));
+    expect(above()).toEqual([]);
+    expect(screen.getByText('Average per day')).toBeInTheDocument();
+  });
+
+  it('keeps a curve readable with few values', async () => {
+    const user = userEvent.setup();
+    await open((api) => {
+      const t = api.saveTile({ ...base, name: 'Health', goal_kind: null, goal_count: null, goal_period: null }, [
+        { name: 'Weight', unit: 'kg' },
+      ]);
+      const [kg] = api.listFields(t.id);
+      const log = (at: number, v: number) =>
+        api.saveEvent({ tile_id: t.id, occurred_at: ago(at), measures: { [kg.id]: v } });
+      log(1000, 72);
+      log(1000, 73);
+      log(5 * DAY + 1000, 74);
+      return t;
+    });
+    await user.click(screen.getByRole('button', { name: 'Statistics' }));
+    await user.click(screen.getByRole('button', { name: 'day' }));
+    await user.click(screen.getByRole('button', { name: 'Weight' }));
+    // The values are written, a dashed line spans the empty days, a bar shows the spread of a day.
+    expect([...document.querySelectorAll('svg .value')].map((v) => v.textContent)).toEqual(['72.5', '74']);
+    expect(document.querySelectorAll('svg .curve.gap')).toHaveLength(1);
+    expect(document.querySelectorAll('svg .spread')).toHaveLength(1);
+    // A total of weights means nothing.
+    expect(screen.getByRole('rowheader', { name: 'Weight (kg)' }).closest('tr')!.cells[3]).toHaveTextContent('–');
   });
 
   it('opens the statistics on the measure the tile shows', async () => {
