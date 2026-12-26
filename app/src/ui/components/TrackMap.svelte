@@ -255,10 +255,8 @@
   </svg>
   {#if !still}
     <div class="tools">
-      <button type="button" class="btn small zoom" onclick={() => zoomAt(1.6)} aria-label={t('track.zoomIn')}>
-        ＋
-      </button>
-      <button type="button" class="btn small zoom" onclick={() => zoomAt(1 / 1.6)} aria-label={t('track.zoomOut')}>
+      <button type="button" class="btn small" onclick={() => zoomAt(1.6)} aria-label={t('track.zoomIn')}> ＋ </button>
+      <button type="button" class="btn small" onclick={() => zoomAt(1 / 1.6)} aria-label={t('track.zoomOut')}>
         −
       </button>
       <button type="button" class="btn small" onclick={recentre} aria-label={t('track.recentre')}>⌖</button>
@@ -298,12 +296,6 @@
   .still svg {
     touch-action: auto;
     cursor: pointer;
-  }
-  /* Fingers pinch: the zoom buttons are for a mouse. */
-  @media (pointer: coarse) {
-    .zoom {
-      display: none;
-    }
   }
   .tile {
     position: absolute;
