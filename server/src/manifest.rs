@@ -218,6 +218,50 @@ pub fn clean_account(connector: &str, input: &Value) -> Result<Cleaned, String> 
     clean(&manifest(connector)?.form.fields, input)
 }
 
+/// New secrets sent for an account that exists: only the secret fields its form has for it (the ones
+/// it keeps already, or that its settings show), each optional, at least one.
+pub fn clean_secrets(
+    connector: &str,
+    settings: &Map<String, Value>,
+    kept: &Map<String, Value>,
+    input: &Value,
+) -> Result<Map<String, Value>, String> {
+    let mut out = Map::new();
+    let fields = &manifest(connector)?.form.fields;
+    // A choice that the account does not keep (CalDAV, whose server says it all) is the one the form
+    // starts with.
+    let picked = |key: &str| {
+        settings
+            .get(key)
+            .or_else(|| fields.iter().find(|f| f.key == key).map(|f| &f.default))
+            .and_then(Value::as_str)
+    };
+    for f in fields {
+        let shown = f
+            .show_when
+            .as_ref()
+            .is_none_or(|w| picked(&w.field).is_some_and(|v| w.values.iter().any(|x| x == v)));
+        if f.kind != "secret" || !(shown || kept.contains_key(&f.key)) {
+            continue;
+        }
+        match input.get(&f.key) {
+            None | Some(Value::Null) => {}
+            Some(Value::String(s)) => {
+                let s = s.trim();
+                if !s.is_empty() {
+                    let s: String = s.chars().take(500).collect();
+                    out.insert(f.key.clone(), Value::String(s));
+                }
+            }
+            Some(_) => return Err(format!("{} must be a secret value", f.key)),
+        }
+    }
+    if out.is_empty() {
+        return Err("nothing to replace".into());
+    }
+    Ok(out)
+}
+
 /// How often the manifest says a live connector is read (an hour when it says nothing).
 pub fn interval(connector: &str) -> std::time::Duration {
     let minutes = manifest(connector)

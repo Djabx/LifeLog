@@ -25,7 +25,7 @@
   "garmin.stats": "{activities} activités lues, {links} tuile(s) liée(s), {added} événements ajoutés, {traces} traces jointes, {waiting} traces en attente, {erased} ignorés (corbeille)",
   "garmin.diag.inError": "Traces non lues",
   "serr.garmin.unreachable": "Garmin est injoignable",
-  "serr.garmin.bad_key": "Garmin a refusé la clé : elle a expiré ou a été supprimée. Crée-en une nouvelle, ajoute de nouveau le compte et relie-le aux mêmes tuiles : rien n’arrive en double",
+  "serr.garmin.bad_key": "Garmin a refusé la clé : elle a expiré ou a été supprimée. Crée-en une nouvelle et remplace-la dans les réglages du compte (⚙️, « Comptes externes ») : les tuiles restent reliées",
   "serr.garmin.rate_limited": "Garmin demande de ralentir : nouvelle lecture plus tard",
   "serr.garmin.http": "Garmin a répondu par une erreur ({status})",
   "serr.garmin.format": "Garmin a donné une réponse que LifeLog ne comprend pas"

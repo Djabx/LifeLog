@@ -25,7 +25,7 @@
   "garmin.stats": "{activities} activities read, {links} tile(s) linked, {added} events added, {traces} traces attached, {waiting} traces waiting, {erased} skipped (trash)",
   "garmin.diag.inError": "Traces not read",
   "serr.garmin.unreachable": "Garmin is unreachable",
-  "serr.garmin.bad_key": "Garmin refused the key: it has expired or was deleted. Make a new one, add the account again and link it to the same tiles: nothing comes twice",
+  "serr.garmin.bad_key": "Garmin refused the key: it has expired or was deleted. Make a new one and replace it in the settings of the account (⚙️, “External accounts”): the tiles stay linked",
   "serr.garmin.rate_limited": "Garmin asks to slow down: it will be read again later",
   "serr.garmin.http": "Garmin answered with an error ({status})",
   "serr.garmin.format": "Garmin gave an answer LifeLog does not understand"

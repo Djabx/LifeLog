@@ -1,6 +1,6 @@
 # 0071. The secret of an account can be replaced
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-26
 - Related: audit finding `ARCH-19`, [ADR 0056](0056-garmin-personal-api-connector.md)
 
@@ -29,4 +29,4 @@ Someone who changes their display name in Garmin Connect, or their login on a fo
 
 ## Progress
 
-- [x] Route, button, tests, docs
+- [x] Route, button, tests, docs ([#417](https://github.com/Djabx/lifelog/pull/417))

@@ -836,6 +836,37 @@ async fn after_a_merge_each_calendar_keeps_the_event_it_brought() {
     assert_eq!(by_id(events), kept);
 }
 
+#[tokio::test]
+async fn the_password_of_an_account_is_replaced() {
+    let server = calendars().await;
+    let (state, c) = signed_in(&server).await;
+    let (s, v) = post(&c, ACCOUNTS, caldav(&server, "alex", "app-pw")).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let path = format!("{ACCOUNTS}/{}", v["account"]["id"].as_str().unwrap());
+    let (s, v) = patch(&c, &path, json!({ "password": "wrong" })).await;
+    assert_eq!(
+        (s, &v["code"]),
+        (StatusCode::BAD_REQUEST, &json!("calendar.access_refused")),
+        "{v}"
+    );
+    // The address of a published link is not a secret of this account.
+    let (s, _) = patch(&c, &path, json!({ "url": "https://cal.example.org/x.ics" })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, v) = patch(&c, &path, json!({ "password": "app-pw" })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["account"]["stored"], json!(["password"]));
+    // Also when the old one cannot be opened (the server's own key was lost).
+    sqlx::query("UPDATE connector_account SET secret = 'unreadable'")
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+    let (s, v) = patch(&c, &path, json!({ "password": "app-pw" })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["account"]["stored"], json!(["password"]));
+    let (s, _) = patch(&c, &format!("{ACCOUNTS}/nope"), json!({ "password": "x" })).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
 /// A published calendar for the rules every connector follows (`common/contract.rs`).
 struct Contract {
     more: More,

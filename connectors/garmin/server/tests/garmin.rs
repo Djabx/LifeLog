@@ -63,16 +63,20 @@ async fn handle(
         .unwrap()
         .push(format!("{path}?{}", req.uri().query().unwrap_or("")));
     if path.ends_with("personal-api-key/token") {
-        let good = req.method() == "POST" && auth == "ApiKey KEY" && !*g.expired.lock().unwrap();
-        return if good {
-            "TOKEN\n".into_response()
-        } else {
-            StatusCode::UNAUTHORIZED.into_response()
+        let expired = *g.expired.lock().unwrap();
+        return match auth.as_str() {
+            _ if req.method() != "POST" => StatusCode::METHOD_NOT_ALLOWED.into_response(),
+            "ApiKey KEY" if !expired => "TOKEN\n".into_response(),
+            "ApiKey NEW" => "TOKEN\n".into_response(),
+            "ApiKey BOB" => "BOBS\n".into_response(),
+            _ => StatusCode::UNAUTHORIZED.into_response(),
         };
     }
-    if auth != "Bearer TOKEN" {
-        return StatusCode::UNAUTHORIZED.into_response();
-    }
+    let name = match auth.as_str() {
+        "Bearer TOKEN" => "alex",
+        "Bearer BOBS" => "bob",
+        _ => return StatusCode::UNAUTHORIZED.into_response(),
+    };
     if let Some(id) = path.strip_prefix("download-service/files/activity/") {
         let wait = *g.slow.lock().unwrap();
         tokio::time::sleep(wait).await;
@@ -89,7 +93,7 @@ async fn handle(
     }
     match path.as_str() {
         "userprofile-service/userprofile/settings" => {
-            Json(json!({ "displayName": "alex" })).into_response()
+            Json(json!({ "displayName": name })).into_response()
         }
         "activity-service/activity/activityTypes/simple" => Json(json!([
             { "key": "running", "parent": null },
@@ -286,6 +290,50 @@ async fn the_key_is_checked_and_stays_sealed() {
         acc["last_error"].to_string().contains("garmin.bad_key"),
         "{acc}"
     );
+}
+
+#[tokio::test]
+async fn an_expired_key_is_replaced_and_the_links_go_on() {
+    let (garmin, _state, c) = setup().await;
+    let acc = account(&c).await;
+    let l = link(&c, &acc, "run", json!({})).await;
+    settled(&c, &acc).await;
+    *garmin.expired.lock().unwrap() = true;
+    let acc = sync(&c, &acc).await;
+    assert!(!acc["last_error"].is_null());
+    let path = format!(
+        "/api/v1/connectors/garmin/accounts/{}",
+        acc["id"].as_str().unwrap()
+    );
+    let replace = |body: Value| c.req("PATCH", &path, Some(body), None);
+    // A refused key, someone else's, or nothing: the account keeps what it had.
+    let (s, v, _) = replace(json!({ "key": "WRONG" })).await;
+    assert_eq!(
+        (s, &v["code"]),
+        (StatusCode::BAD_REQUEST, &json!("garmin.bad_key"))
+    );
+    let (s, v, _) = replace(json!({ "key": "BOB" })).await;
+    assert_eq!(
+        (s, &v["code"], &v["args"]["name"]),
+        (
+            StatusCode::BAD_REQUEST,
+            &json!("accounts.other_account"),
+            &json!("bob")
+        )
+    );
+    for nothing in [json!({}), json!({ "key": " " }), json!({ "key": 3 })] {
+        let (s, _, _) = replace(nothing).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+    }
+    let day = activity(7, "running", 0);
+    garmin.activities.lock().unwrap().insert(0, day);
+    let (s, v, _) = replace(json!({ "key": " NEW " })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["account"]["links"][0]["id"], l["id"]);
+    assert!(!v.to_string().contains("NEW"));
+    let acc = settled(&c, &acc).await;
+    assert_eq!(acc["last_error"], Value::Null);
+    assert_eq!(events(&c, "run").await.len(), 4, "the same tile goes on");
 }
 
 #[tokio::test]

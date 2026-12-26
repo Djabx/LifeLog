@@ -184,7 +184,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/connectors/{id}/accounts/{account}",
-            delete(accounts::remove_account),
+            delete(accounts::remove_account).patch(accounts::replace_secrets),
         )
         .route(
             "/connectors/{id}/accounts/{account}/streams",

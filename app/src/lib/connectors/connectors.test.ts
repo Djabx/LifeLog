@@ -12,6 +12,7 @@ import {
   matches,
   sourceButtons,
   byPriority,
+  secretForm,
 } from './manifest';
 import { fixtures } from './fixtures';
 import schema from '../../../../connectors/manifest.schema.json';
@@ -406,5 +407,17 @@ describe('event.source shapes', () => {
     expect(matches({ absent: ['a'] }, { a: 'x' })).toBe(false);
     expect(matches({ equals: { a: 'x' } }, { a: 'y' })).toBe(false);
     expect(matches({ differs: { a: 'x' } }, { a: 'y' })).toBe(true);
+  });
+});
+
+describe('secretForm', () => {
+  const keys = (id: keyof typeof MANIFESTS, settings: Record<string, unknown>, stored: string[]) =>
+    secretForm(MANIFESTS[id], settings, stored)?.fields.map((f) => f.key);
+
+  it('has the secrets of the account, also when the server cannot open them any more', () => {
+    const caldav = { server: 'https://dav.example.org/', username: 'alex' };
+    expect(keys('calendar', caldav, ['password'])).toEqual(['password']);
+    expect(keys('calendar', caldav, [])).toEqual(['password']);
+    expect(keys('calendar', { service: 'link' }, [])).toEqual(['url']);
   });
 });
