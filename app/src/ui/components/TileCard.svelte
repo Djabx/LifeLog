@@ -102,9 +102,7 @@
 </script>
 
 <article
-  class="tile {size}"
-  class:has-todo={!!todo}
-  class:lifted
+  class={[`tile ${size}`, { 'has-todo': !!todo, lifted }]}
   data-id={tr.id}
   style:--c={tr.color ?? 'var(--accent)'}
 >
@@ -116,7 +114,7 @@
     {#if size === 'small'}
       <span class="sub">
         {#if fig.live}<span class="dot" aria-hidden="true"></span>
-        {/if}{#if !fig.none}<b class:lapsed={fig.lapsed}>{fig.small}</b>{:else}{fig.small}{/if}
+        {/if}{#if !fig.none}<b class={{ lapsed: fig.lapsed }}>{fig.small}</b>{:else}{fig.small}{/if}
       </span>
     {:else}
       {#if fig.live}<span class="live"><span class="dot" aria-hidden="true"></span>{fig.live}</span>{/if}
@@ -127,8 +125,8 @@
           overColor="var(--bad)"
           label={tallyLabel}
         />{/if}
-      <span class="big" class:none={fig.none} class:lapsed={fig.lapsed}>{fig.big}</span>
-      {#if fig.sub}<span class="sub" class:lapsed={fig.lapsed}>{fig.sub}</span>{/if}
+      <span class={['big', { none: fig.none, lapsed: fig.lapsed }]}>{fig.big}</span>
+      {#if fig.sub}<span class={['sub', { lapsed: fig.lapsed }]}>{fig.sub}</span>{/if}
       {#if fig.bar !== undefined}<span
           class="runbar"
           role="progressbar"
@@ -148,7 +146,7 @@
       <GoalBar goal={view.goal} compact />
     {/if}
     {#if next && !todo && !ahead}
-      {@const at = Date.parse(next.occurred_at)}
+      {const at = $derived(Date.parse(next.occurred_at))}
       <span class="next" title={next.note ?? undefined}>
         <span aria-hidden="true">📅</span>
         <span class="until">{untilLabel(at, now, size === 'small' ? 'bare' : 'short')}</span>{#if size !== 'small'}<span

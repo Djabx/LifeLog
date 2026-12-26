@@ -31,9 +31,7 @@
         {#each q.choices as c, i (i)}
           <button
             type="button"
-            class="btn"
-            class:primary={!c.danger}
-            class:danger={c.danger}
+            class={['btn', { primary: !c.danger, danger: c.danger }]}
             onclick={() => {
               answer(c.value);
               dialog?.close();

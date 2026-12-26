@@ -36,7 +36,7 @@
 <p class="small muted" style="margin:0 0 8px">{t('accounts.imported.help')}</p>
 <ul class="list card imported">
   {#each KINDS as k (k.kind)}
-    {@const r = of(k.kind)}
+    {const r = $derived(of(k.kind))}
     <SourceRow
       lookKey={k.kind}
       icon={lookOf(k.kind)?.icon || k.icon}

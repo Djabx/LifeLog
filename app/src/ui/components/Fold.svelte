@@ -42,7 +42,7 @@
   });
 </script>
 
-<section class="fold" class:open bind:this={tile} style:--c={color}>
+<section class={['fold', { open }]} bind:this={tile} style:--c={color}>
   <h2>
     <button
       type="button"
@@ -55,7 +55,7 @@
       <span class="icon" aria-hidden="true">{icon}</span>
       <span class="text">
         <span class="title">{title}</span>
-        {#if summary}<span class="summary" class:warn>{summary}</span>{/if}
+        {#if summary}<span class={['summary', { warn }]}>{summary}</span>{/if}
       </span>
       <span class="chevron" aria-hidden="true"></span>
     </button>

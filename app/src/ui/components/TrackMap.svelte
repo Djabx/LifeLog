@@ -205,7 +205,7 @@
   }
 </script>
 
-<div class="map" class:still bind:clientWidth={width} bind:clientHeight={height}>
+<div class={['map', { still }]} bind:clientWidth={width} bind:clientHeight={height}>
   {#each tiles as tile (tile.key)}
     <!-- Only the app's origin is sent: OpenStreetMap requires a referrer. -->
     <img
@@ -238,7 +238,7 @@
     </g>
     {#if world.length}
       <circle cx={sx(world[0][0])} cy={sy(world[0][1])} r="7" fill="#16a34a" stroke="#fff" stroke-width="2.5" />
-      {@const end = world[world.length - 1]}
+      {const end = $derived(world[world.length - 1])}
       <circle cx={sx(end[0])} cy={sy(end[1])} r="5" fill="#111" stroke="#fff" stroke-width="2" />
     {/if}
     {#if cursor != null && world[cursor]}
@@ -264,8 +264,7 @@
       <button type="button" class="btn small" onclick={recentre} aria-label={t('track.recentre')}>⌖</button>
       <button
         type="button"
-        class="btn small"
-        class:on={basemap}
+        class={['btn small', { on: basemap }]}
         onclick={toggleBasemap}
         aria-pressed={basemap}
         aria-label={t('track.basemap')}

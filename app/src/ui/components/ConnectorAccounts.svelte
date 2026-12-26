@@ -202,7 +202,7 @@
 
 {#each connectors as m (m.id)}
   {#each accounts[m.id] ?? [] as a (a.id)}
-    {@const error = lastError(a.last_error)}
+    {const error = $derived(lastError(a.last_error))}
     <SourceRow
       lookKey={lookKey(m, a)}
       icon={lookOf(lookKey(m, a))?.icon || m.icon}

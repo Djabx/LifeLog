@@ -33,7 +33,7 @@
       <span></span>
     </div>
     {#each bars as b (b.event.id)}
-      {@const p = barPlace(b)}
+      {const p = $derived(barPlace(b))}
       <button class="row" onclick={() => onpick?.(b)}>
         <span class="day">{dayLabel(b)}</span>
         <span class="track">
