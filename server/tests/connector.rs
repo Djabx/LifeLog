@@ -118,6 +118,88 @@ async fn the_loop_reads_every_account() {
     assert!(count(&fake, "bad") >= 1);
 }
 
+/// Accounts named `<lane>:<name>`: `slow:*` go on until the account of another lane was read.
+#[derive(Default)]
+struct Lanes {
+    ids: Vec<&'static str>,
+    /// Being read now, and the most seen at once in the slow lane and in all.
+    now: Mutex<Vec<String>>,
+    most: Mutex<(usize, usize)>,
+    done: Mutex<Vec<String>>,
+    other: tokio::sync::Notify,
+}
+
+impl Live for Lanes {
+    fn id(&self) -> &'static str {
+        "lanes"
+    }
+    fn interval(&self) -> Duration {
+        Duration::from_secs(3600)
+    }
+    fn first_delay(&self) -> Duration {
+        Duration::ZERO
+    }
+    async fn accounts(&self, _: &AppState) -> Result<Vec<String>> {
+        Ok(self.ids.iter().map(|i| i.to_string()).collect())
+    }
+    async fn lane(&self, _: &AppState, account: &str) -> Result<String> {
+        match account.split_once(':') {
+            Some((lane, _)) => Ok(lane.into()),
+            None => bail!("no lane"),
+        }
+    }
+    async fn sync(&self, _: &AppState, account: &str) -> Result<()> {
+        {
+            let mut now = self.now.lock().unwrap();
+            now.push(account.into());
+            let slow = now.iter().filter(|a| a.starts_with("slow:")).count();
+            let mut most = self.most.lock().unwrap();
+            *most = (most.0.max(slow), most.1.max(now.len()));
+        }
+        if account == "slow:1" {
+            self.other.notified().await;
+        } else {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        if account == "fast:1" {
+            self.other.notify_one();
+        }
+        self.now.lock().unwrap().retain(|a| a != account);
+        self.done.lock().unwrap().push(account.into());
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_slow_account_only_holds_its_lane() {
+    let state = state_with(|_| {}).await;
+    let live = Lanes {
+        ids: vec!["slow:1", "slow:2", "fast:1", "unknown"],
+        ..Default::default()
+    };
+    // Read one after the other, `slow:1` would wait for `fast:1` forever.
+    tokio::time::timeout(Duration::from_secs(10), connector::round(&state, &live))
+        .await
+        .expect("the lanes are read at once");
+    let done = live.done.lock().unwrap().clone();
+    assert_eq!(done.len(), 4, "{done:?}");
+    let at = |id: &str| done.iter().position(|d| d == id).unwrap();
+    assert!(at("fast:1") < at("slow:1") && at("slow:1") < at("slow:2"));
+    assert_eq!(live.most.lock().unwrap().0, 1, "one at a time in a lane");
+}
+
+#[tokio::test]
+async fn a_round_reads_four_lanes_at_most() {
+    let state = state_with(|_| {}).await;
+    let live = Lanes {
+        ids: vec!["a:1", "b:1", "c:1", "d:1", "e:1", "f:1"],
+        ..Default::default()
+    };
+    connector::round(&state, &live).await;
+    assert_eq!(live.done.lock().unwrap().len(), 6);
+    assert_eq!(live.most.lock().unwrap().1, 4);
+}
+
 #[tokio::test]
 async fn forgetting_an_account_ends_its_wait() {
     let state = state_with(|_| {}).await;

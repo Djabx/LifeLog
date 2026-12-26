@@ -469,6 +469,11 @@ impl Reader for Calendar {
         Ok(Checked { name, settings })
     }
 
+    /// One account at a time on each server. The address of a published link is a secret: links share a lane.
+    fn lane(account: &Account) -> String {
+        crate::net::host_of(text(&account.settings, "server"))
+    }
+
     async fn streams(
         state: &AppState,
         account: &Account,
