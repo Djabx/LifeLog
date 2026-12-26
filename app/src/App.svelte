@@ -6,6 +6,7 @@
   import Dashboard from './ui/screens/Dashboard.svelte';
   import TileDetail from './ui/screens/TileDetail.svelte';
   import TileForm from './ui/screens/TileForm.svelte';
+  import Routes from './ui/screens/Routes.svelte';
   import Settings from './ui/screens/Settings.svelte';
   import Overview from './ui/screens/Overview.svelte';
   import About from './ui/screens/About.svelte';
@@ -51,6 +52,8 @@
   {#key router.route.template}<TileForm template={router.route.template ?? null} />{/key}
 {:else if router.route.name === 'overview'}
   <Overview period={router.route.period} periodKey={router.route.key} />
+{:else if router.route.name === 'map'}
+  <Routes />
 {:else if router.route.name === 'settings'}
   <Settings />
 {:else}

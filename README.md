@@ -46,6 +46,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 - **Search** your tiles and your events: find that concert or that ride by a word of its note.
 - **Stats**: streaks, records, charts, a calendar heatmap, averages over any period, and milestones reached ("1 year without", "100 times").
 - **Month and year overview** across all tiles (📊): totals, comparison with the previous period and highlights, opened only when you want it.
+- **A map of your routes**: every run and ride on one heat map, built on the device from the attached traces.
 - **External data**: an iCloud or CalDAV calendar, or an `.ics` file, feeds a tile (concerts, shows); so do your commits on GitHub, GitLab and Forgejo/Gitea (server mode).
 - **Export and import**: SQLite, JSON and CSV export; SQLite and JSON import, merged without duplicates.
 - **Trash** with real, permanent erasure: nothing is kept behind your back.
@@ -58,7 +59,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 2. **Your data belongs to you.** One click exports it to a SQLite file any tool can read, and it imports back without loss.
 3. **The server is optional and multi-user.** A self-hosted Rust server backs up and syncs your devices, on PostgreSQL or SQLite. Sign in with a passkey or SSO (OpenID Connect), never a password.
 4. **Logging is one gesture.** From the home screen, always.
-5. **For you only.** No social feed, no analytics. Third-party services can feed data in, nothing goes out, except the OpenStreetMap background of the route viewer if you turn it on (OpenStreetMap then sees the area shown).
+5. **For you only.** No social feed, no analytics. Third-party services can feed data in, nothing goes out, except the OpenStreetMap background of the route viewer and of the route map if you turn it on (OpenStreetMap then sees the area shown).
 
 ## Two ways to use it
 

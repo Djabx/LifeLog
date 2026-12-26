@@ -4,6 +4,8 @@ import { coded } from '../errors';
 import { SqliteSql, type Sql } from './sql';
 import { Attachments, type Attachment } from './attachments';
 import { MemoryBlobs, type BlobStore } from './blobs';
+import { RouteMap, type CellBox, type RouteFilter } from './route-map';
+import type { Line } from '../io/route-cells';
 import { Store, readJsonExport, readSqliteExport } from './store';
 import { toCsv } from '../io/csv';
 import type { ChangeSet, EventInput, FieldInput, Tile, TileField, TileInput } from '../types';
@@ -35,6 +37,7 @@ export function createApi(
 ) {
   const store = new Store(sql);
   const attachments = new Attachments(sql, blobs, () => ({ updated_at: store.hlc.now(), device_id: store.deviceId }));
+  const routes = new RouteMap(sql);
   store.purgeExpiredTrash();
   void attachments.sweep(true).catch((e) => console.warn('[LifeLog] Attachment sweep failed.', e));
   /** Runs a change that can erase entries, then drops the files of the entries that are gone. */
@@ -124,6 +127,15 @@ export function createApi(
     addAttachment: (eventId: string, file: { name: string; mime: string; bytes: Uint8Array; thumb?: string | null }) =>
       attachments.add(eventId, file),
     attachmentTraces: (eventIds: string[]) => attachments.traces(eventIds),
+    // The map of every route
+    hasRoutes: () => routes.any(),
+    routesToRead: () => routes.todo(),
+    addRoute: (sha: string, lines: Line[], distance: number | null, duration: number | null) =>
+      routes.add(sha, lines, distance, duration),
+    routeSummary: (filter: RouteFilter) => routes.summary(filter),
+    routePlaces: (filter: RouteFilter) => routes.places(filter),
+    routeHeat: (filter: RouteFilter, box: CellBox, coarse: number) => routes.heat(filter, box, coarse),
+    routesHere: (filter: RouteFilter, box: CellBox, limit?: number) => routes.here(filter, box, limit),
     readAttachment: (id: string) => attachments.read(id),
     removeAttachment: (id: string) => attachments.remove(id),
     allAttachments: (only?: string[]) => attachments.all(only),
