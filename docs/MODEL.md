@@ -367,3 +367,5 @@ erDiagram
 ## Local only (the app)
 
 `sync_state`, `meta`, and the generated columns `event.source_kind` and `event.source_also` (which connector an event comes from and which others saw it), used by the screens and rebuilt when the manifests change.
+
+The map of every route keeps an index of the trace files ([ADR 0088](adr/0088-a-map-of-every-route.md)): `route_file` (one row per content: distance and duration) and `route_step` (the steps the route makes on a grid, named by the content's `sha256`). It is rebuilt from the files, never synced nor exported, and erased with the file.

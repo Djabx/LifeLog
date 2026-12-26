@@ -185,7 +185,11 @@ describe('connector manifests', () => {
       import: 'default',
     });
     // Not the connector: `trace` is also the kind of an attached file (stored with the attachment).
-    const allowed = new Set(['../db/attachments.ts:trace', '../ui/components/Attachments.svelte:trace']);
+    const allowed = new Set([
+      '../db/attachments.ts:trace',
+      '../db/route-map.ts:trace',
+      '../ui/components/Attachments.svelte:trace',
+    ]);
     const found: string[] = [];
     for (const [path, src] of Object.entries(files)) {
       if (path.includes('/connectors/manifests/')) continue;

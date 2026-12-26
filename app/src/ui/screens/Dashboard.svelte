@@ -226,6 +226,13 @@
 
   // ---------- reordering ----------
   let reordering = $state(false);
+
+  /** The map of every route has its button once an entry has a trace. */
+  let mapped = $state(false);
+  $effect(() => {
+    void app.tiles;
+    void db.call('hasRoutes').then((any) => (mapped = any));
+  });
   /** Order being edited (ids). */
   let order = $state<string[]>([]);
   let dragging = $state<string | null>(null);
@@ -453,7 +460,7 @@
 
 <div class="page home">
   <header class="topbar">
-    <h1 class="brand"><img src="./favicon.svg" alt="" width="28" height="28" />{t('app.name')}</h1>
+    <h1 class="brand"><img src="./favicon.svg" alt="" width="28" height="28" /><span>{t('app.name')}</span></h1>
     <SyncBadge />
     {#if app.tiles.length > 1}
       <button
@@ -486,6 +493,9 @@
       >
         📊
       </button>
+    {/if}
+    {#if mapped && !reordering}
+      <button class="icon-btn" onclick={() => go('map')} aria-label={t('dash.map')} title={t('dash.map')}>🗺️</button>
     {/if}
     <button class="icon-btn" onclick={() => go('settings')} aria-label={t('dash.settings')} title={t('dash.settings')}>
       ⚙️
@@ -1010,6 +1020,23 @@
     display: flex;
     align-items: center;
     gap: 10px;
+  }
+  /* Five buttons on a narrow phone: side by side, so that the name stays whole. */
+  .topbar {
+    gap: 0;
+  }
+  .topbar .icon-btn {
+    padding: 0;
+  }
+  /* With the sync button too, the logo alone stands for the name (still read aloud). */
+  @media (max-width: 459px) {
+    .topbar:has(> .icon-btn:nth-of-type(6)) .brand span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
   .brand img {
     border-radius: 8px;

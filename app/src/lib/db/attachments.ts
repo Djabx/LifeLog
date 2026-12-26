@@ -1,4 +1,5 @@
 import type { BlobStore } from './blobs';
+import { RouteMap } from './route-map';
 import { sha256Hex, uuidv7 } from './ids';
 import type { Sql } from './sql';
 
@@ -289,7 +290,11 @@ export class Attachments {
   }
 
   private async dropIfUnused(sha: string): Promise<void> {
-    if (!this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? LIMIT 1', [sha]).length) await this.blobs.remove(sha);
+    if (!this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? LIMIT 1', [sha]).length) {
+      // The places a route went are private: they go with the file (ADR 0088).
+      new RouteMap(this.sql).forget(sha);
+      await this.blobs.remove(sha);
+    }
   }
 
   /**
@@ -306,6 +311,7 @@ export class Attachments {
     if (orphans.length) this.sql.run('DELETE FROM attachment WHERE event_id NOT IN (SELECT id FROM event)');
     for (const sha of new Set(orphans.map((o) => o.sha256))) await this.dropIfUnused(sha);
     if (full) {
+      new RouteMap(this.sql).prune();
       const wanted = new Set(
         this.sql.all<{ sha256: string }>('SELECT DISTINCT sha256 FROM attachment').map((r) => r.sha256),
       );

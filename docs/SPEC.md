@@ -58,6 +58,7 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 
 **Per-tile statistics**
 - History (list and heatmap-style calendar).
+- **Map of every route** ([ADR 0088](adr/0088-a-map-of-every-route.md)): once an entry has a GPS trace, a button on the home screen opens one heat map of all of them, coloured by how many outings went along each stretch. Tiles can be left out and the period narrowed; a tap lists the outings of that place. It opens on the area visited most; zoomed far out, each place shows as a dot with its number of outings, and a tap goes there. Each file is read once on the device; two linked events count as one outing.
 - **Reading an entry** ([ADR 0061](adr/0061-reading-page-for-an-entry.md)): in a tile with measures, a length or routes, a tap in the journal opens a reading page (route, figures, average speed when there is a distance in km and a duration, note, comparison with the month's average, neighbouring entries as bars, files), and the pencil opens the form. A swipe, the buttons, the bars or the arrow keys move to the next entry. The focus goes to the entry's date, and back to its line in the journal ([ADR 0081](adr/0081-focus-follows-the-reading-page.md)). The journal of these tiles is grouped by month. Other tiles open the form directly, as do planned, running and incomplete entries.
 - Current streak and record: longest abstinence, longest run of consecutive days with at least one event.
 - Totals per day, week, month.
@@ -115,7 +116,7 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 
 - Social network, public sharing, leaderboards, publishing to other services. LifeLog is an app "for yourself".
 - Outbound integrations: third-party services are only data **sources**.
-- Any dependency on a third-party service (analytics, proprietary cloud). The only exception is the OpenStreetMap background of the route viewer, off until the person turns it on ([ADR 0060](adr/0060-trace-viewer-full-screen.md)).
+- Any dependency on a third-party service (analytics, proprietary cloud). The only exception is the OpenStreetMap background of the route viewer and the route map, off until the person turns it on ([ADR 0060](adr/0060-trace-viewer-full-screen.md)).
 
 ## 4. Data model
 
@@ -472,7 +473,7 @@ The server listens over HTTP on a local address. It is meant to sit behind a rev
 
 **Limits on unknown callers** (ADR 0017): the sign-in endpoints (`/auth/*`) allow 30 calls a minute per address, and `/hooks` counts the calls that fail (unknown token) per address and answers `429` after 20 a minute; good webhook calls are only limited by their token (60 a minute). Asking for a reading of an account is limited to 60 calls a minute per user (ADR 0083). The pending sign-in and passkey tables hold 10,000 entries and drop their oldest one when full, never everyone's.
 
-The server sets the security headers itself on every answer that does not set its own: a `Content-Security-Policy` that allows only the app's own origin (scripts with the SQLite WebAssembly module, styles, images with `data:`/`blob:` plus OpenStreetMap tiles for the optional map of the route viewer, `connect-src 'self'`, no framing, no plugins), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Strict-Transport-Security` (one year) when `LIFELOG_PUBLIC_URL` is https (ADR 0016). Uploaded files keep their stricter `sandbox` policy. A reverse proxy must not replace them with weaker ones; it may add `includeSubDomains` to HSTS for the whole domain if it wants.
+The server sets the security headers itself on every answer that does not set its own: a `Content-Security-Policy` that allows only the app's own origin (scripts with the SQLite WebAssembly module, styles, images with `data:`/`blob:` plus OpenStreetMap tiles for the optional background of the route viewer and the route map, `connect-src 'self'`, no framing, no plugins), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Strict-Transport-Security` (one year) when `LIFELOG_PUBLIC_URL` is https (ADR 0016). Uploaded files keep their stricter `sandbox` policy. A reverse proxy must not replace them with weaker ones; it may add `includeSubDomains` to HSTS for the whole domain if it wants.
 
 Distribution: a NixOS module, a Nix package and a Docker image (built by the flake, see 6.4). An example `docker-compose.yml` with PostgreSQL is in `docs/`.
 
