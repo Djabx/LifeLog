@@ -95,3 +95,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0072](0072-the-tabs-of-a-tile-are-components.md) | The tabs of a tile's page are components | implemented |
 | [0073](0073-svelte-warnings-fail-the-check.md) | Svelte warnings fail the check | implemented |
 | [0074](0074-moved-events-are-looked-up-per-batch.md) | Events of a merged tile are looked up per batch | implemented |
+| [0075](0075-a-round-reads-several-accounts-at-once.md) | A round reads several accounts at once | accepted |
