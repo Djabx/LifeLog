@@ -165,6 +165,20 @@ describe('tile page', () => {
     expect(screen.getByRole('button', { name: 'Next period' })).toBeDisabled();
   });
 
+  it('keeps the chart and the length of the journal when the tab changes', async () => {
+    const user = userEvent.setup();
+    await open(runs);
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
+    await user.click(screen.getByRole('button', { name: 'Statistics' }));
+    await user.click(await screen.findByRole('button', { name: 'month' }));
+    await user.click(screen.getByRole('button', { name: 'Distance' }));
+    await user.click(screen.getByRole('button', { name: 'Log' }));
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Statistics' }));
+    expect(screen.getByRole('button', { name: 'month' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Distance' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('shows the calendar and opens a month for the details of a day', async () => {
     const user = userEvent.setup();
     const m = await open((api) => {
