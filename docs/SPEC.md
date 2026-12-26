@@ -62,6 +62,12 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 - Totals per day, week, month.
 - A measure in minutes or hours reads as a duration ("1 h 03") wherever it shows: tile, journal, statistics table and curves ([ADR 0082](adr/0082-a-measured-duration-reads-as-a-duration.md)).
 
+**Month and year overview** ([ADR 0085](adr/0085-month-and-year-overview.md))
+- Opened with 📊 on the home screen, never announced (no notification, badge or banner).
+- One card per tile that has entries in the month (or year) or in the previous one: number of entries (average length for a period tile), totals of the measures that add up (distance, duration, volume, energy, money, counts, or those the tile totals) and averages of the others (ratings are left out), bars per week of the month or month of the year, and the difference with the previous period, written without judgement. A period in progress is compared with the same elapsed part of the previous one; nothing is compared with a time before the tile's first entry.
+- Highlights (six at most): the longest break from a "bad" tile, the record outing or longest period, and on a year the busiest month.
+- Filtered by tag; arrows go back to earlier periods. Archived and trashed tiles and planned events are left out. Works without a server.
+
 **Achievements**
 - Predefined milestones depending on the mode:
   - abstinence: 1 d, 3 d, 1 wk, 2 wk, 1 month, 3 months, 6 months, 1 year, 2, 3, 5, 10 years, then every 5 years;

@@ -78,6 +78,8 @@ export function createApi(
     listEvents: (tileId: string, limit?: number) => store.listEvents(tileId, { limit }),
     listAllEvents: () => store.listAllEvents(),
     summaries: (now: number) => store.summaries(now),
+    overview: (period: Parameters<Store['overview']>[0], key: string | null, now: number) =>
+      store.overview(period, key, now),
     tileDetail: (id: string, now: number, hide?: string[]) => store.tileDetail(id, now, hide),
     /** What the reading page of an entry shows: the entry, its neighbours, its files and its route. */
     readEvent: (tileId: string, id: string, now: number, hide?: string[]) => {

@@ -4,6 +4,7 @@ export type Route =
   | { name: 'edit'; id: string }
   | { name: 'new'; template?: string }
   | { name: 'settings' }
+  | { name: 'overview'; period: 'month' | 'year'; key: string | null }
   | { name: 'about' };
 
 function parse(hash: string): Route {
@@ -13,6 +14,7 @@ function parse(hash: string): Route {
   if (a === 't' && b && c === 'e' && d) return { name: 'tile', id: b, event: d };
   if (a === 't' && b) return { name: 'tile', id: b };
   if (a === 'new') return { name: 'new', template: b };
+  if (a === 'overview') return { name: 'overview', period: b === 'year' ? 'year' : 'month', key: c ?? null };
   if (a === 'settings') return { name: 'settings' };
   if (a === 'about') return { name: 'about' };
   return { name: 'dashboard' };

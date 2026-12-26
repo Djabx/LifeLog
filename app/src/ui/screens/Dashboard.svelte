@@ -429,6 +429,16 @@
         🔍
       </button>
     {/if}
+    {#if app.tiles.length && !reordering}
+      <button
+        class="icon-btn"
+        onclick={() => go('overview')}
+        aria-label={t('overview.title')}
+        title={t('overview.title')}
+      >
+        📊
+      </button>
+    {/if}
     <button class="icon-btn" onclick={() => go('settings')} aria-label={t('dash.settings')} title={t('dash.settings')}>
       ⚙️
     </button>

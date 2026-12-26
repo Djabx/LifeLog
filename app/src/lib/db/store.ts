@@ -16,6 +16,8 @@ import {
   type DataTable,
 } from './schema';
 import { buildView, summaryOf, type TileView } from '../domain/view';
+import { dayKey } from '../domain/time';
+import { overviewOfTile, overviewRange, type Overview, type OverviewPeriod } from '../domain/overview';
 import { dayTotals } from '../domain/days';
 import { evDay } from '../domain/stats';
 import { isSpan } from '../domain/span';
@@ -523,6 +525,27 @@ export class Store {
     return this.listTiles().map((tr) =>
       summaryOf(buildView(tr, fields.get(tr.id) ?? [], this.tileEventsOf(tr.id, nowIso), now, tz)),
     );
+  }
+
+  /**
+   * The month or year overview (ADR 0085), one tile at a time like the home screen. `key`: the
+   * period, null for the current one.
+   */
+  overview(period: OverviewPeriod, key: string | null, now: number): Overview {
+    const tz = localOffset(new Date(now));
+    const range = overviewRange(period, key, dayKey(now, tz));
+    const nowIso = new Date(now).toISOString();
+    const out: Overview = { range, rows: [], highlights: [], hasOlder: false };
+    for (const tr of this.listTiles()) {
+      const events = this.tileEventsOf(tr.id, nowIso);
+      // An entry older than the period, even when the tile has nothing to show around it.
+      out.hasOlder ||= events.some((e) => evDay(e) < range.from);
+      const part = overviewOfTile(tr, this.listFields(tr.id), events, range, now);
+      if (!part) continue;
+      out.rows.push(part.row);
+      out.highlights.push(...part.highlights);
+    }
+    return out;
   }
 
   /**
