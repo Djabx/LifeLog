@@ -14,6 +14,14 @@ export function valueText(f: Pick<TileField, 'unit'>, v: number): string {
   return `${fmtNumber(v)}${f.unit ? ' ' + unitLabel(f.unit) : ''}`;
 }
 
+/** The measures of an entry on one line, but the one already shown elsewhere. */
+export function measureText(fields: TileField[], e: LifeEvent, but: TileField | null = null): string {
+  return fields
+    .filter((f) => e.measures?.[f.id] !== undefined && f.id !== but?.id)
+    .map((f) => (isRating(f) ? '' : `${f.name} `) + valueText(f, e.measures![f.id]))
+    .join(' · ');
+}
+
 /** Average speed in km/h, when the entry has a distance in km and a duration. */
 export function speedOf(fields: TileField[], e: LifeEvent): number | null {
   const value = (f: TileField | undefined) => (f ? e.measures?.[f.id] : undefined);
