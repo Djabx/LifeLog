@@ -367,6 +367,98 @@ describe('syncNow', () => {
   });
 });
 
+describe('links of merged tiles', () => {
+  const answer = { moved: 1, duplicates: 0, skipped: 0, moves: [{ table: 'x', col: 'y', id: 'l1', from: 'b' }] };
+  let told: unknown[];
+  let status: number;
+
+  /** A synced device where one tile was just merged into another. */
+  async function merged() {
+    const c = await load();
+    const api = await rawApi();
+    c.sync.mode = 'server';
+    c.sync.user = { id: 'u1', display_name: 'Alex' };
+    const a = api.saveTile({ ...tile, name: 'A' }, []).id;
+    const b = api.saveTile({ ...tile, name: 'B' }, []).id;
+    await c.syncNow();
+    told = [];
+    status = 200;
+    server.handlers.push(({ url, body }) => {
+      if (!url.pathname.startsWith('/api/v1/tiles/')) return undefined;
+      told.push(body);
+      return json(status === 200 ? answer : { error: 'no' }, status);
+    });
+    const { undo } = api.mergeTiles(a, [{ id: b, fields: {} }]);
+    return { c, api, a, b, undo };
+  }
+
+  it('tells the server once the merge is pushed', async () => {
+    const { c, a, b, undo } = await merged();
+    await expect(c.mergeLinks(undo.links)).resolves.toEqual(answer);
+    expect(told).toEqual([{ target: a, sources: [b] }]);
+    const last = (x: string) => server.calls.map((k) => k.startsWith(x)).lastIndexOf(true);
+    expect(last('POST /api/v1/changes')).toBeLessThan(last('POST /api/v1/tiles/merge-links'));
+    await c.syncNow();
+    expect(told).toHaveLength(1);
+    // Undone: the links go back.
+    await c.unmergeLinks(a, undo.links);
+    expect(told[1]).toEqual({ target: a, moves: answer.moves });
+  });
+
+  it('sends a merge made during the sync before it tells the server', async () => {
+    const { c, api, a, undo } = await merged();
+    await c.mergeLinks(undo.links);
+    const d = api.saveTile({ ...tile, name: 'D' }, []).id;
+    let done = false;
+    let known: boolean | undefined;
+    server.handlers.unshift(({ method, url }) => {
+      if (method === 'GET' && url.pathname === '/api/v1/changes' && !done) {
+        done = true;
+        api.mergeTiles(a, [{ id: d, fields: {} }]);
+      }
+      if (url.pathname.endsWith('/merge-links')) {
+        known = server.pushes.some((p) => p.tile?.some((x) => x.id === d && x.deleted_at));
+      }
+      return undefined;
+    });
+    await c.syncNow();
+    expect(told.at(-1)).toEqual({ target: a, sources: [d] });
+    expect(known).toBe(true);
+  });
+
+  it('tries again when the server fails', async () => {
+    const { c, undo } = await merged();
+    status = 500;
+    await expect(c.mergeLinks(undo.links)).resolves.toBe('later');
+    expect(c.sync.status).toBe('error');
+    status = 200;
+    await c.syncNow();
+    expect(told).toHaveLength(2);
+    expect(c.sync.status).toBe('idle');
+  });
+
+  it('does not wait for a file that cannot be sent', async () => {
+    const { c, a, undo } = await merged();
+    const e = await c.db.write('saveEvent', { tile_id: a });
+    await c.db.write('addAttachment', e.id, { name: 'f.gpx', mime: 'text/xml', bytes: new Uint8Array(3) });
+    server.refuseBlobs = 500;
+    await expect(c.mergeLinks(undo.links)).resolves.toEqual(answer);
+    expect(c.sync.status).toBe('error');
+  });
+
+  it('gives up when the kept tile is gone, and says nothing of a merge undone in time', async () => {
+    const first = await merged();
+    status = 400;
+    await expect(first.c.mergeLinks(first.undo.links)).resolves.toBeNull();
+    expect(first.api.pendingLinks()).toEqual([]);
+    const { c, api, a, undo } = await merged();
+    api.undoMerge(undo);
+    await c.syncNow();
+    await c.unmergeLinks(a, undo.links);
+    expect(told).toEqual([]);
+  });
+});
+
 describe('startSync', () => {
   it('stays solo without a LifeLog server', async () => {
     const m = await load();
