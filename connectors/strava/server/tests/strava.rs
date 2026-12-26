@@ -487,6 +487,51 @@ async fn a_second_run_is_refused_and_an_unknown_tile_fails_the_import() {
 }
 
 #[tokio::test]
+async fn an_import_stops_when_its_tile_goes_meanwhile() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        // More activities than one batch.
+        let mut rows =
+            "Activity ID,Activity Date,Activity Name,Activity Type,,,,,,,,,Filename\n".to_string();
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let opt = zip::write::SimpleFileOptions::default();
+        for i in 1..=15u32 {
+            rows +=
+                &format!("{i},\"Dec {i}, 2026, 8:00:00 AM\",Run,Run,,,,,,,,,activities/{i}.gpx\n");
+            zip.start_file(format!("activities/{i}.gpx"), opt).unwrap();
+            zip.write_all(gpx("Run", 48.0, i).as_bytes()).unwrap();
+        }
+        zip.start_file("activities.csv", opt).unwrap();
+        zip.write_all(rows.as_bytes()).unwrap();
+        let body = zip.finish().unwrap().into_inner();
+        let (_, _, v) = c.raw("POST", "/api/v1/import/strava", body, &[]).await;
+        let v: Value = serde_json::from_slice(&v).unwrap();
+        let id = v["id"].as_str().unwrap().to_string();
+        let push = json!({ "changes": { "tile": [tile("r", "Runs", "1795600000000-0000-dev1")] } });
+        c.req("POST", "/api/v1/changes", Some(push), None).await;
+        trash_tile_at_first_event(&state, &url, "r").await;
+        let m = json!({ "mapping": { "Run": { "tile_id": "r", "fields": {} } } });
+        c.req(
+            "POST",
+            &format!("/api/v1/import/strava/{id}/run"),
+            Some(m),
+            None,
+        )
+        .await;
+        let p = wait_done(&c, &id).await;
+        assert_eq!(
+            (&p["state"], &p["added"]),
+            (&json!("failed"), &json!(10)),
+            "{url} {p}"
+        );
+        assert!(
+            p["error"].as_str().unwrap().contains("import.tile_gone"),
+            "{url} {p}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn names_leaving_the_zip_are_just_missing_files() {
     for (url, state) in backends().await {
         let c = login(&state).await;

@@ -983,6 +983,8 @@ export const fr = {
   'serr.url.bad': 'Adresse invalide',
   'serr.url.local_refused': 'Adresse privée refusée ({host}) : l’administrateur doit l’autoriser (allow_private_hosts)',
   'serr.url.bad_scheme': "L'adresse doit commencer par https:// ou webcal://",
+  'serr.import.tile_gone':
+    "Une tuile a été fusionnée ou supprimée pendant l'import. Réimporte le fichier dans la tuile à utiliser : ce qui y est déjà ne sera pas ajouté deux fois.",
   'serr.tile.unknown': "Tuile inconnue (synchronise d'abord)",
   'serr.tile.gone': "La tuile n'existe plus",
   'serr.connector.busy': 'Une lecture est déjà en cours',

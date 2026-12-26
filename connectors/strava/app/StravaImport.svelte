@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastError } from '@app/lib/server-errors';
   import { tagSources } from '@app/lib/state.svelte';
   import { onDestroy } from 'svelte';
   import { app, toast } from '@app/lib/state.svelte';
@@ -113,7 +114,7 @@
     <progress max={progress.total || 1} value={progress.done}></progress>
     <p class="small muted">{t('strava.progress', { done: progress.done, total: progress.total })}</p>
     {#if progress.state === 'done' || progress.state === 'failed'}
-      {#if progress.state === 'failed'}<p class="small danger">{progress.error}</p>{/if}
+      {#if progress.state === 'failed'}<p class="small danger">{lastError(progress.error)}</p>{/if}
       <p>
         {t('strava.done', {
           added: progress.added,

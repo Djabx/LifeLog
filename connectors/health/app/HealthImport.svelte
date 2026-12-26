@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastError } from '@app/lib/server-errors';
   import { tagSources } from '@app/lib/state.svelte';
   import { onDestroy } from 'svelte';
   import { app, toast } from '@app/lib/state.svelte';
@@ -161,7 +162,11 @@
         result = p;
         progress = p.phase === 'writing' && p.total ? p.done / p.total : 0;
         if (p.state === 'running' || p.state === 'analyzed') return poll();
-        if (p.state === 'failed') return fail(new Error(p.error ?? ''));
+        if (p.state === 'failed') {
+          // What it wrote before it stopped, new tiles included: a second import must find them.
+          void import('@app/lib/sync/client').then((m) => m.syncNow());
+          return fail(new Error(lastError(p.error) ?? ''));
+        }
         await finish(p);
       } catch (err) {
         // a single network hiccup must not hide a job that keeps running on the server

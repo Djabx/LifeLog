@@ -113,7 +113,9 @@ became (or `null`).
    Call `state.engine.forget(ID, account)` when a person asks for a reading or removes the account.
 5. **Server, file import**: implement `imports::ImportJob`, take your jobs with `state.imports.of::<YourJob>()`
    (upload → `analyzed` → `run` → status) and write `pub fn import_routes()` in `server/mod.rs`: `build.rs` mounts
-   them under `/api/v1/import/<id>`, as for `health` and `strava`.
+   them under `/api/v1/import/<id>`, as for `health` and `strava`. Call `imports::tiles_there` before each batch
+   you write, so that the import stops when a tile is merged or deleted meanwhile, and keep the error of a failed job
+   with `error::describe`, which the app translates with `lastError` ([ADR 0078](adr/0078-a-file-import-stops-when-its-tile-goes.md)).
 6. **Errors**: use coded errors (`error::coded("<id>.<what>", text)`, values in `args`) and add a
    `serr.<code>` text in both languages: the app translates them.
 7. **App**: a connector with generic accounts (4a) needs no screen: Settings → External accounts lists its

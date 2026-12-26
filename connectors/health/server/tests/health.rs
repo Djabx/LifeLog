@@ -238,6 +238,46 @@ async fn refuses_what_is_not_an_export_other_peoples_imports_and_unknown_tiles()
 }
 
 #[tokio::test]
+async fn an_import_stops_when_its_tile_goes_meanwhile() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        // More weights than one batch.
+        let records: String = (0..2100)
+            .map(|i| {
+                let at = format!("2026-{:02}-{:02} {:02}:00:00 +0100", 1 + i / 672, 1 + i / 24 % 28, i % 24);
+                format!(r#"<Record type="{MASS}" sourceName="Balance" unit="kg" startDate="{at}" endDate="{at}" value="80"/>"#)
+            })
+            .collect();
+        let (_, v) = send(&c, zip_of(&format!("<HealthData>{records}</HealthData>"))).await;
+        let id = v["id"].as_str().unwrap().to_string();
+        let push = json!({ "changes": {
+            "tile": [tile("w", "Weight", "1795600000000-0000-dev1")],
+            "tile_field": [field("fw", "w", "Weight", "kg")],
+        } });
+        c.req("POST", "/api/v1/changes", Some(push), None).await;
+        trash_tile_at_first_event(&state, &url, "w").await;
+        let m = json!({ "mapping": { MASS: { "tile_id": "w", "fields": { "value": "fw" }, "aggregation": "each" } } });
+        c.req(
+            "POST",
+            &format!("/api/v1/import/health/{id}/run"),
+            Some(m),
+            None,
+        )
+        .await;
+        let p = wait_done(&c, &id).await;
+        assert_eq!(
+            (&p["state"], &p["added"]),
+            (&json!("failed"), &json!(2000)),
+            "{url} {p}"
+        );
+        assert!(
+            p["error"].as_str().unwrap().contains("import.tile_gone"),
+            "{url} {p}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn an_entry_in_the_trash_or_erased_for_good_is_not_brought_back() {
     for (url, state) in backends().await {
         let c = login(&state).await;

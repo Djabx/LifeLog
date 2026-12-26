@@ -30,7 +30,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -503,7 +503,7 @@ pub async fn run(state: AppState, job: Arc<Mutex<Job>>, req: RunRequest) {
         Err(e) => {
             tracing::warn!("Strava import: {e:#}");
             p.state = "failed".into();
-            p.error = Some(format!("{e:#}"));
+            p.error = Some(crate::error::describe(&e));
         }
     });
     let path = {
@@ -573,6 +573,12 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
     }
     let mut space = true;
     for chunk in acts.chunks(BATCH) {
+        // Only the tiles of this batch: one already filled may be merged without stopping the rest.
+        let tiles: HashSet<&String> = chunk
+            .iter()
+            .filter_map(|a| targets.get(&a.kind).map(|(tile, ..)| tile))
+            .collect();
+        crate::imports::tiles_there(state, &uid, tiles).await?;
         let mut changes = ChangeSet::default();
         // (event id, inflated trace, format) of the entries to attach once written.
         let mut files: Vec<(String, Vec<u8>, traces::Format, String)> = Vec::new();
