@@ -7,6 +7,7 @@
     target = null,
     labelOf,
     fmt = String,
+    short = fmt,
   }: {
     /** `planned`: what is planned in the period, drawn as an outlined part on top of its bar. */
     data: { key: string; count: number; planned?: number }[];
@@ -15,9 +16,11 @@
     labelOf: (key: string) => string;
     /** How a bar's value reads (a count by default). */
     fmt?: (n: number) => string;
+    /** The same above the bar, where there is little room. */
+    short?: (n: number) => string;
   } = $props();
   const step = $derived(Math.ceil(data.length / 6));
-  const max = $derived(Math.max(1, target ?? 0, ...data.map((d) => d.count + (d.planned ?? 0))));
+  const max = $derived(Math.max(target ?? 0, ...data.map((d) => d.count + (d.planned ?? 0))) || 1);
   const title = (d: (typeof data)[number]) =>
     `${labelOf(d.key)} : ${fmt(d.count)}` + (d.planned ? ` · ${t('chart.planned', { n: fmt(d.planned) })}` : '');
 </script>
@@ -29,7 +32,9 @@
   {#each data as d, i (d.key)}
     <div class="col" title={title(d)}>
       <span class="n">
-        {d.count ? fmt(d.count) : ''}{#if d.planned}<span class="plus">{d.count ? ' ' : ''}+{fmt(d.planned)}</span>{/if}
+        {d.count ? short(d.count) : ''}{#if d.planned}<span class="plus">
+            {d.count ? ' ' : ''}+{short(d.planned)}
+          </span>{/if}
       </span>
       {#if d.planned}<div
           class={['bar planned', { alone: !d.count }]}

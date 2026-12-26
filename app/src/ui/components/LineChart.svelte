@@ -1,5 +1,9 @@
 <script lang="ts">
-  /** Curves of averages per period (one per measure), with gaps where there is no value. */
+  /**
+   * Curves of averages per period (one per measure). Made to be read with two values as with twelve:
+   * the values are written where there is room, a dashed line spans the periods without any, and a
+   * lone curve shows the spread of each period.
+   */
   import type { MeasurePoint } from '../../lib/domain/stats';
 
   let {
@@ -15,10 +19,14 @@
 
   const W = 320;
   const H = 150;
-  const PAD = { top: 10, right: 8, bottom: 18, left: 34 };
+  const PAD = { top: 20, right: 8, bottom: 18, left: 34 };
 
   const n = $derived(series[0]?.points.length ?? 0);
-  const values = $derived(series.flatMap((s) => s.points.flatMap((p) => (p.avg === null ? [] : [p.avg]))));
+  /** Several values in a period, on a lone curve: a bar from the lowest to the highest. */
+  const spread = (p: MeasurePoint) => series.length === 1 && p.count > 1 && p.min !== p.max;
+  const values = $derived(
+    series.flatMap((s) => s.points.flatMap((p) => (p.avg === null ? [] : spread(p) ? [p.min!, p.max!] : [p.avg]))),
+  );
   const bounds = $derived.by(() => {
     if (!values.length) return { lo: 0, hi: 1 };
     let lo = Math.min(...values);
@@ -36,17 +44,24 @@
     PAD.left + (n <= 1 ? (W - PAD.left - PAD.right) / 2 : (i * (W - PAD.left - PAD.right)) / (n - 1));
   const y = (v: number) => PAD.top + (1 - (v - bounds.lo) / (bounds.hi - bounds.lo)) * (H - PAD.top - PAD.bottom);
 
-  /** Continuous segments (without a missing value) of a series. */
-  function segments(points: MeasurePoint[]): string[] {
-    const out: string[] = [];
-    let cur: string[] = [];
-    points.forEach((p, i) => {
-      if (p.avg === null) {
-        if (cur.length > 1) out.push(cur.join(' '));
-        cur = [];
-      } else cur.push(`${x(i).toFixed(1)},${y(p.avg).toFixed(1)}`);
-    });
-    if (cur.length > 1) out.push(cur.join(' '));
+  /** The lines between the values of a series; `gap`: over periods without a value. */
+  function lines(points: MeasurePoint[]) {
+    const at = points.flatMap((p, i) => (p.avg === null ? [] : [{ i, x: x(i), y: y(p.avg) }]));
+    return at.slice(1).map((b, k) => ({ a: at[k], b, gap: b.i - at[k].i > 1 }));
+  }
+  /** The values written above their points: the latest first, then those that leave room. */
+  function labels(points: MeasurePoint[], text: (n: number) => string) {
+    const out: { key: string; x: number; y: number; text: string }[] = [];
+    let left = Infinity;
+    for (let i = points.length - 1; i >= 0; i--) {
+      const p = points[i];
+      if (p.avg === null) continue;
+      const s = text(p.avg);
+      const half = s.length * 2.6;
+      if (x(i) + half > left) continue;
+      left = x(i) - half - 3;
+      out.push({ key: p.key, x: x(i), y: y(p.avg) - 7, text: s });
+    }
     return out;
   }
 </script>
@@ -59,19 +74,15 @@
     <text class="axis" x={PAD.left - 4} y={y(bounds.lo) + 3} text-anchor="end">{fmt(bounds.lo)}</text>
     {#each series as s, k (k)}
       {const text = $derived(s.fmt ?? fmt)}
-      {#each segments(s.points) as pts, i (i)}
-        <polyline
-          points={pts}
-          fill="none"
-          stroke={s.color}
-          stroke-width="2"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-        />
+      {#each lines(s.points) as l (l.b.i)}
+        <line class={['curve', { gap: l.gap }]} x1={l.a.x} y1={l.a.y} x2={l.b.x} y2={l.b.y} stroke={s.color} />
       {/each}
       {#each s.points as p, i (p.key)}
         {#if p.avg !== null}
-          <circle cx={x(i)} cy={y(p.avg)} r="3" fill={s.color}>
+          {#if spread(p)}
+            <line class="spread" x1={x(i)} x2={x(i)} y1={y(p.min!)} y2={y(p.max!)} stroke={s.color} />
+          {/if}
+          <circle cx={x(i)} cy={y(p.avg)} r="4" fill={s.color}>
             <title>
               {s.name} · {labelOf(p.key)} : {text(p.avg)}{p.count > 1
                 ? ` (${text(p.min ?? 0)} – ${text(p.max ?? 0)})`
@@ -79,6 +90,9 @@
             </title>
           </circle>
         {/if}
+      {/each}
+      {#each labels(s.points, text) as l (l.key)}
+        <text class="value" x={l.x} y={l.y} text-anchor="middle">{l.text}</text>
       {/each}
     {/each}
     {#each series[0]?.points ?? [] as p, i (p.key)}
@@ -108,6 +122,28 @@
   .grid {
     stroke: var(--border);
     stroke-dasharray: 3 3;
+  }
+  .curve {
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .curve.gap {
+    stroke-dasharray: 2 5;
+    opacity: 0.7;
+  }
+  .spread {
+    stroke-width: 8;
+    stroke-linecap: round;
+    opacity: 0.3;
+  }
+  /* Outlined in the card's colour, to read over a line. */
+  .value {
+    font-size: 10px;
+    font-weight: 700;
+    fill: var(--text);
+    stroke: var(--surface);
+    stroke-width: 3px;
+    paint-order: stroke;
   }
   .axis {
     font-size: 9px;

@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { bareValue, fieldTitle, measureText, valueText } from '../../lib/reading';
+  import { bareValue, fieldTitle, measureText, TIME, valueText } from '../../lib/reading';
   import { CHART_WINDOW, rangeLabel } from '../../lib/chart-range';
   import { clock } from '../../lib/state.svelte';
   import {
@@ -12,6 +12,7 @@
     fmtMinuteOfDay,
     fmtTime,
     fmtKey,
+    fmtCompact,
     fmtNumber,
     humanDuration,
     t,
@@ -31,7 +32,7 @@
   import { localOffset } from '../../lib/db/store';
   import { PALETTE } from '../../lib/templates';
   import LineChart from './LineChart.svelte';
-  import type { ChartPeriod, LifeEvent } from '../../lib/types';
+  import type { ChartPeriod, LifeEvent, TileField } from '../../lib/types';
   import GoalBar from './GoalBar.svelte';
   import StatsCalendar from './StatsCalendar.svelte';
   import BarChart from './BarChart.svelte';
@@ -59,48 +60,65 @@
     onopen: (e: LifeEvent) => void;
   } = $props();
 
-  /** Span tiles chart hours per period; the others count events. */
-  const hours = (e: LifeEvent) => durationOf(e) / 3_600_000;
-  const barWeight = $derived<DayWeight>(view.span ? 'hours' : 'count');
+  /** The calendar follows the measure picked for the chart; « all measures » keeps the count. */
+  const calField = $derived(view.fields.find((f) => f.id === chart.show) ?? null);
+  const calWeight = $derived<DayWeight>(calField ? { field: calField.id } : view.span ? 'hours' : 'count');
+  /** The measure picked does not add up (a weight): its figures are averages, its chart a curve. */
+  const averaged = $derived(!!calField && !totals(view.tile, calField));
+  /** The measures drawn as bars of totals, one chart each, and those drawn together as curves of averages. */
+  const shownFields = $derived(chart.show === 'all' ? view.fields : calField ? [calField] : []);
+  const asBars = (f: TileField) => totals(view.tile, f) && !days.some((d) => (d.m[f.id]?.min ?? 0) < 0);
+  const barFields = $derived(shownFields.filter(asBars));
+  const curveFields = $derived(shownFields.filter((f) => !asBars(f)));
+
   /** Up to half the chart goes to the periods ahead that hold planned events. */
   const lead = $derived(
     leadPeriods(view.upcoming, chart.period, clock.now, localOffset(), Math.floor(CHART_WINDOW[chart.period] / 2)),
   );
-  const series = $derived(
-    periodWindow(
-      periodTotals(days, chart.period, barWeight),
-      chart.period,
-      CHART_WINDOW[chart.period],
-      clock.now,
-      localOffset(),
-      chart.offset,
-      lead,
-    ),
-  );
-  /** Planned events of the same periods, drawn on top of the bars. */
-  const plannedSeries = $derived(
-    periodSeries(
-      view.upcoming,
-      chart.period,
-      CHART_WINDOW[chart.period],
-      clock.now,
-      localOffset(),
-      chart.offset,
-      view.span ? hours : undefined,
-      lead,
-    ),
-  );
-  const bars = $derived(series.map((d, i) => ({ ...d, planned: plannedSeries[i]?.count ?? 0 })));
-  const seriesTotal = $derived(series.reduce((n, d) => n + d.count, 0));
-  const plannedTotal = $derived(plannedSeries.reduce((n, d) => n + d.count, 0));
+  /** The bars of a measure's totals; without one, hours for a span tile and events for the others. */
+  function barsOf(f: TileField | null) {
+    const p = chart.period;
+    const weight: DayWeight = f ? { field: f.id } : view.span ? 'hours' : 'count';
+    const ofEvent = (e: LifeEvent) => (f ? (e.measures?.[f.id] ?? 0) : view.span ? durationOf(e) / 3_600_000 : 1);
+    const window = [CHART_WINDOW[p], clock.now, localOffset(), chart.offset] as const;
+    const done = periodWindow(periodTotals(days, p, weight), p, ...window, lead);
+    /** Planned events of the same periods, drawn on top of the bars. */
+    const planned = periodSeries(view.upcoming, p, ...window, ofEvent, lead);
+    const sum = (list: { count: number }[]) => list.reduce((n, d) => n + d.count, 0);
+    const data = done.map((d, i) => ({ ...d, planned: planned[i]?.count ?? 0 }));
+    return {
+      ...above(f, Math.max(0, ...data.map((d) => d.count + d.planned))),
+      data,
+      total: sum(done),
+      planned: sum(planned),
+    };
+  }
+  const base = $derived(barsOf(null));
+  const series = $derived(base.data);
+  const measureBars = $derived(barFields.map((f) => ({ field: f, ...barsOf(f) })));
+  /** What the line under the range sums: the picked measure, else the events or hours. */
+  const headline = $derived(chart.show !== 'all' && measureBars.length ? measureBars[0] : { field: null, ...base });
+
+  /** A total in words: « 43 », « 161 km », « 7 h ». */
+  const barText = (f: TileField | null) => (n: number) =>
+    f ? valueText(f, n) : view.span ? clockDuration(n * 3_600_000) : fmtNumber(n);
+  /** What is written above the bars has little room: no unit, few digits. Durations are all in hours or all in minutes. */
+  function above(f: TileField | null, max: number) {
+    const ms = f ? (TIME[f.unit ?? ''] ?? 0) : view.span ? TIME.h : 0;
+    const unit: 'h' | 'min' | null = !ms ? null : max * ms >= TIME.h ? 'h' : 'min';
+    const short = (n: number) => {
+      const v = unit ? (n * ms) / TIME[unit] : n;
+      return v >= 10_000 ? fmtCompact(v) : fmtNumber(v, v < 1 ? 2 : v < 10 ? 1 : 0);
+    };
+    return { unit, short };
+  }
   /** A goal of a span tile is in minutes: « 7 h ». */
   const goalAmount = (n: number) => (view.span ? clockDuration(n * 60_000) : String(n));
 
-  const shownFields = $derived(chart.show === 'all' ? view.fields : view.fields.filter((f) => f.id === chart.show));
   /** Curve colours: the tile's first, then the palette. */
   const lineColors = $derived([view.tile.color ?? PALETTE[0], ...PALETTE.filter((c) => c !== view.tile.color)]);
   const lineSeries = $derived(
-    shownFields.map((f, i) => ({
+    curveFields.map((f, i) => ({
       name: fieldTitle(f),
       fmt: (n: number) => bareValue(f, n, 1),
       color: lineColors[i % lineColors.length],
@@ -113,7 +131,7 @@
     })),
   );
   /** The axis reads as the measures do when they share a unit, else in plain numbers. */
-  const axisField = $derived(new Set(shownFields.map((f) => f.unit)).size === 1 ? shownFields[0] : { unit: null });
+  const axisField = $derived(new Set(curveFields.map((f) => f.unit)).size === 1 ? curveFields[0] : { unit: null });
   /** Average, min, max and total of each measure over the displayed range. */
   const rangeSummaries = $derived(
     series.length
@@ -133,12 +151,7 @@
     chart.period = p;
     chart.offset = 0;
   }
-  /** The calendar follows the measure picked for the chart; « all measures » keeps the count. */
-  const calField = $derived(view.fields.find((f) => f.id === chart.show) ?? null);
-  const calWeight = $derived<DayWeight>(calField ? { field: calField.id } : view.span ? 'hours' : 'count');
 
-  /** The measure picked does not add up (a weight): its figures are averages. */
-  const averaged = $derived(!!calField && !totals(view.tile, calField));
   /** The figures of the picked measure (or the count), by the picked period. */
   const figures = $derived.by((): { label: string; value: string }[] => {
     const p = chart.period;
@@ -189,6 +202,14 @@
     return fmtKey(key, { day: 'numeric', month: 'numeric' });
   }
 </script>
+
+{#snippet barUnit(unit: 'h' | 'min' | null)}
+  {#if unit}
+    <p class="small muted" style="margin:4px 0 0;text-align:center">
+      {t(`detail.chart.in.${unit}`, { period: t(`period.${chart.period}`) })}
+    </p>
+  {/if}
+{/snippet}
 
 {#snippet stat(label: string, value: string)}
   <div class="stat">
@@ -286,11 +307,11 @@
       <div class="grow range">
         <div>{series.length ? rangeLabel(series[0].key, series[series.length - 1].key, chart.period) : ''}</div>
         <div class="small muted">
-          {view.span
-            ? t('span.total', { d: clockDuration(seriesTotal * 3_600_000) })
-            : t('detail.chart.total', { n: seriesTotal })}{#if plannedTotal}{' · '}{view.span
-              ? t('span.planned', { d: clockDuration(plannedTotal * 3_600_000) })
-              : t('detail.chart.planned', { n: plannedTotal })}{/if}
+          {headline.field || view.span
+            ? t('span.total', { d: barText(headline.field)(headline.total) })
+            : t('detail.chart.total', { n: headline.total })}{#if headline.planned}{' · '}{t('span.planned', {
+              d: barText(headline.field)(headline.planned),
+            })}{/if}
         </div>
         {#if chart.offset !== 0}
           <button class="linkish small" onclick={() => (chart.offset = 0)}>{t('detail.chart.latest')}</button>
@@ -306,15 +327,26 @@
         ›
       </button>
     </div>
-    {#if chart.show === 'count' || !lineSeries.length}
+    {#if !shownFields.length}
       <BarChart
-        data={bars}
+        data={series}
         {color}
         target={view.goal?.period === chart.period ? (view.span ? view.goal.target / 60 : view.goal.target) : null}
         labelOf={periodLabel}
-        fmt={view.span ? (n) => fmtNumber(n, n < 10 ? 1 : 0) : String}
+        fmt={barText(null)}
+        short={base.short}
       />
-    {:else}
+      {@render barUnit(base.unit)}
+    {/if}
+    {#each measureBars as m (m.field.id)}
+      {#if chart.show === 'all'}
+        <h3 class="measure">{m.field.name} <span class="muted">{barText(m.field)(m.total)}</span></h3>
+      {/if}
+      <BarChart data={m.data} {color} labelOf={periodLabel} fmt={barText(m.field)} short={m.short} />
+      {@render barUnit(m.unit)}
+    {/each}
+    {#if curveFields.length}
+      {#if chart.show === 'all' && curveFields.length === 1}<h3 class="measure">{fieldTitle(curveFields[0])}</h3>{/if}
       <LineChart series={lineSeries} labelOf={periodLabel} fmt={(n) => bareValue(axisField, n, 1)} />
       <p class="small muted" style="margin:4px 0 0;text-align:center">
         {t('detail.chart.avgHint', { period: t(`period.${chart.period}`) })}
@@ -337,7 +369,7 @@
               {#if m.count}
                 <td>{bareValue(m.field, m.average ?? 0, 1)}</td>
                 <td>{bareValue(m.field, m.min ?? 0)} – {bareValue(m.field, m.max ?? 0)}</td>
-                <td>{bareValue(m.field, m.total)}</td>
+                <td>{totals(view.tile, m.field) ? bareValue(m.field, m.total) : '–'}</td>
               {:else}
                 <td>–</td><td>–</td><td>–</td>
               {/if}
@@ -368,6 +400,10 @@
 </section>
 
 <style>
+  .measure {
+    margin: 16px 0 0;
+    font-size: 0.9rem;
+  }
   .chart-nav {
     margin-bottom: 8px;
     flex-wrap: nowrap;

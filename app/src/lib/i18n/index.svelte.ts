@@ -74,6 +74,11 @@ export function fmtNumber(n: number, digits = 2): string {
   return new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }).format(n);
 }
 
+/** A large number in little room: « 12 k ». */
+export function fmtCompact(n: number): string {
+  return new Intl.NumberFormat(locale(), { notation: 'compact', maximumSignificantDigits: 2 }).format(n);
+}
+
 export function fmtDateTime(iso: string | number): string {
   return new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 }

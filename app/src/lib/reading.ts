@@ -5,7 +5,7 @@ import { unitLabel } from './templates';
 import type { LifeEvent, TileField } from './types';
 
 /** Milliseconds in a unit of time a measure can be in. */
-const TIME: Record<string, number> = { s: 1000, min: 60_000, h: 3_600_000 };
+export const TIME: Record<string, number> = { s: 1000, min: 60_000, h: 3_600_000 };
 
 /** Measured in minutes or hours: its values read as durations, unit included. */
 export const isDuration = (f: Pick<TileField, 'unit'>) => f.unit === 'min' || f.unit === 'h';
