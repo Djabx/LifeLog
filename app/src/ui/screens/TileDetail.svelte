@@ -12,6 +12,7 @@
   import { figureOf, spanFigure } from '../../lib/figure';
   import { requiredFields } from '../../lib/domain/rating';
   import { db } from '../../lib/db/client';
+  import { homeSearch } from '../../lib/home-search.svelte';
   import { toast } from '../../lib/state.svelte';
   import type { LifeEvent } from '../../lib/types';
   import Achievements from '../components/Achievements.svelte';
@@ -116,6 +117,10 @@
   /** Where the journal was scrolled, and whether a page of ours is behind the reading page. */
   let scroll = 0;
   let opened = false;
+  // An event found by the home search: « back » returns to the results.
+  $effect.pre(() => {
+    if (eventId && homeSearch.opened?.id === eventId) opened = true;
+  });
   /** The entry opened and what had the focus then: the focus goes back there. */
   let from: { id: string; at: Element | null } | null = null;
   function openEvent(e: LifeEvent) {

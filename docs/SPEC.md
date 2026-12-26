@@ -54,6 +54,7 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 **Dashboard**
 - One card per tile, with the main statistic shown large and updated live ("182 d 4 h without 🚬").
 - Human-friendly durations: "6 months", "3 weeks and 2 days".
+- **Search** (🔍): filters the tiles by name, tag and source, and lists under them the events of every tile whose note matches, newest first (20, then 50 more at each tap), ignoring case and accents. Each word is in the note or in the tile's name, at least one in the note; it takes two letters. A past event opens on its reading page and back returns to the results; a planned or running one opens its form ([ADR 0086](adr/0086-search-the-events.md)).
 
 **Per-tile statistics**
 - History (list and heatmap-style calendar).

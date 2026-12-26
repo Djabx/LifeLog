@@ -35,6 +35,7 @@ import { finderBySource } from './moved';
 import * as tileMerge from './tile-merge';
 import * as trash from './trash';
 import * as sameFact from './same-fact';
+import * as search from './search';
 import { upgradeLegacyTables } from './export-read';
 import { upgrade } from './upgrades';
 export { readSqliteExport, readJsonExport } from './export-read';
@@ -479,6 +480,10 @@ export class Store {
   /** Folds the entries in hand; `all` when they are every entry (no need to name them). */
   private fold(events: LifeEvent[], all = false): LifeEvent[] {
     return sameFact.fold(this, events, all);
+  }
+
+  searchEvents(query: string, limit: number): search.EventHits {
+    return search.searchEvents(this.sql, query, limit);
   }
 
   /** All non-deleted events (for the dashboard), oldest first. */

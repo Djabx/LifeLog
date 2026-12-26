@@ -43,6 +43,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 - **Periods** with a start and an end (sleep, fasting, work), with a live timer.
 - **Planned events** and countdowns, with measures to fill in afterwards.
 - **Goals**: at most or at least N per day, week or month.
+- **Search** your tiles and your events: find that concert or that ride by a word of its note.
 - **Stats**: streaks, records, charts, a calendar heatmap, averages over any period, and milestones reached ("1 year without", "100 times").
 - **Month and year overview** across all tiles (📊): totals, comparison with the previous period and highlights, opened only when you want it.
 - **External data**: an iCloud or CalDAV calendar, or an `.ics` file, feeds a tile (concerts, shows); so do your commits on GitHub, GitLab and Forgejo/Gitea (server mode).

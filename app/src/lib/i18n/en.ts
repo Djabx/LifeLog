@@ -182,8 +182,9 @@ export const en: Record<CoreKey, string> = {
   'tags.help':
     'The order here is the order of the chips on the home screen, on every device. Renaming to an existing tag merges them. Deleting a tag never deletes a tile.',
   'dash.search': 'Search',
-  'dash.search.placeholder': 'Search a tile…',
-  'dash.search.none': 'No tile matches.',
+  'dash.search.placeholder': 'Search tiles and events…',
+  'dash.search.none': 'Nothing matches.',
+  'dash.search.events': 'Events',
   'dash.search.results': 'Results',
   'dash.pin.button': 'Pin',
   'dash.unpin.button': 'Unpin',
