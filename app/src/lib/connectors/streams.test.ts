@@ -47,6 +47,15 @@ describe('streams of a connector', () => {
     expect(store.getTile(made.id)?.name).toBe('Steam playtime · framagit.org');
   });
 
+  it('makes a tile that keeps periods when the stream says so', async () => {
+    const { store, db } = await maker();
+    const night = await makeTile(streamByKey(MANIFESTS.garmin, 'sleep')!, db);
+    expect(store.getTile(night.id)).toMatchObject({ span: 1, manual: 0 });
+    expect(night.fields.map((f) => f.unit)).toEqual(['min']);
+    const steps = await makeTile(streamByKey(MANIFESTS.garmin, 'steps')!, db);
+    expect(store.getTile(steps.id)?.span).toBeNull();
+  });
+
   it('make the tile, with its measures and what the tile shows', async () => {
     const { store, db } = await maker();
     const plain = await makeTile(streamByKey(steam, 'playtime')!, db);
