@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.52.0](https://github.com/Djabx/LifeLog/compare/v0.51.0...v0.52.0) (2026-12-26)
+
+
+### Features
+
+* **app:** a heat map of every route ([405e66e](https://github.com/Djabx/LifeLog/commit/405e66efd92dea2827e8174593b2c0c59b4c33d8))
+* **app:** find events from the home search ([9ba97e9](https://github.com/Djabx/LifeLog/commit/9ba97e927b431609c3ed02ca5489916665ea8f48))
+* **app:** let a connector's stream make a tile that keeps periods ([b514c74](https://github.com/Djabx/LifeLog/commit/b514c74d0579ce985703953f858a8fbc37dc6e57))
+* **app:** month and year overview across tiles ([8bdc083](https://github.com/Djabx/LifeLog/commit/8bdc0834feb5ecaa477ed7182e501f14553d162e))
+* **garmin:** read sleep, steps, weight and resting heart rate ([9348113](https://github.com/Djabx/LifeLog/commit/9348113e803f5ad73fdf2de1cb911f089c8de497))
+
+
+### Bug Fixes
+
+* **app:** say which attached files a backup lacks before downloading it ([eba79e6](https://github.com/Djabx/LifeLog/commit/eba79e664eabdcb1be6a1b1170ac1060cc3b9f16))
+
 ## [0.51.0](https://github.com/Djabx/LifeLog/compare/v0.50.2...v0.51.0) (2026-12-26)
 
 
