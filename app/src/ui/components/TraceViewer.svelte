@@ -40,7 +40,7 @@
 >
   <header>
     <strong class="grow">{file.name}</strong>
-    <button type="button" class="btn small" onclick={close} aria-label={t('common.close')}>✕</button>
+    <button type="button" class="icon-btn" onclick={close} aria-label={t('common.close')}>✕</button>
   </header>
   <div class="body">
     {#if bytes === undefined}
@@ -80,6 +80,7 @@
   .body {
     flex: 1;
     min-height: 0;
+    padding-bottom: env(safe-area-inset-bottom);
   }
   .message {
     margin: 0;
