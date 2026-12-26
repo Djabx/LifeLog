@@ -16,6 +16,7 @@ chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 fitparser = { version = "0.12", default-features = false }
 flate2 = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hmac = "0.13"
 csv = "1"
 clap = { version = "4", features = ["derive", "env"] }

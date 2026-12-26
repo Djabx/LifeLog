@@ -625,6 +625,11 @@ impl Reader for Garmin {
     /// Another kind of activity, or traces wanted at last: the whole history is read again.
     const RESTART_ON_SETTINGS: bool = true;
 
+    /// Each key has its own limits: a first reading, long because of the files, holds nobody back.
+    fn lane(account: &Account) -> String {
+        account.id.clone()
+    }
+
     async fn check(
         state: &AppState,
         settings: Map<String, Value>,

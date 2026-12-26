@@ -137,6 +137,12 @@ pub trait Reader: Send + Sync + 'static {
         true
     }
 
+    /// The lane of an account ([`Live::lane`]): its host when the service is one of many, its id when
+    /// the service limits each key apart. By default one account of the connector is read at a time.
+    fn lane(_account: &Account) -> String {
+        String::new()
+    }
+
     /// The streams this account offers beyond the manifest's (none by default).
     fn streams(
         _state: &AppState,
@@ -284,6 +290,10 @@ impl<R: Reader> Live for Generic<R> {
     }
     async fn owner(&self, state: &AppState, account: &str) -> Result<Option<String>> {
         state.db.owner_of("connector_account", account).await
+    }
+    async fn lane(&self, state: &AppState, account: &str) -> Result<String> {
+        let acc = state.db.connector_account_by_id(account).await?;
+        Ok(acc.as_ref().map(R::lane).unwrap_or_default())
     }
     async fn sync(&self, state: &AppState, account: &str) -> Result<()> {
         let Some(acc) = state.db.connector_account_by_id(account).await? else {
