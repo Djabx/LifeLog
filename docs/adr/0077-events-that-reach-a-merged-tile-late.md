@@ -1,6 +1,6 @@
 # 0077. Events that reach a merged tile late follow it
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-26
 - Related: audit finding `ARCH-25`, [ADR 0069](0069-a-reading-follows-changes-of-its-link.md), [ADR 0076](0076-links-of-a-merge-made-offline.md)
 
@@ -20,7 +20,7 @@ The device moves the late events itself, because it knows where each measure goe
 
 ## How
 
-`moveLateEvents` and `moveEvents` in `app/src/lib/db/tile-merge.ts`, called by `carryLinks`. Undoing the merge takes the late events back too, which also closes a part of the limit noted on `ARCH-17`.
+`moveLateEvents` and `moveEvents` in `app/src/lib/db/tile-merge.ts`, called by `carryLinks`. Undoing the merge takes the late events back too, which also closes a part of the limit noted on `ARCH-17`. The undo is done on the device at once, without waiting for a sync in progress. While the kept tile is in the trash, late events wait for it to be restored.
 
 ## Consequences
 
@@ -28,4 +28,4 @@ The restart of ADR 0069 stays as a safety net for what a reading in progress wri
 
 ## Progress
 
-- [x] Late events moved, undone, tests
+- [x] Late events moved, undone, tests ([#424](https://github.com/Djabx/lifelog/pull/424))

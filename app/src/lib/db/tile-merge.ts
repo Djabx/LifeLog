@@ -5,7 +5,7 @@ import { uuidv7 } from './ids';
 import { nowIso, MERGE_META, ON_MERGE, sameMoment } from './common';
 import type { Row } from '../types';
 import type { Store } from './store';
-import { forgetLinks, noteLinks } from './pending-links';
+import { forgetLinks, isLive, keptTile, noteLinks, readNotes, type FieldMoves } from './pending-links';
 
 export function liveEvents(store: Store, tileId: string): Row[] {
   return store.sql.all<Row>('SELECT * FROM event WHERE tile_id = ? AND deleted_at IS NULL', [tileId]);
@@ -27,6 +27,60 @@ export function previewMerge(store: Store, targetId: string, sourceIds: string[]
 }
 
 /**
+ * Moves the live events of a tile to another one, their measures as `how` says. `seen`: the moments the other tile has,
+ * completed on the way. Gives the events as they were: those that moved, and those left because the moment is taken.
+ */
+function moveEvents(store: Store, source: string, target: string, how: FieldMoves, seen: Set<string>) {
+  const moved: Row[] = [];
+  const duplicates: Row[] = [];
+  for (const e of store.liveEvents(source)) {
+    const k = sameMoment(e);
+    if (seen.has(k)) {
+      duplicates.push(e);
+      continue;
+    }
+    seen.add(k);
+    moved.push(e);
+    const old = e.measures ? (JSON.parse(String(e.measures)) as Record<string, number>) : null;
+    let next: Record<string, number> | null = null;
+    if (old) {
+      for (const [fid, v] of Object.entries(old)) {
+        const { to, factor } = how[fid] ?? { to: null, factor: 1 };
+        if (to) (next ??= {})[to] = Math.round(v * factor * 1e6) / 1e6;
+      }
+    }
+    store.upsert('event', store.stamp(e, { tile_id: target, measures: next ? JSON.stringify(next) : null }));
+  }
+  return { moved, duplicates };
+}
+
+/**
+ * Moves the events that reached a merged tile after its merge: a source went on filling it until the server hears of
+ * the merge. Gives them as they were, by the id of the merge's note, so that an undo takes them back too.
+ */
+export function moveLateEvents(store: Store): Record<string, Row[]> {
+  const out: Record<string, Row[]> = {};
+  store.tx(() => {
+    const notes = readNotes(store);
+    for (const [i, note] of notes.entries()) {
+      // In the trash (the events wait for it to be restored) or erased for good since: there is nowhere to go.
+      if (!isLive(store, keptTile(store, notes, i))) continue;
+      for (const source of note.sources) {
+        // Brought back from the trash: its events are its own again.
+        if (isLive(store, source) || !store.liveEvents(source).length) continue;
+        const seen = new Set(store.liveEvents(note.target).map(sameMoment));
+        const { moved, duplicates } = moveEvents(store, source, note.target, note.fields[source] ?? {}, seen);
+        // Set aside with their tile, like those of the merge.
+        const [tile] = store.sql.all<Row>('SELECT deleted_at FROM tile WHERE id = ?', [source]);
+        for (const e of duplicates) store.upsert('event', store.stamp(e, { deleted_at: tile?.deleted_at ?? nowIso() }));
+        (out[note.id] ??= []).push(...moved, ...duplicates);
+      }
+    }
+  });
+  return out;
+}
+
+/**
  * Makes `targetId` hold the entries of the other tiles, which go to the trash (and come back
  * with `undoMerge`). Values follow `sources[].fields`; an entry the target already has at the same
  * moment stays behind, in the source's trash. Import rules that fed a source feed the target from
@@ -40,6 +94,7 @@ export function mergeTiles(store: Store, targetId: string, sources: MergeSource[
   let moved = 0;
   let duplicates = 0;
   let links: string | null = null;
+  const fields: Record<string, FieldMoves> = {};
   const metaBefore = Object.fromEntries(MERGE_META.map((k) => [k, store.getMeta(k)]));
   store.tx(() => {
     const seen = new Set(store.liveEvents(targetId).map(sameMoment));
@@ -73,35 +128,21 @@ export function mergeTiles(store: Store, targetId: string, sources: MergeSource[
       }
       mapping.set(src.id, dest);
       // Values follow their unit: metres mapped to kilometres are divided by 1000.
-      const factors: Record<string, number> = {};
+      const how: FieldMoves = {};
       const targetNow = store.listFields(targetId);
       for (const f of store.listFields(src.id)) {
         const to = dest[f.id] ? targetNow.find((x) => x.id === dest[f.id]) : null;
-        factors[f.id] = (to && unitFactor(f.unit, to.unit)) || 1;
+        how[f.id] = { to: dest[f.id], factor: (to && unitFactor(f.unit, to.unit)) || 1 };
       }
-      for (const e of store.liveEvents(src.id)) {
-        const k = sameMoment(e);
-        if (seen.has(k)) {
-          duplicates++;
-          continue;
-        }
-        seen.add(k);
-        undoEvents.push(e);
-        const old = e.measures ? (JSON.parse(String(e.measures)) as Record<string, number>) : null;
-        let next: Record<string, number> | null = null;
-        if (old) {
-          for (const [fid, v] of Object.entries(old)) {
-            const to = dest[fid];
-            if (to) (next ??= {})[to] = Math.round(v * (factors[fid] ?? 1) * 1e6) / 1e6;
-          }
-        }
-        store.upsert('event', store.stamp(e, { tile_id: targetId, measures: next ? JSON.stringify(next) : null }));
-        moved++;
-      }
+      fields[src.id] = how;
+      const went = moveEvents(store, src.id, targetId, how, seen);
+      undoEvents.push(...went.moved);
+      moved += went.moved.length;
+      duplicates += went.duplicates.length;
     }
     for (const onMerge of ON_MERGE) onMerge(store, targetId, mapping);
     store.deleteTiles(ids);
-    links = noteLinks(store, targetId, ids);
+    links = noteLinks(store, targetId, ids, fields);
   });
   return {
     moved,
