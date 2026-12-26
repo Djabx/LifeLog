@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  BATCH,
   fetchGames as fetchGamesBatched,
   fetchPuzzles as fetchPuzzlesBatched,
   gameItem,
@@ -159,6 +160,39 @@ describe('fetchGames / fetchPuzzles', () => {
     );
     expect(n).toBe(2);
     expect(sizes.reduce((a, b) => a + b, 0)).toBe(2);
+  });
+
+  it('groups lines in batches of a fixed size, however the network cuts them', async () => {
+    const lines = Array.from({ length: 2 * BATCH + 5 }, (_, i) => `${JSON.stringify({ id: `g${i}` })}\n`);
+    const stream = (parts: string[], fail = false) =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            const part = parts.shift();
+            if (part) c.enqueue(new TextEncoder().encode(part));
+            else if (fail) c.error(new Error('reset'));
+            else c.close();
+          },
+        }),
+      );
+    const read = async (res: Response) => {
+      const batches: string[][] = [];
+      const done = fetchGamesBatched('alex', (b) => void batches.push(b.map((g) => g.id)), {
+        fetch: (async () => res) as never,
+      });
+      return { done, batches };
+    };
+    // One line at a time, then everything at once.
+    for (const parts of [[...lines], [lines.join('')]]) {
+      const { done, batches } = await read(stream(parts));
+      expect(await done).toBe(lines.length);
+      expect(batches.map((b) => b.length)).toEqual([BATCH, BATCH, 5]);
+      expect(batches.flat()).toEqual(lines.map((l) => JSON.parse(l).id));
+    }
+    // What came before a cut is handed over all the same.
+    const { done, batches } = await read(stream(lines.slice(0, 3), true));
+    await expect(done).rejects.toMatchObject({ code: 'network' });
+    expect(batches).toEqual([['g0', 'g1', 'g2']]);
   });
 
   it('streams ndjson cut anywhere, and asks for what it needs', async () => {
