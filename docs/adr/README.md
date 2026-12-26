@@ -103,3 +103,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0080](0080-the-route-viewer-with-one-finger.md) | The route viewer works with one finger, edge to edge | implemented |
 | [0081](0081-focus-follows-the-reading-page.md) | Focus follows the reading page | implemented |
 | [0082](0082-a-measured-duration-reads-as-a-duration.md) | A measured duration reads as a duration everywhere | implemented |
+| [0083](0083-a-round-reads-an-account-once.md) | A round reads an account once | implemented |
