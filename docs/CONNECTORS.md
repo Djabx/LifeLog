@@ -8,7 +8,7 @@ a manifest, and read by both sides (app: TypeScript, server: Rust).
 
 | Kind | Example | Runs | How |
 | --- | --- | --- | --- |
-| live | Lichess, forges, Steam, Garmin, calendars | server (and browser when standalone) | read on a schedule, one account at a time |
+| live | Lichess, forges, Steam, Garmin, calendars | server (and browser when standalone) | read on a schedule, one account at a time per service or host, up to four at once |
 | import | GPX/FIT (browser), Apple Health and Strava export (server) | browser or server | a file, read once; ids make it idempotent |
 
 Outgoing webhooks and inbound webhooks are not connectors (yet).
@@ -102,9 +102,10 @@ became (or `null`).
    forms it needs. Implement `accounts::Reader` in `connectors/<id>/server/mod.rs` (`check`: ask the service who the account is; `read`: read it
    into the tiles its links point to, keep what must be remembered in the link's `state`, see "Link state" below;
    `same_account`, when the service can tell: a new key must belong to the same person, [ADR 0071](adr/0071-replace-the-secret-of-an-account.md)); `build.rs` finds the
-   `impl Reader for <Type>` and registers it. The interval comes from `schedule.interval_min`. Otherwise:
+   `impl Reader for <Type>` and registers it. A round reads one account of the connector at a time; `lane` lets it read up
+   to four at once when they share nothing at the service (another host, or limits kept per key), [ADR 0075](adr/0075-a-round-reads-several-accounts-at-once.md). The interval comes from `schedule.interval_min`. Otherwise:
 4b. **Server, live connector with its own storage**: implement `connector::Live` (`id`, `interval`, `first_delay`, `accounts`,
-   `sync`), spawn it in `main.rs` with `connector::run`. In `sync`:
+   `lane` if needed, `sync`), spawn it in `main.rs` with `connector::run`. In `sync`:
    - take `state.engine.guard(ID, account)` (one reading at a time; `None` → another is running),
    - read, then `state.engine.record(ID, account, ok)` (failing accounts are read every 2nd, 4th, 8th round),
    - write events with `connector::append` (skips what is already there, by id or by the `uid` of its `source`, what is in the trash and what was erased for good),
