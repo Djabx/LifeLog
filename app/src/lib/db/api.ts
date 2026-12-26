@@ -94,6 +94,7 @@ export function createApi(
       store.previewView(draft, fields, id, now),
     broughtIn: (id: string) => store.broughtIn(id),
     originSamples: () => store.originSamples(),
+    searchEvents: (query: string, limit: number) => store.searchEvents(query, limit),
     importSummary: () => store.importSummary(),
     tagRows: () => store.tagRows(),
     createTag: (name: string) => store.createTag(name),

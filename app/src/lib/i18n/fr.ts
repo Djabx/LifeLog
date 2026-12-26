@@ -180,8 +180,9 @@ export const fr = {
   'tags.help':
     "L'ordre ici est celui des puces de l'accueil, sur tous tes appareils. Renommer vers une étiquette qui existe déjà les fusionne. Supprimer une étiquette ne supprime aucune tuile.",
   'dash.search': 'Rechercher',
-  'dash.search.placeholder': 'Rechercher une tuile…',
-  'dash.search.none': 'Aucune tuile ne correspond.',
+  'dash.search.placeholder': 'Rechercher une tuile ou un événement…',
+  'dash.search.none': 'Rien ne correspond.',
+  'dash.search.events': 'Événements',
   'dash.search.results': 'Résultats',
   'dash.pin.button': 'Épingler',
   'dash.unpin.button': 'Désépingler',

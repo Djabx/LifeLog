@@ -1,3 +1,4 @@
+import { fold, searchWords } from './fold';
 import type { TagRow, Tile } from '../types';
 import { tagsOf } from './tags';
 
@@ -114,15 +115,13 @@ export function splitHome<T>(items: readonly T[], mode: HomeMode): { tiles: T[];
   return mode === 'list' ? { tiles: [], rows: [...items] } : { tiles: [...items], rows: [] };
 }
 
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
 /** Tiles whose name, tags (or `extra` text, such as the origin of their entries) contains every word of the query, ignoring case and accents. */
 export function searchTiles<T extends Pick<Tile, 'name' | 'grp' | 'tags'>>(
   items: readonly T[],
   query: string,
   extra: (x: T) => string = () => '',
 ): T[] {
-  const words = fold(query).split(/\s+/).filter(Boolean);
+  const words = searchWords(query);
   if (!words.length) return [...items];
   return items.filter((x) => {
     const hay = fold(`${x.name} ${tagsOf(x).join(' ')} ${extra(x)}`);

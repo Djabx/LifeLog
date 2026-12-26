@@ -7,11 +7,15 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { go } from '../../lib/router.svelte';
   import { db } from '../../lib/db/client';
+  import type { EventHits } from '../../lib/db/search';
+  import { closeHomeSearch, homeSearch } from '../../lib/home-search.svelte';
+  import EventHitList from '../components/EventHitList.svelte';
   import CompactRow from '../components/CompactRow.svelte';
   import TileCard from '../components/TileCard.svelte';
   import EventDialog from '../components/EventDialog.svelte';
   import SyncBadge from '../components/SyncBadge.svelte';
   import SelectionBar from '../components/SelectionBar.svelte';
+  import { tick } from 'svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
   import { connectorText, originLabels } from '../../lib/origin';
@@ -130,8 +134,8 @@
     picked = [...new Set([...picked, ...order.filter((id) => ids.has(id) && byId.has(id))])];
   }
   // ---------- search: filters live over every group (all local, so it works offline) ----------
-  let searching = $state(false);
-  let query = $state('');
+  const searching = $derived(homeSearch.open);
+  const query = $derived(homeSearch.query);
   const searchActive = $derived(searching && query.trim() !== '');
   /** Where each tile's entries come from, so « apple » or « github » finds them even outside a group. */
   let samples = $state.raw(new Map<string, { source: string }[]>());
@@ -157,11 +161,55 @@
       : [],
   );
   function openSearch() {
-    searching = true;
+    homeSearch.open = true;
   }
-  function closeSearch() {
-    searching = false;
-    query = '';
+  const closeSearch = closeHomeSearch;
+
+  // The events are asked to the database a moment after the last keystroke.
+  let hits = $state.raw<EventHits & { query: string }>({ events: [], more: false, query: '' });
+  $effect(() => {
+    const asked = query;
+    const limit = homeSearch.limit;
+    void app.rev;
+    if (!searchActive) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      const found = await db.call('searchEvents', asked, limit);
+      if (!stale) hits = { ...found, query: asked };
+    }, 200);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  });
+  const tileById = $derived(new Map([...app.tiles, ...app.archived].map((tr) => [tr.id, tr])));
+  const answered = $derived(searchActive && hits.query === query);
+  // Back from an event: the results are where they were left.
+  let returning = homeSearch.opened;
+  homeSearch.opened = null;
+  // Coming from anywhere else, the home screen starts without a search.
+  const back = !!returning;
+  if (!back) closeHomeSearch();
+  $effect(() => {
+    const from = returning;
+    if (!from || !answered) return;
+    returning = null;
+    void tick().then(() => {
+      window.scrollTo(0, from.scroll);
+      document.querySelector<HTMLElement>(`[data-hit="${from.id}"]`)?.focus({ preventScroll: true });
+    });
+  });
+  /** A past entry opens on its reading page; one still to come or running, on its form. */
+  function openHit(e: LifeEvent) {
+    const view = views.find((v) => v.tile.id === e.tile_id);
+    const running = !!view?.span && !e.ended_at;
+    if (running || Date.parse(e.ended_at ?? e.occurred_at) > clock.now) {
+      if (view) logging = { view, event: e };
+      else go(`t/${e.tile_id}`);
+      return;
+    }
+    homeSearch.opened = { id: e.id, scroll: window.scrollY };
+    go(`t/${e.tile_id}/e/${e.id}`);
   }
   const layout = $derived(searchActive ? { tiles: [], rows: found } : splitHome(visible, mode));
   const tileViews = $derived(layout.tiles);
@@ -418,7 +466,7 @@
         ↕️
       </button>
     {/if}
-    {#if app.tiles.length > 1 && !reordering}
+    {#if app.tiles.length > 0 && !reordering}
       <button
         class={['icon-btn', { on: searching }]}
         onclick={searching ? closeSearch : openSearch}
@@ -530,8 +578,8 @@
         <!-- svelte-ignore a11y_autofocus -->
         <input
           type="search"
-          autofocus
-          bind:value={query}
+          autofocus={!back}
+          bind:value={() => homeSearch.query, (v) => Object.assign(homeSearch, { query: v, limit: 20 })}
           placeholder={t('dash.search.placeholder')}
           aria-label={t('dash.search')}
           onkeydown={(e) => {
@@ -540,7 +588,7 @@
         />
         <button class="link" onclick={closeSearch} aria-label={t('common.cancel')}>✕</button>
       </div>
-      {#if searchActive && !found.length}<p class="muted center">{t('dash.search.none')}</p>{/if}
+      {#if answered && !found.length && !hits.events.length}<p class="muted center">{t('dash.search.none')}</p>{/if}
     {/if}
     {#if (groups.length || hasPinned) && !searchActive}
       <nav class="chips" aria-label={t('form.tags')}>
@@ -602,6 +650,15 @@
           <CompactRow view={v} now={clock.now} onlog={(view, m, event) => (logging = { view, mode: m, event })} />
         {/each}
       </section>
+    {/if}
+    {#if searchActive && hits.events.length}
+      <EventHitList
+        events={hits.events}
+        tiles={tileById}
+        more={hits.more}
+        onopen={openHit}
+        onmore={() => (homeSearch.limit += 50)}
+      />
     {/if}
     {#if ghost && liftedView}
       <div
