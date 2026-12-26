@@ -287,6 +287,25 @@ export function originGroupSql(): string {
   return `CASE WHEN source_kind IS NULL THEN '' ELSE source_kind || ':' || ${per.length ? `CASE source_kind ${per.join(' ')} ELSE '' END` : "''"} END`;
 }
 
+/**
+ * The form that replaces the secrets of an account: the secret fields of its connector's form, the ones
+ * it has or that its settings show (not the address of a published calendar for a CalDAV account).
+ * `null` when it has none.
+ */
+export function secretForm(m: Manifest, settings: Record<string, unknown>, stored: string[]): Form | null {
+  const all = m.form?.fields ?? [];
+  // A choice that the account does not keep (CalDAV, whose server says it all) is the one the form starts with.
+  const picked = (key: string) => String(settings[key] ?? all.find((f) => f.key === key)?.default ?? '');
+  const fields = all
+    .filter(
+      (f) =>
+        f.type === 'secret' &&
+        (stored.includes(f.key) || !f.show_when || f.show_when.in.includes(picked(f.show_when.field))),
+    )
+    .map(({ show_when: _, ...f }) => f);
+  return fields.length ? { fields } : null;
+}
+
 /** What a form starts with: empty text, checkboxes at their default, the first (or default) button of a choice and what it sets. */
 export function formDefaults(form: Form): Record<string, string | boolean> {
   const out: Record<string, string | boolean> = {};

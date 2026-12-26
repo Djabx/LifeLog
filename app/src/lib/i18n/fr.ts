@@ -935,6 +935,9 @@ export const fr = {
   'diag.reread': '🔄 Relire maintenant',
   'diag.entries': 'Entrées : {n}',
   'accounts.syncNow': '🔄 Lire maintenant',
+  'accounts.replace': 'Remplacer : {what}',
+  'accounts.replaceSave': 'Remplacer',
+  'accounts.replaced': 'Accès de {name} remplacé, lecture en cours',
   'accounts.reading': '{name} : lecture en cours…',
   'accounts.added.connector': 'Compte {name} ajouté, relie-le à une tuile depuis sa fiche',
   'accounts.unused': "N'alimente aucune tuile pour l'instant",
@@ -984,6 +987,7 @@ export const fr = {
   'serr.tile.gone': "La tuile n'existe plus",
   'serr.connector.busy': 'Une lecture est déjà en cours',
   'serr.secrets.unavailable': 'Clé secrète du serveur indisponible (voir les logs)',
+  'serr.accounts.other_account': 'Cet accès est celui d’un autre compte ({name}) : ajoute-le comme un nouveau compte',
   'serr.accounts.no_key': 'Le serveur n’a pas de clé de chiffrement',
 } as const;
 
