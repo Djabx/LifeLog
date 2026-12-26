@@ -57,7 +57,7 @@ LifeLog is an **app for yourself**, not a showcase: nothing is shared or publish
 
 **Per-tile statistics**
 - History (list and heatmap-style calendar).
-- **Reading an entry** ([ADR 0061](adr/0061-reading-page-for-an-entry.md)): in a tile with measures, a length or routes, a tap in the journal opens a reading page (route, figures, average speed when there is a distance in km and a duration, note, comparison with the month's average, neighbouring entries as bars, files), and the pencil opens the form. A swipe, the buttons, the bars or the arrow keys move to the next entry. The journal of these tiles is grouped by month. Other tiles open the form directly, as do planned, running and incomplete entries.
+- **Reading an entry** ([ADR 0061](adr/0061-reading-page-for-an-entry.md)): in a tile with measures, a length or routes, a tap in the journal opens a reading page (route, figures, average speed when there is a distance in km and a duration, note, comparison with the month's average, neighbouring entries as bars, files), and the pencil opens the form. A swipe, the buttons, the bars or the arrow keys move to the next entry. The focus goes to the entry's date, and back to its line in the journal ([ADR 0081](adr/0081-focus-follows-the-reading-page.md)). The journal of these tiles is grouped by month. Other tiles open the form directly, as do planned, running and incomplete entries.
 - Current streak and record: longest abstinence, longest run of consecutive days with at least one event.
 - Totals per day, week, month.
 
