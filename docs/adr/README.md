@@ -99,3 +99,7 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0076](0076-links-of-a-merge-made-offline.md) | The links of a merge made offline follow later | implemented |
 | [0077](0077-events-that-reach-a-merged-tile-late.md) | Events that reach a merged tile late follow it | implemented |
 | [0078](0078-a-file-import-stops-when-its-tile-goes.md) | A file import stops when its tile goes | implemented |
+| [0079](0079-a-file-that-cannot-be-reached-is-not-lost.md) | A file that cannot be reached is not lost | implemented |
+| [0080](0080-the-route-viewer-with-one-finger.md) | The route viewer works with one finger, edge to edge | implemented |
+| [0081](0081-focus-follows-the-reading-page.md) | Focus follows the reading page | implemented |
+| [0082](0082-a-measured-duration-reads-as-a-duration.md) | A measured duration reads as a duration everywhere | implemented |
