@@ -34,7 +34,7 @@ flowchart LR
     EV -- "has files" --> ATT["attachments"]
 ```
 
-Where this is stored today: the measures are declared on the tile (`tile_field`) and each event says which stream produced it in `event.source`; the link rows are server-side. Steam, Garmin, Strava, Apple Health, Lichess, the forges and the calendars (a published link or a CalDAV account, whose calendars are asked of the server) all use the generic `connector_account` + `connector_link`. Each reading of an account is noted in `connector_reading` (when, duration, ok, entries added, coded error, the lists its connector reported; the last 30 per account and none older than 30 days, deleted with the account; not synced, not exported).
+Where this is stored today: the measures are declared on the tile (`tile_field`) and each event says which stream produced it in `event.source`; the link rows are server-side. Steam, Garmin, Lichess, the forges and the calendars (a published link or a CalDAV account, whose calendars are asked of the server) all use the generic `connector_account` + `connector_link`; Strava and Apple Health are file imports and use neither. Each reading of an account is noted in `connector_reading` (when, duration, ok, entries added, coded error, the lists its connector reported; the last 30 per account and none older than 30 days, deleted with the account; not synced, not exported).
 
 ## Synced data
 

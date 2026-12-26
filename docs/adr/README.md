@@ -98,4 +98,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0075](0075-a-round-reads-several-accounts-at-once.md) | A round reads several accounts at once | implemented |
 | [0076](0076-links-of-a-merge-made-offline.md) | The links of a merge made offline follow later | implemented |
 | [0077](0077-events-that-reach-a-merged-tile-late.md) | Events that reach a merged tile late follow it | implemented |
-| [0078](0078-a-file-import-stops-when-its-tile-goes.md) | A file import stops when its tile goes | accepted |
+| [0078](0078-a-file-import-stops-when-its-tile-goes.md) | A file import stops when its tile goes | implemented |

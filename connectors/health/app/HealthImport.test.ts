@@ -31,6 +31,7 @@ vi.mock('@app/lib/sync/client', async (orig) => ({
 import HealthImport from './HealthImport.svelte';
 import Toasts from '@app/ui/components/Toasts.svelte';
 import { app } from '@app/lib/state.svelte';
+import { syncNow } from '@app/lib/sync/client';
 
 const type = (key: string, count: number, unit = '') => ({
   key,
@@ -190,6 +191,7 @@ describe('Apple Health import through the server', () => {
   });
 
   it('shows a failed run', async () => {
+    vi.mocked(syncNow).mockClear();
     api.status.mockResolvedValue({ ...progress, state: 'failed', error: 'unknown tile' });
     const user = userEvent.setup();
     const onclose = vi.fn();
@@ -200,6 +202,8 @@ describe('Apple Health import through the server', () => {
     await user.click(screen.getByRole('button', { name: /^Import 1 type/ }));
     await waitFor(() => expect(onclose).toHaveBeenCalled(), { timeout: 4000 });
     expect(await screen.findByText('unknown tile')).toBeInTheDocument();
+    // Tiles it made before it stopped are brought here, for a second import to find them.
+    await waitFor(() => expect(syncNow).toHaveBeenCalled());
   });
 });
 
