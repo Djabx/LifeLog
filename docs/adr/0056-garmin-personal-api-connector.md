@@ -44,7 +44,7 @@ Add a live, server-only connector `garmin` on the generic accounts (like Steam):
 - Garmin does not publish its rate limits: a 429 stops the reading and the next rounds wait longer.
 - An activity renamed or corrected in Garmin Connect after it was read is not updated.
 - Only written against Garmin's published API description and the fake server until a real key is used.
-- Health data (sleep, steps, weight, heart rate) is available with the same key: a possible follow-up.
+- Health data (sleep, steps, weight, heart rate) is available with the same key: see [ADR 0087](0087-garmin-health-data.md).
 
 ## Progress
 
