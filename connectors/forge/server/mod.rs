@@ -596,6 +596,10 @@ async fn read_link(
     } else {
         existing.len() as u32 + stats.added
     };
+    // Merged or set otherwise while the forge answered: the reading that follows does it all.
+    if !state.db.link_unchanged(link).await? {
+        return Ok(Stats::default());
+    }
     if !changes.is_empty() {
         // The first reading brings the past: it calls no webhook.
         state
@@ -614,7 +618,7 @@ async fn read_link(
     }
     state
         .db
-        .set_connector_link_state(&link.id, &state_after)
+        .save_connector_link_state(link, &state_after)
         .await?;
     tracing::info!(
         "forge {} read: {} repos, {} commits, {} added in {} ms",

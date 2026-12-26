@@ -447,6 +447,31 @@ describe('home screen', () => {
     sync.user = null;
   });
 
+  it('leaves the sources where they are when the merge could not be synced', async () => {
+    localStorage.removeItem('lifelog.homeGroup');
+    const server = new FakeServer();
+    server.install();
+    const user = userEvent.setup();
+    await loadApp('#/', async (api) => {
+      await api.saveTile({ ...base, name: 'Walk', polarity: 'neutral', manual: 0 }, []);
+      await api.saveTile({ ...base, name: 'Hike', polarity: 'neutral', manual: 0 }, []);
+    });
+    sync.mode = 'server';
+    sync.user = { id: 'u1', display_name: 'Alex' };
+    server.handlers.push(({ url }) =>
+      url.pathname === '/api/v1/changes' ? new Response('', { status: 503 }) : undefined,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Organize tiles' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Walk' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Hike' }));
+    await user.click(screen.getByRole('button', { name: /Merge$/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Merge' }));
+    expect(await screen.findByText(/were not carried over/)).toBeInTheDocument();
+    expect(server.calls.some((c) => c.includes('merge-links'))).toBe(false);
+    sync.mode = 'solo';
+    sync.user = null;
+  });
+
   it('does not call the server to carry sources over when there is none', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     const server = new FakeServer();

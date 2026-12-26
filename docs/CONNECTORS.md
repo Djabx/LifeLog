@@ -126,7 +126,8 @@ became (or `null`).
    common rules of `server/tests/common/contract.rs` ([ADR 0065](adr/0065-common-rules-tested-on-every-connector.md)): implement `Subject` (start the fake
    service, read it, read it again, give one more thing) and call `contract!(Contract)`. It checks that events say
    where they come from, that reading again changes nothing, that an edited note stays, that trashed and erased events do
-   not come back, and that events are recognised after their tile is merged. `every_connector_follows_the_common_rules`
+   not come back, and that events are recognised after their tile is merged. A connector with accounts also implements
+   `Live` and calls `contract!(Contract, live)`: a tile merged at any request of a reading, or settings changed during one, lose nothing. `every_connector_follows_the_common_rules`
    fails when a connector is left out. What the app reads or imports on its own (`browser: true`)
    follows the same rules in the app ([ADR 0066](adr/0066-app-imports-follow-the-common-rules.md)): call `contract` (`app/src/test/contract.ts`) in
    `connectors/<id>/app/contract.test.ts`; a test fails when it is missing.
@@ -143,10 +144,16 @@ became (or `null`).
 
 ## Link state
 
-A link's `state` is a JSON object that a reader writes with `set_connector_link_state` after each reading (a cursor, what it has seen). It is shared with the core, so:
+A link's `state` is a JSON object that a reader writes with `save_connector_link_state` after each reading (a cursor, what it has seen). It is shared with the core, so:
 
-- `epoch` belongs to the core. A reimport (`POST …/links/{link}/reimport`) writes `{epoch: n+1, reset: true}`: what the link brought and was later erased for good may come back, under ids that include the epoch (`event_id_at`, forge and calendar). `set_connector_link_state` keeps the stored `epoch` when the reader's object has none, so a reader writes only its own keys and never loses it; a reader that sets `epoch` itself wins. Read it with `state.get(accounts::EPOCH)`. A connector whose ids do not include the epoch (Lichess, Steam: erased entries never come back) can ignore it.
+- `epoch` belongs to the core. A reimport (`POST …/links/{link}/reimport`) writes `{epoch: n+1, reset: true}`: what the link brought and was later erased for good may come back, under ids that include the epoch (`event_id_at`, forge and calendar). `save_connector_link_state` keeps the stored `epoch` when the reader's object has none, so a reader writes only its own keys and never loses it; a reader that sets `epoch` itself wins. Read it with `state.get(accounts::EPOCH)`. A connector whose ids do not include the epoch (Lichess, Steam: erased entries never come back) can ignore it.
 - `reset: true` says "read the whole history again and rebuild what you brought". A reader that honours it clears it by writing its next state without it.
 - Everything else is the reader's. When a change of counting rule must make old links read their history again, store a small number with the state (forge's `rule`) and compare it before using the cursor ([ADR 0038](adr/0038-reread-the-history-when-the-counting-rule-changes.md)). A link whose settings change with `restart` keeps only its `epoch`.
+
+A tile can be merged, and a setting changed, while a reading is going on ([ADR 0069](adr/0069-a-reading-follows-changes-of-its-link.md)). A reader works on the `Link` it was given, so:
+
+- just before it writes events, and between two steps of a long reading, it asks `link_unchanged(link)` and stops when the answer is no;
+- `save_connector_link_state(link, …)` writes nothing, and answers `false`, when the link has another tile, other settings or another epoch than the ones read: a cursor is never kept for a link it does not describe;
+- the core reads the account again as soon as the reading in progress ends. A merge that leaves events of the connector behind (written since the device last synced) also restarts the link; `Reader::rereads` says `false` for what the service cannot give twice.
 
 Test it with the shape of `a_reader_cannot_lose_the_epoch_of_a_reimport` (`server/tests/connector.rs`).

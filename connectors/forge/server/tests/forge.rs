@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use axum::{Json, Router};
-use common::contract::{self, More, Subject};
+use common::contract::{self, Live, More, Subject};
 use common::https::Server;
 use common::*;
 use serde_json::{json, Value};
@@ -280,6 +280,13 @@ async fn forges_on(wrap: impl FnOnce(Router) -> Router) -> Server {
         }
     }));
     Server::start(wrap(app)).await
+}
+
+/// Gives the only link of an account this state.
+async fn set_state(state: &lifelog_server::AppState, account: &str, to: &Value) {
+    let links = state.db.connector_links_of(account).await.unwrap();
+    let saved = state.db.save_connector_link_state(&links[0], to).await;
+    assert!(saved.unwrap());
 }
 
 async fn signed_in(server: &Server) -> (lifelog_server::AppState, Client) {
@@ -1159,9 +1166,8 @@ async fn github_search_reads_the_whole_history_once_then_only_what_is_new() {
     );
 
     // A link read before the search existed has no such mark: its next reading brings the history.
-    let id = lid(&l);
     let old = json!({ "epoch": 0, "resume_at": "2026-12-15T00:00:00Z", "erased": 0 });
-    state.db.set_connector_link_state(&id, &old).await.unwrap();
+    set_state(&state, account_id, &old).await;
     let n = asked().len();
     let (s, _) = post(&c, &format!("{ACCOUNTS}/{account_id}/sync"), json!({})).await;
     assert_eq!(s, StatusCode::ACCEPTED);
@@ -1172,14 +1178,12 @@ async fn github_search_reads_the_whole_history_once_then_only_what_is_new() {
     // Then it only looks at the last two days before the previous reading.
     let n = asked().len();
     let again = link_state().await["resume_at"].clone();
-    state
-        .db
-        .set_connector_link_state(
-            &id,
-            &json!({ "epoch": 0, "resume_at": again, "erased": 0, "search_back": null }),
-        )
-        .await
-        .unwrap();
+    set_state(
+        &state,
+        account_id,
+        &json!({ "epoch": 0, "resume_at": again, "erased": 0, "search_back": null }),
+    )
+    .await;
     let (s, _) = post(&c, &format!("{ACCOUNTS}/{account_id}/sync"), json!({})).await;
     assert_eq!(s, StatusCode::ACCEPTED);
     for _ in 0..300 {
@@ -1223,8 +1227,7 @@ async fn a_link_read_under_an_older_rule_reads_its_whole_history_again() {
         json!({ "kind": "gitlab", "instance": server.url("lab.example.org", ""), "token": "gl-rule" }),
     )
     .await;
-    let l = link(&c, "t1", &gl, json!({})).await;
-    let id = lid(&l);
+    link(&c, "t1", &gl, json!({})).await;
     let account_id = gl["id"].as_str().unwrap();
     let link_state = || async {
         state
@@ -1242,7 +1245,7 @@ async fn a_link_read_under_an_older_rule_reads_its_whole_history_again() {
     // A link read under the rule before this one (no `rule` kept): the next reading starts over,
     // the two days of overlap would never bring what the new rule adds.
     let old = json!({ "epoch": 0, "resume_at": "2026-12-16T00:00:00Z", "erased": 0 });
-    state.db.set_connector_link_state(&id, &old).await.unwrap();
+    set_state(&state, account_id, &old).await;
     let n = GL_SINCE.lock().unwrap().len();
     let (s, _) = post(&c, &format!("{ACCOUNTS}/{account_id}/sync"), json!({})).await;
     assert_eq!(s, StatusCode::ACCEPTED);
@@ -1356,4 +1359,13 @@ impl Subject for Contract {
     }
 }
 
-contract!(Contract);
+impl Live for Contract {
+    fn parts(&self) -> (&More, &contract::Account) {
+        (&self.more, &self.account)
+    }
+    fn settings() -> (Value, Value) {
+        (json!({ "since": "2026-11-30" }), json!({}))
+    }
+}
+
+contract!(Contract, live);
