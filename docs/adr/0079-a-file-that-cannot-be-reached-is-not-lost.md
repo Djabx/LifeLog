@@ -24,7 +24,9 @@ Reading a file ends in one of three ways: its content, `gone` (the server answer
 
 ## Consequences
 
-The miniatures of the journal and the preview inside the entry form stay silent when a file is out of reach: they are extras.
+The miniatures of the journal and the preview inside the entry form stay silent when a file is out of reach: they are extras. An app started while a proxy answers for a stopped server (502, 503) stays in server mode, as it does offline.
+
+A file the other device has not sent yet, or that the server refused for lack of room, also answers 404 and reads as `gone`: the server cannot tell it from a lost one.
 
 ## Progress
 

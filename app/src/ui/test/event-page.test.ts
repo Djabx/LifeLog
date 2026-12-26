@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { goTo, loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
+import { rawApi } from '../../test/db';
 import type { Api } from '../../lib/db/api';
 import type { TileInput } from '../../lib/types';
 
@@ -22,6 +23,8 @@ beforeEach(() => {
   server.health = null;
   server.install();
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 /** Four runs in March 2026 (5, 6, 7 and 10 km), noted « run 1 » to « run 4 ». */
 function runs(api: Api) {
@@ -207,5 +210,36 @@ describe('the reading page of an entry', () => {
     });
     await user.click(screen.getByText('treadmill'));
     expect(await screen.findByText('This track has no position.')).toBeInTheDocument();
+  });
+
+  it('says a route out of reach is not lost, and reads it again on demand', async () => {
+    const gpx =
+      '<gpx version="1.1"><trk><trkseg><trkpt lat="45.1" lon="5.1"/><trkpt lat="45.2" lon="5.2"/></trkseg></trk></gpx>';
+    const { user, sync } = await open((api) => {
+      const t = api.saveTile({ ...base }, [{ name: 'Distance', unit: 'km' }]);
+      const e = api.saveEvent({ tile_id: t.id, occurred_at: '2026-03-02T12:00:00.000Z', note: 'far away' });
+      void api.addAttachment(e.id, { name: 'far.gpx', mime: '', bytes: new TextEncoder().encode(gpx) });
+      return t;
+    });
+    Object.assign(sync, { mode: 'server', user: { id: 'u', display_name: null } });
+    vi.spyOn(await rawApi(), 'readAttachment').mockResolvedValue(null);
+    const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+    await user.click(screen.getByText('far away'));
+    expect(await screen.findByText(/your server did not answer/)).toBeInTheDocument();
+    expect(screen.queryByText(/no longer on this device/)).toBeNull();
+
+    fetched.mockImplementation(async () => new Response(gpx));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    const map = await screen.findByRole('button', { name: 'View track far.gpx' });
+    await waitFor(() => expect(within(map).getByRole('img', { name: 'Route outline' })).toBeInTheDocument());
+
+    // The full-screen viewer reads the file itself: same message, same way out.
+    fetched.mockRejectedValue(new TypeError('offline'));
+    await user.click(map);
+    const viewer = within(document.querySelector<HTMLElement>('dialog.viewer')!);
+    expect(await viewer.findByText(/your server did not answer/)).toBeInTheDocument();
+    fetched.mockImplementation(async () => new Response(gpx));
+    await user.click(viewer.getByRole('button', { name: 'Try again', hidden: true }));
+    expect(await viewer.findByRole('img', { name: 'Route outline', hidden: true })).toBeInTheDocument();
   });
 });

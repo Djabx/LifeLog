@@ -8,11 +8,21 @@
   let { file, onclose }: { file: Attachment; onclose: () => void } = $props();
 
   let dialog: HTMLDialogElement;
-  let bytes = $state.raw<Uint8Array | null | undefined>(undefined);
+  let bytes = $state.raw<Uint8Array | 'gone' | 'away' | undefined>(undefined);
+
+  /** Being read again: the message and its button stay, so that the focus is not lost. */
+  let retrying = $state(false);
+
+  function load() {
+    void fileBytes(file).then((b) => {
+      retrying = false;
+      bytes = b;
+    });
+  }
 
   $effect(() => {
     dialog.showModal?.();
-    void fileBytes(file).then((b) => (bytes = b));
+    load();
   });
 
   /** Closing through the dialog gives the focus back to what opened it. */
@@ -33,7 +43,18 @@
     <button type="button" class="btn small" onclick={close} aria-label={t('common.close')}>✕</button>
   </header>
   <div class="body">
-    {#if bytes}<TrackView {bytes} />{:else if bytes === null}<p class="muted">{t('attach.err.gone')}</p>{/if}
+    {#if bytes === undefined}
+      <p class="muted message">{t('common.loading')}</p>
+    {:else if typeof bytes === 'string'}
+      <div class="message">
+        <p class="muted" role="status">{t(retrying ? 'common.loading' : `attach.err.${bytes}`)}</p>
+        {#if bytes === 'away'}<button type="button" class="btn" onclick={() => ((retrying = true), load())}>
+            {t('storage.retry')}
+          </button>{/if}
+      </div>
+    {:else}
+      <TrackView {bytes} />
+    {/if}
   </div>
 </dialog>
 
@@ -59,5 +80,9 @@
   .body {
     flex: 1;
     min-height: 0;
+  }
+  .message {
+    margin: 0;
+    padding: 16px;
   }
 </style>

@@ -413,6 +413,7 @@ A tile can have up to ten addresses that the server calls when one of its events
 Files attached to events (photos, GPX/FIT traces) are two things. The **row** (`attachment`: id, event, kind, name, mime, size, SHA-256, a preview of at most 40 KB for photos) is synchronised like any other row, in `changes.attachment`; erasing it for good is a `purge` of `tbl = "attachment"`. The **content** goes through `PUT /api/v1/blobs/{sha256}`, in the attachments directory, one file per distinct content and user (`<dir>/<user>/<sha256>`), so two users never share a file and the same file attached twice is stored once.
 
 - **Room**: 25 MB per file; per user `attachments.max_per_user` (`LIFELOG_ATTACHMENTS_MAX_PER_USER`, default `1GB`, `0` = unlimited), counted from the contents received (table `blob`). Over it, the upload gets `507`.
+- **Read on demand**: a device that never held a content reads it from the server when it is opened. When the server gives no answer, the app says the file is out of reach, not lost, and offers to try again ([ADR 0079](adr/0079-a-file-that-cannot-be-reached-is-not-lost.md)).
 - **Erasing for good** really erases: purging an event or a tile drops the rows of its files, and a content that no row refers to any more is deleted from disk.
 - **Safe to serve**: contents are sent as `application/octet-stream` with `nosniff` and `Content-Security-Policy: sandbox`; the app shows them itself.
 - The `.sqlite` and `.json` server exports do not carry attachments (the app's `.zip` export does).
