@@ -4,8 +4,15 @@
   import { app, toast } from '@app/lib/state.svelte';
   import { db } from '@app/lib/db/client';
   import { fmtDate, fmtNumber, t, tOr } from '@app/lib/i18n/index.svelte';
-  import { run as runImport, status, upload, type MappingEntry, type Progress, type Scan } from './server';
-  import type { TypeSummary } from './collect';
+  import {
+    run as runImport,
+    status,
+    upload,
+    type MappingEntry,
+    type Progress,
+    type Scan,
+    type TypeSummary,
+  } from './server';
   import { KNOWN, humanize, iconOf, kindOfKey, slotsOf, type Aggregation } from './catalog';
   import { META_KEY, defaultRule, matchFields, readRules, type Rule, type Rules } from './plan';
   import type { Key } from '@app/lib/i18n/fr';

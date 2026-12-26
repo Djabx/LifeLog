@@ -7,7 +7,7 @@
   "origin": "health.origin",
   "import": {
     "server": true,
-    "browser": true
+    "browser": false
   },
   "auth": ["file"],
   "mode": "import",

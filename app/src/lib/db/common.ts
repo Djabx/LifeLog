@@ -8,7 +8,8 @@ import type { Sql } from './sql';
 export const nowIso = () => new Date().toISOString();
 
 export interface ConnectorStore {
-  importItems: (store: Store, ...args: never[]) => unknown;
+  /** Reads what the app imports on its own (none when the server does it). */
+  importItems?: (store: Store, ...args: never[]) => unknown;
   /** Keys of the meta table the connector rewrites when tiles are merged (restored by an undo). */
   mergeMeta?: string[];
   /** Called when `sources` were merged into `targetId`: `mapping` says, per source field, which target field it became. */
@@ -19,7 +20,9 @@ export const connectorStores = import.meta.glob<ConnectorStore>('../../../../con
 });
 /** The import each connector brings, by connector id. */
 export const IMPORTERS: Record<string, (store: Store, ...args: unknown[]) => unknown> = Object.fromEntries(
-  Object.entries(connectorStores).map(([path, m]) => [path.split('/').slice(-3)[0], m.importItems as never]),
+  Object.entries(connectorStores).flatMap(([path, m]) =>
+    m.importItems ? [[path.split('/').slice(-3)[0], m.importItems as never]] : [],
+  ),
 );
 export const MERGE_META = Object.values(connectorStores).flatMap((m) => m.mergeMeta ?? []);
 export const ON_MERGE = Object.values(connectorStores).flatMap((m) => (m.onMerge ? [m.onMerge] : []));
