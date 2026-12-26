@@ -67,7 +67,7 @@ It is a progressive web app (PWA): it works offline, installs on your home scree
 | **Where** | The PWA on [GitHub Pages](https://djabx.github.io/LifeLog/) | Your own LifeLog server, which serves its own PWA |
 | **Account** | None | Passkey or SSO, several users per server |
 | **Data** | On your device, export a backup now and then | Synced across your devices |
-| **Extras** | Calendar from an `.ics` file | Webhooks, API tokens, live calendar links, commits from forges, Steam achievements and playtime, Garmin activities |
+| **Extras** | Calendar from an `.ics` file | Webhooks, API tokens, live calendar links, commits from forges, Steam achievements and playtime, Garmin activities and health data (sleep, steps, weight, resting heart rate) |
 
 Switch from one to the other by exporting and importing your data (Settings → Data).
 

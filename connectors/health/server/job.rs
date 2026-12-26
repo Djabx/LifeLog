@@ -569,34 +569,6 @@ async fn write_type(
 }
 
 impl crate::db::Db {
-    /// These entries of the user, by id.
-    pub async fn events_by_ids(
-        &self,
-        user_id: &str,
-        ids: &[String],
-    ) -> Result<HashMap<String, Row>> {
-        let mut out = HashMap::new();
-        if ids.is_empty() {
-            return Ok(out);
-        }
-        let marks: Vec<String> = (0..ids.len()).map(|i| format!("${}", i + 2)).collect();
-        let sql = format!(
-            "SELECT * FROM event WHERE user_id = $1 AND id IN ({})",
-            marks.join(",")
-        );
-        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user_id);
-        for id in ids {
-            q = q.bind(id);
-        }
-        for r in q.fetch_all(&self.pool).await? {
-            let row = crate::db::decode("event", &r)?;
-            if let Some(id) = row["id"].as_str() {
-                out.insert(id.to_string(), row.clone());
-            }
-        }
-        Ok(out)
-    }
-
     /// The samples a tile already holds, `"<type key>\n<sample uid>"` → entry id.
     pub async fn health_origins(
         &self,

@@ -10,9 +10,13 @@
 //! The file each activity was recorded in is fetched afterwards, a few at a time (newest first),
 //! and attached to the event when it holds a route; what is left waits in the link's `state`.
 //!
+//! The nights, steps, weight and resting heart rate are streams of the same account (`health.rs`).
+//!
 //! Reading again never makes duplicates (ids come from the tile and the activity), and events in
 //! the trash or erased for good stay out. An outing that another source brought to the same tile
 //! is linked as the same fact (`dedupe.rs`).
+
+mod health;
 
 use crate::accounts::{Account, Checked, Link, Reader};
 use crate::connector::{self, event_row, EventInput, Known, NewEvent};
@@ -335,6 +339,25 @@ impl<'a> Api<'a> {
         Ok(out)
     }
 
+    /// One list for all the links, from the day the one that is most behind needs, with the types.
+    async fn recent(
+        &self,
+        links: impl Iterator<Item = &Link>,
+        today: &str,
+    ) -> Result<(Vec<Activity>, HashMap<String, String>)> {
+        let parents = self.parents().await?;
+        let mut since: Option<String> = Some(today.to_string());
+        for link in links {
+            let day = link.state["since"].as_str().map(String::from);
+            since = since.zip(day).map(|(a, b)| a.min(b));
+        }
+        let since = since
+            .and_then(|d| d.parse::<chrono::NaiveDate>().ok())
+            .and_then(|d| d.checked_sub_days(Days::new(OVERLAP_DAYS)))
+            .map(|d| d.to_string());
+        Ok((self.activities(since.as_deref()).await?, parents))
+    }
+
     /// The file an activity was recorded in (`None`: there is none, or not one with a route).
     async fn trace(&self, id: u64) -> Result<Option<(Vec<u8>, traces::Format)>> {
         let sent = self
@@ -362,6 +385,12 @@ fn status_of(e: &anyhow::Error) -> Option<u64> {
         .filter(|c| c.code == "garmin.http")
         .and_then(|c| c.args.get("status"))
         .and_then(Value::as_u64)
+}
+
+/// Whether a failure is about the account, not about what was asked for.
+fn is_general(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<Coded>()
+        .is_some_and(|c| ["garmin.rate_limited", "garmin.bad_key"].contains(&c.code))
 }
 
 /// The trace in the zip Garmin answers with (one file, in the format it was recorded in).
@@ -585,9 +614,7 @@ async fn attach_traces(
                     in_error.push(json!({ "label": id.to_string(), "status": format!("{e}") }));
                     in_a_row += 1;
                     // About the account, not about this file: it does not count as a try.
-                    let general = e
-                        .downcast_ref::<Coded>()
-                        .is_some_and(|c| ["garmin.rate_limited", "garmin.bad_key"].contains(&c.code));
+                    let general = is_general(&e);
                     if general {
                         batch.push_front((id, tries));
                     } else if tries + 1 < MAX_TRIES {
@@ -660,7 +687,7 @@ impl Reader for Garmin {
     ) -> Result<Value> {
         // The key is tried even when nothing is linked: an expired one is said.
         let api = Api::open(state, secrets).await?;
-        let mut live = vec![];
+        let (mut live, mut daily) = (vec![], vec![]);
         for (i, link) in links.iter().enumerate() {
             // A tile that was deleted leaves a link with nothing to feed.
             if state
@@ -668,26 +695,27 @@ impl Reader for Garmin {
                 .tile_exists(&account.user_id, &link.tile_id)
                 .await?
             {
-                live.push(i);
+                match health::Kind::of(what(link)) {
+                    Some(kind) => daily.push((link, kind)),
+                    None => live.push(i),
+                }
             }
         }
         let now = Utc::now().date_naive();
         let today = now.to_string();
         let (mut added, mut erased, mut read) = (0, 0, 0);
         let mut queues: Vec<(usize, Waiting)> = vec![];
-        if !live.is_empty() {
-            let parents = api.parents().await?;
-            // One list for all the links, from the day the one that is most behind needs.
-            let mut since: Option<String> = Some(today.clone());
-            for i in &live {
-                let day = links[*i].state["since"].as_str().map(String::from);
-                since = since.zip(day).map(|(a, b)| a.min(b));
-            }
-            let since = since
-                .and_then(|d| d.parse::<chrono::NaiveDate>().ok())
-                .and_then(|d| d.checked_sub_days(Days::new(OVERLAP_DAYS)))
-                .map(|d| d.to_string());
-            let all = api.activities(since.as_deref()).await?;
+        let mut failure = None;
+        let listed = if live.is_empty() {
+            None
+        } else {
+            // The health streams are read even if the activities cannot be.
+            api.recent(live.iter().map(|i| &links[*i]), &today)
+                .await
+                .map_err(|e| failure = Some(e))
+                .ok()
+        };
+        if let Some((all, parents)) = listed {
             read = all.len();
             for i in live {
                 let link = &links[i];
@@ -705,15 +733,33 @@ impl Reader for Garmin {
                 state.db.save_connector_link_state(&links[*i], &now).await?;
             }
         }
+        // Before the files, which take the longest. One stream that fails does not hold the others
+        // back, unless Garmin refuses them all.
+        let mut counts = health::Counts::default();
+        for (link, kind) in daily {
+            if failure.as_ref().is_some_and(is_general) {
+                break;
+            }
+            let read = health::read(&api, account, links, link, kind, &mut counts).await;
+            if let Err(e) = read {
+                // The one that stops everything is the one to say.
+                if failure.is_none() || is_general(&e) {
+                    failure = Some(e);
+                }
+            }
+        }
+        if failure.as_ref().is_some_and(is_general) {
+            queues.clear();
+        }
         let (traces, stop) = attach_traces(&api, account, links, &today, &mut queues).await?;
         // What was read is kept; the failure is still said.
-        if let Some(e) = stop {
+        if let Some(e) = failure.or(stop) {
             return Err(e);
         }
         let waiting: usize = queues.iter().map(|(_, q)| q.len()).sum();
         Ok(json!({
-            "activities": read, "links": links.len(), "added": added,
-            "erased": erased, "traces": traces, "waiting": waiting,
+            "activities": read, "health": counts.read, "links": links.len(),
+            "added": added + counts.added, "erased": erased + counts.erased, "traces": traces, "waiting": waiting,
         }))
     }
 }

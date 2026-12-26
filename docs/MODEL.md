@@ -10,7 +10,7 @@ The words are the same in the interface, the code, the database and the API:
 - **measure**: a number an event can carry (distance, duration…); declared by the tile. Table `tile_field`. A measure whose unit is `★` is a **star rating**: a whole number from 0 to 5, never required (no table change).
 - **event**: one occurrence of a tile, at a time, with optional measures, an optional end (a period) and a note. Table `event`.
 - **account**: what a source needs to be read (a login, a token, a server address): a Steam or Garmin key, a forge token, a CalDAV login or a published calendar address, a Lichess username.
-- **stream**: one kind of data an account (or the user) can feed a tile with: the achievements or the playtime of a Steam account, the commits of a forge, the events of one calendar, the games or the puzzles of Lichess, the runs or the rides of Garmin. The kinds are declared in the connector's manifest (`streams`).
+- **stream**: one kind of data an account (or the user) can feed a tile with: the achievements or the playtime of a Steam account, the commits of a forge, the events of one calendar, the games or the puzzles of Lichess, the runs, the rides or the nights of Garmin. The kinds are declared in the connector's manifest (`streams`).
 - **link**: a ticked stream, stored: it says "this stream of this account feeds this tile" (account + stream + tile + the settings it fixes). Ticking a stream creates the tile and its link; linking a source from a tile creates the link. Unlinking stops the feed and keeps the events.
 - **source**: where an event comes from, written in `event.source` (by hand, a calendar, a forge, a connector, a file import).
 

@@ -334,6 +334,34 @@ impl Db {
             .collect())
     }
 
+    /// These events of the user, by id.
+    pub async fn events_by_ids(
+        &self,
+        user_id: &str,
+        ids: &[String],
+    ) -> Result<HashMap<String, Row>> {
+        let mut out = HashMap::new();
+        if ids.is_empty() {
+            return Ok(out);
+        }
+        let marks: Vec<String> = (0..ids.len()).map(|i| format!("${}", i + 2)).collect();
+        let sql = format!(
+            "SELECT * FROM event WHERE user_id = $1 AND id IN ({})",
+            marks.join(",")
+        );
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user_id);
+        for id in ids {
+            q = q.bind(id);
+        }
+        for r in q.fetch_all(&self.pool).await? {
+            let row = crate::db::decode("event", &r)?;
+            if let Some(id) = row["id"].as_str() {
+                out.insert(id.to_string(), row.clone());
+            }
+        }
+        Ok(out)
+    }
+
     /// The events a tile already has, trashed ones included.
     pub async fn known_events(&self, user_id: &str, tile_id: &str) -> Result<Known> {
         let rows = sqlx::query("SELECT id, source FROM event WHERE user_id = $1 AND tile_id = $2")

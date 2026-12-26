@@ -29,6 +29,12 @@ struct Garmin {
     /// What the download of an activity answers, instead of its trace.
     files: Arc<Mutex<HashMap<u64, StatusCode>>>,
     expired: Arc<Mutex<bool>>,
+    /// The nights, the summaries of the days and the weighings, as the API gives them.
+    nights: Arc<Mutex<Vec<Value>>>,
+    days: Arc<Mutex<Vec<Value>>>,
+    weighings: Arc<Mutex<Vec<Value>>>,
+    /// The endpoint that answers an error, and which one.
+    broken: Arc<Mutex<Option<(String, StatusCode)>>>,
     /// How long a download takes.
     slow: Arc<Mutex<Duration>>,
     calls: Arc<Mutex<Vec<String>>>,
@@ -91,6 +97,11 @@ async fn handle(
             .into_response(),
         };
     }
+    if let Some((what, status)) = &*g.broken.lock().unwrap() {
+        if path.contains(what) {
+            return status.into_response();
+        }
+    }
     match path.as_str() {
         "userprofile-service/userprofile/settings" => {
             Json(json!({ "displayName": name })).into_response()
@@ -116,8 +127,102 @@ async fn handle(
                 .collect();
             Json(page).into_response()
         }
-        _ => StatusCode::NOT_FOUND.into_response(),
+        _ => health(&g, &path, &q),
     }
+}
+
+/// What was measured between two days. Too many days at once are refused, as Garmin does.
+fn health(g: &Garmin, path: &str, q: &HashMap<String, String>) -> Response {
+    let of = |all: &Mutex<Vec<Value>>, from: &str, to: &str, most: i64| -> Option<Vec<Value>> {
+        let day = |s: &str| s.parse::<chrono::NaiveDate>().unwrap();
+        if (day(to) - day(from)).num_days() >= most {
+            return None;
+        }
+        let mut found = all.lock().unwrap().clone();
+        found.retain(|v| (from..=to).contains(&v["calendarDate"].as_str().unwrap()));
+        Some(found)
+    };
+    let between = || (q["startDate"].as_str(), q["endDate"].as_str());
+    let answer = match path {
+        "sleep-service/sleep/dailySleepSummariesByDate" => {
+            let (from, to) = between();
+            of(&g.nights, from, to, 31).map(|a| json!(a))
+        }
+        "usersummary-service/v2/dailysummaries" => {
+            let (from, to) = between();
+            of(&g.days, from, to, 366).map(|a| json!({ "data": a }))
+        }
+        _ => {
+            let Some(range) = path.strip_prefix("weight-service/weight/range/") else {
+                return StatusCode::NOT_FOUND.into_response();
+            };
+            assert_eq!(q["includeAll"], "true");
+            let (from, to) = range.split_once('/').unwrap();
+            of(&g.weighings, from, to, 366).map(|a| {
+                let days: Vec<Value> = a
+                    .iter()
+                    .map(|w| json!({ "allWeightMetrics": [w] }))
+                    .collect();
+                json!({ "dailyWeightSummaries": days })
+            })
+        }
+    };
+    answer.map_or(StatusCode::BAD_REQUEST.into_response(), |a| {
+        Json(a).into_response()
+    })
+}
+
+fn day(ago: i64) -> chrono::NaiveDate {
+    (chrono::Utc::now() - chrono::TimeDelta::days(ago)).date_naive()
+}
+
+/// The night that ended `ago` days ago: from 22:00 to 06:00 UTC, on UTC+3, `asleep` minutes of it.
+fn night(ago: i64, asleep: i64) -> Value {
+    json!({
+        "calendarDate": day(ago),
+        "sleepStartTimestampGMT": format!("{}T22:00:00.0", day(ago + 1)),
+        "sleepEndTimestampGMT": format!("{}T06:00:00.0", day(ago)),
+        "sleepStartTimestampLocal": format!("{}T01:00:00.0", day(ago)),
+        "sleepTimeSeconds": asleep * 60,
+    })
+}
+
+fn summary(ago: i64, steps: Value, heart: Value) -> Value {
+    json!({
+        "calendarDate": day(ago),
+        "movement": { "steps": { "value": steps } },
+        "heartRate": { "restingValue": heart },
+    })
+}
+
+fn weighing(ago: i64, hour: u32, weight: f64) -> Value {
+    let at = day(ago)
+        .and_hms_opt(hour, 0, 0)
+        .unwrap()
+        .and_utc()
+        .timestamp_millis();
+    json!({ "calendarDate": day(ago), "timestampGMT": at, "date": at + 3_600_000, "weight": weight })
+}
+
+/// Makes a tile, with one field when it has a unit.
+async fn health_tile(c: &Client, id: &str, span: bool, unit: Option<&str>) {
+    let mut t = tile(id, id, H);
+    t["span"] = json!(i32::from(span));
+    let fields: Vec<Value> = unit
+        .map(|u| field(&format!("{id}-value"), id, "Value", u))
+        .into_iter()
+        .collect();
+    let push = json!({ "changes": { "tile": [t], "tile_field": fields } });
+    let (s, v, _) = c.req("POST", "/api/v1/changes", Some(push), None).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+}
+
+/// The value of an event of a tile made by `health_tile`.
+fn value(e: &Value) -> f64 {
+    let measures: Value = serde_json::from_str(e["measures"].as_str().unwrap_or("{}")).unwrap();
+    measures[format!("{}-value", e["tile_id"].as_str().unwrap())]
+        .as_f64()
+        .unwrap()
 }
 
 /// An activity `days` ago, at 07:00 UTC, on UTC+3.
@@ -750,6 +855,173 @@ async fn activities_that_followed_a_merged_tile_are_not_read_twice() {
 }
 
 /// Garmin for the rules every connector follows (`common/contract.rs`).
+#[tokio::test]
+async fn nights_are_periods_and_follow_what_garmin_corrects() {
+    let (garmin, _state, c) = setup().await;
+    // Of the last days, further than one request reaches, and before the first empty stretches.
+    *garmin.nights.lock().unwrap() = [0, 1, 2, 45, 400].map(|ago| night(ago, 420)).to_vec();
+    // Watch taken off: a date with nothing in it.
+    garmin.nights.lock().unwrap().push(json!({
+        "calendarDate": day(3), "sleepStartTimestampGMT": null, "sleepTimeSeconds": null,
+    }));
+    health_tile(&c, "sleep", true, Some("min")).await;
+    let acc = account(&c).await;
+    link(&c, &acc, "sleep", json!({ "what": "sleep" })).await;
+    let acc = settled(&c, &acc).await;
+    assert_eq!(acc["last_error"], Value::Null, "{acc}");
+    let first = events(&c, "sleep").await;
+    assert_eq!(first.len(), 5, "{first:#?}");
+    let last = &first[4];
+    assert_eq!(last["occurred_at"], format!("{}T22:00:00.000Z", day(1)));
+    assert_eq!(last["ended_at"], format!("{}T06:00:00.000Z", day(0)));
+    assert_eq!((&last["tz_offset"], value(last)), (&json!(180), 420.0));
+    // Only what the account feeds is asked for.
+    let asked = |what: &str| {
+        let calls = garmin.calls.lock().unwrap();
+        calls.iter().filter(|c| c.contains(what)).count()
+    };
+    assert_eq!((asked("activit"), asked("dailysummaries")), (0, 0));
+
+    // One gets a note, one goes to the trash, one is erased for good.
+    let mut noted = last.clone();
+    noted["note"] = json!("Bad dreams");
+    noted["updated_at"] = json!(format!(
+        "{}0-0000-dev1",
+        chrono::Utc::now().timestamp_millis()
+    ));
+    let mut binned = first[3].clone();
+    binned["deleted_at"] = json!("2026-12-02T00:00:00.000Z");
+    binned["updated_at"] = noted["updated_at"].clone();
+    let push = json!({ "changes": { "event": [noted, binned] } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    // The watch synced late: every night of the last days is longer than first said.
+    *garmin.nights.lock().unwrap() = [0, 1, 2, 45, 400].map(|ago| night(ago, 450)).to_vec();
+    let calls = asked("dailySleep");
+    let acc = sync(&c, &acc).await;
+    assert_eq!(asked("dailySleep"), calls + 1, "the past is not read again");
+    assert_eq!(acc["last_error"], Value::Null, "{acc}");
+    let after = events(&c, "sleep").await;
+    // The old ones stay as they were read, the one in the trash stays there.
+    let minutes: Vec<f64> = after.iter().map(value).collect();
+    assert_eq!(minutes, [420.0, 420.0, 450.0, 450.0]);
+    assert_eq!(after[3]["note"], "Bad dreams");
+    // Nothing new: nothing is written.
+    sync(&c, &acc).await;
+    assert_eq!(events(&c, "sleep").await, after);
+}
+
+#[tokio::test]
+async fn steps_and_heart_rate_are_those_of_finished_days() {
+    let (garmin, _state, c) = setup().await;
+    *garmin.days.lock().unwrap() = vec![
+        summary(500, json!(4000), Value::Null),
+        // The watch stayed on the table.
+        summary(2, json!(0), Value::Null),
+        summary(1, json!(12_345), json!(52)),
+        summary(0, json!(800), json!(60)),
+    ];
+    health_tile(&c, "steps", false, Some("")).await;
+    health_tile(&c, "heart", false, Some("bpm")).await;
+    let acc = account(&c).await;
+    link(&c, &acc, "steps", json!({ "what": "steps" })).await;
+    let acc = settled(&c, &acc).await;
+    link(&c, &acc, "heart", json!({ "what": "resting_heart_rate" })).await;
+    let acc = settled(&c, &acc).await;
+    assert_eq!(acc["last_error"], Value::Null, "{acc}");
+    let steps = events(&c, "steps").await;
+    assert_eq!(
+        steps.iter().map(value).collect::<Vec<_>>(),
+        [4000.0, 12_345.0]
+    );
+    assert_eq!(steps[1]["occurred_at"], format!("{}T12:00:00.000Z", day(1)));
+    assert_eq!(steps[1]["ended_at"], Value::Null);
+    let heart = events(&c, "heart").await;
+    assert_eq!(heart.iter().map(value).collect::<Vec<_>>(), [52.0]);
+}
+
+#[tokio::test]
+async fn each_weighing_is_an_event() {
+    let (garmin, _state, c) = setup().await;
+    // Two on one day; in grams, as Garmin Connect counts them.
+    *garmin.weighings.lock().unwrap() = vec![
+        weighing(1, 7, 71.234),
+        weighing(1, 20, 72.0),
+        weighing(200, 7, 70_500.0),
+    ];
+    health_tile(&c, "weight", false, Some("kg")).await;
+    let acc = account(&c).await;
+    link(&c, &acc, "weight", json!({ "what": "weight" })).await;
+    let acc = settled(&c, &acc).await;
+    assert_eq!(acc["last_error"], Value::Null, "{acc}");
+    let all = events(&c, "weight").await;
+    let kilos: Vec<f64> = all.iter().map(value).collect();
+    assert_eq!(kilos, [70.5, 71.23, 72.0]);
+    assert_eq!(all[1]["tz_offset"], 60);
+}
+
+#[tokio::test]
+async fn a_health_stream_that_fails_holds_nothing_else_back() {
+    let (garmin, _state, c) = setup().await;
+    *garmin.days.lock().unwrap() = vec![summary(1, json!(9000), Value::Null)];
+    *garmin.nights.lock().unwrap() = vec![night(1, 400)];
+    *garmin.broken.lock().unwrap() = Some(("dailySleep".into(), StatusCode::INTERNAL_SERVER_ERROR));
+    health_tile(&c, "sleep", true, None).await;
+    health_tile(&c, "steps", false, Some("")).await;
+    let acc = account(&c).await;
+    link(&c, &acc, "sleep", json!({ "what": "sleep" })).await;
+    let acc = settled(&c, &acc).await;
+    link(&c, &acc, "steps", json!({ "what": "steps" })).await;
+    let acc = settled(&c, &acc).await;
+    link(&c, &acc, "run", json!({})).await;
+    let acc = settled(&c, &acc).await;
+    assert!(
+        acc["last_error"].to_string().contains("garmin.http"),
+        "{acc}"
+    );
+    assert_eq!(events(&c, "steps").await.len(), 1);
+    assert_eq!(events(&c, "run").await.len(), 3);
+    assert_eq!(downloads(&garmin), 3);
+    // Once Garmin is well again, the history comes.
+    *garmin.broken.lock().unwrap() = None;
+    let acc = sync(&c, &acc).await;
+    assert_eq!(acc["last_error"], Value::Null, "{acc}");
+    assert_eq!(events(&c, "sleep").await.len(), 1);
+
+    // The other way round: the days are read when the activities cannot be.
+    *garmin.broken.lock().unwrap() = Some(("activitylist".into(), StatusCode::BAD_GATEWAY));
+    garmin
+        .days
+        .lock()
+        .unwrap()
+        .push(summary(2, json!(7000), Value::Null));
+    let acc = sync(&c, &acc).await;
+    assert!(acc["last_error"].to_string().contains("502"), "{acc}");
+    assert_eq!(events(&c, "steps").await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_history_cut_short_goes_on_where_it_stopped() {
+    let (garmin, _state, c) = setup().await;
+    *garmin.weighings.lock().unwrap() = vec![weighing(1, 7, 71.0), weighing(40, 7, 72.0)];
+    // The second stretch of days fails.
+    let second = format!("/{}", day(31));
+    let fail = |status| *garmin.broken.lock().unwrap() = Some((second.clone(), status));
+    fail(StatusCode::BAD_GATEWAY);
+    health_tile(&c, "weight", false, Some("kg")).await;
+    let acc = account(&c).await;
+    link(&c, &acc, "weight", json!({ "what": "weight" })).await;
+    let acc = settled(&c, &acc).await;
+    assert!(acc["last_error"].to_string().contains("502"), "{acc}");
+    assert_eq!(events(&c, "weight").await.len(), 1);
+    // Older days are refused for good: they are taken for empty, and the rest is still read.
+    garmin.weighings.lock().unwrap().push(weighing(70, 7, 73.0));
+    fail(StatusCode::BAD_REQUEST);
+    let acc = sync(&c, &acc).await;
+    assert_eq!(acc["last_error"], Value::Null, "{acc}");
+    let all = events(&c, "weight").await;
+    assert_eq!(all.iter().map(value).collect::<Vec<_>>(), [73.0, 71.0]);
+}
+
 struct Contract(Garmin, More, contract::Account);
 
 impl Subject for Contract {
@@ -787,3 +1059,48 @@ impl Live for Contract {
 }
 
 contract!(Contract, live);
+
+/// The same rules for what is read by range of days.
+mod health_streams {
+    use super::*;
+
+    struct Steps(Garmin, More, contract::Account);
+
+    impl Subject for Steps {
+        const ID: &'static str = "garmin";
+
+        async fn start() -> (Self, Client) {
+            let more = More::default();
+            let (garmin, _state, c) = setup_on(|app| more.over(app, |_| None), |_| {}).await;
+            *garmin.days.lock().unwrap() = (1..4)
+                .map(|i| summary(i, json!(1000 * i), json!(50)))
+                .collect();
+            let account = contract::Account::add(&c, Self::ID, json!({ "key": "KEY" })).await;
+            (Steps(garmin, more, account), c)
+        }
+        async fn read(&self, c: &Client, tile: &str) {
+            self.2.link(c, tile, json!({ "what": "steps" })).await;
+        }
+        async fn read_again(&self, c: &Client, _tile: &str) {
+            self.2.sync(c).await;
+        }
+        fn one_more(&self) {
+            let mut all = self.0.days.lock().unwrap();
+            all.push(summary(5, json!(5000), json!(50)));
+        }
+    }
+
+    impl Live for Steps {
+        fn parts(&self) -> (&More, &contract::Account) {
+            (&self.1, &self.2)
+        }
+        fn settings() -> (Value, Value) {
+            (
+                json!({ "what": "resting_heart_rate" }),
+                json!({ "what": "steps" }),
+            )
+        }
+    }
+
+    contract!(Steps, live);
+}

@@ -226,6 +226,66 @@
           "unit": "kcal"
         }
       ]
+    },
+    {
+      "key": "sleep",
+      "name": "garmin.kind.sleep",
+      "icon": "😴",
+      "group": "Garmin",
+      "settings": {
+        "what": "sleep"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.asleep",
+          "unit": "min"
+        }
+      ],
+      "span": true
+    },
+    {
+      "key": "steps",
+      "name": "garmin.kind.steps",
+      "icon": "👣",
+      "group": "Garmin",
+      "settings": {
+        "what": "steps"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.steps"
+        }
+      ]
+    },
+    {
+      "key": "weight",
+      "name": "garmin.kind.weight",
+      "icon": "⚖️",
+      "group": "Garmin",
+      "settings": {
+        "what": "weight"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.weight",
+          "unit": "kg"
+        }
+      ]
+    },
+    {
+      "key": "resting_heart_rate",
+      "name": "garmin.kind.resting_heart_rate",
+      "icon": "❤️",
+      "group": "Garmin",
+      "settings": {
+        "what": "resting_heart_rate"
+      },
+      "fields": [
+        {
+          "name": "garmin.field.heartRate",
+          "unit": "bpm"
+        }
+      ]
     }
   ],
   "tag": "garmin",
@@ -309,6 +369,26 @@
             "value": "other",
             "label": "garmin.kind.other",
             "icon": "🏅"
+          },
+          {
+            "value": "sleep",
+            "label": "garmin.kind.sleep",
+            "icon": "😴"
+          },
+          {
+            "value": "steps",
+            "label": "garmin.kind.steps",
+            "icon": "👣"
+          },
+          {
+            "value": "weight",
+            "label": "garmin.kind.weight",
+            "icon": "⚖️"
+          },
+          {
+            "value": "resting_heart_rate",
+            "label": "garmin.kind.resting_heart_rate",
+            "icon": "❤️"
           }
         ]
       },
@@ -317,7 +397,21 @@
         "type": "checkbox",
         "label": "garmin.traces",
         "default": true,
-        "help": "garmin.traces.help"
+        "help": "garmin.traces.help",
+        "show_when": {
+          "field": "what",
+          "in": [
+            "running",
+            "cycling",
+            "walking",
+            "hiking",
+            "swimming",
+            "fitness_equipment",
+            "winter_sports",
+            "water_sports",
+            "other"
+          ]
+        }
       }
     ],
     "submit": {
