@@ -82,7 +82,7 @@
 {#snippet entry(e: LifeEvent)}
   {const trace = $derived(traces[e.id])}
   {const big = $derived(trace && headline ? headline.of(e) : null)}
-  <button class={['ev', { routed: !!trace }]} onclick={() => onopen(e)}>
+  <button class={['ev', { routed: !!trace }]} data-event={e.id} onclick={() => onopen(e)}>
     {#if trace}<RouteThumb file={trace} />{/if}
     <span class="lines">
       <span>

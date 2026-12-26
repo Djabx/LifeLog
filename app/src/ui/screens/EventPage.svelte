@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { daysInRange, fieldSummariesOfDays, type DayTotal } from '../../lib/domain/days';
   import { durationOf, isSpan } from '../../lib/domain/span';
   import { evDay } from '../../lib/domain/stats';
@@ -42,6 +43,23 @@
   // Deleted, or a link that no longer leads anywhere: back to the journal.
   $effect(() => {
     if (reading.loaded && reading.value === null) onback();
+  });
+
+  let heading = $state<HTMLElement>();
+  let read: string | null = null;
+  /**
+   * The focus goes to the title of the entry opened. Moving to a neighbour leaves it on the button
+   * pressed (the title says the new date by itself), unless that button is now disabled.
+   */
+  $effect(() => {
+    const now = event?.id;
+    if (!now || now === read) return;
+    const first = read === null;
+    read = now;
+    void tick().then(() => {
+      const at = document.activeElement;
+      if (first || !at || at === document.body || at.matches(':disabled')) heading?.focus({ preventScroll: true });
+    });
   });
 
   const show = (e: LifeEvent | null) => e && replace(`t/${tile.id}/e/${e.id}`);
@@ -147,7 +165,7 @@
     {#if page.trace}<TraceHero file={page.trace} bind:profile />{/if}
 
     <section class="head">
-      <h2>{title(event)}</h2>
+      <h2 bind:this={heading} tabindex="-1" aria-live="polite">{title(event)}</h2>
       <p class="muted">
         {fmtTime(Date.parse(event.occurred_at))}{#if event.ended_at}{' → '}{fmtEnd(
             event.occurred_at,
@@ -249,6 +267,7 @@
     margin: 0;
   }
   .head h2 {
+    outline: none;
     font-size: 1.5rem;
     line-height: 1.15;
   }

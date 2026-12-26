@@ -112,6 +112,27 @@ describe('the reading page of an entry', () => {
     expect(router.route).toEqual({ name: 'tile', id: expect.any(String) });
   });
 
+  it('moves the focus to the entry read, keeps it on the button pressed, and gives it back to the journal', async () => {
+    const { user } = await open(runs);
+    const row = () => screen.getByText('run 3').closest('button');
+    await user.click(row()!);
+    const title = await screen.findByRole('heading', { level: 2, name: /4 March/ });
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(title).toHaveAttribute('aria-live', 'polite');
+
+    const older = within(screen.getByRole('navigation')).getAllByRole('button')[0];
+    await user.click(older);
+    await waitFor(() => expect(note()).toBe('run 2'));
+    expect(older).toHaveFocus();
+    // Nothing older: the button can no longer hold the focus.
+    await user.click(older);
+    await waitFor(() => expect(note()).toBe('run 1'));
+    await waitFor(() => expect(title).toHaveFocus());
+
+    await user.click(screen.getByRole('button', { name: 'Back to the journal' }));
+    await waitFor(() => expect(row()).toHaveFocus());
+  });
+
   it('opens from a link, and falls back on the tile when the entry is gone', async () => {
     const { id, ids, user, router } = await open(runs);
     goTo(`#/t/${id}/e/${ids![1]}`);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { tick } from 'svelte';
   import EventPage from './EventPage.svelte';
   import type { Attachment } from '../../lib/db/attachments';
   import { acceptsManual } from '../../lib/domain/logbutton';
@@ -116,6 +116,8 @@
   /** Where the journal was scrolled, and whether a page of ours is behind the reading page. */
   let scroll = 0;
   let opened = false;
+  /** The entry opened and what had the focus then: the focus goes back there. */
+  let from: { id: string; at: Element | null } | null = null;
   function openEvent(e: LifeEvent) {
     const running = !!view?.span && !e.ended_at;
     if (!readable || running || todoIds.has(e.id) || Date.parse(e.ended_at ?? e.occurred_at) > clock.now) {
@@ -124,6 +126,7 @@
     }
     scroll = window.scrollY;
     opened = true;
+    from = { id: e.id, at: document.activeElement };
     go(`t/${id}/e/${e.id}`);
   }
   function closeEvent() {
@@ -132,10 +135,14 @@
     opened = false;
   }
   $effect(() => {
-    if (eventId || !untrack(() => scroll)) return;
+    if (eventId || !from) return;
+    const { id: read, at } = from;
+    from = null;
     void tick().then(() => {
       window.scrollTo(0, scroll);
-      scroll = 0;
+      // Safari does not focus a button on tap: the journal's row is found by its entry.
+      const row = document.querySelector<HTMLElement>(`[data-event="${read}"]`);
+      (row ?? (at instanceof HTMLElement ? at : null))?.focus({ preventScroll: true });
     });
   });
 
