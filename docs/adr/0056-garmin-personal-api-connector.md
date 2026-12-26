@@ -49,4 +49,4 @@ Add a live, server-only connector `garmin` on the generic accounts (like Steam):
 ## Progress
 
 - [x] Connector, docs and tests (#387)
-- [ ] Replace the key of an account in place (today: add the account again and link it to the same tiles)
+- [x] Replace the key of an account in place ([ADR 0071](0071-replace-the-secret-of-an-account.md))

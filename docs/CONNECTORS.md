@@ -100,7 +100,8 @@ became (or `null`).
 4a. **Server, live connector with accounts** (`steam` is the example): when the connector is only a key or a
    login plus a list of things to read, the manifest's `form` and `settings` are all the storage, routes and
    forms it needs. Implement `accounts::Reader` in `connectors/<id>/server/mod.rs` (`check`: ask the service who the account is; `read`: read it
-   into the tiles its links point to, keep what must be remembered in the link's `state`, see "Link state" below); `build.rs` finds the
+   into the tiles its links point to, keep what must be remembered in the link's `state`, see "Link state" below;
+   `same_account`, when the service can tell: a new key must belong to the same person, [ADR 0071](adr/0071-replace-the-secret-of-an-account.md)); `build.rs` finds the
    `impl Reader for <Type>` and registers it. The interval comes from `schedule.interval_min`. Otherwise:
 4b. **Server, live connector with its own storage**: implement `connector::Live` (`id`, `interval`, `first_delay`, `accounts`,
    `sync`), spawn it in `main.rs` with `connector::run`. In `sync`:

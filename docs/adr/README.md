@@ -91,3 +91,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0068](0068-time-to-resume-ends-with-the-first-event.md) | "Time to resume" ends with the first event of the period | implemented |
 | [0069](0069-a-reading-follows-changes-of-its-link.md) | A reading follows the changes of its link | implemented |
 | [0070](0070-apple-health-is-read-by-the-server-only.md) | Apple Health is read by the server only | implemented |
+| [0071](0071-replace-the-secret-of-an-account.md) | The secret of an account can be replaced | implemented |

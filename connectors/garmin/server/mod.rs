@@ -642,6 +642,11 @@ impl Reader for Garmin {
         })
     }
 
+    /// The name is all Garmin says about who the key belongs to.
+    fn same_account(before: &Account, now: &Checked) -> bool {
+        before.name == now.name
+    }
+
     async fn read(
         state: &AppState,
         account: &Account,

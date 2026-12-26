@@ -20,6 +20,7 @@
   import { tileName } from '../../lib/account-names';
   import SourceRow from './SourceRow.svelte';
   import StreamTicks from './StreamTicks.svelte';
+  import ReplaceSecret from './ReplaceSecret.svelte';
   import ReadEvery from './ReadEvery.svelte';
   import DiscoveredTicks from './DiscoveredTicks.svelte';
   import ConnectorDiagnostics from './ConnectorDiagnostics.svelte';
@@ -42,6 +43,8 @@
     last_error: string | null;
     stats?: Record<string, number> | null;
     settings?: Record<string, unknown>;
+    /** The secrets the server keeps for it. */
+    stored?: string[];
     links: Link[];
   }
   let {
@@ -233,6 +236,7 @@
             onuntick={(st) => untick(m, a, st)}
           />
         {/if}
+        <ReplaceSecret {m} account={a} onreplaced={load} />
         <button class="btn small" onclick={() => syncNow(m, a)}>{t('accounts.syncNow')}</button>
         <button class="btn small danger" onclick={() => remove(m, a)}>{t('accounts.remove')}</button>
       {/snippet}

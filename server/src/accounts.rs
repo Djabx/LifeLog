@@ -11,7 +11,7 @@ use crate::auth::require_user;
 use crate::connector::Live;
 use crate::db::{now, Db};
 use crate::error::{bad, AppError, Coded};
-use crate::manifest::{clean_account, clean_settings, exists};
+use crate::manifest::{clean_account, clean_secrets, clean_settings, exists};
 use crate::sourced::Removal;
 use crate::AppState;
 use anyhow::{anyhow, Result};
@@ -131,6 +131,12 @@ pub trait Reader: Send + Sync + 'static {
         secrets: &Map<String, Value>,
     ) -> impl Future<Output = Result<Checked>> + Send;
 
+    /// Whether an account checked with new secrets is still the same one, when the service can tell:
+    /// a key of someone else must not feed the tiles of this account.
+    fn same_account(_before: &Account, _now: &Checked) -> bool {
+        true
+    }
+
     /// The streams this account offers beyond the manifest's (none by default).
     fn streams(
         _state: &AppState,
@@ -182,6 +188,13 @@ macro_rules! readers {
             match connector {
                 $($id => <$r as Reader>::check(state, settings, secrets).await,)*
                 _ => Err(anyhow!("unknown connector")),
+            }
+        }
+
+        fn same_account_with(connector: &str, before: &Account, now: &Checked) -> bool {
+            match connector {
+                $($id => <$r as Reader>::same_account(before, now),)*
+                _ => false,
             }
         }
 
@@ -454,23 +467,11 @@ pub async fn add_account(
     known(&connector)?;
     let uid = require_user(&state, &jar).await?;
     let (settings, secrets) = clean_account(&connector, &body).map_err(AppError::BadRequest)?;
-    let box_ = state.secrets.as_ref().ok_or_else(|| {
-        AppError::from(Coded::new(
-            "accounts.no_key",
-            "the server has no encryption key",
-        ))
-    })?;
+    let box_ = secret_box(&state)?;
     let Checked { name, settings } = check_with(&connector, &state, settings, &secrets)
         .await
         .map_err(bad)?;
-    let sealed = if secrets.is_empty() {
-        None
-    } else {
-        Some(
-            box_.seal(&Value::Object(secrets).to_string())
-                .map_err(bad)?,
-        )
-    };
+    let sealed = seal(box_, secrets)?;
     let acc = state
         .db
         .insert_connector_account(&uid, &connector, &name, &settings, sealed.as_deref())
@@ -480,6 +481,70 @@ pub async fn add_account(
         StatusCode::CREATED,
         Json(json!({ "account": view(&state, &acc, &[]) })),
     ))
+}
+
+fn secret_box(state: &AppState) -> Result<&crate::secret::SecretBox, AppError> {
+    state.secrets.as_ref().ok_or_else(|| {
+        AppError::from(Coded::new(
+            "accounts.no_key",
+            "the server has no encryption key",
+        ))
+    })
+}
+
+fn seal(
+    with: &crate::secret::SecretBox,
+    secrets: Map<String, Value>,
+) -> Result<Option<String>, AppError> {
+    if secrets.is_empty() {
+        return Ok(None);
+    }
+    let sealed = with.seal(&Value::Object(secrets).to_string());
+    Ok(Some(sealed.map_err(bad)?))
+}
+
+/// PATCH /api/v1/connectors/{id}/accounts/{account} — new secrets (an expired key, a changed
+/// password) for an account that keeps its links: the secret fields of the manifest's `form`,
+/// checked with the service like those of a new account. What is left out stays.
+pub async fn replace_secrets(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path((connector, id)): Path<(String, String)>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, AppError> {
+    known(&connector)?;
+    let uid = require_user(&state, &jar).await?;
+    let acc = owned(&state, &uid, &connector, &id).await?;
+    let box_ = secret_box(&state)?;
+    // Secrets that cannot be opened (the server's own key was lost) are replaced as a whole.
+    let mut secrets = open_secrets(&state, &acc).unwrap_or_default();
+    let new =
+        clean_secrets(&connector, &acc.settings, &secrets, &body).map_err(AppError::BadRequest)?;
+    secrets.extend(new);
+    let checked = check_with(&connector, &state, acc.settings.clone(), &secrets)
+        .await
+        .map_err(bad)?;
+    if !same_account_with(&connector, &acc, &checked) {
+        return Err(Coded::new(
+            "accounts.other_account",
+            format!("this key belongs to another account ({})", checked.name),
+        )
+        .with("name", checked.name)
+        .into());
+    }
+    let sealed = seal(box_, secrets)?;
+    state
+        .db
+        .set_connector_account(&uid, &id, &checked, sealed.as_deref())
+        .await?;
+    // It was failing, perhaps for a while: it is read at once.
+    state.engine.forget(&connector, &id);
+    let acc = owned(&state, &uid, &connector, &id).await?;
+    spawn_read(&state, &acc);
+    let links = state.db.connector_links_of(&id).await?;
+    let mut v = view(&state, &acc, &links);
+    v["syncing"] = json!(true);
+    Ok(Json(json!({ "account": v })))
 }
 
 async fn owned(
@@ -859,6 +924,25 @@ impl Db {
         self.connector_account_by_id(&id)
             .await?
             .ok_or_else(|| anyhow!("account not saved"))
+    }
+
+    /// What a new check of an account says, with its secrets. The last error is about the old ones.
+    async fn set_connector_account(
+        &self,
+        user_id: &str,
+        id: &str,
+        now: &Checked,
+        sealed: Option<&str>,
+    ) -> Result<()> {
+        sqlx::query("UPDATE connector_account SET name = $1, settings = $2, secret = $3, last_error = NULL WHERE user_id = $4 AND id = $5")
+            .bind(&now.name)
+            .bind(Value::Object(now.settings.clone()).to_string())
+            .bind(sealed)
+            .bind(user_id)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     pub async fn delete_connector_account(&self, user_id: &str, id: &str) -> Result<bool> {
