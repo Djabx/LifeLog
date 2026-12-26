@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::Router;
 use base64::Engine;
-use common::contract::{self, More, Subject};
+use common::contract::{self, Live, More, Subject};
 use common::https::Server;
 use common::*;
 use serde_json::{json, Value};
@@ -884,4 +884,16 @@ impl Subject for Contract {
     }
 }
 
-contract!(Contract);
+impl Live for Contract {
+    fn parts(&self) -> (&More, &contract::Account) {
+        (&self.more, &self.account)
+    }
+    fn settings() -> (Value, Value) {
+        (
+            json!({ "calendar": "link", "name": "Gigs", "title_filter": "nothing" }),
+            json!({ "calendar": "link", "name": "Gigs" }),
+        )
+    }
+}
+
+contract!(Contract, live);

@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use axum::{Json, Router};
-use common::contract::{self, Subject};
+use common::contract::{self, Live, More, Subject};
 use common::https::Server;
 use common::*;
 use lifelog_server::config::{FileConfig, Size};
@@ -133,6 +133,13 @@ async fn setup() -> (Garmin, AppState, Client) {
 }
 
 async fn setup_with(edit: impl FnOnce(&mut FileConfig)) -> (Garmin, AppState, Client) {
+    setup_on(|app| app, edit).await
+}
+
+async fn setup_on(
+    wrap: impl FnOnce(Router) -> Router,
+    edit: impl FnOnce(&mut FileConfig),
+) -> (Garmin, AppState, Client) {
     let garmin = Garmin::default();
     *garmin.activities.lock().unwrap() = vec![
         activity(5, "trail_running", 1),
@@ -144,7 +151,7 @@ async fn setup_with(edit: impl FnOnce(&mut FileConfig)) -> (Garmin, AppState, Cl
     let app = Router::new()
         .fallback(any(handle))
         .with_state(garmin.clone());
-    let server = Server::start(app).await;
+    let server = Server::start(wrap(app)).await;
     let api = server.url("garmin.example.org", "");
     let state = state_with_http(
         |f| {
@@ -545,11 +552,7 @@ async fn a_refused_file_is_tried_five_times_even_behind_an_erased_event() {
         .unwrap();
     let mut s = l[0].state.clone();
     s["traces"] = json!([[5, 4], [99, 0]]);
-    state
-        .db
-        .set_connector_link_state(&l[0].id, &s)
-        .await
-        .unwrap();
+    state.db.save_connector_link_state(&l[0], &s).await.unwrap();
     acc = sync(&c, &acc).await;
     assert_eq!(waiting(&state, &acc).await, json!([]));
     assert_eq!(acc["last_error"], Value::Null);
@@ -699,25 +702,26 @@ async fn activities_that_followed_a_merged_tile_are_not_read_twice() {
 }
 
 /// Garmin for the rules every connector follows (`common/contract.rs`).
-struct Contract(Garmin, contract::Account);
+struct Contract(Garmin, More, contract::Account);
 
 impl Subject for Contract {
     const ID: &'static str = "garmin";
     const UNIT: &'static str = "km";
 
     async fn start() -> (Self, Client) {
-        let (garmin, _state, c) = setup().await;
+        let more = More::default();
+        let (garmin, _state, c) = setup_on(|app| more.over(app, |_| None), |_| {}).await;
         // All recent: each reading lists the last days again.
         *garmin.activities.lock().unwrap() =
             (1..4).map(|i| activity(i, "running", i as i64)).collect();
         let account = contract::Account::add(&c, Self::ID, json!({ "key": "KEY" })).await;
-        (Contract(garmin, account), c)
+        (Contract(garmin, more, account), c)
     }
     async fn read(&self, c: &Client, tile: &str) {
-        self.1.link(c, tile, json!({})).await;
+        self.2.link(c, tile, json!({})).await;
     }
     async fn read_again(&self, c: &Client, _tile: &str) {
-        self.1.sync(c).await;
+        self.2.sync(c).await;
     }
     fn one_more(&self) {
         let mut all = self.0.activities.lock().unwrap();
@@ -725,4 +729,13 @@ impl Subject for Contract {
     }
 }
 
-contract!(Contract);
+impl Live for Contract {
+    fn parts(&self) -> (&More, &contract::Account) {
+        (&self.1, &self.2)
+    }
+    fn settings() -> (Value, Value) {
+        (json!({ "what": "swimming" }), json!({}))
+    }
+}
+
+contract!(Contract, live);

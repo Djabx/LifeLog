@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::any;
 use axum::{Json, Router};
-use common::contract::{self, More, Subject};
+use common::contract::{self, Live, More, Subject};
 use common::https::Server;
 use common::*;
 use serde_json::{json, Value};
@@ -890,4 +890,13 @@ impl Subject for Contract {
     }
 }
 
-contract!(Contract);
+impl Live for Contract {
+    fn parts(&self) -> (&More, &contract::Account) {
+        (&self.1, &self.2)
+    }
+    fn settings() -> (Value, Value) {
+        (json!({ "title_filter": "nothing" }), json!({}))
+    }
+}
+
+contract!(Contract, live);

@@ -205,11 +205,13 @@ export interface MergedLinks {
 
 /**
  * After tiles are merged, the sources that fed them (accounts, calendars, Lichess…) feed the one
- * that was kept. The server must know every tile first, so this syncs. `null` without a server.
+ * that was kept. The server must know the moved events first, so this syncs, and stops when it cannot:
+ * events the server still sees in a merged tile would be read again into the kept one. `null` without a server.
  */
 export async function mergeLinks(target: string, sources: string[]): Promise<MergedLinks | null> {
   if (sync.mode !== 'server' || !sync.user) return null;
   await syncNow();
+  if (app.displaced || !sync.user || sync.status === 'error') throw new Error('not synced');
   return api<MergedLinks>('/api/v1/tiles/merge-links', { method: 'POST', json: { target, sources } });
 }
 
