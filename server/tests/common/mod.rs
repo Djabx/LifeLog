@@ -40,6 +40,27 @@ pub async fn backends() -> Vec<(String, AppState)> {
     out
 }
 
+/// Puts a tile in the trash as soon as an event is written to it: what a merge on a device does in the
+/// middle of an import, always at the same moment.
+pub async fn trash_tile_at_first_event(state: &AppState, url: &str, tile: &str) {
+    let set =
+        format!("UPDATE tile SET deleted_at = '2026-12-26T10:00:00.000Z' WHERE id = '{tile}';");
+    let sql = if url.starts_with("sqlite") {
+        format!(
+            "CREATE TRIGGER gone AFTER INSERT ON event WHEN NEW.tile_id = '{tile}' BEGIN {set} END"
+        )
+    } else {
+        format!(
+            "CREATE FUNCTION gone() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN {set} RETURN NEW; END $$; \
+             CREATE TRIGGER gone AFTER INSERT ON event FOR EACH ROW WHEN (NEW.tile_id = '{tile}') EXECUTE FUNCTION gone()"
+        )
+    };
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+}
+
 /// A new, empty PostgreSQL database on the server of `LIFELOG_TEST_PG`, so that tests running
 /// at the same time never see each other's rows (as with their own SQLite file). They are named
 /// `lifelog_t_…`; CI drops the server, locally drop them when you like.

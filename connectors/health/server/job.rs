@@ -259,7 +259,7 @@ pub async fn run(state: AppState, job: Arc<Mutex<Job>>, req: RunRequest) {
         Err(e) => {
             tracing::warn!("Apple Health import: {e:#}");
             p.state = "failed".into();
-            p.error = Some(format!("{e:#}"));
+            p.error = Some(crate::error::describe(&e));
         }
     });
     let path = lock(&job).path.clone();
@@ -432,6 +432,7 @@ async fn write_type(
     // Entries a merge moved here keep their old id: found by the sample they come from.
     let mut origins: Option<HashMap<String, String>> = None;
     for chunk in entries.chunks(BATCH) {
+        crate::imports::tiles_there(state, uid, [&tile.to_string()]).await?;
         let items: Vec<(
             String,
             &super::collect::HealthEvent,

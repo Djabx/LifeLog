@@ -3,7 +3,7 @@
 //! its id. Jobs live in memory and their files in [`dir`]: a restart loses both, and the person
 //! uploads the file again (an import is idempotent, so nothing is read twice into the data).
 
-use crate::error::AppError;
+use crate::error::{coded, AppError};
 use crate::AppState;
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
@@ -109,6 +109,24 @@ impl Registry {
 /// `/import/<id>`.
 pub fn routes() -> axum::Router<AppState> {
     include!(concat!(env!("OUT_DIR"), "/connector_imports.rs"))
+}
+
+/// Asked before each batch that an import writes: whether the tiles it fills are still there. One merged or
+/// deleted meanwhile would take the rest in the trash. The import stops, and can be run again.
+pub async fn tiles_there(
+    state: &AppState,
+    user: &str,
+    tiles: impl IntoIterator<Item = &String>,
+) -> anyhow::Result<()> {
+    for t in tiles {
+        if !state.db.tile_exists(user, t).await? {
+            return Err(coded(
+                "import.tile_gone",
+                "a tile was merged or deleted during the import: import the file again",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Where uploaded exports wait: next to the attached files, emptied at startup.
