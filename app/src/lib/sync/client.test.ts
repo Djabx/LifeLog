@@ -401,7 +401,7 @@ describe('links of merged tiles', () => {
     await c.syncNow();
     expect(told).toHaveLength(1);
     // Undone: the links go back.
-    await c.unmergeLinks(a, undo.links);
+    await c.undoMerge(undo);
     expect(told[1]).toEqual({ target: a, moves: answer.moves });
   });
 
@@ -424,6 +424,52 @@ describe('links of merged tiles', () => {
     await c.syncNow();
     expect(told.at(-1)).toEqual({ target: a, sources: [d] });
     expect(known).toBe(true);
+  });
+
+  it('takes along what a source wrote in the merged tile before the server heard of the merge', async () => {
+    const { c, api, a, b, undo } = await merged();
+    const at = '2026-12-01T08:00:00.000Z';
+    const row = (id: string, occurred_at: string) => ({
+      ...{ id, tile_id: b, occurred_at, ended_at: null, tz_offset: 0, note: id, measures: null, source: null },
+      ...{ created_at: at, updated_at: '1790000000000-0000-srv', deleted_at: null, device_id: 'srv' },
+    });
+    api.saveEvent({ tile_id: a, occurred_at: at });
+    server.seed({ event: [row('late', '2026-12-02T08:00:00.000Z'), row('twin', at)] });
+    await c.mergeLinks(undo.links);
+    const notes = (tile: string) => api.listEvents(tile).map((e) => e.note);
+    expect(notes(a).sort()).toEqual([null, 'late'].sort());
+    // The server knew it all before it moved the links.
+    const push = server.pushes.at(-1)!.event!;
+    expect(push.map((e) => [e.id, e.tile_id, !!e.deleted_at]).sort()).toEqual([
+      ['late', a, false],
+      ['twin', b, true],
+    ]);
+    const last = (x: string) => server.calls.map((k) => k.startsWith(x)).lastIndexOf(true);
+    expect(last('POST /api/v1/changes')).toBeLessThan(last('POST /api/v1/tiles/merge-links'));
+    await c.undoMerge(undo);
+    expect(notes(a)).toEqual([null]);
+    expect(notes(b).sort()).toEqual(['late', 'twin']);
+  });
+
+  it('undoes a merge at once while a sync is stuck, then puts the links back', async () => {
+    const { c, api, a, b, undo } = await merged();
+    let release = () => {};
+    const stuck = new Promise<void>((ok) => (release = ok));
+    let asked = false;
+    server.handlers.unshift(async ({ url }) => {
+      if (url.pathname.endsWith('/merge-links')) {
+        asked = true;
+        await stuck;
+      }
+      return undefined;
+    });
+    void c.mergeLinks(undo.links);
+    await vi.waitFor(() => expect(asked).toBe(true));
+    const undone = c.undoMerge(undo);
+    await vi.waitFor(() => expect(api.getTile(b)?.deleted_at).toBeNull());
+    release();
+    await undone;
+    expect(told.at(-1)).toEqual({ target: a, moves: answer.moves });
   });
 
   it('tries again when the server fails', async () => {
@@ -451,10 +497,9 @@ describe('links of merged tiles', () => {
     status = 400;
     await expect(first.c.mergeLinks(first.undo.links)).resolves.toBeNull();
     expect(first.api.pendingLinks()).toEqual([]);
-    const { c, api, a, undo } = await merged();
-    api.undoMerge(undo);
+    const { c, undo } = await merged();
+    await c.undoMerge(undo);
     await c.syncNow();
-    await c.unmergeLinks(a, undo.links);
     expect(told).toEqual([]);
   });
 });
