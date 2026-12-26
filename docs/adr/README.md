@@ -90,4 +90,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0067](0067-lichess-account-follows-a-merged-tile.md) | The Lichess account of a device follows a merged tile | implemented |
 | [0068](0068-time-to-resume-ends-with-the-first-event.md) | "Time to resume" ends with the first event of the period | implemented |
 | [0069](0069-a-reading-follows-changes-of-its-link.md) | A reading follows the changes of its link | implemented |
-| [0070](0070-apple-health-is-read-by-the-server-only.md) | Apple Health is read by the server only | accepted |
+| [0070](0070-apple-health-is-read-by-the-server-only.md) | Apple Health is read by the server only | implemented |

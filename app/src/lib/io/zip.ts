@@ -1,7 +1,7 @@
 /**
  * Minimal zip reader for a `File`/`Blob`: lists the entries from the central directory and
  * streams one of them, inflated on the fly. Nothing is loaded whole in memory, so a
- * multi-gigabyte Apple Health export stays readable on a phone. Zip64 is not supported.
+ * big archive stays readable on a phone. Zip64 is not supported.
  */
 
 export interface ZipEntry {

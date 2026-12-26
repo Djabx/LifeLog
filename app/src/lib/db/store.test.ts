@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { IMPORTERS } from './common';
 import { Store, readJsonExport, readSqliteExport } from './store';
 import { SqliteSql } from './sql';
 import { tagsOf } from '../domain/tags';
 import { memorySql, sqlite3 } from '../../test/sqlite';
+import { addImported } from '../../test/imported';
 
 async function newStore() {
   return new Store(await memorySql());
@@ -15,9 +17,39 @@ describe('Store', () => {
   });
 
   it('has an importer that is a function for every connector that brings one', () => {
-    const files = import.meta.glob<{ importItems: unknown }>('../../../../connectors/*/app/import.ts', { eager: true });
-    expect(Object.keys(files).length).toBeGreaterThanOrEqual(3);
-    for (const [path, m] of Object.entries(files)) expect(typeof m.importItems, path).toBe('function');
+    expect(Object.keys(IMPORTERS).length).toBeGreaterThanOrEqual(2);
+    for (const [id, run] of Object.entries(IMPORTERS)) expect(typeof run, id).toBe('function');
+    // Apple Health is read by the server only.
+    expect(IMPORTERS.health).toBeUndefined();
+  });
+
+  it('gives each tile one tag per source feeding it, next to its own tags', async () => {
+    const s = await newStore();
+    const tile = (name: string, grp?: string) =>
+      s.saveTile(
+        {
+          name,
+          icon: null,
+          color: null,
+          polarity: 'neutral',
+          display_mode: 'frequency',
+          goal_kind: null,
+          goal_count: null,
+          goal_period: null,
+          grp,
+        },
+        [],
+      );
+    const [both, mine, hand] = [tile('Tension'), tile('Pas', 'Sport'), tile('Eau')];
+    addImported(s, both.id, { health: 'bp', uid: 'u1', h: 'h' }, '2026-01-02T10:00:00Z');
+    addImported(s, both.id, { trace: 'gpx', uid: 'strava:1', from: 'strava', h: '' }, '2026-01-01T10:00:00Z');
+    addImported(s, mine.id, { health: 'steps', uid: 'u2', h: 'h' }, '2026-01-02T10:00:00Z');
+    const tags = { health: 'Apple Health', strava: 'Strava', lichess: 'Lichess' };
+    expect(s.tagSources(tags)).toBe(2);
+    expect(tagsOf(s.getTile(both.id)!)).toEqual(['Apple Health', 'Strava']);
+    expect(tagsOf(s.getTile(mine.id)!)).toEqual(['Sport', 'Apple Health']);
+    expect(tagsOf(s.getTile(hand.id)!)).toEqual([]);
+    expect(s.tagSources(tags)).toBe(0);
   });
 
   it('reads Lichess games through the importer of the connector, adding only', async () => {
@@ -1425,7 +1457,7 @@ describe('Store: merging tiles', () => {
     expect(s.listEvents(walk.id).find((e) => e.occurred_at.startsWith('2026-01-02'))!.measures).toBeNull();
   });
 
-  it('points the Apple Health rules at the target, and the next import adds nothing twice', async () => {
+  it('points the Apple Health rules at the target', async () => {
     const { s, walk, hike, wf, hf } = await setup();
     s.setMeta(
       'health.rules',
@@ -1434,19 +1466,6 @@ describe('Store: merging tiles', () => {
         other: { tile: null, aggregation: 'sum', fields: {} },
       }),
     );
-    const item = (uid: string, measures: Record<string, number>) => ({
-      id: `x-${uid}`,
-      key: 'hiking',
-      uid,
-      start: '2026-01-02T10:00:00Z',
-      end: null,
-      tz_offset: 0,
-      measures,
-      note: null,
-      hash: 'h',
-    });
-    const first = s.importFrom('health', hike.id, [item('a', { [hf[0].id]: 12 })]) as { added: number };
-    expect(first.added).toBe(1);
     s.mergeTiles(walk.id, [{ id: hike.id, fields: { [hf[0].id]: wf[0].id, [hf[1].id]: null } }]);
     const rules = JSON.parse(s.getMeta('health.rules')!);
     expect(rules.hiking).toEqual({
@@ -1455,10 +1474,6 @@ describe('Store: merging tiles', () => {
       fields: { distance: wf[0].id, energy: null },
     });
     expect(rules.other.tile).toBeNull();
-    // Same sample, but its id now derives from the target: found by its uid, not added again.
-    const again = s.importFrom('health', walk.id, [item('a', { [wf[0].id]: 12 })]);
-    expect(again).toMatchObject({ added: 0, unchanged: 1 });
-    s.undoMerge(s.mergeTiles(walk.id, []).undo);
   });
 
   it('gives the Apple Health rules back when the merge is undone', async () => {

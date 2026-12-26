@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultRule, healthEventId, healthItems, matchFields, newTile, readHealthSource, readRules } from './plan';
+import { defaultRule, healthEventId, matchFields, readHealthSource, readRules } from './plan';
 import type { TileField } from '@app/lib/types';
 
 const field = (id: string, name: string, unit: string | null = null): TileField => ({
@@ -36,22 +36,8 @@ describe('matchFields', () => {
   });
 });
 
-describe('newTile', () => {
-  it('makes a neutral tile, entered by import, with the measures of the type', () => {
-    const n = newTile('bp', 'Blood pressure', (id, f) => `${f}!${id}`);
-    expect(n.tile).toMatchObject({ name: 'Blood pressure', icon: '🩺', polarity: 'neutral', span: null, manual: 0 });
-    expect(n.fields).toEqual([
-      { name: 'Systolic!systolic', unit: 'mmHg' },
-      { name: 'Diastolic!diastolic', unit: 'mmHg' },
-    ]);
-    expect(newTile('sleep', 'Sleep').tile.span).toBe(1);
-    expect(newTile('workout:HKWorkoutActivityTypeRunning', 'Run').fields.map((f) => f.name)).toEqual([
-      'Distance',
-      'Duration',
-      'Energy',
-    ]);
-  });
-  it('has a default rule', () => {
+describe('defaultRule', () => {
+  it('makes a new tile, grouped as its type asks', () => {
     expect(defaultRule('HKQuantityTypeIdentifierStepCount')).toEqual({
       tile: null,
       aggregation: 'day-sum',
@@ -78,56 +64,5 @@ describe('ids and rules', () => {
     expect(readHealthSource(JSON.stringify({ cal: 'c', uid: 'u' }))).toBeNull();
     expect(readHealthSource('{oops')).toBeNull();
     expect(readHealthSource(null)).toBeNull();
-  });
-});
-
-describe('healthItems', () => {
-  const entry = {
-    uid: 'u1',
-    start: '2026-12-02T07:00:00.000Z',
-    end: '2026-12-02T08:00:00.000Z',
-    tz: 60,
-    values: { systolic: 122, diastolic: 78 },
-    note: null,
-  };
-
-  it('writes the values in the chosen fields, and drops the end of an instant', async () => {
-    const [it] = await healthItems('t', 'bp', [entry], { systolic: 'fa', diastolic: null }, false);
-    expect(it).toMatchObject({ key: 'bp', uid: 'u1', end: null, tz_offset: 60, measures: { fa: 122 } });
-    expect(it.id).toBe(await healthEventId('t', 'u1'));
-  });
-  it('keeps the end of a period, and has no measures when none is kept', async () => {
-    const [it] = await healthItems('t', 'sleep', [{ ...entry, values: {} }], {}, true);
-    expect(it).toMatchObject({ end: '2026-12-02T08:00:00.000Z', measures: null });
-  });
-  it('changes its fingerprint when the values change', async () => {
-    const [a] = await healthItems('t', 'bp', [entry], { systolic: 'fa' }, false);
-    const [b] = await healthItems('t', 'bp', [{ ...entry, values: { systolic: 125 } }], { systolic: 'fa' }, false);
-    expect(a.hash).not.toBe(b.hash);
-  });
-});
-
-describe('importInBatches', () => {
-  const mk = (n: number) =>
-    Array.from({ length: n }, (_, i) => ({ id: `i${i}` }) as unknown as import('./plan').HealthItem);
-  it('sends batches, adds the summaries up and reports progress', async () => {
-    const { importInBatches } = await import('./plan');
-    const sizes: number[] = [];
-    const ratios: number[] = [];
-    const sum = await importInBatches(
-      mk(5),
-      async (b) => (sizes.push(b.length), { added: b.length, updated: 0, unchanged: 0, skipped: 0 }),
-      (r) => ratios.push(r),
-      2,
-    );
-    expect(sizes).toEqual([2, 2, 1]);
-    expect(sum.added).toBe(5);
-    expect(ratios.at(-1)).toBe(1);
-  });
-  it('still calls the store once for nothing', async () => {
-    const { importInBatches } = await import('./plan');
-    let calls = 0;
-    await importInBatches([], async () => (calls++, { added: 0, updated: 0, unchanged: 0, skipped: 0 }));
-    expect(calls).toBe(1);
   });
 });

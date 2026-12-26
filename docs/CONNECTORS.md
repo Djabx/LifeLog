@@ -9,7 +9,7 @@ a manifest, and read by both sides (app: TypeScript, server: Rust).
 | Kind | Example | Runs | How |
 | --- | --- | --- | --- |
 | live | Lichess, forges, Steam, Garmin, calendars | server (and browser when standalone) | read on a schedule, one account at a time |
-| import | Apple Health, GPX/FIT, Strava export | browser or server | a file, read once; ids make it idempotent |
+| import | GPX/FIT (browser), Apple Health and Strava export (server) | browser or server | a file, read once; ids make it idempotent |
 
 Outgoing webhooks and inbound webhooks are not connectors (yet).
 

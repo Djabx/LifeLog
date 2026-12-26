@@ -3,8 +3,17 @@
  * sent as it is and read there. This device only chooses where each type goes.
  */
 import type { Aggregation } from './catalog';
-import type { TypeSummary } from './collect';
 import { uploadFile } from '@app/lib/io/upload';
+
+export interface TypeSummary {
+  key: string;
+  count: number;
+  first: string;
+  last: string;
+  sources: string[];
+  /** Raw unit of the samples, for quantities. */
+  unit: string;
+}
 
 export interface Scan {
   total: number;

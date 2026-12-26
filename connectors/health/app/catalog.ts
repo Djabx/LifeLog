@@ -1,10 +1,8 @@
 /**
- * What the Health types are, and how each one becomes entries: which kind of entry it makes,
- * which values it carries (slots), in which unit, and how often the types that flood the file
- * (steps, heart rate) are grouped.
+ * What the screen shows of the Health types the server found: their name and icon, the values they
+ * carry (slots) with the unit of a new measure, and how the ones that flood the file (steps, heart
+ * rate) are grouped by default. The server has its own catalog, to read them.
  */
-import type { HealthRecord } from './file';
-
 export type Kind = 'workout' | 'sleep' | 'bp' | 'quantity' | 'category';
 /** `each`: one entry per sample. `day-sum` / `day-avg`: one entry per day. */
 export type Aggregation = 'each' | 'day-sum' | 'day-avg';
@@ -22,21 +20,6 @@ const PREFIXES = [
   'HKDataTypeIdentifier',
   'HKWorkoutActivityType',
 ];
-
-export const SLEEP = 'HKCategoryTypeIdentifierSleepAnalysis';
-export const BP_SYSTOLIC = 'HKQuantityTypeIdentifierBloodPressureSystolic';
-export const BP_DIASTOLIC = 'HKQuantityTypeIdentifierBloodPressureDiastolic';
-
-/** The key under which the types are listed: blood pressure is one row, not two. */
-export function keyOfRecord(type: string): { key: string; kind: Kind } | null {
-  if (type === SLEEP) return { key: 'sleep', kind: 'sleep' };
-  if (type === BP_SYSTOLIC || type === BP_DIASTOLIC) return { key: 'bp', kind: 'bp' };
-  if (type.startsWith('HKQuantityTypeIdentifier')) return { key: type, kind: 'quantity' };
-  if (type.startsWith('HKCategoryTypeIdentifier')) return { key: type, kind: 'category' };
-  return null;
-}
-
-export const workoutKey = (activity: string) => `workout:${activity}`;
 
 export function kindOfKey(key: string): Kind {
   if (key === 'sleep') return 'sleep';
@@ -177,48 +160,3 @@ function unitOfKey(key: string): string | null {
   };
   return U[short] ?? null;
 }
-
-/** Converts a sample to the unit of its slot (kg, cm, km, kcal, °C, %, bpm); others are kept. */
-export function normalize(value: number, unit: string): { value: number; unit: string } {
-  switch (unit) {
-    case 'lb':
-      return { value: value * 0.45359237, unit: 'kg' };
-    case 'st':
-      return { value: value * 6.35029318, unit: 'kg' };
-    case 'g':
-      return { value: value / 1000, unit: 'kg' };
-    case 'm':
-      return { value: value * 100, unit: 'cm' };
-    case 'in':
-      return { value: value * 2.54, unit: 'cm' };
-    case 'ft':
-      return { value: value * 30.48, unit: 'cm' };
-    case 'mi':
-      return { value: value * 1.609344, unit: 'km' };
-    case 'degF':
-      return { value: ((value - 32) * 5) / 9, unit: '°C' };
-    case 'degC':
-      return { value, unit: '°C' };
-    case 'kJ':
-      return { value: value / 4.184, unit: 'kcal' };
-    case 'Cal':
-      return { value, unit: 'kcal' };
-    case 'count/min':
-      return { value, unit: 'bpm' };
-    case '%':
-      return { value: value <= 1 ? value * 100 : value, unit: '%' };
-    default:
-      return { value, unit };
-  }
-}
-
-export const isSleepAsleep = (v: string | null) => !!v && /Asleep/.test(v);
-export const isSleepInBed = (v: string | null) => !!v && /InBed/.test(v);
-
-/** « HKCategoryValueNotApplicable » → « Not applicable ». */
-export function categoryLabel(v: string | null): string | null {
-  if (!v) return null;
-  return humanize(v.replace(/^HKCategoryValue/, ''));
-}
-
-export type { HealthRecord };
