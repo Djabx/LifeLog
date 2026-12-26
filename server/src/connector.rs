@@ -47,6 +47,8 @@ const MAX_SKIP: u32 = 7;
 #[derive(Default)]
 struct Book {
     running: HashSet<String>,
+    /// Accounts to read again as soon as their reading in progress ends.
+    again: HashSet<String>,
     /// Consecutive failures, and rounds left to skip, per account.
     failing: HashMap<String, (u32, u32)>,
     /// When each account was last read (this run of the server).
@@ -65,7 +67,26 @@ pub struct Guard<'a> {
 
 impl Drop for Guard<'_> {
     fn drop(&mut self) {
-        crate::lock(&self.engine.0).running.remove(&self.key);
+        let mut book = crate::lock(&self.engine.0);
+        book.running.remove(&self.key);
+        book.again.remove(&self.key);
+    }
+}
+
+impl<'a> Guard<'a> {
+    /// Ends the reading, or gives the guard back when another one was asked for meanwhile
+    /// ([`Engine::ask`]). Both under one lock: a request is never lost between two readings.
+    pub fn done(mut self) -> Option<Guard<'a>> {
+        {
+            let mut book = crate::lock(&self.engine.0);
+            if !book.again.remove(&self.key) {
+                book.running.remove(&self.key);
+                // Released: dropping it must not release the next reader of the account.
+                self.key.clear();
+                return None;
+            }
+        }
+        Some(self)
     }
 }
 
@@ -80,6 +101,18 @@ impl Engine {
         let free = crate::lock(&self.0).running.insert(key.clone());
         // Built only when free: a dropped guard gives the account back.
         free.then(|| Guard { engine: self, key })
+    }
+
+    /// Asks for a reading. `false`: one is going on, which may not know what just changed; another
+    /// follows it.
+    pub fn ask(&self, kind: &str, id: &str) -> bool {
+        let mut book = crate::lock(&self.0);
+        let key = key(kind, id);
+        if book.running.contains(&key) {
+            book.again.insert(key);
+            return false;
+        }
+        true
     }
 
     /// Whether an account is being read right now.

@@ -253,6 +253,11 @@ async fn owned_games(state: &AppState, key: &str, steamid: &str) -> Result<Vec<G
 impl Reader for Steam {
     const ID: &'static str = ID;
 
+    /// Steam only gives the total time played, not when.
+    fn rereads(settings: &Map<String, Value>) -> bool {
+        text(settings, "what") != "playtime"
+    }
+
     async fn check(
         state: &AppState,
         mut settings: Map<String, Value>,
@@ -328,6 +333,9 @@ async fn write(
     // The first pass brings the past (a big library takes several rounds): only what comes after
     // it calls the tile's webhooks.
     let done = link.state.get("done") == Some(&json!(true));
+    if !state.db.link_unchanged(link).await? {
+        return Ok((0, 0));
+    }
     connector::append(state, &account.user_id, &link.tile_id, entries, done).await
 }
 
@@ -401,7 +409,7 @@ async fn read_playtime(
         .collect();
     state
         .db
-        .set_connector_link_state(&link.id, &json!({ "minutes": minutes, "read_at": now_ms, "done": true }))
+        .save_connector_link_state(link, &json!({ "minutes": minutes, "read_at": now_ms, "done": true }))
         .await?;
     Ok((added, erased, None))
 }
@@ -576,7 +584,7 @@ async fn read_achievements(
     let done = all_done && failed.is_none() && skipped == 0 || link.state.get("done") == Some(&json!(true));
     state
         .db
-        .set_connector_link_state(&link.id, &json!({ "seen": seen, "done": done }))
+        .save_connector_link_state(link, &json!({ "seen": seen, "done": done }))
         .await?;
     Ok((added, erased, failed))
 }

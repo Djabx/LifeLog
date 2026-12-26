@@ -481,6 +481,14 @@ async fn write(
             queue.extend(queued);
         }
     }
+    // Merged or set otherwise while Garmin answered: the reading that follows does it all.
+    if !state.db.link_unchanged(link).await? {
+        return Ok(Written {
+            added: 0,
+            erased: 0,
+            waiting: vec![],
+        });
+    }
     // The first reading brings the past: only what comes after it calls the tile's webhooks.
     let (added, erased) = connector::append(state, user, &link.tile_id, entries, done).await?;
     if added > 0 {
@@ -506,9 +514,9 @@ fn link_state(today: &str, waiting: &Waiting) -> Value {
 }
 
 /// Whether the account's links are still the ones being read. The person may tick another kind
-/// or change a setting while files are fetched: the reading then ends, for the one they wait for.
+/// change a setting or merge a tile while files are fetched: the reading then ends, for the one they wait for.
 async fn unchanged(state: &AppState, account: &Account, links: &[Link]) -> Result<bool> {
-    let key = |l: &Link| (l.id.clone(), l.settings.clone());
+    let key = |l: &Link| (l.id.clone(), l.tile_id.clone(), l.settings.clone());
     let now = state.db.connector_links_of(&account.id).await?;
     Ok(now.iter().map(key).eq(links.iter().map(key)))
 }

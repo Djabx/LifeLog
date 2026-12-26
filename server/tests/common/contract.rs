@@ -7,7 +7,7 @@ use axum::extract::Request as HttpRequest;
 use axum::response::Response;
 use axum::Router;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -41,9 +41,32 @@ pub trait Subject: Sized {
     fn one_more(&self);
 }
 
-/// Runs the rules on a [`Subject`].
+/// A connector that reads accounts, for the rules about what changes during a reading (ADR 0069).
+pub trait Live: Subject {
+    /// The fake service, made with [`More::over`], and the account.
+    fn parts(&self) -> (&More, &Account);
+    /// Two settings of a link: the second one brings all that [`Subject::read`] does.
+    fn settings() -> (Value, Value);
+}
+
+/// Runs the rules on a [`Subject`], and with `live` those of a [`Live`] one.
 #[macro_export]
 macro_rules! contract {
+    ($subject:ty, live) => {
+        contract!($subject);
+        mod every_live_connector {
+            use super::*;
+            #[tokio::test]
+            async fn a_merge_during_a_reading_loses_nothing() {
+                common::contract::a_merge_during_a_reading_loses_nothing::<$subject>().await;
+            }
+            #[tokio::test]
+            async fn settings_changed_during_a_reading_are_followed() {
+                common::contract::settings_changed_during_a_reading_are_followed::<$subject>()
+                    .await;
+            }
+        }
+    };
     ($subject:ty) => {
         mod every_connector {
             use super::*;
@@ -97,8 +120,8 @@ async fn push(c: &Client, changes: Value) {
     );
 }
 
-/// The two tiles, the first one read once.
-async fn started<S: Subject>() -> (S, Client, BTreeMap<String, Value>) {
+/// The connector, and the two tiles.
+async fn ready<S: Subject>() -> (S, Client) {
     let (s, c) = S::start().await;
     let hlc = "1795600000000-0000-dev1";
     push(
@@ -112,6 +135,12 @@ async fn started<S: Subject>() -> (S, Client, BTreeMap<String, Value>) {
         }),
     )
     .await;
+    (s, c)
+}
+
+/// The two tiles, the first one read once.
+async fn started<S: Subject>() -> (S, Client, BTreeMap<String, Value>) {
+    let (s, c) = ready::<S>().await;
     s.read(&c, FED).await;
     let first = events(&c).await;
     assert!(!first.is_empty(), "{}: nothing was read", S::ID);
@@ -225,11 +254,87 @@ pub async fn events_follow_a_merged_tile<S: Subject>() {
     assert_eq!(seen(&after), seen(&moved), "{}", S::ID);
 }
 
+/// What a tile holds out of the trash: what each event was made from, and whether it has a file.
+async fn held(c: &Client, tile: &str) -> Vec<(String, bool)> {
+    let (_, v, _) = c
+        .req("GET", "/api/v1/changes?since=0&limit=2000", None, None)
+        .await;
+    let files = v["changes"]["attachment"].as_array().cloned();
+    let files = files.unwrap_or_default();
+    let mut out: Vec<(String, bool)> = events(c)
+        .await
+        .values()
+        .filter(|e| e["tile_id"] == tile && e["deleted_at"].is_null())
+        .map(|e| {
+            let source: Value = serde_json::from_str(e["source"].as_str().unwrap()).unwrap();
+            // A commit is known by its `sha`.
+            let uid = source["uid"].as_str().or(source["sha"].as_str());
+            (
+                uid.unwrap().to_string(),
+                files.iter().any(|f| f["event_id"] == e["id"]),
+            )
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The tile is merged at each request of the first reading in turn, before the device that merges
+/// knew any of its events.
+pub async fn a_merge_during_a_reading_loses_nothing<S: Live>() {
+    let (_s, c, _) = started::<S>().await;
+    let all = held(&c, FED).await;
+    for n in 1.. {
+        let (s, c) = ready::<S>().await;
+        let (service, account) = s.parts();
+        service.hold(n);
+        let before = account.post_link(&c, FED, S::settings().1).await;
+        if !account.stopped(&c, service, &before).await {
+            assert!(n > 1, "{}: the first reading asks for nothing", S::ID);
+            return;
+        }
+        let mut old = tile(FED, "Fed", &format!("{LATER}-0001-dev1"));
+        old["deleted_at"] = json!("2026-12-23T10:00:00.000Z");
+        push(&c, json!({ "tile": [old] })).await;
+        let body = json!({ "target": KEPT, "sources": [FED] });
+        let (status, v, _) = c
+            .req("POST", "/api/v1/tiles/merge-links", Some(body), None)
+            .await;
+        assert_eq!((status, &v["moved"]), (StatusCode::OK, &json!(1)), "{v}");
+        service.release();
+        account.settled(&c, 1, &before).await;
+        assert_eq!(held(&c, KEPT).await, all, "{}: at request {n}", S::ID);
+    }
+}
+
+pub async fn settings_changed_during_a_reading_are_followed<S: Live>() {
+    let (_s, c, _) = started::<S>().await;
+    let all = held(&c, FED).await;
+    let (s, c) = ready::<S>().await;
+    let (service, account) = s.parts();
+    let (first, then) = S::settings();
+    service.hold(1);
+    let before = account.post_link(&c, FED, first).await;
+    assert!(account.stopped(&c, service, &before).await, "{}", S::ID);
+    account.patch(&c, then).await;
+    service.release();
+    account.settled(&c, 1, &before).await;
+    assert_eq!(held(&c, FED).await, all, "{}", S::ID);
+}
+
 // ---------- helpers for the subjects ----------
 
-/// A switch for [`Subject::one_more`].
+/// A switch for [`Subject::one_more`], and a hand on the requests ([`More::hold`]).
 #[derive(Clone, Default)]
-pub struct More(Arc<AtomicBool>);
+pub struct More(Arc<AtomicBool>, Arc<Hold>);
+
+#[derive(Default)]
+struct Hold {
+    /// The requests to let through, the last of which waits. 0: none waits.
+    left: AtomicUsize,
+    stopped: AtomicBool,
+    go: tokio::sync::Notify,
+}
 
 impl More {
     pub fn on(&self) {
@@ -237,6 +342,25 @@ impl More {
     }
     pub fn is_on(&self) -> bool {
         self.0.load(Ordering::SeqCst)
+    }
+
+    /// Makes the `n`th request from now on wait for [`More::release`].
+    fn hold(&self, n: usize) {
+        self.1.left.store(n, Ordering::SeqCst);
+    }
+    fn stopped(&self) -> bool {
+        self.1.stopped.load(Ordering::SeqCst)
+    }
+    fn release(&self) {
+        self.1.go.notify_one();
+    }
+    async fn pass(&self) {
+        let left = &self.1.left;
+        let was = left.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+        if was == Ok(1) {
+            self.1.stopped.store(true, Ordering::SeqCst);
+            self.1.go.notified().await;
+        }
     }
 
     /// The fake service `app`, which answers with `with` where it gives something once switched on.
@@ -248,7 +372,9 @@ impl More {
         let more = self.clone();
         Router::new().fallback(axum::routing::any(move |req: HttpRequest| {
             let (app, answer) = (app.clone(), more.is_on().then(|| with(&req)).flatten());
+            let more = more.clone();
             async move {
+                more.pass().await;
                 match answer {
                     Some(r) => r,
                     None => app.oneshot(req).await.unwrap(),
@@ -300,14 +426,35 @@ impl Account {
         panic!("{}: the account was never read", self.connector);
     }
 
+    /// Waits for the service to hold a request (`true`), or for a reading to end without.
+    async fn stopped(&self, c: &Client, service: &More, since: &Value) -> bool {
+        for _ in 0..1500 {
+            if service.stopped() {
+                return true;
+            }
+            let a = self.now(c).await;
+            if a["syncing"] == false && a["last_sync_at"] != *since {
+                return service.stopped();
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("{}: the account was never read", self.connector);
+    }
+
     /// Links it to a tile, and waits for the reading that follows.
     pub async fn link(&self, c: &Client, tile: &str, settings: Value) {
+        let before = self.post_link(c, tile, settings).await;
+        self.settled(c, 1, &before).await;
+    }
+
+    /// Links it to a tile. Gives when it was last read before.
+    async fn post_link(&self, c: &Client, tile: &str, settings: Value) -> Value {
         let before = self.now(c).await["last_sync_at"].clone();
         let uri = format!("/api/v1/connectors/{}/links", self.connector);
         let body = json!({ "account_id": self.id, "tile_id": tile, "settings": settings });
         let (s, v, _) = c.req("POST", &uri, Some(body), None).await;
         assert_eq!(s, StatusCode::CREATED, "{v}");
-        self.settled(c, 1, &before).await;
+        before
     }
 
     /// Asks for a reading, and waits for it.
@@ -324,6 +471,12 @@ impl Account {
 
     /// Changes the settings of its link, and waits for the reading that follows.
     pub async fn set(&self, c: &Client, settings: Value) {
+        let before = self.patch(c, settings).await;
+        self.settled(c, 1, &before).await;
+    }
+
+    /// Changes the settings of its link. Gives when it was last read before.
+    async fn patch(&self, c: &Client, settings: Value) -> Value {
         let now = self.now(c).await;
         let uri = format!(
             "/api/v1/connectors/{}/links/{}/settings",
@@ -332,7 +485,7 @@ impl Account {
         );
         let (s, v, _) = c.req("PATCH", &uri, Some(settings), None).await;
         assert_eq!(s, StatusCode::OK, "{v}");
-        self.settled(c, 1, &now["last_sync_at"]).await;
+        now["last_sync_at"].clone()
     }
 }
 
