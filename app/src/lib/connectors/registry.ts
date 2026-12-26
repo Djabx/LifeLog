@@ -1,6 +1,7 @@
 import type { Component } from 'svelte';
 import type { Tile } from '../types';
 import type { Key } from '../i18n/fr';
+import { webAddress } from './detail';
 
 /** The arguments an entry id is computed from (see `ids` in the manifest and the shared fixtures). */
 export type IdArgs = Record<string, string | number | null>;
@@ -82,13 +83,18 @@ export function importerOf(kind: 'zip' | 'xml', entries: { name: string }[] | nu
   return best ? { id: best.id, ...APPS[best.id].fileImport! } : undefined;
 }
 
+/** What a connector says of where an entry comes from. The link is as an import or a sync brought it: only a web address is kept. */
+function provenanceOf(es: NonNullable<ConnectorApp['eventSource']>, raw: string | null | undefined, text: OriginText) {
+  const p = es.provenance?.(raw, { text });
+  return p ? { ...p, url: webAddress(p.url) } : null;
+}
+
 /** The connector that brought an entry, with what it knows of it (`undefined`: none, e.g. typed by hand). */
 export function sourceOf(raw: string | null | undefined, text?: OriginText) {
   for (const [id, a] of Object.entries(APPS)) {
     const es = a.eventSource;
     const found = es?.read(raw);
-    if (es && found)
-      return { id, ...found, banner: es.banner, provenance: text ? (es.provenance?.(raw, { text }) ?? null) : null };
+    if (es && found) return { id, ...found, banner: es.banner, provenance: text ? provenanceOf(es, raw, text) : null };
   }
   return undefined;
 }

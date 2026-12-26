@@ -1,5 +1,10 @@
 import type { Manifest } from './manifest';
 
+/** An address that can be a link: `http(s)` only, never `javascript:` or another scheme. */
+export function webAddress(v: unknown): string | null {
+  return typeof v === 'string' && /^https?:\/\//i.test(v) ? v : null;
+}
+
 /** What tells an account apart from the others of its connector, from its settings (`https://framagit.org/` → `framagit.org`). */
 export function detailOf(
   m: Manifest,
@@ -8,8 +13,7 @@ export function detailOf(
   const raw = m.account_detail ? settings?.[m.account_detail] : null;
   if (typeof raw !== 'string' || !raw.trim()) return null;
   const v = raw.trim();
-  const href = /^https?:\/\//i.test(v) ? v : null;
-  return { text: v.replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, ''), href };
+  return { text: v.replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, ''), href: webAddress(v) };
 }
 
 /** The icon of an account: the one of the button picked in its form (a forge's kind), else the connector's. */

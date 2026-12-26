@@ -32,6 +32,15 @@ describe('what a connector knows of an entry', () => {
     expect(sourceOf(null)).toBeUndefined();
     expect(sourceOf('{"note":"x"}')).toBeUndefined();
   });
+
+  it('links a commit to a web address only, whatever a file or a server says', () => {
+    const url = (u: unknown) =>
+      sourceOf(JSON.stringify({ forge: 'a', repo: 'me/app', sha: 'abcdef1234', url: u }), (k) => k)?.provenance;
+    expect(url('https://git.example/c/1')).toMatchObject({ line: 'forge.from', url: 'https://git.example/c/1' });
+    expect(url('http://git.lan/c/1')?.url).toBe('http://git.lan/c/1');
+    for (const bad of ['javascript:alert(1)', ' javascript:alert(1)//https://x', 'data:text/html,x', '//x', 7, null])
+      expect(url(bad), String(bad)).toMatchObject({ line: 'forge.from', url: null });
+  });
 });
 
 describe('what connectors add to the screens', () => {
