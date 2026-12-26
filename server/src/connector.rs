@@ -10,6 +10,7 @@
 use crate::db::{ChangeSet, Db, Row};
 use crate::AppState;
 use anyhow::Result;
+use futures_util::StreamExt;
 use serde_json::Value;
 use sqlx::Row as _;
 use std::collections::{HashMap, HashSet};
@@ -36,6 +37,15 @@ pub trait Live: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<String>>> + Send {
         async { Ok(None) }
     }
+    /// What an account shares with others at the service, its host for one: a round reads the accounts
+    /// of a lane one after the other, and a few lanes at once. By default all of them share one.
+    fn lane(
+        &self,
+        _state: &AppState,
+        _account: &str,
+    ) -> impl Future<Output = Result<String>> + Send {
+        async { Ok(String::new()) }
+    }
     /// Reads one account. It keeps its own status (last reading, error, figures) and returns an
     /// error when the reading failed; `Ok` also when another reading of it was already running.
     fn sync(&self, state: &AppState, account: &str) -> impl Future<Output = Result<()>> + Send;
@@ -43,6 +53,8 @@ pub trait Live: Send + Sync + 'static {
 
 /// The longest wait after failures, in rounds.
 const MAX_SKIP: u32 = 7;
+/// How many lanes of a connector ([`Live::lane`]) a round reads at once.
+const LANES: usize = 4;
 
 #[derive(Default)]
 struct Book {
@@ -180,28 +192,46 @@ async fn every_of<L: Live>(state: &AppState, live: &L, id: &str) -> Option<Durat
     Some(Duration::from_secs(min.max(1) as u64 * 60)).filter(|e| *e > live.interval())
 }
 
-/// One round: reads every account that is due.
+/// One round: reads every account that is due, `LANES` lanes at once.
 pub async fn round<L: Live>(state: &AppState, live: &L) {
-    match live.accounts(state).await {
-        Ok(ids) => {
-            for id in ids {
-                if !state.engine.due(live.id(), &id) {
-                    continue;
-                }
-                if let Some(every) = every_of(state, live, &id).await {
-                    if state
-                        .engine
-                        .read_within(live.id(), &id, every, live.interval())
-                    {
-                        continue;
-                    }
-                }
-                // The connector records its own failures: the loop only has to go on.
-                let _ = live.sync(state, &id).await;
-            }
+    let ids = match live.accounts(state).await {
+        Ok(ids) => ids,
+        Err(e) => return tracing::warn!("{}: accounts not listed: {e:#}", live.id()),
+    };
+    // Lanes keep the order of their first account.
+    let mut lanes: Vec<(String, Vec<String>)> = Vec::new();
+    for id in ids {
+        // An account whose lane is not known waits with the others of the connector.
+        let lane = live.lane(state, &id).await.unwrap_or_default();
+        match lanes.iter_mut().find(|(l, _)| *l == lane) {
+            Some((_, ids)) => ids.push(id),
+            None => lanes.push((lane, vec![id])),
         }
-        Err(e) => tracing::warn!("{}: accounts not listed: {e:#}", live.id()),
     }
+    futures_util::stream::iter(lanes)
+        .for_each_concurrent(LANES, |(_, ids)| async move {
+            for id in ids {
+                read_due(state, live, &id).await;
+            }
+        })
+        .await;
+}
+
+/// Reads an account, unless it waits after failures or its user wants fewer readings.
+async fn read_due<L: Live>(state: &AppState, live: &L, id: &str) {
+    if !state.engine.due(live.id(), id) {
+        return;
+    }
+    if let Some(every) = every_of(state, live, id).await {
+        if state
+            .engine
+            .read_within(live.id(), id, every, live.interval())
+        {
+            return;
+        }
+    }
+    // The connector records its own failures: the round only has to go on.
+    let _ = live.sync(state, id).await;
 }
 
 /// Reads every account of a connector, forever.

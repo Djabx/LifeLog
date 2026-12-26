@@ -170,6 +170,14 @@ impl reqwest::dns::Resolve for PublicResolver {
     }
 }
 
+/// The host of an address, in lower case (empty when it is not one).
+pub fn host_of(url: &str) -> String {
+    Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
 /// Accepts `https://` links to a public host (and `webcal://`, turned into https, for calendars).
 ///
 /// The server fetches what a user types: plain http and addresses of the local network are
@@ -267,6 +275,12 @@ pub fn public(ip: IpAddr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hosts() {
+        assert_eq!(host_of("https://Git.Example.org:8443/x"), "git.example.org");
+        assert_eq!(host_of("not an address"), "");
+    }
 
     #[test]
     fn urls() {

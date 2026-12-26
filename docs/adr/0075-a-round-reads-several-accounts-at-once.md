@@ -1,6 +1,6 @@
 # 0075. A round reads several accounts at once
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-26
 - Related: audit finding `ARCH-23`, [ADR 0056](0056-garmin-personal-api-connector.md)
 
@@ -31,4 +31,4 @@ A round still ends with its slowest lane, and the next one starts after it: a lo
 
 ## Progress
 
-- [x] Lanes, tests, docs
+- [x] Lanes, tests, docs ([#421](https://github.com/Djabx/lifelog/pull/421))

@@ -679,6 +679,11 @@ impl Reader for Forge {
         text(&before.settings, "login").eq_ignore_ascii_case(text(&now.settings, "login"))
     }
 
+    /// One account at a time on each instance.
+    fn lane(account: &Account) -> String {
+        crate::net::host_of(text(&account.settings, "instance"))
+    }
+
     fn check_link(account: &Account, settings: &Map<String, Value>) -> Result<()> {
         let since = text(settings, "since").trim();
         if !since.is_empty() && since_in(since).is_none() {
