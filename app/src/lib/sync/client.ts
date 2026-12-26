@@ -193,14 +193,19 @@ async function uploadFiles(): Promise<void> {
   }
 }
 
-/** A file's content from the server, for one this device never held (null if it cannot be had). */
-export async function fetchFile(sha256: string): Promise<Uint8Array | null> {
-  if (sync.mode !== 'server' || !sync.user) return null;
+/**
+ * A file's content from the server, for one this device never held. `gone`: nobody has it;
+ * `away`: the server did not give an answer (offline, an error, signed out), so it may still have it.
+ */
+export async function fetchFile(sha256: string): Promise<Uint8Array | 'gone' | 'away'> {
+  if (sync.mode !== 'server') return 'gone';
+  if (!sync.user) return 'away';
   try {
     const res = await fetch(`/api/v1/blobs/${sha256}`, { credentials: 'same-origin' });
-    return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+    if (res.ok) return new Uint8Array(await res.arrayBuffer());
+    return res.status === 404 ? 'gone' : 'away';
   } catch {
-    return null;
+    return 'away';
   }
 }
 
@@ -324,13 +329,15 @@ async function detect(): Promise<void> {
   if (typeof __LIFELOG_MODE__ !== 'undefined' && __LIFELOG_MODE__ === 'solo') return;
   try {
     const res = await fetch('/api/v1/health', { credentials: 'same-origin' });
+    // A proxy that answers for a stopped server (502, 503): the same as no answer.
+    if (res.status >= 500) throw new HttpError(res.status, res.statusText);
     if (!res.ok) return;
     const health = (await res.json()) as Health;
     if (health.name !== 'lifelog') return;
     sync.health = health;
     sync.mode = 'server';
   } catch {
-    // Offline at startup: we stay in server mode if we already were.
+    // Offline, or the server is down, at startup: we stay in server mode if we already were.
     const st = await db.call('getSyncState');
     if (!st.userId) return;
     sync.mode = 'server';

@@ -69,8 +69,8 @@ export async function attachAll(eventId: string, files: PendingFile[]): Promise<
   }
 }
 
-/** A file's content: from this device, else from the server. */
-export async function fileBytes(a: Attachment): Promise<Uint8Array | null> {
+/** A file's content: from this device, else from the server, or why it cannot be had (see `fetchFile`). */
+export async function fileBytes(a: Attachment): Promise<Uint8Array | 'gone' | 'away'> {
   const read = await db.call('readAttachment', a.id);
   if (read) return read.bytes;
   return fetchFile(a.sha256);
@@ -79,8 +79,8 @@ export async function fileBytes(a: Attachment): Promise<Uint8Array | null> {
 /** Hands a stored file to the browser as a download. */
 export async function downloadAttachment(a: Attachment): Promise<void> {
   const bytes = await fileBytes(a);
-  if (!bytes) {
-    toast(t('attach.err.gone'));
+  if (typeof bytes === 'string') {
+    toast(t(`attach.err.${bytes}`));
     return;
   }
   download(bytes as unknown as BlobPart, a.name, a.mime || 'application/octet-stream');

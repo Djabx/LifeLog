@@ -6,12 +6,12 @@ import { drawing, miniature, type Drawing } from './io/track';
 const recent = new Map<string, Drawing>();
 const KEPT = 3;
 
-/** A route file ready to draw, or why it cannot be: its content is not on this device, or shows no route. */
-export async function routeOf(file: Attachment): Promise<Drawing | 'gone' | 'empty' | 'unsupported'> {
+/** A route file ready to draw, or why it cannot be: its content is lost or out of reach, or shows no route. */
+export async function routeOf(file: Attachment): Promise<Drawing | 'gone' | 'away' | 'empty' | 'unsupported'> {
   const known = recent.get(file.sha256);
   if (known) return known;
   const bytes = await fileBytes(file);
-  const d = bytes ? drawing(bytes) : 'gone';
+  const d = typeof bytes === 'string' ? bytes : drawing(bytes);
   if (typeof d === 'string') return d;
   recent.set(file.sha256, d);
   if (recent.size > KEPT) recent.delete(recent.keys().next().value!);
@@ -30,9 +30,9 @@ export function miniOf(file: Attachment): Promise<Mini | null> {
   const known = minis.get(file.sha256);
   if (known) return Promise.resolve(known);
   const next = queue.then(async () => {
-    const bytes = minis.has(file.sha256) ? null : await fileBytes(file);
-    const d = bytes ? drawing(bytes) : null;
-    if (d && typeof d !== 'string') minis.set(file.sha256, miniature(d, MINI));
+    const bytes = minis.has(file.sha256) ? 'gone' : await fileBytes(file);
+    const d = typeof bytes === 'string' ? bytes : drawing(bytes);
+    if (typeof d !== 'string') minis.set(file.sha256, miniature(d, MINI));
     if (minis.size > MINIS_KEPT) minis.delete(minis.keys().next().value!);
     return minis.get(file.sha256) ?? null;
   });

@@ -537,6 +537,17 @@ describe('startSync', () => {
     expect(m.sync.lastSyncAt).toBe('2026-11-01T10:00:00.000Z');
   });
 
+  it('stays in server mode when a proxy answers for a stopped server', async () => {
+    const m = await load();
+    m.sync.mode = 'server';
+    m.sync.user = { id: 'u1', display_name: 'Alex' };
+    await m.syncNow();
+    server.handlers.push(() => new Response(null, { status: 502 }));
+    Object.assign(m.sync, { mode: 'solo', user: null });
+    await m.startSync();
+    expect(m.sync).toMatchObject({ mode: 'server', user: { id: 'u1' } });
+  });
+
   it('detects the server, loads the account and syncs on changes, online and focus', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval'] });
     const m = await load();
@@ -667,13 +678,19 @@ describe('attached files', () => {
     const { rows } = await arrange(m, [file(7)]);
     await m.syncNow();
     const bytes = server.blobs.get(rows[0].sha256)!;
-    expect([...(await m.fetchFile(rows[0].sha256))!]).toEqual([...bytes]);
-    expect(await m.fetchFile('0'.repeat(64))).toBeNull();
+    expect(await m.fetchFile(rows[0].sha256)).toEqual(new Uint8Array(bytes));
+    // Nobody has it, which is not the same as a server that gives no answer.
+    expect(await m.fetchFile('0'.repeat(64))).toBe('gone');
+    server.handlers.push(() => new Response(null, { status: 502 }));
+    expect(await m.fetchFile(rows[0].sha256)).toBe('away');
+    server.handlers.length = 0;
     server.handlers.push(() => {
       throw new Error('offline');
     });
-    expect(await m.fetchFile(rows[0].sha256)).toBeNull();
+    expect(await m.fetchFile(rows[0].sha256)).toBe('away');
     m.sync.user = null;
-    expect(await m.fetchFile(rows[0].sha256)).toBeNull();
+    expect(await m.fetchFile(rows[0].sha256)).toBe('away');
+    m.sync.mode = 'solo';
+    expect(await m.fetchFile(rows[0].sha256)).toBe('gone');
   });
 });

@@ -26,7 +26,7 @@ export async function exportBackup(only?: string[]): Promise<Blob> {
   for (const a of rows) {
     if (done.has(a.sha256)) continue;
     const bytes = await fileBytes(a);
-    if (!bytes) continue; // content gone: the manifest still lists it, the import skips it
+    if (typeof bytes === 'string') continue; // content lost or out of reach: the manifest still lists it, the import skips it
     zip.add(FILES + a.sha256, bytes);
     done.add(a.sha256);
   }

@@ -385,6 +385,7 @@ export const en: Record<CoreKey, string> = {
   'attach.err.full': 'Not enough room for attachments. Remove files or raise the limit in Settings.',
   'attach.err.noEvent': 'This event no longer exists.',
   'attach.err.gone': 'File not found: its content is no longer on this device.',
+  'attach.err.away': 'File not on this device, and your server did not answer. Try again once you are connected.',
   'attach.badge': '{n} attached file(s)',
   'read.back': 'Back to the journal',
   'read.edit': 'Edit the event',

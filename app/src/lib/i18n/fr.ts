@@ -385,6 +385,7 @@ export const fr = {
     'Plus assez de place pour les fichiers joints. Retire des fichiers ou augmente l’espace dans Réglages.',
   'attach.err.noEvent': 'Cet événement n’existe plus.',
   'attach.err.gone': 'Fichier introuvable : son contenu n’est plus sur cet appareil.',
+  'attach.err.away': 'Fichier absent de cet appareil, et ton serveur n’a pas répondu. Réessaie une fois connecté.',
   'attach.badge': '{n} fichier(s) joint(s)',
   'read.back': 'Retour au journal',
   'read.edit': 'Modifier l’événement',
