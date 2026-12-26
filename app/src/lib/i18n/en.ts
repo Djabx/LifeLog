@@ -974,6 +974,8 @@ export const en: Record<CoreKey, string> = {
   'serr.url.bad': 'Invalid address',
   'serr.url.local_refused': 'Private address refused ({host}): the administrator must allow it (allow_private_hosts)',
   'serr.url.bad_scheme': 'The address must start with https:// or webcal://',
+  'serr.import.tile_gone':
+    'A tile was merged or deleted during the import. Import the file again into the tile to use: what is already there is not added twice.',
   'serr.tile.unknown': 'Unknown tile (sync first)',
   'serr.tile.gone': 'The tile no longer exists',
   'serr.connector.busy': 'A reading is already running',

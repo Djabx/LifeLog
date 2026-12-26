@@ -1,6 +1,6 @@
 # 0078. A file import stops when its tile goes
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-26
 - Related: audit finding `ARCH-26`, [ADR 0069](0069-a-reading-follows-changes-of-its-link.md)
 
@@ -20,7 +20,7 @@ Before each batch, the import checks that the tiles this batch fills are still t
 
 ## How
 
-`imports::tiles_there` in `server/src/imports.rs`, called by both connectors. A failed import keeps its error as `error::describe` writes it, like the `last_error` of an account; the two screens read it with `lastError`.
+`imports::tiles_there` in `server/src/imports.rs`, called by both connectors. A failed import keeps its error as `error::describe` writes it, like the `last_error` of an account; the two screens read it with `lastError`. They also sync after a failure, so that a second import finds the tiles that the first one made.
 
 ## Consequences
 
@@ -28,4 +28,4 @@ A tile that goes while a batch is being written still takes that batch in the tr
 
 ## Progress
 
-- [x] Check before each batch, translated error, tests
+- [x] Check before each batch, translated error, tests ([#425](https://github.com/Djabx/lifelog/pull/425))

@@ -75,11 +75,11 @@ describe('StravaImport', () => {
     strava.run.mockResolvedValue(undefined);
     strava.status
       .mockResolvedValueOnce({ ...progress, state: 'running', done: 1 })
-      .mockResolvedValue({ ...progress, state: 'failed', error: 'unknown tile for Run' });
+      .mockResolvedValue({ ...progress, state: 'failed', error: '{"code":"import.tile_gone","args":{},"text":"x"}' });
     render(StravaImport, { file, onclose: () => {} });
     await screen.findByText('Run');
     await fireEvent.click(screen.getByRole('button', { name: /Importer|Import$/ }));
-    await screen.findByText('unknown tile for Run', {}, { timeout: 4000 });
+    await screen.findByText(/Import the file again|Réimporte le fichier/, {}, { timeout: 4000 });
   });
 
   it('can be cancelled while the zip is being sent', async () => {
