@@ -3,7 +3,8 @@ import { app } from '../state.svelte';
 import { sync, type Health } from './sync.svelte';
 import * as webauthn from './webauthn';
 import { SYNCED_TABLES } from '../db/schema';
-import type { ChangeSet } from '../types';
+import type { ChangeSet, Row } from '../types';
+import type { MergeUndo } from '../domain/merge';
 import type { SyncState } from '../db/api';
 import { describeError } from '../server-errors';
 
@@ -155,7 +156,7 @@ async function syncOnce(): Promise<void> {
   if (await pull(st)) changed = true;
   // 3. The links of merged tiles, now that the server knows the merge. Before the files: one that cannot be
   //    sent must not hold them.
-  await carryLinks(st);
+  if (await carryLinks(st)) changed = true;
   await uploadFiles();
   st.lastSyncAt = new Date().toISOString();
   await db.call('setSyncState', st);
@@ -213,15 +214,20 @@ export interface MergedLinks {
 
 /** What the server answered for each merge told since the app was opened, by the id of its note. */
 const carried = new Map<string, MergedLinks>();
+/** Events that followed a merge after it was made, as they were, by the id of its note. */
+const late = new Map<string, Row[]>();
 
 /**
  * Tells the server which tiles were merged, so that the sources that fed them (accounts, calendars, Lichess…) feed
  * the kept one. Only once the merge itself is pushed: events that the server still sees in a merged tile would be
- * read again into the kept one.
+ * read again into the kept one, with those that were deleted there. For the same reason the events that a source wrote
+ * in a merged tile meanwhile, which the pull just brought, are moved first. True if there were some.
  */
-async function carryLinks(st: SyncState): Promise<void> {
+async function carryLinks(st: SyncState): Promise<boolean> {
+  const moved = Object.entries(await db.call('moveLateEvents'));
+  for (const [id, events] of moved) late.set(id, [...(late.get(id) ?? []), ...events]);
   const notes = await db.call('pendingLinks');
-  // One of them may have been made since the push. A merge made from here on waits for the next round.
+  // One of them may have been made since the push, and events may have moved. A merge made from here on waits for the next round.
   if (notes.length) await push(st);
   for (const { id, target, sources } of notes) {
     // Undone meanwhile.
@@ -235,6 +241,7 @@ async function carryLinks(st: SyncState): Promise<void> {
     }
     await db.call('forgetLinks', id);
   }
+  return moved.length > 0;
 }
 
 /**
@@ -248,14 +255,23 @@ export async function mergeLinks(links: string | null): Promise<MergedLinks | 'l
   return (await db.call('pendingLinks')).some((p) => p.id === links) ? 'later' : null;
 }
 
-/** Puts the links a merge moved back where they were (the merge was undone, and its note with it). */
-export async function unmergeLinks(target: string, links: string | null): Promise<void> {
-  // The server may be hearing of the merge right now.
+/**
+ * Undoes a merge: the tiles and their events, then the links if the server moved them. Rejects when these could not
+ * go back.
+ */
+export async function undoMerge(undo: MergeUndo): Promise<void> {
+  const id = undo.links ?? '';
+  const followed = [...(late.get(id) ?? [])];
+  await db.write('undoMerge', { ...undo, events: [...undo.events, ...followed] });
+  // The server may be hearing of the merge right now, and events may just have followed it.
   await running;
-  const moves = links ? carried.get(links)?.moves : null;
+  const rest = (late.get(id) ?? []).slice(followed.length);
+  if (rest.length) await db.write('undoMerge', { ...undo, events: rest, addedFields: [], sources: [], meta: {} });
+  late.delete(id);
+  const moves = carried.get(id)?.moves;
   if (!moves?.length) return;
-  await api('/api/v1/tiles/unmerge-links', { method: 'POST', json: { target, moves } });
-  carried.delete(links!);
+  await api('/api/v1/tiles/unmerge-links', { method: 'POST', json: { target: undo.target, moves } });
+  carried.delete(id);
 }
 
 /** Starts a sync (only one at a time; reruns if requested meanwhile). */

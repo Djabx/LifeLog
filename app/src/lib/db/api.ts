@@ -1,3 +1,4 @@
+import { moveLateEvents } from './tile-merge';
 import { forgetLinks, pendingLinks } from './pending-links';
 import { coded } from '../errors';
 import { SqliteSql, type Sql } from './sql';
@@ -65,6 +66,7 @@ export function createApi(
     previewMerge: (target: string, sources: string[]) => store.previewMerge(target, sources),
     mergeTiles: (target: string, sources: MergeSource[]) => store.mergeTiles(target, sources),
     undoMerge: (undo: MergeUndo) => store.undoMerge(undo),
+    moveLateEvents: () => moveLateEvents(store),
     pendingLinks: () => pendingLinks(store),
     forgetLinks: (id: string) => forgetLinks(store, id),
     setManual: (id: string, manual: boolean) => store.setManual(id, manual),
