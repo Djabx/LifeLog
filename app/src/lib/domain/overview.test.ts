@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LifeEvent, Tile, TileField } from '../types';
-import { adds, overviewOfTile, overviewRange } from './overview';
+import { adds, overviewOfTile, overviewRange, totals } from './overview';
 
 const NOW = Date.parse('2026-12-26T12:00:00Z');
 const tile = (over: Partial<Tile> = {}) => ({ id: 't', polarity: 'good', display: null, span: null, ...over }) as Tile;
@@ -45,6 +45,17 @@ describe('overviewRange', () => {
     });
     for (const key of ['2027-01', '2026-13', 'x'])
       expect(overviewRange('month', key, '2026-12-26').key).toBe('2026-12');
+  });
+});
+
+describe('totals', () => {
+  it('also totals a measure without a unit, unless the tile shows an average', () => {
+    expect(totals(tile(), field('x', null))).toBe(true);
+    expect(totals(tile(), field('d', 'km'))).toBe(true);
+    expect(totals(tile(), field('w', 'kg'))).toBe(false);
+    expect(totals(tile({ display: 'measure:x:avg:month' }), field('x', null))).toBe(false);
+    // A Lichess tile shows its success rate: its rating does not add up either.
+    expect(totals(tile({ display: 'measure:win:avg:month' }), field('rating', null))).toBe(false);
   });
 });
 

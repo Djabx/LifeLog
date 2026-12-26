@@ -170,6 +170,82 @@ describe('tile page', () => {
     expect(screen.getByRole('button', { name: 'Next period' })).toBeDisabled();
   });
 
+  /** The value of a figure of the statistics tab. */
+  const figure = (label: string) =>
+    screen.getByText(label, { selector: '.stat .label' }).nextElementSibling!.textContent;
+
+  it('sets the figures by the period and the measure picked above them', async () => {
+    const user = userEvent.setup();
+    await open((api) => {
+      const t = api.saveTile(
+        { ...base, name: 'Alcohol', polarity: 'bad', goal_kind: null, goal_count: null, goal_period: null },
+        [
+          { name: 'Glasses', unit: null },
+          { name: 'Weight', unit: 'kg' },
+        ],
+      );
+      const [glasses, weight] = api.listFields(t.id);
+      const log = (at: number, g: number, w: number) =>
+        api.saveEvent({ tile_id: t.id, occurred_at: ago(at), measures: { [glasses.id]: g, [weight.id]: w } });
+      log(1000, 2, 70);
+      log(1000, 3, 71);
+      log(DAY + 1000, 6, 74);
+      return t;
+    });
+    await user.click(screen.getByRole('button', { name: 'Statistics' }));
+    await user.click(screen.getByRole('button', { name: 'day' }));
+    expect(['Total', 'Today', 'Yesterday', 'Average day', 'Most in a day'].map(figure)).toEqual([
+      '3',
+      '2',
+      '1',
+      '1',
+      '2',
+    ]);
+
+    const show = screen.getByRole('group', { name: 'Show' });
+    await user.click(within(show).getByRole('button', { name: 'Glasses' }));
+    expect(['Total', 'Today', 'Yesterday', 'Average day', 'Most in a day'].map(figure)).toEqual([
+      '11',
+      '5',
+      '6',
+      '6',
+      '6',
+    ]);
+    // The runs of days do not depend on the measure.
+    expect(figure('Current streak')).toBe('2 d');
+
+    // A weight does not add up: averages, and no total.
+    await user.click(within(show).getByRole('button', { name: 'Weight' }));
+    expect(['Today', 'Yesterday', 'Average', 'Min / max'].map(figure)).toEqual([
+      '70.5 kg',
+      '74 kg',
+      '71.67 kg',
+      '70 – 74',
+    ]);
+    expect(screen.queryByText('Total', { selector: '.label' })).not.toBeInTheDocument();
+    expect(screen.getByText(/does not add up/)).toBeInTheDocument();
+
+    await user.click(within(show).getByRole('button', { name: 'All measures' }));
+    await user.click(screen.getByRole('button', { name: 'year' }));
+    expect(figure('Total')).toBe('3');
+    expect(screen.getByText('Last year')).toBeInTheDocument();
+  });
+
+  it('opens the statistics on the measure the tile shows', async () => {
+    const user = userEvent.setup();
+    await open((api) => {
+      const t = runs(api);
+      const [dist] = api.listFields(t.id);
+      api.saveTile({ ...base, id: t.id, goal_kind: null, goal_count: null, goal_period: null }, api.listFields(t.id));
+      api.setDisplay(t.id, `measure:${dist.id}:sum:month`);
+      return t;
+    });
+    await user.click(screen.getByRole('button', { name: 'Statistics' }));
+    expect(screen.getByRole('button', { name: 'Distance' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'month' })).toHaveAttribute('aria-pressed', 'true');
+    expect(figure('Total')).toBe('161 km');
+  });
+
   it('keeps the chart and the length of the journal when the tab changes', async () => {
     const user = userEvent.setup();
     await open(runs);
@@ -310,6 +386,8 @@ describe('tile page', () => {
     expect(screen.getByText('Average length')).toBeInTheDocument();
     expect(screen.getByText('At least 7 h per day')).toBeInTheDocument();
     expect(screen.getByText('Shorter')).toBeInTheDocument();
+    // Time spent per period; the total stays the number of periods.
+    expect(['Total', 'Yesterday', 'Most in a day'].map(figure)).toEqual(['4', '7 h', '7 h']);
   });
 
   it('edits a running period', async () => {

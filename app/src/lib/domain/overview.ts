@@ -68,6 +68,16 @@ export function adds(tile: Pick<Tile, 'display'>, field: Pick<TileField, 'id' | 
   return !!field.unit && ADDITIVE.has(field.unit);
 }
 
+/**
+ * Whether the statistics tab totals a measure. Unlike the overview, it also totals a measure without
+ * a unit (« glasses »): what does not add up mostly has one. Not on a tile that shows an average,
+ * though (a success rate): its other measures (a rating) are of the same kind.
+ */
+export function totals(tile: Pick<Tile, 'display'>, field: Pick<TileField, 'id' | 'unit'>): boolean {
+  if (adds(tile, field)) return true;
+  return !field.unit && parseDisplay(tile.display)?.agg !== 'avg';
+}
+
 export interface OverviewMeasure {
   fieldId: string;
   agg: 'sum' | 'avg';

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { LifeEvent, TileField } from '../types';
-import { dayTotals, daysInRange, fieldSummariesOfDays, measureSeriesOfDays, periodTotals, weighDay } from './days';
+import {
+  dayTotals,
+  daysInRange,
+  fieldSummariesOfDays,
+  measureSeriesOfDays,
+  periodFigures,
+  periodTotals,
+  weighDay,
+} from './days';
 import { fieldSummaries, measureSeries, periodSeries, periodWindow } from './stats';
 
 let n = 0;
@@ -71,5 +79,48 @@ describe('day totals', () => {
     expect(fieldSummariesOfDays([km, kcal], days)).toEqual(fieldSummaries([km, kcal], events));
     expect(fieldSummariesOfDays([km], [])).toEqual(fieldSummaries([km], []));
     expect(daysInRange(days, 'month', '2026-04', '2026-04').map((d) => d.day)).toEqual(['2026-04-02', '2026-04-05']);
+  });
+});
+
+describe('period figures', () => {
+  // 3 entries in the week of March 2, 1 in that of March 9, 2 in that of March 30.
+  it('counts the running, previous, average and highest periods', () => {
+    expect(periodFigures(days, 'month', 'count', '2026-04-10')).toEqual({
+      total: 6,
+      current: 2,
+      previous: 4,
+      average: 4,
+      max: 4,
+    });
+    // The empty weeks between count as zeros: (3 + 1 + 0 + 0 + 2) / 5.
+    expect(periodFigures(days, 'week', 'count', '2026-04-07')).toEqual({
+      total: 6,
+      current: 0,
+      previous: 2,
+      average: 6 / 5,
+      max: 3,
+    });
+  });
+
+  it('sums a measure, from its first value on', () => {
+    const later = dayTotals([ev('2026-01-05T08:00:00Z'), ...events]);
+    expect(periodFigures(later, 'month', { field: 'km' }, '2026-04-10')).toEqual({
+      total: 18,
+      current: 0,
+      previous: 18,
+      average: 18,
+      max: 18,
+    });
+  });
+
+  it('has nothing to compare in the first period, nor without entries', () => {
+    expect(periodFigures(days, 'year', 'count', '2026-04-10')).toMatchObject({ previous: null, average: null, max: 6 });
+    expect(periodFigures([], 'week', 'count', '2026-04-10')).toEqual({
+      total: 0,
+      current: 0,
+      previous: null,
+      average: null,
+      max: null,
+    });
   });
 });
