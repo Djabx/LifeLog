@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { goTo, loadApp } from '../../test/app.svelte';
+import { addImported } from '../../test/imported';
 import { FakeServer } from '../../test/server';
 import type { Api } from '../../lib/db/api';
 import type { TileInput } from '../../lib/types';
@@ -319,19 +320,7 @@ describe('tile form', () => {
     const user = userEvent.setup();
     await edit((api) => {
       const t = api.saveTile({ ...base, name: 'Tension' }, []);
-      api.importFrom('health', t.id, [
-        {
-          id: 'e1',
-          key: 'bp',
-          uid: 'u1',
-          start: '2026-12-02T07:00:00.000Z',
-          end: null,
-          tz_offset: 60,
-          measures: null,
-          note: null,
-          hash: 'h',
-        },
-      ]);
+      addImported(api, t.id, { health: 'bp', uid: 'u1', h: 'h' }, '2026-12-02T07:00:00.000Z');
       return t;
     });
     expect(fold('External data')).toHaveTextContent('Apple Health');
@@ -347,19 +336,7 @@ describe('tile form', () => {
     const user = userEvent.setup();
     await edit((api) => {
       const t = api.saveTile({ ...base, name: 'Tension' }, []);
-      api.importFrom('health', t.id, [
-        {
-          id: 'e1',
-          key: 'bp',
-          uid: 'u1',
-          start: '2026-12-02T07:00:00.000Z',
-          end: null,
-          tz_offset: 60,
-          measures: null,
-          note: null,
-          hash: 'h',
-        },
-      ]);
+      addImported(api, t.id, { health: 'bp', uid: 'u1', h: 'h' }, '2026-12-02T07:00:00.000Z');
       return t;
     });
     await user.click(fold('External data'));

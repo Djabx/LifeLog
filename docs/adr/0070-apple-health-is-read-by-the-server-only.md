@@ -1,6 +1,6 @@
 # 0070. Apple Health is read by the server only
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-26
 - Related: audit finding `ARCH-18`, [ADR 0066](0066-app-imports-follow-the-common-rules.md)
 
@@ -26,4 +26,4 @@ One reader to maintain. Standalone mode has no Apple Health import: this was alr
 
 ## Progress
 
-- [x] Reader of the app deleted, manifest, tests, docs
+- [x] Reader of the app deleted, manifest, tests, docs ([#416](https://github.com/Djabx/lifelog/pull/416))

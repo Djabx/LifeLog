@@ -1,11 +1,10 @@
 /**
- * From the types the person selected to rows in tiles: which tile each type feeds, which
- * measure each value goes into, and the stable id of every entry.
+ * What the person chooses for each type of an export: the tile it feeds and the measure each value
+ * goes into. The server reads the file and writes the events (`../server`).
  */
 import { nameUuid } from '@app/lib/db/ids';
-import type { FieldInput, TileField, TileInput } from '@app/lib/types';
-import { defaultAggregation, iconOf, kindOfKey, slotsOf, type Aggregation } from './catalog';
-import type { HealthEvent } from './collect';
+import type { TileField } from '@app/lib/types';
+import { defaultAggregation, slotsOf, type Aggregation } from './catalog';
 
 /** What is remembered for a type between two imports (meta `health.rules`). */
 export interface Rule {
@@ -54,34 +53,6 @@ export function matchFields(key: string, fields: TileField[]): Record<string, st
   return out;
 }
 
-/** The tile to create for a type, with its measures. */
-export function newTile(
-  key: string,
-  name: string,
-  slotName: (id: string, fallback: string) => string = (_, f) => f,
-  group: string | null = null,
-): { tile: TileInput; fields: FieldInput[] } {
-  const span = kindOfKey(key) === 'sleep';
-  const tile: TileInput = {
-    name,
-    icon: iconOf(key),
-    color: null,
-    polarity: 'neutral',
-    display_mode: 'frequency',
-    goal_kind: null,
-    goal_count: null,
-    goal_period: null,
-    achievements: null,
-    size: null,
-    show_next: null,
-    span: span ? 1 : null,
-    display: null,
-    manual: 0,
-    grp: group,
-  };
-  return { tile, fields: slotsOf(key).map((s) => ({ name: slotName(s.id, s.name), unit: s.unit })) };
-}
-
 export function defaultRule(key: string): Rule {
   return { tile: null, aggregation: defaultAggregation(key), fields: {} };
 }
@@ -89,50 +60,6 @@ export function defaultRule(key: string): Rule {
 /** Id of the entry made from a sample (same recipe as calendar events, other prefix). */
 export async function healthEventId(tileId: string, uid: string): Promise<string> {
   return nameUuid('lifelog-health', tileId, uid);
-}
-
-/** An entry ready for the store. */
-export interface HealthItem {
-  id: string;
-  /** Key of the Health type, kept in `event.source`. */
-  key: string;
-  uid: string;
-  start: string;
-  end: string | null;
-  tz_offset: number;
-  measures: Record<string, number> | null;
-  note: string | null;
-  /** Fingerprint of the values: a changed one means the file corrects the entry. */
-  hash: string;
-}
-
-export async function healthItems(
-  tileId: string,
-  key: string,
-  entries: HealthEvent[],
-  fields: Record<string, string | null>,
-  span: boolean,
-): Promise<HealthItem[]> {
-  return Promise.all(
-    entries.map(async (e) => {
-      const measures: Record<string, number> = {};
-      for (const [slot, v] of Object.entries(e.values)) {
-        const f = fields[slot];
-        if (f) measures[f] = v;
-      }
-      return {
-        id: await healthEventId(tileId, e.uid),
-        key,
-        uid: e.uid,
-        start: e.start,
-        end: span ? e.end : null,
-        tz_offset: e.tz,
-        measures: Object.keys(measures).length ? measures : null,
-        note: e.note,
-        hash: `${span ? e.end : ''}|${JSON.stringify(measures)}`,
-      };
-    }),
-  );
 }
 
 export interface HealthSource {
@@ -149,38 +76,4 @@ export function readHealthSource(raw: string | null | undefined): HealthSource |
   } catch {
     return null;
   }
-}
-
-export interface HealthImportSummary {
-  added: number;
-  /** Existing entries the file corrects. */
-  updated: number;
-  /** Already there, same values. */
-  unchanged: number;
-  /** In the trash, or erased for good: not brought back. */
-  skipped: number;
-}
-
-/** Items sent to the store per call, so a big export shows progress and never freezes the screen. */
-export const IMPORT_BATCH = 2000;
-
-/**
- * Runs `importHealth` over `items` in batches and adds up the summaries. `onBatch` gets the
- * ratio done, and the screen gets to draw between batches.
- */
-export async function importInBatches(
-  items: HealthItem[],
-  send: (batch: HealthItem[]) => Promise<HealthImportSummary>,
-  onBatch?: (ratio: number) => void,
-  size = IMPORT_BATCH,
-): Promise<HealthImportSummary> {
-  const sum: HealthImportSummary = { added: 0, updated: 0, unchanged: 0, skipped: 0 };
-  for (let i = 0; i < items.length || i === 0; i += size) {
-    const s = await send(items.slice(i, i + size));
-    for (const k of Object.keys(sum) as (keyof HealthImportSummary)[]) sum[k] += s[k];
-    onBatch?.(Math.min(1, (i + size) / Math.max(items.length, 1)));
-    await new Promise((r) => setTimeout(r, 0));
-    if (items.length === 0) break;
-  }
-  return sum;
 }
