@@ -5,6 +5,7 @@ import { uuidv7 } from './ids';
 import { nowIso, MERGE_META, ON_MERGE, sameMoment } from './common';
 import type { Row } from '../types';
 import type { Store } from './store';
+import { forgetLinks, noteLinks } from './pending-links';
 
 export function liveEvents(store: Store, tileId: string): Row[] {
   return store.sql.all<Row>('SELECT * FROM event WHERE tile_id = ? AND deleted_at IS NULL', [tileId]);
@@ -38,6 +39,7 @@ export function mergeTiles(store: Store, targetId: string, sources: MergeSource[
   const addedFields: string[] = [];
   let moved = 0;
   let duplicates = 0;
+  let links: string | null = null;
   const metaBefore = Object.fromEntries(MERGE_META.map((k) => [k, store.getMeta(k)]));
   store.tx(() => {
     const seen = new Set(store.liveEvents(targetId).map(sameMoment));
@@ -99,11 +101,12 @@ export function mergeTiles(store: Store, targetId: string, sources: MergeSource[
     }
     for (const onMerge of ON_MERGE) onMerge(store, targetId, mapping);
     store.deleteTiles(ids);
+    links = noteLinks(store, targetId, ids);
   });
   return {
     moved,
     duplicates,
-    undo: { target: targetId, sources: ids, events: undoEvents, addedFields, meta: metaBefore },
+    undo: { target: targetId, sources: ids, events: undoEvents, addedFields, meta: metaBefore, links },
   };
 }
 
@@ -118,6 +121,7 @@ export function undoMerge(store: Store, undo: MergeResult['undo']): void {
       if (f) store.upsert('tile_field', store.stamp(f, { deleted_at: nowIso() }));
     }
     store.restoreTiles(undo.sources);
+    if (undo.links) forgetLinks(store, undo.links);
     for (const [key, value] of Object.entries(undo.meta)) {
       // A key the merge itself created is emptied: what it says is no longer true.
       if (value !== null || store.getMeta(key) !== null) store.setMeta(key, value ?? '');

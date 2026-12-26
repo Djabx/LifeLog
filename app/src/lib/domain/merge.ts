@@ -67,4 +67,6 @@ export interface MergeUndo {
   addedFields: string[];
   /** What connectors remember before the merge (the meta keys they rewrite, e.g. import rules). */
   meta: Record<string, string | null>;
+  /** The note that the server still has to move the links (`pending-links.ts`). */
+  links: string | null;
 }

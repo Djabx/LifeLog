@@ -202,8 +202,8 @@ export const fr = {
   'merge.done': '{n} événement(s) fusionné(s)',
   'merge.linksKept':
     '{n} lien(s) de source n’ont pas suivi : une tuile suit des forges ou des calendriers, pas les deux. Ils restent sur la tuile à la corbeille.',
-  'merge.linksFailed':
-    'Les sources des tuiles fusionnées n’ont pas été reportées. Réessaie la fusion quand le serveur répond.',
+  'merge.linksLater': 'Les sources des tuiles fusionnées suivront à la prochaine synchronisation.',
+  'merge.linksFailed': 'Les sources n’ont pas pu revenir à leurs tuiles. Vérifie-les dans les réglages des tuiles.',
   'dash.export.button': 'Exporter',
   'dash.export.title': 'Exporter {n} tuile(s)',
   'dash.export.note':

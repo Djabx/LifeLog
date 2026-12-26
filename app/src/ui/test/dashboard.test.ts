@@ -417,6 +417,7 @@ describe('home screen', () => {
     const m = await loadApp('#/', async (api) => {
       await api.saveTile({ ...base, name: 'Walk', polarity: 'neutral', manual: 0 }, []);
       await api.saveTile({ ...base, name: 'Hike', polarity: 'neutral', manual: 0 }, []);
+      api.setSyncState({ cursor: 0, pushedHlc: '', lastSyncAt: null, userId: 'u1' });
     });
     sync.mode = 'server';
     sync.user = { id: 'u1', display_name: 'Alex' };
@@ -447,7 +448,7 @@ describe('home screen', () => {
     sync.user = null;
   });
 
-  it('leaves the sources where they are when the merge could not be synced', async () => {
+  it('carries the sources over at the next sync when the server cannot be reached', async () => {
     localStorage.removeItem('lifelog.homeGroup');
     const server = new FakeServer();
     server.install();
@@ -455,19 +456,27 @@ describe('home screen', () => {
     await loadApp('#/', async (api) => {
       await api.saveTile({ ...base, name: 'Walk', polarity: 'neutral', manual: 0 }, []);
       await api.saveTile({ ...base, name: 'Hike', polarity: 'neutral', manual: 0 }, []);
+      api.setSyncState({ cursor: 0, pushedHlc: '', lastSyncAt: null, userId: 'u1' });
     });
     sync.mode = 'server';
     sync.user = { id: 'u1', display_name: 'Alex' };
-    server.handlers.push(({ url }) =>
-      url.pathname === '/api/v1/changes' ? new Response('', { status: 503 }) : undefined,
-    );
+    let down = true;
+    server.handlers.push(({ url }) => {
+      if (url.pathname === '/api/v1/tiles/merge-links')
+        return new Response(JSON.stringify({ moved: 1, duplicates: 0, skipped: 0, moves: [] }));
+      return down && url.pathname === '/api/v1/changes' ? new Response('', { status: 503 }) : undefined;
+    });
     await user.click(await screen.findByRole('button', { name: 'Organize tiles' }));
     await user.click(screen.getByRole('checkbox', { name: 'Select Walk' }));
     await user.click(screen.getByRole('checkbox', { name: 'Select Hike' }));
     await user.click(screen.getByRole('button', { name: /Merge$/ }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Merge' }));
-    expect(await screen.findByText(/were not carried over/)).toBeInTheDocument();
+    expect(await screen.findByText(/will follow at the next sync/)).toBeInTheDocument();
     expect(server.calls.some((c) => c.includes('merge-links'))).toBe(false);
+    down = false;
+    const { syncNow } = await import('../../lib/sync/client');
+    await syncNow();
+    expect(server.calls.filter((c) => c.includes('merge-links'))).toHaveLength(1);
     sync.mode = 'solo';
     sync.user = null;
   });
