@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::any;
 use axum::Router;
-use common::contract::{self, More, Subject};
+use common::contract::{self, Live, More, Subject};
 use common::https::Server;
 use common::*;
 use serde_json::{json, Value};
@@ -446,6 +446,61 @@ async fn blank_lines_do_not_end_the_reading_and_an_empty_reading_keeps_the_curso
     assert_eq!(cursor(&state, &id).await, first);
 }
 
+/// The first reading brings the past and calls no webhook; when it found nothing, the first game
+/// played afterwards does.
+#[tokio::test]
+async fn the_first_game_after_an_empty_reading_calls_the_webhooks() {
+    let more = More::default();
+    let (server, _seen, state, c) = setup_on(|app| {
+        let first = more.over(app, |req| {
+            (req.uri().path() == "/api/games/user/fresh").then(|| {
+                game("f1", Some("white"), 1_795_000_000_000)
+                    .replace("\"id\":\"alex\"", "\"id\":\"fresh\"")
+                    .into_response()
+            })
+        });
+        Router::new()
+            .route("/hook", any(|| async { StatusCode::OK }))
+            .fallback(any(move |req: Request| {
+                let app = first.clone();
+                async move {
+                    use tower::ServiceExt;
+                    let fresh = req.uri().path() == "/api/games/user/fresh";
+                    let res = app.oneshot(req).await.unwrap();
+                    // A player without games yet: an empty answer.
+                    if fresh && res.status() == StatusCode::NOT_FOUND {
+                        return "".into_response();
+                    }
+                    res
+                }
+            }))
+    })
+    .await;
+    let hook = json!({ "tile_id": "games", "url": server.url("lichess.example.org", "/hook"), "events": ["event.created"] });
+    let (s, v, _) = c.req("POST", "/api/v1/outhooks", Some(hook), None).await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let called = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(DISTINCT event_id) FROM out_delivery WHERE event_id IN (SELECT id FROM event WHERE tile_id = 'games')")
+            .fetch_one(&state.db.pool)
+            .await
+            .unwrap()
+    };
+    let id = with_games(&server, &c, json!({ "username": "fresh" })).await;
+    settled(&c).await;
+    assert_eq!((events(&c, "games").await.len(), called().await), (0, 0));
+    more.on();
+    c.req("POST", &format!("{ACCOUNTS}/{id}/sync"), None, None)
+        .await;
+    for _ in 0..200 {
+        if !events(&c, "games").await.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    settled(&c).await;
+    assert_eq!((events(&c, "games").await.len(), called().await), (1, 1));
+}
+
 #[tokio::test]
 async fn changing_the_settings_of_a_link_keeps_its_cursor() {
     let (server, _seen, state, c) = setup().await;
@@ -541,7 +596,12 @@ impl Subject for Contract {
             })
         })
         .await;
-        let account = contract::Account::add(&c, Self::ID, body(&server, json!({}))).await;
+        let account = contract::Account::add(
+            &c,
+            Self::ID,
+            body(&server, json!({ "token": "lip_secret" })),
+        )
+        .await;
         let s = Contract {
             more,
             account,
@@ -561,4 +621,13 @@ impl Subject for Contract {
     }
 }
 
-contract!(Contract);
+impl Live for Contract {
+    fn parts(&self) -> (&More, &contract::Account) {
+        (&self.more, &self.account)
+    }
+    fn settings() -> (Value, Value) {
+        (json!({ "what": "puzzles" }), json!({ "what": "games" }))
+    }
+}
+
+contract!(Contract, live);

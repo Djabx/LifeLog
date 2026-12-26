@@ -457,10 +457,11 @@ fn since_of(link: &Link) -> Option<i64> {
     link.state.get("since").and_then(Value::as_i64)
 }
 
-async fn keep_since(state: &AppState, link: &Link, since: i64) -> Result<()> {
+/// `false`: the link was changed since it was read, nothing is kept.
+async fn keep_since(state: &AppState, link: &Link, since: i64) -> Result<bool> {
     state
         .db
-        .set_connector_link_state(&link.id, &json!({ "since": since }))
+        .save_connector_link_state(link, &json!({ "since": since }))
         .await
 }
 
@@ -474,9 +475,10 @@ async fn read_link(
     link: &Link,
     stats: &mut Stats,
 ) -> Result<()> {
-    let notify = account.last_sync_at.is_some();
     let tile = link.tile_id.as_str();
     let since = since_of(link);
+    // A first reading, or a new one of everything, brings the past: it calls no webhook.
+    let read = since.is_some() || link.state.get("read").is_some();
     let puzzles = link.settings.get("what").and_then(Value::as_str) == Some("puzzles");
     let (path, extra): (String, Vec<(&str, &str)>) = if puzzles {
         ("/api/puzzle/activity".into(), vec![])
@@ -524,7 +526,11 @@ async fn read_link(
         } else {
             stats.games += items.len() as u32;
         }
-        let (added, erased) = add(state, account, who, tile, &items, notify).await?;
+        // Merged or set otherwise meanwhile: the reading that follows takes it from the cursor.
+        if !state.db.link_unchanged(link).await? {
+            return Ok(());
+        }
+        let (added, erased) = add(state, account, who, tile, &items, read).await?;
         stats.added += added;
         stats.erased += erased;
         newest = dates.into_iter().chain(newest).max();
@@ -537,6 +543,13 @@ async fn read_link(
         if let Some(n) = newest {
             keep_since(state, link, n - OVERLAP_MS).await?;
         }
+    }
+    if !read && newest.is_none() {
+        // There was nothing yet: what comes next is new, not the past.
+        state
+            .db
+            .save_connector_link_state(link, &json!({ "read": true }))
+            .await?;
     }
     Ok(())
 }

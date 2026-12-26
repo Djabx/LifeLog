@@ -410,6 +410,10 @@ async fn read_link(
         epoch,
     )
     .await?;
+    // Merged or set otherwise while the calendar was fetched: the reading that follows does it.
+    if !state.db.link_unchanged(link).await? {
+        return Ok(Stats::default());
+    }
     if !changes.is_empty() {
         // The first reading of a link brings the calendar's past: it calls no webhook.
         state
@@ -417,17 +421,10 @@ async fn read_link(
             .apply_with(&account.user_id, &changes, link.state.get("epoch").is_some())
             .await?;
     }
-    // A reimport asked meanwhile (another epoch) is left for the next reading.
-    let now = state.db.connector_link(&account.user_id, &link.id).await?;
-    let current = now
-        .as_ref()
-        .map(|l| l.state.get("epoch").and_then(Value::as_i64).unwrap_or(0));
-    if current.is_none_or(|e| e == epoch) {
-        state
-            .db
-            .set_connector_link_state(&link.id, &json!({ "epoch": epoch }))
-            .await?;
-    }
+    state
+        .db
+        .save_connector_link_state(link, &json!({ "epoch": epoch }))
+        .await?;
     Ok(stats)
 }
 

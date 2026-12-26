@@ -50,6 +50,22 @@ fn count(f: &Fake, id: &str) -> usize {
     f.seen.lock().unwrap().iter().filter(|a| *a == id).count()
 }
 
+#[test]
+fn a_request_during_a_reading_is_kept_for_its_end() {
+    let engine = connector::Engine::default();
+    assert!(engine.ask("x", "a"), "nothing is running");
+    let g = engine.guard("x", "a").unwrap();
+    assert!(!engine.ask("x", "a"));
+    let g = g.done().expect("asked meanwhile");
+    assert!(engine.running("x", "a"), "no gap between the two");
+    assert!(g.done().is_none());
+    let next = engine.guard("x", "a").expect("free again");
+    // A reading that stops half way forgets the request with the rest.
+    engine.ask("x", "a");
+    drop(next);
+    assert!(engine.guard("x", "a").unwrap().done().is_none());
+}
+
 #[tokio::test]
 async fn a_failing_account_is_read_less_and_less_often() {
     let state = state_with(|_| {}).await;
@@ -193,26 +209,28 @@ async fn a_reader_cannot_lose_the_epoch_of_a_reimport() {
                     .await
                     .unwrap()
                     .unwrap()
-                    .state
             };
-            state
-                .db
-                .set_connector_link_state(&link.id, &json!({ "epoch": 2, "reset": true }))
-                .await
-                .unwrap();
-            state
-                .db
-                .set_connector_link_state(&link.id, &json!({ "since": 5 }))
-                .await
-                .unwrap();
-            assert_eq!(get().await, json!({ "epoch": 2, "since": 5 }), "{url} {id}");
+            let save = |at: lifelog_server::accounts::Link, to: serde_json::Value| {
+                let db = &state.db;
+                async move { db.save_connector_link_state(&at, &to).await.unwrap() }
+            };
+            // As a reimport does, then what a reader that knows nothing of it writes.
+            assert!(save(get().await, json!({ "epoch": 2, "reset": true })).await);
+            assert!(save(get().await, json!({ "since": 5 })).await);
+            let read = get().await;
+            assert_eq!(read.state, json!({ "epoch": 2, "since": 5 }), "{url} {id}");
             // The reader's own epoch (calendar and forge carry it forward) is the one kept.
-            state
-                .db
-                .set_connector_link_state(&link.id, &json!({ "epoch": 3 }))
-                .await
-                .unwrap();
-            assert_eq!(get().await, json!({ "epoch": 3 }), "{url} {id}");
+            assert!(save(read.clone(), json!({ "epoch": 3 })).await);
+            assert_eq!(get().await.state, json!({ "epoch": 3 }), "{url} {id}");
+            // What a reading began with has changed: it keeps nothing.
+            assert!(!save(read, json!({ "since": 6 })).await);
+            let mut old = get().await;
+            old.tile_id = "t0".into();
+            assert!(!save(old.clone(), json!({ "since": 7 })).await);
+            old.tile_id = "t1".into();
+            old.settings.insert("what".into(), json!("else"));
+            assert!(!save(old, json!({ "since": 8 })).await);
+            assert_eq!(get().await.state, json!({ "epoch": 3 }), "{url} {id}");
         }
     }
 }

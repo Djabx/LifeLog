@@ -144,6 +144,13 @@ pub trait Reader: Send + Sync + 'static {
     /// older data), keeping only its `epoch`. Otherwise it keeps its cursor.
     const RESTART_ON_SETTINGS: bool = false;
 
+    /// Whether reading a link with these settings from the start gives back all it brought before.
+    /// `false` when the service only tells what changes (Steam's time played): its cursor is then
+    /// never dropped by a merge.
+    fn rereads(_settings: &Map<String, Value>) -> bool {
+        true
+    }
+
     /// Checks what a link of this account to a tile asks for (the values are already checked
     /// against the manifest's `settings`): what only the connector can tell, a date that must make
     /// sense, an address list that must not be empty.
@@ -193,6 +200,14 @@ macro_rules! readers {
         fn restarts_on_settings(connector: &str) -> bool {
             match connector {
                 $($id => <$r as Reader>::RESTART_ON_SETTINGS,)*
+                _ => false,
+            }
+        }
+
+        /// [`Reader::rereads`], whatever the connector.
+        pub(crate) fn rereads(connector: &str, settings: &Map<String, Value>) -> bool {
+            match connector {
+                $($id => <$r as Reader>::rereads(settings),)*
                 _ => false,
             }
         }
@@ -265,11 +280,25 @@ impl<R: Reader> Live for Generic<R> {
     }
 }
 
-/// One reading of an account, with its status kept (`None`: another reading was running).
+/// Reads an account, again if something was changed meanwhile, with its status kept (`None`:
+/// another reading was running).
 pub async fn sync<R: Reader>(state: &AppState, acc: &Account) -> Result<Option<Value>> {
-    let Some(_guard) = state.engine.guard(R::ID, &acc.id) else {
+    let Some(mut guard) = state.engine.guard(R::ID, &acc.id) else {
         return Ok(None);
     };
+    let mut result = read_once::<R>(state, acc).await;
+    while let Some(again) = guard.done() {
+        guard = again;
+        // What was changed may be the account itself.
+        let Some(acc) = state.db.connector_account_by_id(&acc.id).await? else {
+            break;
+        };
+        result = read_once::<R>(state, &acc).await;
+    }
+    result.map(Some)
+}
+
+async fn read_once<R: Reader>(state: &AppState, acc: &Account) -> Result<Value> {
     let started = std::time::Instant::now();
     let (result, details) = DETAILS
         .scope(Default::default(), async {
@@ -319,23 +348,39 @@ pub async fn sync<R: Reader>(state: &AppState, acc: &Account) -> Result<Option<V
     {
         tracing::warn!("{} reading not noted: {e:#}", R::ID);
     }
-    result.map(Some)
+    result
 }
 
-/// Reads an account now, in the background, whatever the connector (a request asked for it).
+/// Reads an account now, in the background, whatever the connector (a request asked for it): at
+/// once, or right after the reading that is going on.
 fn spawn_read(state: &AppState, acc: &Account) {
-    let task = (state.clone(), acc.clone());
+    if !state.engine.ask(&acc.connector, &acc.id) {
+        return;
+    }
+    let (state, acc) = (state.clone(), acc.clone());
     tokio::spawn(async move {
-        let (state, acc) = task;
-        // A reading that is going on may not know what was just changed: wait for it, then read.
-        for _ in 0..40 {
-            if !state.engine.running(&acc.connector, &acc.id) {
+        // Another request may have started one since: it may have read the links before this change.
+        while state.engine.ask(&acc.connector, &acc.id) {
+            if !matches!(read_now(&state, &acc).await, Ok(None)) {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(250)).await;
         }
-        let _ = read_now(&state, &acc).await;
     });
+}
+
+/// Whether a link has no cursor: never read, or restarted.
+pub(crate) fn unread(link: &Link) -> bool {
+    link.state
+        .as_object()
+        .is_none_or(|s| s.keys().all(|k| k == EPOCH))
+}
+
+/// [`spawn_read`], from the id of the account.
+pub(crate) async fn read_soon(state: &AppState, uid: &str, account: &str) -> Result<()> {
+    if let Some(acc) = state.db.connector_account(uid, account).await? {
+        spawn_read(state, &acc);
+    }
+    Ok(())
 }
 
 /// The secrets of an account, opened.
@@ -657,10 +702,7 @@ pub async fn reimport_link(
         return Err(Coded::new("connector.busy", "a reading is already going on").into());
     }
     let epoch = link.state.get("epoch").and_then(Value::as_i64).unwrap_or(0) + 1;
-    state
-        .db
-        .set_connector_link_state(&id, &json!({ "epoch": epoch, "reset": true }))
-        .await?;
+    state.db.reset_connector_link(&id, epoch).await?;
     state.engine.forget(&connector, &acc.id);
     spawn_read(&state, &acc);
     let links = state.db.connector_links_of(&acc.id).await?;
@@ -1018,67 +1060,61 @@ impl Db {
             > 0)
     }
 
-    /// What the connector keeps for a link between two readings. The `epoch` the core wrote (a
-    /// reimport, [`reimport_link`]) stays unless the reader sets it itself, so a reader that
-    /// writes only its own keys never forgets what a reimport erased (ADR 0042).
-    pub async fn set_connector_link_state(&self, id: &str, state: &Value) -> Result<()> {
-        let mut state = state.clone();
-        if let Some(obj) = state.as_object_mut() {
-            if !obj.contains_key(EPOCH) {
-                let current: Option<String> =
-                    sqlx::query_scalar("SELECT state FROM connector_link WHERE id = $1")
-                        .bind(id)
-                        .fetch_optional(&self.pool)
-                        .await?
-                        .flatten();
-                let epoch = current
-                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-                    .and_then(|v| v.get(EPOCH).cloned());
-                if let Some(e) = epoch {
-                    obj.insert(EPOCH.into(), e);
-                }
-            }
-        }
+    /// A reimport: the whole history again, under the next epoch.
+    async fn reset_connector_link(&self, id: &str, epoch: i64) -> Result<()> {
         sqlx::query("UPDATE connector_link SET state = $1 WHERE id = $2")
-            .bind(state.to_string())
+            .bind(json!({ "epoch": epoch, "reset": true }).to_string())
             .bind(id)
             .execute(&self.pool)
             .await?;
         Ok(())
     }
 
-    /// The same, for a long reading: nothing is written (`false`) when the link was removed or its
-    /// settings changed since it was read, so that a restart asked meanwhile is not lost.
+    /// Whether a link is still the one that was read: same tile, same settings, same epoch. A
+    /// reading asks before it writes events: a tile may be merged, or a setting changed, while the
+    /// service answers. Another reading then follows (ADR 0069).
+    pub async fn link_unchanged(&self, link: &Link) -> Result<bool> {
+        let now = self.connector_link(&link.user_id, &link.id).await?;
+        let epoch = |l: &Link| l.state.get(EPOCH).and_then(Value::as_i64).unwrap_or(0);
+        Ok(now.is_some_and(|n| {
+            n.tile_id == link.tile_id && n.settings == link.settings && epoch(&n) == epoch(link)
+        }))
+    }
+
+    /// What the connector keeps for a link between two readings. Nothing is written (`false`) when
+    /// the link is not the one that was read any more ([`Db::link_unchanged`]): the cursor of a
+    /// reading that began before a change says nothing about the link after it. The `epoch` the
+    /// core wrote stays unless the reader sets it itself (ADR 0042).
     pub async fn save_connector_link_state(&self, link: &Link, state: &Value) -> Result<bool> {
-        let Some(row) = sqlx::query("SELECT settings, state FROM connector_link WHERE id = $1")
-            .bind(&link.id)
-            .fetch_optional(&self.pool)
-            .await?
-        else {
-            return Ok(false);
-        };
-        let settings: String = row.get("settings");
-        if serde_json::from_str::<Value>(&settings)? != Value::Object(link.settings.clone()) {
+        if !self.link_unchanged(link).await? {
             return Ok(false);
         }
         let mut state = state.clone();
-        let epoch = row
-            .get::<Option<String>, _>("state")
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .and_then(|v| v.get(EPOCH).cloned());
-        if let (Some(obj), Some(e)) = (state.as_object_mut(), epoch) {
-            obj.entry(EPOCH).or_insert(e);
+        if let (Some(obj), Some(e)) = (state.as_object_mut(), link.state.get(EPOCH)) {
+            obj.entry(EPOCH).or_insert(e.clone());
         }
-        Ok(
-            sqlx::query("UPDATE connector_link SET state = $1 WHERE id = $2 AND settings = $3")
-                .bind(state.to_string())
+        // The tile and the settings once more, in the same statement as the write.
+        let settings: Option<String> =
+            sqlx::query_scalar("SELECT settings FROM connector_link WHERE id = $1")
                 .bind(&link.id)
-                .bind(settings)
-                .execute(&self.pool)
-                .await?
-                .rows_affected()
-                > 0,
+                .fetch_optional(&self.pool)
+                .await?;
+        let Some(settings) = settings.filter(|s| {
+            serde_json::from_str::<Value>(s).ok() == Some(Value::Object(link.settings.clone()))
+        }) else {
+            return Ok(false);
+        };
+        Ok(sqlx::query(
+            "UPDATE connector_link SET state = $1 WHERE id = $2 AND settings = $3 AND tile_id = $4",
         )
+        .bind(state.to_string())
+        .bind(&link.id)
+        .bind(settings)
+        .bind(&link.tile_id)
+        .execute(&self.pool)
+        .await?
+        .rows_affected()
+            > 0)
     }
 
     pub async fn delete_connector_link(&self, user_id: &str, id: &str) -> Result<bool> {

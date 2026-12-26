@@ -1,6 +1,6 @@
 # 0069. A reading follows the changes of its link
 
-- Status: accepted
+- Status: implemented
 - Date: 2026-12-26
 - Related: audit finding `ARCH-17`, [ADR 0042](0042-link-state-keeps-the-epoch.md), [ADR 0063](0063-events-of-a-merged-tile-are-recognised.md), [ADR 0065](0065-common-rules-tested-on-every-connector.md)
 
@@ -29,8 +29,8 @@ The core owns the guard, for every connector:
 
 ## Consequences
 
-A reading that is overtaken does its work twice, which is cheap next to losing data. After a restart, Garmin asks again for the file of every event without one, so a file removed by hand may come back. Steam's time played cannot be read twice (`Reader::rereads` is `false`): its cursor is kept, and minutes written between the last sync of the device and the merge stay in the merged tile. Lichess now stays quiet (no webhook) on any reading from the start, also for a tile linked to an account that was already read.
+A reading that is overtaken does its work twice, which is cheap next to losing data. After a restart, Garmin asks again for the file of every event without one, so a file removed by hand may come back. Steam's time played cannot be read twice (`Reader::rereads` is `false`): its cursor is kept, and minutes written between the last sync of the device and the merge stay in the merged tile. Lichess now stays quiet (no webhook) on any reading from the start, also for a tile linked to an account that was already read; a first reading that finds nothing is remembered (`read` in the state), so the first game played afterwards does call them. The app moves the links of merged tiles only once the merge is synced: the server would otherwise take the events it does not know as moved for forgotten ones, and read them twice.
 
 ## Progress
 
-- [x] Guard, readers, rules, docs
+- [x] Guard, readers, rules, docs ([#415](https://github.com/Djabx/lifelog/pull/415))

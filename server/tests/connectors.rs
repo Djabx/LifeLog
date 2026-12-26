@@ -246,9 +246,18 @@ fn every_connector_follows_the_common_rules() {
         }
         let path = dir().join(format!("{id}/server/tests/{id}.rs"));
         let tests = std::fs::read_to_string(&path).unwrap_or_default();
+        // One that reads accounts also follows the rules about changes during a reading.
+        let live = m["live"]["server"] == true;
         assert!(
-            tests.lines().any(|l| l.starts_with("contract!(")),
-            "connector {id}: implement `Subject` and call `contract!` in {}",
+            tests
+                .lines()
+                .any(|l| l.starts_with("contract!(") && (!live || l.ends_with(", live);"))),
+            "connector {id}: implement `Subject` and call `contract!` ({}) in {}",
+            if live {
+                "with `Live`, `live`"
+            } else {
+                "without `live`"
+            },
             path.display()
         );
     }

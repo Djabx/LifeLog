@@ -153,6 +153,13 @@ impl Db {
                     out.skipped += 1;
                     continue;
                 }
+                // The app moved the events it knew. Those a reading wrote since (or that no device
+                // had pulled yet) are left in the merged tile: read again, they come to the kept
+                // one, where the moved ones are recognised.
+                let left = left_behind(&mut tx, user_id, src, &connector).await?;
+                if left && crate::accounts::rereads(&connector, &settings_of(&k)) {
+                    restart(&mut tx, &id).await?;
+                }
                 sqlx::query(
                     "UPDATE connector_link SET tile_id = $1 WHERE user_id = $2 AND id = $3",
                 )
@@ -176,6 +183,50 @@ impl Db {
     }
 }
 
+/// The settings in what [`Db::merge_tile_links`] compares two links by.
+fn settings_of(k: &str) -> serde_json::Map<String, Value> {
+    k.split_once('\u{1f}')
+        .and_then(|(_, s)| serde_json::from_str(s).ok())
+        .unwrap_or_default()
+}
+
+/// Whether a tile still has events of a connector out of the trash.
+async fn left_behind(
+    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
+    user_id: &str,
+    tile_id: &str,
+    connector: &str,
+) -> Result<bool> {
+    let rows = sqlx::query("SELECT source FROM event WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL AND source IS NOT NULL")
+        .bind(user_id)
+        .bind(tile_id)
+        .fetch_all(&mut **tx)
+        .await?;
+    Ok(rows.iter().any(|r| {
+        crate::manifest::connector_of(r.get::<Option<String>, _>("source").as_deref())
+            .is_some_and(|(c, _)| c == connector)
+    }))
+}
+
+/// Makes a link read from the start: only its `epoch` stays.
+async fn restart(tx: &mut sqlx::Transaction<'_, sqlx::Any>, link: &str) -> Result<()> {
+    let state: Option<String> =
+        sqlx::query_scalar("SELECT state FROM connector_link WHERE id = $1")
+            .bind(link)
+            .fetch_one(&mut **tx)
+            .await?;
+    let kept = state
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.get(crate::accounts::EPOCH).cloned())
+        .map(|e| serde_json::json!({ crate::accounts::EPOCH: e }).to_string());
+    sqlx::query("UPDATE connector_link SET state = $1 WHERE id = $2")
+        .bind(kept)
+        .bind(link)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 /// Settings are JSON text: two spellings of the same object are the same stream.
 fn normal(k: &str) -> String {
     k.split('\u{1f}')
@@ -185,6 +236,21 @@ fn normal(k: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join("\u{1f}")
+}
+
+/// Reads again what a move interrupted: the account is being read into the old tile, or the link
+/// starts over. The others wait for their turn.
+async fn read_after_move(state: &AppState, uid: &str, moves: &[Move]) -> Result<()> {
+    for m in moves {
+        let Some(link) = state.db.connector_link(uid, &m.id).await? else {
+            continue;
+        };
+        let busy = state.engine.running(&link.connector, &link.account_id);
+        if busy || crate::accounts::unread(&link) {
+            crate::accounts::read_soon(state, uid, &link.account_id).await?;
+        }
+    }
+    Ok(())
 }
 
 /// POST /api/v1/tiles/merge-links — `{ target, sources }`: the links of the merged tiles
@@ -198,12 +264,12 @@ pub async fn merge(
     if !state.db.tile_exists(&uid, &b.target).await? {
         return Err(Coded::new("tile.unknown", "unknown tile (sync first)").into());
     }
-    Ok(Json(
-        state
-            .db
-            .merge_tile_links(&uid, &b.target, &b.sources)
-            .await?,
-    ))
+    let merged = state
+        .db
+        .merge_tile_links(&uid, &b.target, &b.sources)
+        .await?;
+    read_after_move(&state, &uid, &merged.moves).await?;
+    Ok(Json(merged))
 }
 
 #[derive(Debug, Deserialize)]
@@ -223,5 +289,6 @@ pub async fn unmerge(
         .db
         .unmerge_tile_links(&uid, &b.target, &b.moves)
         .await?;
+    read_after_move(&state, &uid, &b.moves).await?;
     Ok(Json(serde_json::json!({ "back": back })))
 }
