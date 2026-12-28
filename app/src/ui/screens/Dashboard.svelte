@@ -541,12 +541,14 @@
         {const tr = $derived(byId.get(id))}
         {#if tr}
           <li data-id={id} class={{ dragging: dragging === id }} style:--c={tr.color ?? 'var(--accent)'}>
-            <input
-              type="checkbox"
-              checked={picked.includes(id)}
-              onchange={() => toggle(id)}
-              aria-label={t('dash.select.row', { name: tr.name })}
-            />
+            <label class="pick">
+              <input
+                type="checkbox"
+                checked={picked.includes(id)}
+                onchange={() => toggle(id)}
+                aria-label={t('dash.select.row', { name: tr.name })}
+              />
+            </label>
             <span
               class={['handle', { off: orgSort !== 'manual' }]}
               role="button"
@@ -789,6 +791,7 @@
   }
   .seg button {
     flex: 1;
+    min-height: 44px;
     border: 0;
     background: none;
     border-radius: 999px;
@@ -962,6 +965,16 @@
   .link:disabled {
     opacity: 0.4;
     cursor: default;
+  }
+  /* The tap area of the box; the margins keep the row as tight as with the bare box. */
+  .pick {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin: 0 -10px;
+    cursor: pointer;
   }
   .reorder input[type='checkbox'] {
     width: 22px;

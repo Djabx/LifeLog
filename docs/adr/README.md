@@ -115,3 +115,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0092](0092-the-overview-keeps-its-tag-in-the-address.md) | The overview keeps its tag in the address | implemented |
 | [0093](0093-one-rule-for-what-adds-up.md) | One rule for the measures that add up | implemented |
 | [0094](0094-an-export-shows-its-progress.md) | An export shows its progress | implemented |
+| [0095](0095-small-buttons-keep-a-44-px-target.md) | Small buttons keep a 44 px target | implemented |

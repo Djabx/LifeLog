@@ -194,7 +194,7 @@
   }
   .actionbar .btn {
     border-radius: 999px;
-    min-height: 42px;
+    min-height: 44px;
     padding: 0 6px;
     font-size: 0.82rem;
     display: grid;

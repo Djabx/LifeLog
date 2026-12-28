@@ -270,6 +270,6 @@
   }
   input[type='range'] {
     width: 100%;
-    min-height: 32px;
+    min-height: 44px;
   }
 </style>

@@ -322,6 +322,7 @@
     cursor: default;
   }
   .title {
+    min-height: 44px;
     border: 0;
     border-radius: 999px;
     padding: 6px 12px;

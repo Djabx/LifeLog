@@ -159,10 +159,15 @@ h3 {
 .btn.danger {
   color: var(--bad);
 }
+/* Smaller text and padding, never a smaller target: 44 px is the least a finger needs (ADR 0095). */
 .btn.small {
-  min-height: 36px;
+  min-width: 44px;
   padding: 0 12px;
   font-size: 0.9rem;
+}
+/* Each screen draws its own chips; none may be a smaller target. */
+button.chip {
+  min-height: 44px;
 }
 .btn:disabled {
   opacity: 0.5;

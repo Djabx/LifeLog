@@ -761,6 +761,7 @@
     margin: 12px 0 6px;
   }
   .src {
+    min-height: 44px;
     border: 1.5px dashed color-mix(in srgb, var(--muted) 70%, transparent);
     background: transparent;
     color: var(--muted);
@@ -901,8 +902,8 @@
     outline: 2px solid var(--accent);
   }
   .swatch {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     border: 3px solid var(--bg);
     outline: 1px solid var(--border);
