@@ -57,7 +57,7 @@ describe('the map of every route', () => {
     await screen.findByText(/^3 outings/);
 
     // jsdom gives the map its default size and every pointer the same corner: tap the middle.
-    const map = screen.getByRole('img', { name: 'Map of every route' });
+    const map = screen.getByRole('application', { name: 'Map of every route' });
     map.getBoundingClientRect = () => ({ left: 0, top: 0 }) as DOMRect;
     for (const type of ['pointerdown', 'pointerup']) {
       await fireEvent(map, new MouseEvent(type, { clientX: 160, clientY: 180, bubbles: true }));
@@ -75,7 +75,7 @@ describe('the map of every route', () => {
     for (let i = 0; i < 12; i++) await fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
     await waitFor(() => expect(app.container.querySelector('.place text')?.textContent?.trim()).toBe('3'));
 
-    const map = screen.getByRole('img', { name: 'Map of every route' });
+    const map = screen.getByRole('application', { name: 'Map of every route' });
     map.getBoundingClientRect = () => ({ left: 0, top: 0 }) as DOMRect;
     const [x, y] = app.container
       .querySelector('.place')!
@@ -85,6 +85,35 @@ describe('the map of every route', () => {
     for (const type of ['pointerdown', 'pointerup']) {
       await fireEvent(map, new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }));
     }
+    await waitFor(() => expect(app.container.querySelector('.place')).toBeNull());
+  });
+
+  it('works with the keyboard: moves, zooms, lists the outings at the centre and goes to a place', async () => {
+    const app = await loadApp('#/map', arrange);
+    await screen.findByText(/^3 outings/);
+    const map = screen.getByRole('application', { name: 'Map of every route' });
+    expect(map).toHaveAttribute('tabindex', '0');
+    expect(map).toHaveAccessibleDescription(/Arrow keys move the map/);
+    const press = (key: string, init = {}) => fireEvent.keyDown(map, { key, ...init });
+    await press('Enter');
+    await screen.findByText('Here: 3 outings');
+    // Away from the routes and back, by the same steps.
+    for (let i = 0; i < 6; i++) await press('ArrowRight');
+    await press('Enter');
+    await screen.findByText('No route at this spot.');
+    for (let i = 0; i < 6; i++) await press('ArrowLeft');
+    for (const k of ['ArrowUp', 'ArrowDown', '+', '-']) await press(k);
+    await press('Enter');
+    await screen.findByText('Here: 3 outings');
+    // The browser's own shortcuts and the other keys are left alone (false: the default was prevented).
+    expect(await press('ArrowLeft', { altKey: true })).toBe(true);
+    expect(await press('Tab')).toBe(true);
+    expect(await press('ArrowLeft')).toBe(false);
+    await press('ArrowRight');
+
+    for (let i = 0; i < 12; i++) await press('-');
+    await waitFor(() => expect(app.container.querySelector('.place')).toBeTruthy());
+    await press('Enter');
     await waitFor(() => expect(app.container.querySelector('.place')).toBeNull());
   });
 

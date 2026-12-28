@@ -11,7 +11,7 @@ describe('TrackView', () => {
   it('draws the route with its figures and elevation profile', () => {
     render(TrackView, { bytes: enc(GPX) });
     expect(screen.getByText('Boucle')).toBeTruthy();
-    expect(screen.getByRole('img', { name: /Tracé|Route outline/ })).toBeTruthy();
+    expect(screen.getByRole('application', { name: /Tracé|Route outline/ })).toBeTruthy();
     expect(screen.getByRole('img', { name: /altitude|Elevation profile/ })).toBeTruthy();
     expect(screen.getByText(/2[.,]22/)).toBeTruthy(); // 2.22 km
   });
@@ -75,7 +75,7 @@ describe('TrackView', () => {
   it('zooms with the buttons, the wheel and two fingers, and recentres', async () => {
     const { container } = render(TrackView, { bytes: enc(GPX) });
     const group = () => container.querySelector('g')!.getAttribute('transform')!;
-    const map = screen.getByRole('img', { name: /Tracé|Route outline/ });
+    const map = screen.getByRole('application', { name: /Tracé|Route outline/ });
     const start = group();
     await fireEvent.click(screen.getByRole('button', { name: /^Zoomer|Zoom in/ }));
     expect(group()).toContain('scale(1.6)');
@@ -98,7 +98,7 @@ describe('TrackView', () => {
 
   it('shows the tapped point of the route and can give the map the whole screen', async () => {
     const { container } = render(TrackView, { bytes: enc(GPX) });
-    const map = screen.getByRole('img', { name: /Tracé|Route outline/ });
+    const map = screen.getByRole('application', { name: /Tracé|Route outline/ });
     const start = container.querySelector('circle')!;
     const at = { pointerId: 1, clientX: Number(start.getAttribute('cx')), clientY: Number(start.getAttribute('cy')) };
     await fireEvent.pointerDown(map, at);
@@ -108,5 +108,12 @@ describe('TrackView', () => {
     const fold = screen.getByRole('button', { name: /Détails|Details/ });
     await fireEvent.click(fold);
     expect(fold.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('shows the point at the centre with the Enter key', async () => {
+    const { container } = render(TrackView, { bytes: enc(GPX) });
+    const map = screen.getByRole('application', { name: /Tracé|Route outline/ });
+    await fireEvent.keyDown(map, { key: 'Enter' });
+    expect(container.querySelector('.cursor')).toBeTruthy();
   });
 });

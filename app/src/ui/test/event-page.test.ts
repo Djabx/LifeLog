@@ -261,6 +261,6 @@ describe('the reading page of an entry', () => {
     expect(await viewer.findByText(/your server did not answer/)).toBeInTheDocument();
     fetched.mockImplementation(async () => new Response(gpx));
     await user.click(viewer.getByRole('button', { name: 'Try again', hidden: true }));
-    expect(await viewer.findByRole('img', { name: 'Route outline', hidden: true })).toBeInTheDocument();
+    expect(await viewer.findByRole('application', { name: 'Route outline', hidden: true })).toBeInTheDocument();
   });
 });
