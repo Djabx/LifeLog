@@ -13,14 +13,14 @@ Four sub-agents (`.claude/agents/`) audit the project and advise. They never cha
 
 Each file is a table of findings with a stable ID (`UX-1`, `SEC-1`, `ARCH-1`), a priority (P1 fix soon, P2 plan, P3 nice to have), a status (`open`, `planned`, `fixed`, `rejected`), the location (`path:line`) and notes.
 
-- An audit adds new findings as `open`, refreshes the location of existing ones, and sets `Last audit` to the date. It only edits its own file and never touches code.
+- An audit adds new findings as `open`, refreshes the location of existing ones, and updates `Last audit`. It only edits its own file and never touches code.
 - **Developers keep the file in sync**: the PR that resolves a finding sets it to `fixed` (with the PR number) in the same commit set; a finding the maintainer declines becomes `rejected` with the reason; an accepted one becomes `planned` with a link.
 - A finding that needs a design choice gets an ADR in `docs/adr/`; link it in the row's notes.
 - Fixed and rejected rows stay, so audits do not raise them again. Prune rows fixed for a long time only in a dedicated commit.
 
 ## Report format (all auditors)
 
-- Read the audit file first. Add new findings as `open` rows with the next ID, refresh the location of existing ones, leave `fixed` and `rejected` rows alone unless the problem came back (then reopen with a note), and update `Last audit`.
+- Read the audit file first. Add new findings as `open` rows with the next ID, refresh the location of existing ones, leave `fixed` and `rejected` rows alone unless the problem came back (then reopen with a note), and update `Last audit`: the date, the commit audited, what was covered and what was not.
 - Ten new findings at most, ordered by priority, each backed by evidence, with a suggested fix and a rough size (S/M/L). English only. Priorities: P1 fix soon (bug, risk, blocker), P2 worth planning, P3 nice to have.
 - Reply with a summary of five lines at most: verdict, new P1 items, and what changed in the file. If nothing important, say so in one line.
 - The auditors have `Edit` but not `Write`: they update their one file in place. `architect` runs on `opus` because it reads across the whole code base and the model, and its first run found real, verified findings; the others run on `sonnet`. Try `sonnet` for `architect` on a run and compare if the cost matters.
@@ -31,12 +31,13 @@ Ask Claude to run the agent (for example "run the `architect` agent on main"), o
 
 ## Schedule
 
-Scheduled runs (routines of the project) open one PR each, with only the audit file, and write to the maintainer only for a new P1 or an important recommendation:
+Scheduled runs (routines of the project) open one PR each, with only the audit file, and write to the maintainer only for a new P1 or an important recommendation. Once the maintainer agrees to the fixes, they go on that PR or are stacked on it, so that everything merges at once.
 
 | Audit | When |
 | --- | --- |
-| `architect` | Weekly, on Friday (the code and the model change the fastest) |
+| `ux-auditor` | Weekly, on Monday |
+| `security-auditor` | Weekly, on Wednesday |
+| `architect` | Weekly, on Friday |
 | `process-auditor` | Monthly, on the first Monday |
-| `ux-auditor`, `security-auditor` | Monthly, and after a release that changes the UI, the authentication or the deployment; asked by hand when no routine exists yet |
 
-A run that finds nothing new opens no PR. Weekly runs of the UX and security audits found little after their first run, so they stay monthly (ADR 0049).
+A run that finds nothing new opens no PR. The rhythm follows the pace of the features ([ADR 0096](adr/0096-ux-and-security-audits-weekly.md)); any audit can also be asked for by hand.

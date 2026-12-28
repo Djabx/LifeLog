@@ -69,7 +69,7 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0046](0046-adr-numbers-and-index-are-checked.md) | ADR numbers and the ADR index are checked by CI | implemented |
 | [0047](0047-tell-forge-accounts-apart.md) | Tell accounts of one connector apart by their instance | implemented |
 | [0048](0048-steam-lone-broken-game-is-not-an-outage.md) | A lone broken Steam game is not an outage, and `steam.http` names its status | implemented |
-| [0049](0049-audit-schedule.md) | The audit schedule is adopted: weekly architecture, monthly for the others | implemented |
+| [0049](0049-audit-schedule.md) | The audit schedule is adopted: weekly architecture, monthly for the others | superseded by 0096 |
 | [0050](0050-reviewer-checks-docs-and-decisions.md) | The reviewer and the PR template check docs and decisions | implemented |
 | [0051](0051-one-report-format-for-the-auditors.md) | One report format for the auditors, and no `Write` tool | implemented |
 | [0052](0052-claude-code-settings-hooks-and-skills.md) | Shared Claude Code settings, hooks and skills | implemented |
@@ -116,3 +116,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0093](0093-one-rule-for-what-adds-up.md) | One rule for the measures that add up | implemented |
 | [0094](0094-an-export-shows-its-progress.md) | An export shows its progress | implemented |
 | [0095](0095-small-buttons-keep-a-44-px-target.md) | Small buttons keep a 44 px target | implemented |
+| [0096](0096-ux-and-security-audits-weekly.md) | The UX and security audits run weekly | implemented |
