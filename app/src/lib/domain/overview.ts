@@ -62,20 +62,16 @@ const ADDITIVE = new Set(
   ),
 );
 
-export function adds(tile: Pick<Tile, 'display'>, field: Pick<TileField, 'id' | 'unit'>): boolean {
-  const d = parseDisplay(tile.display);
-  if (d?.field === field.id && d.agg === 'sum') return true;
-  return !!field.unit && ADDITIVE.has(field.unit);
-}
-
 /**
- * Whether the statistics tab totals a measure. Unlike the overview, it also totals a measure without
- * a unit (« glasses »): what does not add up mostly has one. Not on a tile that shows an average,
- * though (a success rate): its other measures (a rating) are of the same kind.
+ * Whether a measure is totalled over a period, in the overview as in the statistics tab (ADR 0093):
+ * when the tile totals it or its unit adds up, and also without a unit (« glasses »), as what does
+ * not add up mostly has one. Not on a tile that shows an average, though (a success rate): its other
+ * measures (a rating) are of the same kind.
  */
 export function totals(tile: Pick<Tile, 'display'>, field: Pick<TileField, 'id' | 'unit'>): boolean {
-  if (adds(tile, field)) return true;
-  return !field.unit && parseDisplay(tile.display)?.agg !== 'avg';
+  const d = parseDisplay(tile.display);
+  if (d?.field === field.id && d.agg === 'sum') return true;
+  return field.unit ? ADDITIVE.has(field.unit) : d?.agg !== 'avg';
 }
 
 export interface OverviewMeasure {
@@ -172,7 +168,7 @@ export function overviewOfTile(
   const measures: OverviewMeasure[] = [];
   for (const f of fields) {
     if (isRating(f)) continue;
-    const agg = adds(tile, f) ? 'sum' : 'avg';
+    const agg = totals(tile, f) ? 'sum' : 'avg';
     const total = (list: number[]) => (agg === 'sum' ? list.reduce((s, n) => s + n, 0) : mean(list));
     const mine = valuesOf(
       here.map((x) => x.e),
