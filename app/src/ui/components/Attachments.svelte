@@ -153,7 +153,7 @@
   }
   .add {
     position: relative;
-    display: inline-block;
+    display: inline-flex;
     cursor: pointer;
   }
   .add input {

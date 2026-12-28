@@ -291,7 +291,6 @@
     max-width: 100%;
   }
   .small .log {
-    min-height: 34px;
     min-width: 52px;
     padding: 0 12px;
     font-size: 0.9rem;
@@ -478,6 +477,7 @@
   .todo {
     display: flex;
     align-items: center;
+    min-height: 44px;
     gap: 6px;
     min-width: 0;
     justify-self: start;
@@ -596,7 +596,7 @@
     border: 0;
     cursor: pointer;
     border-radius: 999px;
-    min-height: 40px;
+    min-height: 44px;
     min-width: 64px;
     padding: 0 16px;
     background: var(--c);

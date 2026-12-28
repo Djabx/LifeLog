@@ -117,6 +117,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['src/test/setup.ts'],
+    // Vitest empties style sheets; touch-target.test.ts reads this one.
+    css: { include: [/app\.css/] },
     include: ['src/**/*.test.ts', '../connectors/*/app/**/*.test.ts'],
     coverage: {
       provider: 'v8',

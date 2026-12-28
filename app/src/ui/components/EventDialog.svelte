@@ -350,6 +350,7 @@
   }
   .skip {
     display: block;
+    min-height: 44px;
     margin: 12px 0 0 auto;
     border: 0;
     background: none;

@@ -226,7 +226,7 @@
       <div class="chips" role="group" aria-label={t('health.sources')}>
         {#each scan.sources as s (s)}
           <button
-            class={['origin', { off: sources.length > 0 && !sources.includes(s) }]}
+            class={['chip', 'origin', { off: sources.length > 0 && !sources.includes(s) }]}
             aria-pressed={sources.length === 0 || sources.includes(s)}
             onclick={() =>
               (sources =
