@@ -74,14 +74,18 @@
     navigator.storage?.persisted?.().then((p) => (persisted = p));
   });
 
+  /** The export being prepared, with its attached files once they are counted. */
+  let exporting = $state<{ done: number; total: number } | null>(null);
   async function exportAs(kind: ExportKind) {
     busy = true;
+    exporting = { done: 0, total: 0 };
     try {
-      await exportData(kind);
+      await exportData(kind, undefined, (done, total) => (exporting = { done, total }));
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e));
     } finally {
       busy = false;
+      exporting = null;
     }
   }
 
@@ -317,6 +321,11 @@
               <button class="btn" disabled={busy} onclick={() => exportAs(f.id)}>{t(f.label)}</button>
             {/each}
           </div>
+          <p class="small muted" style="margin:8px 0 0" role="status">
+            {#if exporting}
+              ⏳ {exporting.total ? t('settings.export.files', exporting) : t('settings.export.busy')}
+            {/if}
+          </p>
         {/if}
       </div>
     </Fold>

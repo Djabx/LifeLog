@@ -3,7 +3,7 @@ import type { Key } from '../i18n/fr';
 import { t } from '../i18n/index.svelte';
 import { choose, type Choice } from '../confirm.svelte';
 import { download, stamp } from './download';
-import { exportBackup, type MissingAnswer, type MissingFiles } from './backup';
+import { exportBackup, type ExportProgress, type MissingAnswer, type MissingFiles } from './backup';
 
 /**
  * A way to take data out of LifeLog. Adding one is adding an entry to `EXPORT_FORMATS`: the buttons of
@@ -18,7 +18,7 @@ export interface ExportFormat {
   extension: string;
   mime: string;
   /** The content of the file, or null when the person gave the export up. */
-  build(only?: string[]): Promise<BlobPart | null>;
+  build(only?: string[], onprogress?: ExportProgress): Promise<BlobPart | null>;
 }
 
 /** Says which attached files the archive would lack; retrying is offered when it can help. */
@@ -35,7 +35,7 @@ export const EXPORT_FORMATS = [
     label: 'settings.export.zip',
     extension: '.lifelog.zip',
     mime: 'application/zip',
-    build: (only) => exportBackup(only, askMissing),
+    build: (only, onprogress) => exportBackup(only, askMissing, onprogress),
   },
   {
     id: 'sqlite',
@@ -63,8 +63,8 @@ export const EXPORT_FORMATS = [
 export type ExportKind = (typeof EXPORT_FORMATS)[number]['id'];
 
 /** Downloads an export in the given format. */
-export async function exportAs(kind: ExportKind, only?: string[]): Promise<void> {
+export async function exportAs(kind: ExportKind, only?: string[], onprogress?: ExportProgress): Promise<void> {
   const format: ExportFormat = EXPORT_FORMATS.find((f) => f.id === kind)!;
-  const content = await format.build(only);
+  const content = await format.build(only, onprogress);
   if (content !== null) download(content, `lifelog-${stamp()}${format.extension}`, format.mime);
 }

@@ -605,6 +605,8 @@ export const fr = {
   'export.missing.gone': 'Pièces jointes dont le contenu est introuvable : {n}.',
   'export.missing.save': 'Exporter sans elles',
   'settings.export': 'Exporter',
+  'settings.export.busy': 'Préparation de l’export…',
+  'settings.export.files': 'Préparation de l’export… Pièces jointes : {done} sur {total}',
   'settings.export.zip': 'Archive complète (.zip)',
   'settings.export.sqlite': 'Fichier SQLite',
   'settings.export.json': 'JSON',

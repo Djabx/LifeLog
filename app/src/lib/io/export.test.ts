@@ -73,6 +73,21 @@ describe('partial export', () => {
     expect(((await db.call('exportJson', [smoke.id])) as { tiles: unknown[] }).tiles).toHaveLength(1);
   });
 
+  it('tells how many distinct files are in the archive so far', async () => {
+    await arrange();
+    const seen: [number, number][] = [];
+    await exportBackup(
+      undefined,
+      async () => 'cancel',
+      (done, total) => seen.push([done, total]),
+    );
+    expect(seen).toEqual([
+      [0, 2],
+      [1, 2],
+      [2, 2],
+    ]);
+  });
+
   it('keeps full exports unchanged', async () => {
     await arrange();
     expect(((await db.call('exportJson')) as { tiles: unknown[] }).tiles).toHaveLength(2);
