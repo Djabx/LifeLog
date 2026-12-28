@@ -464,6 +464,7 @@ export const fr = {
   'routes.label': 'Carte de tous les parcours',
   'track.view': 'Voir la trace',
   'track.label': 'Tracé du parcours',
+  'track.keys': 'Les flèches déplacent la carte, + et − zooment, Entrée choisit ce qui est au centre.',
   'track.profile': 'Profil d’altitude',
   'track.distance': 'Distance',
   'track.duration': 'Durée',

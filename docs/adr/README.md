@@ -111,3 +111,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0088](0088-a-map-of-every-route.md) | A map of every route, coloured by how often each place was passed | implemented |
 | [0089](0089-the-statistics-follow-the-picked-period-and-measure.md) | The statistics follow the picked period and measure | implemented |
 | [0090](0090-bars-of-totals-for-measures-that-add-up.md) | Bars of totals for the measures that add up | implemented |
+| [0091](0091-the-maps-work-with-the-keyboard.md) | The maps work with the keyboard | implemented |

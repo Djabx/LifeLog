@@ -177,6 +177,23 @@
     zoomAt(Math.exp(-e.deltaY / 400), x, y);
   }
 
+  /** The same without a pointer: the arrows move, + and − zoom, Enter takes what is under the centre mark. */
+  function key(e: KeyboardEvent) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // Short enough that no place dot or stretch falls between two steps (`tap` in Routes.svelte).
+    const step = 30;
+    if (e.key === 'ArrowLeft') pan(step, 0);
+    else if (e.key === 'ArrowRight') pan(-step, 0);
+    else if (e.key === 'ArrowUp') pan(0, step);
+    else if (e.key === 'ArrowDown') pan(0, -step);
+    else if (e.key === '+' || e.key === '=') zoomAt(1.6);
+    else if (e.key === '-') zoomAt(1 / 1.6);
+    else if (e.key === 'Enter') ontap?.({ px: w / 2, py: mid, x: cx, y: cy, scale });
+    else return;
+    e.preventDefault();
+  }
+  const uid = $props.id();
+
   $effect(() => {
     onmove?.({
       x0: cx - w / 2 / scale,
@@ -203,10 +220,15 @@
       style:height="{tile.size + 0.5}px"
     />
   {/each}
+  <!-- An application, not an image, once it takes the focus and the arrow keys. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <svg
     viewBox="0 0 {w} {h}"
-    role="img"
+    role={still ? 'img' : 'application'}
     aria-label={label}
+    aria-describedby={still ? undefined : `${uid}-keys`}
+    tabindex={still ? undefined : 0}
+    onkeydown={still ? undefined : key}
     onpointerdown={still ? undefined : down}
     onpointermove={still ? undefined : move}
     onpointerup={still ? undefined : up}
@@ -216,6 +238,8 @@
     {@render marks({ sx, sy, fit, zoom: view.zoom, scale })}
   </svg>
   {#if !still}
+    <span class="aim" style:top="{mid}px" aria-hidden="true"></span>
+    <span class="sr-only" id="{uid}-keys">{t('track.keys')}</span>
     <div class="tools">
       <button type="button" class="btn small" onclick={() => zoomAt(1.6)} aria-label={t('track.zoomIn')}> ＋ </button>
       <button type="button" class="btn small" onclick={() => zoomAt(1 / 1.6)} aria-label={t('track.zoomOut')}>
@@ -271,6 +295,28 @@
     height: 100%;
     touch-action: none;
     cursor: grab;
+  }
+  svg:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
+  }
+  /* What Enter takes, shown only to who moves the map with the keyboard. */
+  .aim {
+    display: none;
+    position: absolute;
+    left: 50%;
+    width: 28px;
+    height: 28px;
+    transform: translate(-50%, -50%);
+    border: 3px solid #1d1838;
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 2px #fff,
+      inset 0 0 0 2px #fff;
+    pointer-events: none;
+  }
+  svg:focus-visible ~ .aim {
+    display: block;
   }
   .tools {
     position: absolute;

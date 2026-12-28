@@ -464,6 +464,7 @@ export const en: Record<CoreKey, string> = {
   'routes.label': 'Map of every route',
   'track.view': 'View track',
   'track.label': 'Route outline',
+  'track.keys': 'Arrow keys move the map, + and − zoom, Enter picks what is at the centre.',
   'track.profile': 'Elevation profile',
   'track.distance': 'Distance',
   'track.duration': 'Duration',
