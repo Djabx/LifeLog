@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LifeEvent, Tile, TileField } from '../types';
-import { adds, overviewOfTile, overviewRange, totals } from './overview';
+import { overviewOfTile, overviewRange, totals } from './overview';
 
 const NOW = Date.parse('2026-12-26T12:00:00Z');
 const tile = (over: Partial<Tile> = {}) => ({ id: 't', polarity: 'good', display: null, span: null, ...over }) as Tile;
@@ -49,22 +49,17 @@ describe('overviewRange', () => {
 });
 
 describe('totals', () => {
-  it('also totals a measure without a unit, unless the tile shows an average', () => {
-    expect(totals(tile(), field('x', null))).toBe(true);
+  it('totals what adds up, or what the tile already totals', () => {
     expect(totals(tile(), field('d', 'km'))).toBe(true);
     expect(totals(tile(), field('w', 'kg'))).toBe(false);
+    expect(totals(tile({ display: 'measure:w:sum:week' }), field('w', 'kg'))).toBe(true);
+  });
+
+  it('also totals a measure without a unit, unless the tile shows an average', () => {
+    expect(totals(tile(), field('x', null))).toBe(true);
     expect(totals(tile({ display: 'measure:x:avg:month' }), field('x', null))).toBe(false);
     // A Lichess tile shows its success rate: its rating does not add up either.
     expect(totals(tile({ display: 'measure:win:avg:month' }), field('rating', null))).toBe(false);
-  });
-});
-
-describe('adds', () => {
-  it('totals what adds up, or what the tile already totals', () => {
-    expect(adds(tile(), field('d', 'km'))).toBe(true);
-    expect(adds(tile(), field('w', 'kg'))).toBe(false);
-    expect(adds(tile(), field('x', null))).toBe(false);
-    expect(adds(tile({ display: 'measure:x:sum:week' }), field('x', null))).toBe(true);
   });
 });
 
@@ -87,6 +82,16 @@ describe('overviewOfTile', () => {
     ]);
     expect(out.highlights).toEqual([{ tileId: 't', kind: 'record', fieldId: 'd', value: 14.2, day: '2026-12-09' }]);
     expect(out.firstDay).toBe('2026-11-03');
+  });
+
+  it('totals a measure without a unit and finds its record, as the statistics do', () => {
+    const glasses = [field('g', null)];
+    const events = [ev('2026-11-03', { g: 1 }), ev('2026-12-02', { g: 2 }), ev('2026-12-09', { g: 3 })];
+    const out = overviewOfTile(tile(), glasses, events, december, NOW)!;
+    expect(out.row.measures).toEqual([{ fieldId: 'g', agg: 'sum', value: 5, delta: 4 }]);
+    expect(out.highlights).toEqual([{ tileId: 't', kind: 'record', fieldId: 'g', value: 3, day: '2026-12-09' }]);
+    const rate = overviewOfTile(tile({ display: 'measure:g:avg:month' }), glasses, events, december, NOW)!;
+    expect(rate.row.measures[0]).toMatchObject({ agg: 'avg', value: 2.5 });
   });
 
   it('compares nothing with a time before the tile had entries', () => {
