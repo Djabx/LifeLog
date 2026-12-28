@@ -15,7 +15,7 @@ Each file is a table of findings with a stable ID (`UX-1`, `SEC-1`, `ARCH-1`), a
 
 - An audit adds new findings as `open`, refreshes the location of existing ones, and updates `Last audit`. It only edits its own file and never touches code.
 - **Developers keep the file in sync**: the PR that resolves a finding sets it to `fixed` (with the PR number, added as soon as the PR is open; CI refuses the placeholder `(PR pending)`) in the same commit set; a finding the maintainer declines becomes `rejected` with the reason; an accepted one becomes `planned` with a link.
-- A finding that needs a design choice gets an ADR in `docs/adr/`; link it in the row's notes.
+- A finding whose fix is a structuring design choice gets an ADR (see [`docs/adr/README.md`](adr/README.md)); link it in the row's notes. For any other, the notes say what was done and why.
 - Fixed and rejected rows stay, so audits do not raise them again. Prune rows fixed for a long time only in a dedicated commit.
 
 ## Report format (all auditors)
