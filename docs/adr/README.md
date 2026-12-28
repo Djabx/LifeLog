@@ -1,12 +1,20 @@
 # Architecture decision records (ADR)
 
-Every issue, evolution or significant decision is traced by an ADR: a short file that says what we do, why, and how. Write it **before** the code, in the PR that starts the work (or in a PR of its own for a large topic), and keep it up to date until the work is done.
+An ADR traces a design choice that shapes the project: a short file that says what we do, why, and how. Write it **before** the code, in the PR that starts the work (or in a PR of its own for a large topic); it may share the commit of the code it describes. Then keep it up to date until the work is done.
 
 ## When to write one
 
-- A new feature, a change of behaviour, a new connector or dependency.
-- A fix that needs a design choice (not for a one-line typo or obvious bug).
-- A finding of `audit/*.md` that is accepted: the ADR links it, and the audit row links the ADR.
+When the choice is structuring: later work will have to follow it, or undoing it would be costly. For example:
+
+- the data model, the sync, the storage, the export format;
+- the contract of the connectors, a new connector, a new kind of dependency;
+- security, privacy, deployment;
+- a rule that the whole app or every contributor follows;
+- the replacement of an earlier ADR.
+
+A screen, a fix, a wording or a setting needs none, whether it comes from a request or from a finding of `audit/*.md`. Its reason still stays in the repository: in the body of the commit, and in the row of the finding if there is one. Pull requests are not copied to the mirrors of the repository, so no decision may be written only there.
+
+When unsure, ask: "would someone need to know this before designing something else?" ADRs written before this rule stay as they are.
 
 ## Rules
 

@@ -1,6 +1,6 @@
 ---
 name: new-adr
-description: Add an architecture decision record (ADR) in docs/adr/. Use before the code of any feature, evolution, accepted audit finding or fix that needs a design choice.
+description: Add an architecture decision record (ADR) in docs/adr/. Use before the code of a structuring design choice: data model, sync, connector contract, security, dependency, or a rule the whole project follows. Not for a screen, a fix or a setting.
 ---
 
 Rules are in `docs/adr/README.md`; this is the checklist.
@@ -11,4 +11,4 @@ Rules are in `docs/adr/README.md`; this is the checklist.
 4. Add the row to the index in `docs/adr/README.md` with the same status as the file.
 5. Run `docs/check-adr.sh`; it must pass.
 6. For an audit finding, link the ADR in the finding's row of `audit/*.md`.
-7. Commit the ADR first in the PR, before the code, and link it from the PR body.
+7. Write the ADR before the code. Commit it first for a large topic; otherwise it may share the commit of the code it describes. Link it from the PR body.
