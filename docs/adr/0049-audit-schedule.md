@@ -1,6 +1,6 @@
 # 0049. The audit schedule is adopted: weekly architecture, monthly for the others
 
-- Status: implemented
+- Status: superseded by 0096
 - Date: 2026-12-19
 - Related: audit finding `PROC-3`
 
