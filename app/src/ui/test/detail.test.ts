@@ -474,7 +474,32 @@ describe('tile page', () => {
     expect(screen.getByText('At least 7 h per day')).toBeInTheDocument();
     expect(screen.getByText('Shorter')).toBeInTheDocument();
     // Time spent per period; the total stays the number of periods.
-    expect(['Total', 'Yesterday', 'Most in a day'].map(figure)).toEqual(['4', '7 h', '7 h']);
+    expect(['Periods', 'Yesterday', 'Most in a day'].map(figure)).toEqual(['4', '7 h', '7 h']);
+  });
+
+  it('names the time spent « Length », not « Count », beside the measures of a period tile', async () => {
+    const user = userEvent.setup();
+    await open((api) => {
+      const t = api.saveTile(
+        { ...base, name: 'Sleep', span: 1, goal_kind: null, goal_count: null, goal_period: null },
+        [{ name: 'Asleep', unit: 'min' }],
+      );
+      const [asleep] = api.listFields(t.id);
+      api.saveEvent({
+        tile_id: t.id,
+        occurred_at: ago(DAY),
+        ended_at: ago(DAY - 7 * HOUR),
+        measures: { [asleep.id]: 390 },
+      });
+      return t;
+    });
+    await user.click(screen.getByRole('button', { name: 'Statistics' }));
+    const show = screen.getByRole('group', { name: 'Show' });
+    expect(within(show).queryByRole('button', { name: 'Count' })).not.toBeInTheDocument();
+    expect(within(show).getByRole('button', { name: 'Length' })).toHaveAttribute('aria-pressed', 'true');
+    expect(figure('Periods')).toBe('1');
+    await user.click(within(show).getByRole('button', { name: 'Asleep' }));
+    expect(figure('Total')).toBe('6 h 30');
   });
 
   it('edits a running period', async () => {

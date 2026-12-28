@@ -281,6 +281,7 @@ export const fr = {
   'span.avgStart': 'Début moyen',
   'span.avgEnd': 'Fin moyenne',
   'span.duration': 'Durée',
+  'span.count': 'Périodes',
   'span.total': '{d} sur la période',
   'form.kind': 'Ça se passe…',
   'form.kind.instant': 'En un instant',
