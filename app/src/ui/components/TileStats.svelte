@@ -179,7 +179,9 @@
       calField ? valueText(calField, n) : view.span ? clockDuration(n * 3_600_000) : fmtNumber(n, 1);
     return [
       // The total of a period tile stays the number of periods: hours over years say little.
-      { label: t('detail.total'), value: view.span && !calField ? fmtNumber(view.stats.count) : text(x.total) },
+      view.span && !calField
+        ? { label: t('span.count'), value: fmtNumber(view.stats.count) }
+        : { label: t('detail.total'), value: text(x.total) },
       { label: t(`detail.this.${p}`), value: text(x.current) },
       { label: t(`detail.last.${p}`), value: or(x.previous, text) },
       { label: t(`detail.avg.${p}`), value: or(x.average, text) },
@@ -228,7 +230,7 @@
   {#if view.fields.length}
     <div class="segmented show" role="group" aria-label={t('detail.chart.show')}>
       <button aria-pressed={!calField && chart.show !== 'all'} onclick={() => (chart.show = 'count')}>
-        {t('detail.chart.count')}
+        {t(view.span ? 'span.duration' : 'detail.chart.count')}
       </button>
       {#each view.fields as f (f.id)}
         <button aria-pressed={chart.show === f.id} onclick={() => (chart.show = f.id)}>{f.name}</button>

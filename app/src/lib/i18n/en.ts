@@ -282,6 +282,7 @@ export const en: Record<CoreKey, string> = {
   'span.avgStart': 'Average start',
   'span.avgEnd': 'Average end',
   'span.duration': 'Length',
+  'span.count': 'Periods',
   'span.total': '{d} over the range',
   'form.kind': 'It happens…',
   'form.kind.instant': 'In an instant',
