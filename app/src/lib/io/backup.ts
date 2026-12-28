@@ -23,6 +23,9 @@ export interface MissingFiles {
 
 export type MissingAnswer = 'retry' | 'save' | 'cancel';
 
+/** How many attached files are in the archive so far, out of how many. */
+export type ExportProgress = (done: number, total: number) => void;
+
 /**
  * Database and attached files in one archive: what to keep, or to move to another device.
  * `only`: the ids of the tiles to keep (everything when omitted).
@@ -33,16 +36,20 @@ export async function exportBackup(only?: string[]): Promise<Blob>;
 export async function exportBackup(
   only: string[] | undefined,
   ask: (missing: MissingFiles) => Promise<MissingAnswer>,
+  onprogress?: ExportProgress,
 ): Promise<Blob | null>;
 export async function exportBackup(
   only?: string[],
   ask?: (missing: MissingFiles) => Promise<MissingAnswer>,
+  onprogress?: ExportProgress,
 ): Promise<Blob | null> {
   const zip = new ZipWriter();
   zip.add(BACKUP_DB, (await db.call('exportSqlite', only)) as Uint8Array);
   const rows = (await db.call('allAttachments', only)) as Attachment[];
   zip.add(BACKUP_MANIFEST, new TextEncoder().encode(JSON.stringify(rows)));
   const done = new Set<string>();
+  const total = new Set(rows.map((a) => a.sha256)).size;
+  if (total) onprogress?.(0, total);
   for (;;) {
     const missing: MissingFiles = { away: 0, gone: 0 };
     const failed = new Map<string, 'away' | 'gone'>();
@@ -57,6 +64,7 @@ export async function exportBackup(
       }
       zip.add(FILES + a.sha256, bytes);
       done.add(a.sha256);
+      onprogress?.(done.size, total);
     }
     if (!ask || (!missing.away && !missing.gone)) break;
     const answer = await ask(missing);

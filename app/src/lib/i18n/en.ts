@@ -604,6 +604,8 @@ export const en: Record<CoreKey, string> = {
   'export.missing.gone': 'Attached files whose content cannot be found: {n}.',
   'export.missing.save': 'Export without them',
   'settings.export': 'Export',
+  'settings.export.busy': 'Preparing the export…',
+  'settings.export.files': 'Preparing the export… Attached files: {done} of {total}',
   'settings.export.zip': 'Full archive (.zip)',
   'settings.export.sqlite': 'SQLite file',
   'settings.export.json': 'JSON',
