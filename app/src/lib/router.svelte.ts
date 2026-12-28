@@ -5,7 +5,7 @@ export type Route =
   | { name: 'new'; template?: string }
   | { name: 'map' }
   | { name: 'settings' }
-  | { name: 'overview'; period: 'month' | 'year'; key: string | null }
+  | { name: 'overview'; period: 'month' | 'year'; key: string | null; tag: string | null }
   | { name: 'about' };
 
 function parse(hash: string): Route {
@@ -15,7 +15,13 @@ function parse(hash: string): Route {
   if (a === 't' && b && c === 'e' && d) return { name: 'tile', id: b, event: d };
   if (a === 't' && b) return { name: 'tile', id: b };
   if (a === 'new') return { name: 'new', template: b };
-  if (a === 'overview') return { name: 'overview', period: b === 'year' ? 'year' : 'month', key: c ?? null };
+  if (a === 'overview')
+    return {
+      name: 'overview',
+      period: b === 'year' ? 'year' : 'month',
+      key: c ?? null,
+      tag: hashParams(hash).get('tag'),
+    };
   if (a === 'map') return { name: 'map' };
   if (a === 'settings') return { name: 'settings' };
   if (a === 'about') return { name: 'about' };
@@ -29,9 +35,9 @@ window.addEventListener('hashchange', () => {
 });
 
 /** Parameters after « ? » in the hash (#/settings?auth_error=…). */
-export function hashParams(): URLSearchParams {
-  const i = location.hash.indexOf('?');
-  return new URLSearchParams(i >= 0 ? location.hash.slice(i + 1) : '');
+export function hashParams(hash = location.hash): URLSearchParams {
+  const i = hash.indexOf('?');
+  return new URLSearchParams(i >= 0 ? hash.slice(i + 1) : '');
 }
 
 export function go(path: string) {

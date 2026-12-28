@@ -51,7 +51,7 @@
 {:else if router.route.name === 'new'}
   {#key router.route.template}<TileForm template={router.route.template ?? null} />{/key}
 {:else if router.route.name === 'overview'}
-  <Overview period={router.route.period} periodKey={router.route.key} />
+  <Overview period={router.route.period} periodKey={router.route.key} tag={router.route.tag} />
 {:else if router.route.name === 'map'}
   <Routes />
 {:else if router.route.name === 'settings'}

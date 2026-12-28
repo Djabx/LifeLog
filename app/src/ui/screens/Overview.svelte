@@ -10,7 +10,7 @@
   import type { Tile } from '../../lib/types';
 
   /** The month or year overview across tiles (ADR 0085). */
-  let { period, periodKey }: { period: OverviewPeriod; periodKey: string | null } = $props();
+  let { period, periodKey, tag }: { period: OverviewPeriod; periodKey: string | null; tag: string | null } = $props();
 
   let data = $state.raw<Overview | null>(null);
   let ticket = 0;
@@ -25,7 +25,6 @@
     });
   });
 
-  let tag = $state<string | null>(null);
   const byId = $derived(new Map(app.tiles.map((tr) => [tr.id, tr])));
   /** In the order of the home screen; a tile gone since the figures were read is left out. */
   const present = $derived((data?.rows ?? []).filter((r) => byId.has(r.tileId)));
@@ -65,7 +64,9 @@
         : monthName(previousPeriod(range.key, 'month')),
   );
 
-  const show = (p: OverviewPeriod, key: string | null) => replace(`overview/${p}${key ? '/' + key : ''}`);
+  /** Period and tag are both in the address, so coming back from a tile finds them (ADR 0092). */
+  const show = (p: OverviewPeriod, key: string | null, only = tag) =>
+    replace(`overview/${p}${key ? '/' + key : ''}${only === null ? '' : '?' + new URLSearchParams({ tag: only })}`);
 
   const signed = (n: number, text: (v: number) => string) => (n > 0 ? '+' : n < 0 ? '−' : '±') + text(Math.abs(n));
   const fieldOf = (id: string) => app.fields.find((f) => f.id === id);
@@ -178,11 +179,15 @@
 
     {#if tags.length}
       <nav class="chips" aria-label={t('form.tags')}>
-        <button class={['chip', { on: !chosen }]} aria-pressed={!chosen} onclick={() => (tag = null)}>
+        <button class={['chip', { on: !chosen }]} aria-pressed={!chosen} onclick={() => show(period, periodKey, null)}>
           {t('dash.all')}
         </button>
         {#each tags as name (name)}
-          <button class={['chip', { on: chosen === name }]} aria-pressed={chosen === name} onclick={() => (tag = name)}>
+          <button
+            class={['chip', { on: chosen === name }]}
+            aria-pressed={chosen === name}
+            onclick={() => show(period, periodKey, name)}
+          >
             {name}
           </button>
         {/each}
