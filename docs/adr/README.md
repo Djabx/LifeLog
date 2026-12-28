@@ -112,3 +112,4 @@ Every issue, evolution or significant decision is traced by an ADR: a short file
 | [0089](0089-the-statistics-follow-the-picked-period-and-measure.md) | The statistics follow the picked period and measure | implemented |
 | [0090](0090-bars-of-totals-for-measures-that-add-up.md) | Bars of totals for the measures that add up | implemented |
 | [0091](0091-the-maps-work-with-the-keyboard.md) | The maps work with the keyboard | implemented |
+| [0092](0092-the-overview-keeps-its-tag-in-the-address.md) | The overview keeps its tag in the address | implemented |

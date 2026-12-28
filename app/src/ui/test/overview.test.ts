@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/svelte';
+import { screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { loadApp } from '../../test/app.svelte';
 import { FakeServer } from '../../test/server';
@@ -65,7 +65,7 @@ describe('overview', () => {
     expect(screen.getByRole('button', { name: 'Next period' })).toBeDisabled();
 
     await user.click(screen.getByRole('button', { name: 'Sport' }));
-    expect(screen.queryByRole('button', { name: /Smoke/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Smoke/ })).not.toBeInTheDocument());
   });
 
   it('walks back through months and switches to the year', async () => {
@@ -79,6 +79,32 @@ describe('overview', () => {
     expect(screen.getByText(/compared with 01\/01\/2025–26\/12\/2025/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Run/ }));
     expect(location.hash).toMatch(/^#\/t\//);
+  });
+
+  it('keeps the chosen tag from one period to the next and on the way back from a tile', async () => {
+    const user = userEvent.setup();
+    await loadApp('#/overview/month', (api) => {
+      const run = api.saveTile({ ...base, grp: 'Été & sport' }, []);
+      api.saveEvent({ tile_id: run.id, occurred_at: '2026-11-04T10:00:00Z' });
+      api.saveEvent({ tile_id: run.id, occurred_at: '2026-12-04T10:00:00Z' });
+      const smoke = api.saveTile({ ...base, name: 'Smoke' }, []);
+      api.saveEvent({ tile_id: smoke.id, occurred_at: '2026-11-10T10:00:00Z' });
+    });
+    const chip = () => screen.findByRole('button', { name: 'Été & sport' });
+    await user.click(await chip());
+    await waitFor(async () => expect(await chip()).toHaveAttribute('aria-pressed', 'true'));
+    await user.click(screen.getByRole('button', { name: 'Previous period' }));
+    await screen.findByRole('heading', { name: 'November 2026' });
+    expect(await chip()).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: /Smoke/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Run/ }));
+    await waitFor(() => expect(location.hash).toMatch(/^#\/t\//));
+    history.back();
+    await screen.findByRole('heading', { name: 'November 2026' });
+    expect(await chip()).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    expect(await screen.findByRole('button', { name: /Smoke/ })).toBeInTheDocument();
   });
 
   it('says when a period is empty', async () => {
