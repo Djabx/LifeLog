@@ -243,6 +243,7 @@
   }
   .seg button {
     flex: 1;
+    min-height: 44px;
     border: 0;
     background: none;
     border-radius: 999px;
@@ -287,6 +288,7 @@
   }
   .chip {
     flex: none;
+    min-height: 44px;
     border: 1px solid var(--border);
     background: var(--surface);
     border-radius: 999px;
