@@ -5,8 +5,8 @@
 ## Tests
 
 - [ ] New features and fixes come with their tests (app: `app/src/**/*.test.ts`, server: `cargo test`)
-- [ ] Coverage stays above 80% (app: `pnpm coverage`, server: `cargo llvm-cov`)
-- [ ] Screenshots attached for visible UI changes
+- [ ] Visible UI changes: screenshots shown to the maintainer (say where) or attached
+- [ ] `reviewer` agent run on the branch (give its verdict)
 
 ## Docs and decisions
 
