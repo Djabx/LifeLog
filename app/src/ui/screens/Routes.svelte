@@ -22,6 +22,7 @@
   import { CELLS, routeLines } from '../../lib/io/route-cells';
   import { parseTrack, trackStats } from '../../lib/io/track';
   import { back, go } from '../../lib/router.svelte';
+  import { sideScroll } from '../../lib/side-scroll';
   import MapFrame from '../components/MapFrame.svelte';
 
   /** Every route on one map, coloured by how many outings went along each stretch (ADR 0088). */
@@ -269,7 +270,7 @@
       <h1>{t('routes.title')}</h1>
     </div>
     {#if summary?.tiles.length}
-      <div class="line chips" role="group" aria-label={t('routes.tiles')}>
+      <div class="line chips" {@attach sideScroll} role="group" aria-label={t('routes.tiles')}>
         {#each summary.tiles as tile (tile.id)}
           {const on = $derived(!hidden.includes(tile.id))}
           <button type="button" class={['btn', { primary: on }]} aria-pressed={on} onclick={() => toggle(tile.id)}>
