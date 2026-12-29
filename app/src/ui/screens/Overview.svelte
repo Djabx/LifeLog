@@ -8,6 +8,7 @@
   import { tagNames, inView } from '../../lib/domain/groups';
   import type { Highlight, Overview, OverviewPeriod, OverviewRow } from '../../lib/domain/overview';
   import type { Tile } from '../../lib/types';
+  import { sideScroll } from '../../lib/side-scroll';
 
   /** The month or year overview across tiles (ADR 0085). */
   let { period, periodKey, tag }: { period: OverviewPeriod; periodKey: string | null; tag: string | null } = $props();
@@ -178,7 +179,7 @@
     </p>
 
     {#if tags.length}
-      <nav class="chips" aria-label={t('form.tags')}>
+      <nav class="chips" {@attach sideScroll} aria-label={t('form.tags')}>
         <button class={['chip', { on: !chosen }]} aria-pressed={!chosen} onclick={() => show(period, periodKey, null)}>
           {t('dash.all')}
         </button>

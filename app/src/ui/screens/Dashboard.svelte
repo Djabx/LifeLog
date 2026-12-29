@@ -44,6 +44,7 @@
   import { moveTo, slotAt, type Slot } from '../../lib/domain/reorder';
   import { haptic, prefersReducedMotion } from '../../lib/haptics';
   import type { LifeEvent } from '../../lib/types';
+  import { sideScroll } from '../../lib/side-scroll';
 
   let lifted = $state<string | null>(null);
   let liveOrder = $state<string[]>([]);
@@ -521,7 +522,7 @@
       <button class="link" disabled={!picked.length} onclick={() => pickAll(false)}>{t('dash.select.none')}</button>
     </div>
     {#if chips.length > 1}
-      <nav class="chips pickchips" aria-label={t('dash.select.by')}>
+      <nav class="chips pickchips" {@attach sideScroll} aria-label={t('dash.select.by')}>
         {#each chips.filter((c) => c.view.kind !== 'all') as c (c.key)}
           <button class="chip" onclick={() => pickChip(c.view)}>
             {#if c.icon}<span aria-hidden="true">{c.icon}</span>
@@ -603,7 +604,7 @@
       {#if answered && !found.length && !hits.events.length}<p class="muted center">{t('dash.search.none')}</p>{/if}
     {/if}
     {#if (groups.length || hasPinned) && !searchActive}
-      <nav class="chips" aria-label={t('form.tags')}>
+      <nav class="chips" {@attach sideScroll} aria-label={t('form.tags')}>
         {#each chips as c (c.key)}
           <button class={['chip', { on: c.on }]} aria-pressed={c.on} onclick={() => pickGroup(c.key)}>
             {#if c.icon}<span aria-hidden="true">{c.icon}</span>
