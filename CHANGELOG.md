@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.55.0](https://github.com/Djabx/LifeLog/compare/v0.54.0...v0.55.0) (2026-12-29)
+
+
+### Features
+
+* **app:** show the progress of an export ([8f53760](https://github.com/Djabx/LifeLog/commit/8f5376003bcdb63cd1e37b0c8e6a92f85d9e0fbc))
+
+
+### Bug Fixes
+
+* **app:** keep small buttons and chips at 44 px ([d5bdcfe](https://github.com/Djabx/LifeLog/commit/d5bdcfedb9f119344bd9b683c69ed8fc9812698d))
+* **app:** keep the tag of the overview when coming back from a tile ([b984d14](https://github.com/Djabx/LifeLog/commit/b984d14e9480f9c56ecf9f5d6983851a35806ffc))
+* **app:** make the overview and statistics chips 44 px high ([c8e0042](https://github.com/Djabx/LifeLog/commit/c8e0042ee2fccbaa5ffd3abf0f34d11956d95502))
+* **app:** move the maps and pick a place with the keyboard ([3dd1234](https://github.com/Djabx/LifeLog/commit/3dd12340dbaf5c078c6b069f5db3521ad8b8fd9e))
+* **app:** name the time spent on a period tile in its statistics ([f65fd22](https://github.com/Djabx/LifeLog/commit/f65fd2212c5972e2d963db60d1b68252c158a465))
+* **app:** scroll the chip rows with a mouse ([ee62d44](https://github.com/Djabx/LifeLog/commit/ee62d4486ce51812d41bc7eaf5f42009e9bf4427))
+* **app:** total the same measures in the overview and the statistics ([0112605](https://github.com/Djabx/LifeLog/commit/011260597559617c3a69bafdf30a33098451ff52))
+
 ## [0.54.0](https://github.com/Djabx/LifeLog/compare/v0.53.0...v0.54.0) (2026-12-26)
 
 
