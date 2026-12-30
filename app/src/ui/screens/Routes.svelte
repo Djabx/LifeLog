@@ -1,14 +1,19 @@
 <script module lang="ts">
   /** What was on screen, so that coming back from an outing finds the map as it was. */
-  const kept: {
-    hidden: string[];
-    period: 'all' | 'year' | '12m';
-    view: { zoom: number; dx: number; dy: number };
-    box: { cx: number; cy: number; w: number; h: number } | null;
-  } = { hidden: [], period: 'all', view: { zoom: 1, dx: 0, dy: 0 }, box: null };
+  const fresh = () => ({
+    /** The only tile shown, or '' for all. */
+    tile: '',
+    /** 'all', '12m' or a year. */
+    period: 'all',
+    /** A month of that year (1 to 12), or 0 for the whole year. */
+    month: 0,
+    view: { zoom: 1, dx: 0, dy: 0 },
+    box: null as { cx: number; cy: number; w: number; h: number } | null,
+  });
+  const kept = fresh();
 
   export function forgetRoutesView() {
-    Object.assign(kept, { hidden: [], period: 'all', view: { zoom: 1, dx: 0, dy: 0 }, box: null });
+    Object.assign(kept, fresh());
   }
 </script>
 
@@ -18,11 +23,10 @@
   import { db } from '../../lib/db/client';
   import type { Attachment } from '../../lib/db/attachments';
   import type { Heat, Here, Place, RouteFilter, RouteSummary } from '../../lib/db/route-map';
-  import { fmtDate, fmtNumber, fmtShortDate, humanDuration, t } from '../../lib/i18n/index.svelte';
+  import { fmtDate, fmtNumber, fmtShortDate, humanDuration, locale, t } from '../../lib/i18n/index.svelte';
   import { CELLS, routeLines } from '../../lib/io/route-cells';
   import { parseTrack, trackStats } from '../../lib/io/track';
   import { back, go } from '../../lib/router.svelte';
-  import { sideScroll } from '../../lib/side-scroll';
   import MapFrame from '../components/MapFrame.svelte';
 
   /** Every route on one map, coloured by how many outings went along each stretch (ADR 0088). */
@@ -35,8 +39,9 @@
 
   let summary = $state.raw<RouteSummary | null>(null);
   let heat = $state.raw<{ rows: Heat[]; coarse: number }>({ rows: [], coarse: 0 });
-  let hidden = $state<string[]>(kept.hidden);
+  let tile = $state(kept.tile);
   let period = $state(kept.period);
+  let month = $state(kept.month);
   let view = $state.raw(kept.view);
   let box = $state.raw(kept.box);
   let places = $state.raw<Place[]>([]);
@@ -49,16 +54,25 @@
   let area: { x0: number; y0: number; x1: number; y1: number; scale: number } | null = null;
   let gone = false;
 
+  /** The bounds of the chosen period, in local time. */
   function filter(): RouteFilter {
     const now = new Date();
-    const since =
-      period === 'year'
-        ? new Date(now.getFullYear(), 0, 1)
-        : period === '12m'
-          ? new Date(now.getFullYear() - 1, now.getMonth(), now.getDate())
-          : null;
-    return { hidden: $state.snapshot(hidden), since: since?.toISOString() ?? null };
+    let since: Date | null = null;
+    let until: Date | null = null;
+    if (period === '12m') since = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
+    else if (period !== 'all') {
+      const year = Number(period);
+      since = new Date(year, month ? month - 1 : 0, 1);
+      until = month ? new Date(year, month, 1) : new Date(year + 1, 0, 1);
+    }
+    return { tile: tile || null, since: since?.toISOString() ?? null, until: until?.toISOString() ?? null };
   }
+
+  const months = $derived(
+    Array.from({ length: 12 }, (_, m) =>
+      new Intl.DateTimeFormat(locale(), { month: 'long' }).format(new Date(2026, m, 1)),
+    ),
+  );
 
   let asked = 0;
   /** The stretches of what is on screen, plus a screen's half around it so that a drag shows no hole. */
@@ -93,10 +107,26 @@
     pause = setTimeout(draw, first ? 0 : 150);
   }
 
+  let refreshed = 0;
   async function refresh() {
+    const mine = ++refreshed;
     const s = await db.call('routeSummary', filter());
+    const found = await db.call('routePlaces', filter());
+    // Another choice was made meanwhile: its own reading is on the way.
+    if (mine !== refreshed) return;
+    // A kept choice whose last outing was deleted meanwhile falls back to everything.
+    const noTile = tile !== '' && !s.tiles.some((x) => x.id === tile);
+    const noYear = Number(period) > 0 && !s.years.includes(Number(period));
+    if (noTile || noYear) {
+      if (noTile) tile = '';
+      if (noYear) {
+        period = 'all';
+        month = 0;
+      }
+      return refresh();
+    }
     summary = s;
-    places = await db.call('routePlaces', filter());
+    places = found;
     // Follow what is being read or chosen, as long as the person has not moved the map.
     const untouched = view.zoom === 1 && view.dx === 0 && view.dy === 0;
     if (s.bounds && (!box || untouched)) frame(s.bounds);
@@ -151,17 +181,14 @@
   });
 
   $effect(() => {
-    Object.assign(kept, { hidden: $state.snapshot(hidden), period, view, box });
+    Object.assign(kept, { tile, period, month, view, box });
   });
 
+  /** A new choice goes to where its outings are, even from a map that was moved. */
   function choose() {
     here = null;
+    view = { zoom: 1, dx: 0, dy: 0 };
     void refresh();
-  }
-
-  function toggle(id: string) {
-    hidden = hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id];
-    choose();
   }
 
   const middle = ({ bounds: b }: Place): [number, number] => [
@@ -270,19 +297,36 @@
       <h1>{t('routes.title')}</h1>
     </div>
     {#if summary?.tiles.length}
-      <div class="line chips" {@attach sideScroll} role="group" aria-label={t('routes.tiles')}>
-        {#each summary.tiles as tile (tile.id)}
-          {const on = $derived(!hidden.includes(tile.id))}
-          <button type="button" class={['btn', { primary: on }]} aria-pressed={on} onclick={() => toggle(tile.id)}>
-            {tile.icon ?? ''}
-            {tile.name}
-          </button>
-        {/each}
-        <select class="btn" bind:value={period} onchange={choose} aria-label={t('routes.period')}>
-          <option value="all">{t('routes.period.all')}</option>
-          <option value="year">{t('routes.period.year')}</option>
-          <option value="12m">{t('routes.period.12m')}</option>
+      <div class="line filters">
+        <select class="btn" bind:value={tile} onchange={choose} aria-label={t('routes.sport')}>
+          <option value="">{t('routes.sport.all')}</option>
+          {#each summary.tiles as sport (sport.id)}
+            <option value={sport.id}>{sport.icon ?? ''} {sport.name}</option>
+          {/each}
         </select>
+        <select
+          class="btn"
+          bind:value={period}
+          onchange={() => {
+            month = 0;
+            choose();
+          }}
+          aria-label={t('routes.period')}
+        >
+          <option value="all">{t('routes.period.all')}</option>
+          <option value="12m">{t('routes.period.12m')}</option>
+          {#each summary.years as year (year)}
+            <option value={String(year)}>{year}</option>
+          {/each}
+        </select>
+        {#if period !== 'all' && period !== '12m'}
+          <select class="btn" bind:value={month} onchange={choose} aria-label={t('routes.month')}>
+            <option value={0}>{t('routes.month.all')}</option>
+            {#each months as name, m (m)}
+              <option value={m + 1}>{name}</option>
+            {/each}
+          </select>
+        {/if}
       </div>
     {/if}
   </header>
@@ -374,10 +418,8 @@
     flex: none;
     box-shadow: var(--shadow);
   }
-  .chips {
-    overflow-x: auto;
-    pointer-events: auto;
-    padding-bottom: 4px;
+  .filters {
+    flex-wrap: wrap;
   }
   .btn {
     min-height: 44px;
@@ -388,7 +430,7 @@
     field-sizing: content;
     padding: 0 12px;
   }
-  .btn:not(.primary) {
+  .btn {
     background: var(--surface);
   }
   .round {
