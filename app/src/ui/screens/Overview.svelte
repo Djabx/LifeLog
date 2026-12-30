@@ -5,9 +5,9 @@
   import { clockDuration, fmtKey, fmtNumber, t } from '../../lib/i18n/index.svelte';
   import { valueText } from '../../lib/reading';
   import { nextPeriod, previousPeriod } from '../../lib/domain/time';
-  import { tagNames, inView } from '../../lib/domain/groups';
+  import { EVERYTHING, inView, resolveView, showsUntagged, tagNames } from '../../lib/domain/groups';
+  import { homeChips } from '../../lib/home-chips';
   import type { Highlight, Overview, OverviewPeriod, OverviewRow } from '../../lib/domain/overview';
-  import type { Tile } from '../../lib/types';
   import { sideScroll } from '../../lib/side-scroll';
 
   /** The month or year overview across tiles (ADR 0085). */
@@ -29,17 +29,20 @@
   const byId = $derived(new Map(app.tiles.map((tr) => [tr.id, tr])));
   /** In the order of the home screen; a tile gone since the figures were read is left out. */
   const present = $derived((data?.rows ?? []).filter((r) => byId.has(r.tileId)));
-  const tags = $derived(
-    tagNames(
-      present.map((r) => byId.get(r.tileId)!),
-      app.tagRows,
-    ).filter((name) => present.some((r) => has(byId.get(r.tileId)!, name))),
+  /** The home screen's chips. None chosen in the address, or one that is gone: All. */
+  const chips = $derived(homeChips(app.tiles, app.tagRows));
+  const view = $derived(
+    resolveView(
+      tag ?? EVERYTHING,
+      tagNames(app.tiles, app.tagRows),
+      app.tiles.some((tr) => tr.pinned === 1),
+      showsUntagged(app.tiles),
+    ),
   );
-  const chosen = $derived(tag !== null && tags.includes(tag) ? tag : null);
-  function has(tr: Tile, name: string) {
-    return inView([tr], { kind: 'tag', name }).length > 0;
-  }
-  const shown = $derived(present.filter((r) => !chosen || has(byId.get(r.tileId)!, chosen)));
+  const shown = $derived.by(() => {
+    const ids = new Set(inView(app.tiles, view).map((tr) => tr.id));
+    return present.filter((r) => ids.has(r.tileId));
+  });
   /** A few at most: one of each tile first, then the biggest months. */
   const highlights = $derived.by(() => {
     const ids = new Set(shown.map((r) => r.tileId));
@@ -178,18 +181,17 @@
         )}{/if}
     </p>
 
-    {#if tags.length}
+    {#if chips.length > 1}
       <nav class="chips" {@attach sideScroll} aria-label={t('form.tags')}>
-        <button class={['chip', { on: !chosen }]} aria-pressed={!chosen} onclick={() => show(period, periodKey, null)}>
-          {t('dash.all')}
-        </button>
-        {#each tags as name (name)}
+        {#each chips as c (c.key)}
+          {const on = $derived(c.view.kind === view.kind && (view.kind !== 'tag' || view.name === c.key))}
           <button
-            class={['chip', { on: chosen === name }]}
-            aria-pressed={chosen === name}
-            onclick={() => show(period, periodKey, name)}
+            class={['chip', { on }]}
+            aria-pressed={on}
+            onclick={() => show(period, periodKey, c.view.kind === 'all' ? null : c.key)}
           >
-            {name}
+            {#if c.icon}<span aria-hidden="true">{c.icon}</span>
+            {/if}{c.label} <small>{c.count}</small>
           </button>
         {/each}
       </nav>
@@ -297,6 +299,16 @@
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
+  }
+  .chip small {
+    display: inline;
+    color: var(--muted);
+    font-weight: 600;
+    margin-left: 2px;
+  }
+  .chip.on small {
+    color: inherit;
+    opacity: 0.8;
   }
   .chip.on {
     background: var(--accent);

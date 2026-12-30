@@ -28,3 +28,4 @@ As with the period, choosing a tag replaces the address and adds no step to the 
 
 - [x] code and tests (https://github.com/Djabx/lifelog/pull/450)
 - [x] audit row set to `fixed`
+- [x] later: the chips are the home screen's, so `?tag=` can also hold the Favorites or No tag key, and only a chip that no longer exists shows every tile; a chip with nothing in the period stays chosen
