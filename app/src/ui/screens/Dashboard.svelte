@@ -20,7 +20,7 @@
   import { cubicOut } from 'svelte/easing';
   import { connectorText, originLabels } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
-  import { tagIcon } from '../../lib/domain/source-tags';
+  import { homeChips } from '../../lib/home-chips';
   import {
     defaultViewMode,
     EVERYTHING,
@@ -75,24 +75,15 @@
           : home.name,
   );
   /** The home chips, in order. The same list feeds the filter bar and the quick ticks in Organize. */
-  const chips = $derived.by(() => {
-    const tiles = allViews.map((v) => v.tile);
-    const list: { key: string; view: HomeView; label: string; icon: string; count: number; on: boolean }[] = [];
-    const add = (key: string, view: HomeView, label: string, icon: string) =>
-      list.push({
-        key,
-        view,
-        label,
-        icon,
-        count: inView(tiles, view).length,
-        on: home.kind === view.kind && (view.kind !== 'tag' || (home.kind === 'tag' && home.name === view.name)),
-      });
-    if (hasPinned) add(FAVORITES, { kind: 'favorites' }, t('dash.favorites'), '⭐');
-    for (const g of groups) add(g, { kind: 'tag', name: g }, g, tagIcon(g, t, lookOf));
-    if (hasUntagged) add(UNTAGGED, { kind: 'untagged' }, t('dash.untagged'), '');
-    add(EVERYTHING, { kind: 'all' }, t('dash.all'), '');
-    return list;
-  });
+  const chips = $derived(
+    homeChips(
+      allViews.map((v) => v.tile),
+      app.tagRows,
+    ).map((c) => ({
+      ...c,
+      on: home.kind === c.view.kind && (c.view.kind !== 'tag' || (home.kind === 'tag' && home.name === c.view.name)),
+    })),
+  );
   const visible = $derived.by(() => {
     const ids = new Set(
       inView(

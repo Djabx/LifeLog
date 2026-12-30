@@ -64,7 +64,7 @@ describe('overview', () => {
     expect(within(highlights).getByText('Sleep: the longest')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next period' })).toBeDisabled();
 
-    await user.click(screen.getByRole('button', { name: 'Sport' }));
+    await user.click(screen.getByRole('button', { name: /Sport/ }));
     await waitFor(() => expect(screen.queryByRole('button', { name: /Smoke/ })).not.toBeInTheDocument());
   });
 
@@ -90,7 +90,7 @@ describe('overview', () => {
       const smoke = api.saveTile({ ...base, name: 'Smoke' }, []);
       api.saveEvent({ tile_id: smoke.id, occurred_at: '2026-11-10T10:00:00Z' });
     });
-    const chip = () => screen.findByRole('button', { name: 'Été & sport' });
+    const chip = () => screen.findByRole('button', { name: /Été & sport/ });
     await user.click(await chip());
     await waitFor(async () => expect(await chip()).toHaveAttribute('aria-pressed', 'true'));
     await user.click(screen.getByRole('button', { name: 'Previous period' }));
@@ -103,8 +103,33 @@ describe('overview', () => {
     history.back();
     await screen.findByRole('heading', { name: 'November 2026' });
     expect(await chip()).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: 'All' }));
+    await user.click(screen.getByRole('button', { name: /^All/ }));
     expect(await screen.findByRole('button', { name: /Smoke/ })).toBeInTheDocument();
+  });
+
+  it('shows the home chips, favorites first, and filters by them', async () => {
+    const user = userEvent.setup();
+    await loadApp('#/', (api) => {
+      data(api);
+      api.setPinned([api.listTiles().find((tr) => tr.name === 'Smoke')!.id], true);
+    });
+    const chips = () =>
+      within(screen.getByRole('navigation', { name: 'Tags' }))
+        .getAllByRole('button')
+        .map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+    await screen.findByRole('navigation', { name: 'Tags' });
+    const home = chips();
+    await user.click(screen.getByRole('button', { name: 'Overview' }));
+    await screen.findByRole('heading', { name: 'December 2026' });
+    expect(chips()).toEqual(home);
+    expect(home[0]).toContain('Favorites');
+
+    await user.click(screen.getByRole('button', { name: /Favorites/ }));
+    expect(screen.getByRole('button', { name: /longest without/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Run/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /No tag/ }));
+    expect(screen.getByRole('button', { name: /periods/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /longest without/ })).not.toBeInTheDocument();
   });
 
   it('says when a period is empty', async () => {
