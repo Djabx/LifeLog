@@ -206,6 +206,10 @@
   const layout = $derived(searchActive ? { tiles: [], rows: found } : splitHome(visible, mode));
   const tileViews = $derived(layout.tiles);
   const rowViews = $derived(layout.rows);
+  /** The overview opens on the chip of the home screen. */
+  function openOverview() {
+    go(home.kind === 'all' ? 'overview' : `overview/month?${new URLSearchParams({ tag: homeKey })}`);
+  }
   function pickGroup(g: string) {
     chosen = g;
     try {
@@ -477,12 +481,7 @@
       </button>
     {/if}
     {#if app.tiles.length && !reordering}
-      <button
-        class="icon-btn"
-        onclick={() => go('overview')}
-        aria-label={t('overview.title')}
-        title={t('overview.title')}
-      >
+      <button class="icon-btn" onclick={openOverview} aria-label={t('overview.title')} title={t('overview.title')}>
         📊
       </button>
     {/if}

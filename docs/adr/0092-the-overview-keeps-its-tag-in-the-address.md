@@ -10,7 +10,7 @@ Opening a tile from the overview and coming back found the same month, which is 
 
 ## Decision
 
-The tag goes in the address too: `#/overview/month/2026-12?tag=Sport`. Changing the period keeps it; opening the overview from the home screen starts with every tile. A tag that no tile of the period has is ignored: every tile shows.
+The tag goes in the address too: `#/overview/month/2026-12?tag=Sport`. Changing the period keeps it; opening the overview from the home screen starts with every tile (amended, see Progress). A tag that no tile of the period has is ignored: every tile shows.
 
 ## Options considered
 
@@ -29,3 +29,4 @@ As with the period, choosing a tag replaces the address and adds no step to the 
 - [x] code and tests (https://github.com/Djabx/lifelog/pull/450)
 - [x] audit row set to `fixed`
 - [x] later: the chips are the home screen's, so `?tag=` can also hold the Favorites or No tag key, and only a chip that no longer exists shows every tile; a chip with nothing in the period stays chosen
+- [x] later, asked by Alex: opening the overview from the home screen starts on the home screen's chip, no longer on every tile; choosing a chip in the overview does not change the home screen's

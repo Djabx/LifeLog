@@ -132,6 +132,19 @@ describe('overview', () => {
     expect(screen.queryByRole('button', { name: /longest without/ })).not.toBeInTheDocument();
   });
 
+  it('opens on the chip chosen on the home screen', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('lifelog.homeGroup', 'Sport');
+    await loadApp('#/', data);
+    await user.click(await screen.findByRole('button', { name: 'Overview' }));
+    await screen.findByRole('heading', { name: 'December 2026' });
+    expect(screen.getByRole('button', { name: /Sport/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: /Smoke/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^All/ }));
+    expect(await screen.findByRole('button', { name: /Smoke/ })).toBeInTheDocument();
+  });
+
   it('says when a period is empty', async () => {
     await loadApp('#/overview/month/2026-03', data);
     expect(await screen.findByText('Nothing logged over this period.')).toBeInTheDocument();
