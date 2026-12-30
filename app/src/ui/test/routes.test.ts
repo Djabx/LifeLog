@@ -45,15 +45,17 @@ describe('the map of every route', () => {
     expect(screen.queryByRole('button', { name: 'Route map' })).toBeNull();
   });
 
-  it('reads the files, draws the stretches, filters by tile and lists the outings of a place', async () => {
+  it('reads the files, draws the stretches, filters by sport and lists the outings of a place', async () => {
     const app = await loadApp('#/', arrange);
     await fireEvent.click(await screen.findByRole('button', { name: 'Route map' }));
     await screen.findByText(/^3 outings/);
     await waitFor(() => expect(app.container.querySelector('.routes g path[d^="M"]')).toBeTruthy());
 
-    await fireEvent.click(screen.getByRole('button', { name: /Ride/ }));
+    const sport = screen.getByRole('combobox', { name: 'Sport' });
+    const run = [...sport.querySelectorAll('option')].find((o) => o.textContent?.includes('Run'))!;
+    await fireEvent.change(sport, { target: { value: run.value } });
     await screen.findByText(/^2 outings/);
-    await fireEvent.click(screen.getByRole('button', { name: /Ride/ }));
+    await fireEvent.change(sport, { target: { value: '' } });
     await screen.findByText(/^3 outings/);
 
     // jsdom gives the map its default size and every pointer the same corner: tap the middle.
@@ -132,10 +134,47 @@ describe('the map of every route', () => {
     await waitFor(() => expect(shown()).toEqual(['2']));
   });
 
-  it('says so when no outing is left', async () => {
-    await loadApp('#/map', arrange);
-    await fireEvent.click(await screen.findByRole('button', { name: /Run/ }));
-    await fireEvent.click(screen.getByRole('button', { name: /Ride/ }));
+  it('falls back to everything when the chosen year has no outing left', async () => {
+    let api!: Api;
+    let old = '';
+    await loadApp('#/map', async (a) => {
+      api = a;
+      const run = await a.saveTile({ ...base, name: 'Run' }, []);
+      old = (await outing(a, run.id, '2016-05-10', gpx(48))).id;
+      await outing(a, run.id, '2026-12-02', gpx(48) + ' ');
+    });
+    await screen.findByText(/^2 outings/);
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Period' }), { target: { value: '2016' } });
+    await screen.findByText(/^1 outing ·/);
+
+    location.hash = '#/';
+    await waitFor(() => expect(screen.queryByRole('application', { name: 'Map of every route' })).toBeNull());
+    await api.deleteEvent(old);
+    location.hash = '#/map';
+
+    await screen.findByText(/^1 outing ·/);
+    expect((screen.getByRole('combobox', { name: 'Period' }) as HTMLSelectElement).value).toBe('all');
+  });
+
+  it('narrows to a year, then a month, and says so when no outing is left', async () => {
+    await loadApp('#/map', async (api) => {
+      const run = await api.saveTile({ ...base, name: 'Run' }, []);
+      await outing(api, run.id, '2016-05-10', gpx(48));
+      await outing(api, run.id, '2026-12-02', gpx(48) + ' ');
+    });
+    await screen.findByText(/^2 outings/);
+    const period = screen.getByRole('combobox', { name: 'Period' });
+    expect([...period.querySelectorAll('option')].map((o) => o.value)).toEqual(['all', '12m', '2026', '2016']);
+    expect(screen.queryByRole('combobox', { name: 'Month' })).toBeNull();
+
+    await fireEvent.change(period, { target: { value: '2016' } });
+    await screen.findByText(/^1 outing ·/);
+    const month = screen.getByRole('combobox', { name: 'Month' }) as HTMLSelectElement;
+    month.selectedIndex = 3;
+    await fireEvent.change(month);
     await screen.findByText(/No outing with a route/);
+    month.selectedIndex = 5;
+    await fireEvent.change(month);
+    await screen.findByText(/^1 outing ·/);
   });
 });

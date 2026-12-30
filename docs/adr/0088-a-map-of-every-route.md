@@ -35,3 +35,4 @@ The first opening reads every trace (in server mode it downloads those the devic
 ## Progress
 
 - [x] index, queries, screen, tests
+- [x] 2026-12-30: the tile chips and the period list became two lists, one tile or all, and any year then one of its months.

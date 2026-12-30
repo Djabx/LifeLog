@@ -25,10 +25,12 @@ CREATE INDEX IF NOT EXISTS route_step_by_sha ON route_step(sha256);
 `;
 
 export interface RouteFilter {
-  /** Tiles left out. */
-  hidden?: string[];
+  /** Only the outings of this tile (one sport). */
+  tile?: string | null;
   /** Only outings from this instant on (ISO). */
   since?: string | null;
+  /** Only outings before this instant (ISO). */
+  until?: string | null;
 }
 
 /** A rectangle of cells, bounds included. */
@@ -46,6 +48,8 @@ export interface RouteSummary {
   bounds: CellBox | null;
   /** Every tile with a route, whatever the filter. */
   tiles: { id: string; name: string; icon: string | null }[];
+  /** Every year with a route (local time), the latest first, whatever the filter. */
+  years: number[];
 }
 
 /** A stretch in cells of the asked level, and how many outings went along it. */
@@ -91,16 +95,20 @@ const AREA = 9;
 export class RouteMap {
   constructor(private readonly sql: Sql) {}
 
-  private picked({ hidden = [], since = null }: RouteFilter): { from: string; bind: string[] } {
+  private picked({ tile = null, since = null, until = null }: RouteFilter): { from: string; bind: string[] } {
     const where: string[] = [DRAWN];
     const bind: string[] = [];
-    if (hidden.length) {
-      where.push(`tile_id NOT IN (${hidden.map(() => '?').join(', ')})`);
-      bind.push(...hidden);
+    if (tile) {
+      where.push('tile_id = ?');
+      bind.push(tile);
     }
     if (since) {
       where.push('occurred_at >= ?');
       bind.push(since);
+    }
+    if (until) {
+      where.push('occurred_at < ?');
+      bind.push(until);
     }
     // Picked once into a table with its key: far quicker to join with the steps than the query.
     this.sql.exec(
@@ -205,7 +213,13 @@ export class RouteMap {
       outings: sum.outings,
       distance: sum.distance ?? 0,
       bounds: box?.x0 == null ? null : box,
-      tiles: this.sql.all(`SELECT DISTINCT tile_id AS id, name, icon FROM (${ROUTES}) ORDER BY name`),
+      tiles: this.sql.all(`SELECT DISTINCT tile_id AS id, name, icon FROM (${ROUTES}) WHERE ${DRAWN} ORDER BY name`),
+      years: this.sql
+        .all<{ year: number }>(
+          `SELECT DISTINCT CAST(strftime('%Y', occurred_at, 'localtime') AS INTEGER) AS year
+           FROM (${ROUTES}) WHERE ${DRAWN} ORDER BY year DESC`,
+        )
+        .map((r) => r.year),
     };
   }
 

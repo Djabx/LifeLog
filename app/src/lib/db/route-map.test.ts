@@ -90,7 +90,9 @@ describe('route index', () => {
     expect(api.routeHeat({}, everywhere, 2).length).toBeLessThan(heat.length);
     expect(api.routeSummary({})).toMatchObject({ outings: 2, distance: 2200, tiles: [{ name: 'Run' }] });
     expect(api.routeSummary({ since: '2025-01-01' }).outings).toBe(1);
-    expect(api.routeSummary({ hidden: [tile] })).toMatchObject({ outings: 0, bounds: null });
+    expect(api.routeSummary({ tile: 'other' })).toMatchObject({ outings: 0, bounds: null });
+    expect(api.routeSummary({ tile })).toMatchObject({ outings: 2, years: [2026, 2024] });
+    expect(api.routeSummary({ until: '2025-01-01' }).outings).toBe(1);
 
     const [x, y] = cellOf(line[1]).map(Math.floor);
     const here = api.routesHere({}, { x0: x - 1, y0: y - 1, x1: x + 1, y1: y + 1 });
