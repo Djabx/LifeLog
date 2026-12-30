@@ -69,6 +69,15 @@ describe('track', () => {
     expect(t.points[1].ele).toBeNull();
   });
 
+  it('skips positions that are not on the globe', () => {
+    const astray = (lat: string, lon: string) => `<trkpt lat="${lat}" lon="${lon}"></trkpt></trkseg>`;
+    for (const point of [astray('48', '1e20'), astray('48', '-180.1'), astray('90.1', '2')])
+      expect(parseTrack(enc(GPX.replace('</trkseg>', point))).points).toHaveLength(4);
+    expect(parseTrack(enc(GPX.replace('</trkseg>', astray('-90', '180')))).points).toHaveLength(5);
+    const tcx = TCX.replace('>2.0</LongitudeDegrees>', '>1e20</LongitudeDegrees>');
+    expect(parseTrack(enc(tcx)).points).toHaveLength(1);
+  });
+
   it('refuses what it cannot read', () => {
     expect(() => parseTrack(enc('nope'))).toThrow('track:unsupported');
     expect(() => parseTrack(enc('<gpx><trk'))).toThrow('track:unsupported');

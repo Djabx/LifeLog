@@ -7,6 +7,12 @@ export const CELL_LEVEL = 20;
 export const CELLS = 2 ** CELL_LEVEL;
 /** A longer jump between two points is a pause or a lost signal, not a way travelled. */
 const GAP = 500;
+/**
+ * The same in cells: at the last latitude of the grid (85°) `GAP` is about 150 of them. Close points
+ * can be much further apart on the grid (across the 180th meridian, next to a pole), and walking
+ * between them would go round the world.
+ */
+const JUMP = 200;
 /** A position this close to the middle of a cell already travelled (in cells) belongs to it. */
 const REACH = 1;
 /** A route stays in its row or column until it is this far from the middle of it (in cells). */
@@ -27,8 +33,11 @@ export function cellOf(p: Pick<TrackPoint, 'lat' | 'lon'>): [number, number] {
 export function routeLines(points: TrackPoint[]): Line[] {
   const lines: Line[] = [];
   points.forEach((p, i) => {
-    if (i === 0 || haversine(points[i - 1], p) > GAP) lines.push([]);
-    lines[lines.length - 1].push(cellOf(p));
+    const cell = cellOf(p);
+    const prev = lines.at(-1)?.at(-1);
+    const far = !prev || Math.max(Math.abs(cell[0] - prev[0]), Math.abs(cell[1] - prev[1])) > JUMP;
+    if (far || haversine(points[i - 1], p) > GAP) lines.push([]);
+    lines[lines.length - 1].push(cell);
   });
   return lines;
 }

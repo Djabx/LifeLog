@@ -47,6 +47,12 @@ const num = (s: string | null | undefined): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+/** A latitude or longitude, or null when it is not on the globe. */
+const degrees = (s: string | null | undefined, max: 90 | 180): number | null => {
+  const n = num(s);
+  return n != null && Math.abs(n) <= max ? n : null;
+};
+
 function time(s: string | null | undefined): number | null {
   if (!s) return null;
   const ms = Date.parse(s);
@@ -71,8 +77,8 @@ function parseGpx(doc: Document): Track {
   const all = Array.from(doc.getElementsByTagName('*'));
   for (const el of all) {
     if (el.localName !== 'trkpt') continue;
-    const lat = num(el.getAttribute('lat'));
-    const lon = num(el.getAttribute('lon'));
+    const lat = degrees(el.getAttribute('lat'), 90);
+    const lon = degrees(el.getAttribute('lon'), 180);
     if (lat == null || lon == null) continue;
     points.push({
       lat,
@@ -85,8 +91,8 @@ function parseGpx(doc: Document): Track {
   if (!points.length) {
     for (const el of all) {
       if (el.localName !== 'rtept') continue;
-      const lat = num(el.getAttribute('lat'));
-      const lon = num(el.getAttribute('lon'));
+      const lat = degrees(el.getAttribute('lat'), 90);
+      const lon = degrees(el.getAttribute('lon'), 180);
       if (lat == null || lon == null) continue;
       points.push({
         lat,
@@ -107,8 +113,8 @@ function parseTcx(doc: Document): Track {
     if (el.localName !== 'Trackpoint') continue;
     const pos = child(el, 'Position');
     if (!pos) continue; // indoor lap: no position
-    const lat = num(text(child(pos, 'LatitudeDegrees')));
-    const lon = num(text(child(pos, 'LongitudeDegrees')));
+    const lat = degrees(text(child(pos, 'LatitudeDegrees')), 90);
+    const lon = degrees(text(child(pos, 'LongitudeDegrees')), 180);
     if (lat == null || lon == null) continue;
     points.push({
       lat,
