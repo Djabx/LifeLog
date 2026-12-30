@@ -35,6 +35,19 @@ describe('routeSteps', () => {
     expect(steps([])).toEqual([]);
   });
 
+  it('cuts a route between two close points that are far apart on the grid', () => {
+    const west = [at(-17, 179.996), at(-17, 179.998)];
+    const east = [at(-17, -179.998), at(-17, -179.996)];
+    // Across the 180th meridian: both sides are drawn, not the way round the world.
+    expect(routeLines([...west, ...east])).toHaveLength(2);
+    expect(steps([...west, ...east])).toHaveLength(steps(west).length + steps(east).length);
+    // Next to a pole, and with a longitude out of range.
+    expect(steps([at(89.9999, 0), at(89.9999, 170)])).toEqual([]);
+    expect(steps([at(48, 2), at(48, 2 + 360 * 1000)])).toEqual([]);
+    // As far north as the grid goes, a short jump is still a way travelled.
+    expect(routeLines([at(85, 10), at(85, 10.05)])).toHaveLength(1);
+  });
+
   it('keeps one line for a street that runs along the edge of two cells', () => {
     // 100 positions straight up an edge, a little on one side then the other.
     const noisy: [number, number][] = Array.from({ length: 100 }, (_, i) => [50 + (i % 2 ? 0.2 : -0.2), 10 + i / 4]);
