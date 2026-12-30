@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.56.0](https://github.com/Djabx/LifeLog/compare/v0.55.0...v0.56.0) (2026-12-30)
+
+
+### Features
+
+* **app:** choose one sport and any year on the route map ([dcbf9be](https://github.com/Djabx/LifeLog/commit/dcbf9befbe0fff7622a2ad668991d5cc97a57133))
+
+
+### Bug Fixes
+
+* **app:** keep a route across the 180th meridian from freezing the map ([1052399](https://github.com/Djabx/LifeLog/commit/1052399ba68d0531e1a15880382b5cf692f9983d))
+* **app:** open the overview on the home screen's chip ([820b380](https://github.com/Djabx/LifeLog/commit/820b3800ed59fb56d7dac40cd180cf2f201bdd43))
+* **app:** show the home chips in the overview, in the same order ([391a08c](https://github.com/Djabx/LifeLog/commit/391a08c15dc965890e280b25b6fa5bef802cd8f2))
+
 ## [0.55.0](https://github.com/Djabx/LifeLog/compare/v0.54.0...v0.55.0) (2026-12-29)
 
 
