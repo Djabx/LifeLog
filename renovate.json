@@ -21,16 +21,17 @@
     "enabled": true
   },
   "vulnerabilityAlerts": {
-    "description": "Security fixes (GitHub advisories): fix(security) commits, so a release is proposed. They follow the same minimumReleaseAge and automerge rules as other updates.",
+    "description": "Security fixes (GitHub advisories): fix(security) commits, so a release is proposed. Merged automatically like other updates, but without waiting for minimumReleaseAge (Renovate's default for them).",
     "semanticCommitType": "fix",
     "semanticCommitScope": "security",
     "labels": ["dependencies", "security"],
     "automerge": true
   },
   "lockFileMaintenance": {
+    "description": "Never merged automatically: cargo and pnpm pick the versions here, so minimumReleaseAge does not apply. Read the lock file diff (SEC-14).",
     "enabled": true,
     "schedule": ["before 6am on monday"],
-    "automerge": true
+    "automerge": false
   },
   "automergeType": "pr",
   "automergeStrategy": "rebase",
