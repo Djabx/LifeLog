@@ -15,7 +15,7 @@ import {
   SYNCED_TABLES,
   type DataTable,
 } from './schema';
-import { ROUTE_SCHEMA } from './route-map';
+import { ensureRouteIndex } from './route-map';
 import { buildView, summaryOf, type TileView } from '../domain/view';
 import { dayKey } from '../domain/time';
 import { overviewOfTile, overviewRange, type Overview, type OverviewPeriod } from '../domain/overview';
@@ -90,7 +90,7 @@ export class Store {
     sql.exec(DATA_SCHEMA);
     sql.exec(LOCAL_SCHEMA);
     sql.exec(PURGE_SCHEMA);
-    sql.exec(ROUTE_SCHEMA);
+    ensureRouteIndex(sql);
     const attCols = sql.all<{ name: string }>('PRAGMA table_info(attachment)').map((c) => c.name);
     for (const { column, type } of ATTACHMENT_ADDED)
       if (!attCols.includes(column)) sql.exec(`ALTER TABLE attachment ADD COLUMN ${column} ${type}`);

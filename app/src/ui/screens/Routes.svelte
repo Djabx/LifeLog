@@ -146,6 +146,8 @@
   /** Reads the files not read yet, one at a time. */
   async function read(files: Attachment[]) {
     reading = { done: 0, total: files.length };
+    // Each look goes through every step read so far: twice as far apart each time.
+    let next = 25;
     for (const file of files) {
       if (gone) return;
       const bytes = await fileBytes(file);
@@ -161,7 +163,10 @@
         await db.call('addRoute', file.sha256, routeLines(points), stats?.distance ?? null, stats?.duration ?? null);
       }
       reading = { done: reading.done + 1, total: files.length };
-      if (reading.done % 25 === 0) await refresh();
+      if (reading.done === next) {
+        next *= 2;
+        await refresh();
+      }
     }
     reading = null;
     await refresh();

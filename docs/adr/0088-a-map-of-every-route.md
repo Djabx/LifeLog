@@ -36,3 +36,4 @@ The first opening reads every trace (in server mode it downloads those the devic
 
 - [x] index, queries, screen, tests
 - [x] 2026-12-30: the tile chips and the period list became two lists, one tile or all, and any year then one of its months.
+- [x] 2027-01-01: a smaller index (a step names its file by a number and is its own key: about 75 bytes instead of 294), with a version (`ROUTE_VERSION`): when the code that reads a file changes, the files are read again. During the first reading the map is refreshed after 25, 50, 100… files.
