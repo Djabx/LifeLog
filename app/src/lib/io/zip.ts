@@ -106,7 +106,8 @@ export class ZipWriter {
     head.setUint32(18, data.length, true);
     head.setUint32(22, data.length, true);
     head.setUint16(26, nameBytes.length, true);
-    this.parts.push(head.buffer, nameBytes as BlobPart, data as BlobPart);
+    // A copy the browser keeps, and may move to the disk: the bytes themselves are let go at once.
+    this.parts.push(new Blob([head.buffer, nameBytes as BlobPart, data as BlobPart]));
     const c = new DataView(new ArrayBuffer(46));
     c.setUint32(0, 0x02014b50, true);
     c.setUint16(4, 20, true);

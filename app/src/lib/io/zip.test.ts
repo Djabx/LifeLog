@@ -57,4 +57,14 @@ describe('ZipWriter', () => {
     expect(await text(await zipEntryStream(zip, entries[0]))).toBe('hello');
     expect(crc32(new TextEncoder().encode('123456789'))).toBe(0xcbf43926);
   });
+
+  it('lets go of the bytes of an entry as soon as it is added', async () => {
+    const w = new ZipWriter();
+    const bytes = new TextEncoder().encode('hello');
+    w.add('a', bytes);
+    bytes.fill(0);
+    const zip = w.finish();
+    const [entry] = await readZipEntries(zip);
+    expect(await text(await zipEntryStream(zip, entry))).toBe('hello');
+  });
 });
