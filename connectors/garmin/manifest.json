@@ -283,7 +283,7 @@
       "fields": [
         {
           "name": "garmin.field.heartRate",
-          "unit": "bpm"
+          "unit": "/min"
         }
       ]
     }

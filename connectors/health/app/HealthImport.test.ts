@@ -131,10 +131,13 @@ describe('Apple Health import through the server', () => {
           goal_count: null,
           goal_period: null,
         },
-        [{ name: 'Mass', unit: 'kg' }],
+        [
+          { name: 'Girth', unit: 'cm' },
+          { name: 'Mass', unit: '[lb_av]' },
+        ],
       );
       tile = t.id;
-      field = (await a.listFields(t.id))[0].id;
+      field = (await a.listFields(t.id))[1].id;
     });
     await waitFor(() => expect(app.tiles.length).toBe(1));
     api.status
@@ -143,6 +146,10 @@ describe('Apple Health import through the server', () => {
     const user = userEvent.setup();
     render(HealthImport, { file, onclose: () => {} });
     await user.click(await screen.findByRole('checkbox', { name: 'Weight' }));
+    // Kilograms can go to a field in pounds, not to one in centimetres.
+    await user.click(screen.getByRole('button', { name: /^Weight/ }));
+    expect(screen.getByRole('option', { name: 'Mass (lb)' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /^Girth/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: /^Import 1 type/ }));
     await waitFor(() => expect(api.run).toHaveBeenCalled());
     const m = api.run.mock.calls[0][1].mapping.HKQuantityTypeIdentifierBodyMass;

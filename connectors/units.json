@@ -1,0 +1,312 @@
+{
+  "units": [
+    {
+      "code": "km",
+      "aliases": ["kms"],
+      "family": "length",
+      "factor": 1000,
+      "adds_up": true
+    },
+    {
+      "code": "m",
+      "aliases": [],
+      "family": "length",
+      "factor": 1,
+      "adds_up": true
+    },
+    {
+      "code": "cm",
+      "aliases": [],
+      "family": "length",
+      "factor": 0.01,
+      "adds_up": true
+    },
+    {
+      "code": "[mi_i]",
+      "aliases": ["mi"],
+      "family": "length",
+      "factor": 1609.344,
+      "adds_up": true
+    },
+    {
+      "code": "[ft_i]",
+      "aliases": ["ft"],
+      "family": "length",
+      "factor": 0.3048,
+      "adds_up": true
+    },
+    {
+      "code": "[yd_i]",
+      "aliases": ["yd"],
+      "family": "length",
+      "factor": 0.9144,
+      "adds_up": true
+    },
+    {
+      "code": "[in_i]",
+      "aliases": ["in"],
+      "family": "length",
+      "factor": 0.0254,
+      "adds_up": true
+    },
+    {
+      "code": "s",
+      "aliases": ["sec"],
+      "family": "time",
+      "factor": 1,
+      "adds_up": true
+    },
+    {
+      "code": "min",
+      "aliases": ["mn"],
+      "family": "time",
+      "factor": 60,
+      "adds_up": true
+    },
+    {
+      "code": "h",
+      "aliases": ["hr"],
+      "family": "time",
+      "factor": 3600,
+      "adds_up": true
+    },
+    {
+      "code": "kcal",
+      "aliases": ["Cal"],
+      "family": "energy",
+      "factor": 1,
+      "adds_up": true
+    },
+    {
+      "code": "cal",
+      "aliases": [],
+      "family": "energy",
+      "factor": 0.001,
+      "adds_up": true
+    },
+    {
+      "code": "kJ",
+      "aliases": [],
+      "family": "energy",
+      "factor": 0.2390057361376673,
+      "adds_up": true
+    },
+    {
+      "code": "g",
+      "aliases": [],
+      "family": "mass",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "kg",
+      "aliases": ["kgs"],
+      "family": "mass",
+      "factor": 1000,
+      "adds_up": false
+    },
+    {
+      "code": "mg",
+      "aliases": [],
+      "family": "mass",
+      "factor": 0.001,
+      "adds_up": false
+    },
+    {
+      "code": "[lb_av]",
+      "aliases": ["lb", "lbs"],
+      "family": "mass",
+      "factor": 453.59237,
+      "adds_up": false
+    },
+    {
+      "code": "[oz_av]",
+      "aliases": ["oz"],
+      "family": "mass",
+      "factor": 28.349523125,
+      "adds_up": false
+    },
+    {
+      "code": "[stone_av]",
+      "aliases": ["st"],
+      "family": "mass",
+      "factor": 6350.29318,
+      "adds_up": false
+    },
+    {
+      "code": "mL",
+      "aliases": [],
+      "family": "volume",
+      "factor": 1,
+      "adds_up": true
+    },
+    {
+      "code": "cL",
+      "aliases": [],
+      "family": "volume",
+      "factor": 10,
+      "adds_up": true
+    },
+    {
+      "code": "dL",
+      "aliases": [],
+      "family": "volume",
+      "factor": 100,
+      "adds_up": true
+    },
+    {
+      "code": "L",
+      "aliases": [],
+      "family": "volume",
+      "factor": 1000,
+      "adds_up": true
+    },
+    {
+      "code": "km/h",
+      "aliases": ["kmh", "km/hr"],
+      "family": "speed",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "m/s",
+      "aliases": [],
+      "family": "speed",
+      "factor": 3.6,
+      "adds_up": false
+    },
+    {
+      "code": "[mi_i]/h",
+      "aliases": ["mph", "mi/h", "mi/hr"],
+      "family": "speed",
+      "factor": 1.609344,
+      "adds_up": false
+    },
+    {
+      "code": "min/km",
+      "aliases": [],
+      "family": "pace",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "W",
+      "aliases": [],
+      "family": "power",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "/min",
+      "aliases": ["bpm", "count/min"],
+      "family": "rate",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "mm[Hg]",
+      "aliases": ["mmHg"],
+      "family": "pressure",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "Cel",
+      "aliases": ["°C", "degC"],
+      "family": "celsius",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "[degF]",
+      "aliases": ["°F", "degF"],
+      "family": "fahrenheit",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "mg/dL",
+      "aliases": [],
+      "family": "mass concentration",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "mmol/L",
+      "aliases": [],
+      "family": "molar concentration",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "%",
+      "aliases": [],
+      "family": "percent",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "{steps}",
+      "aliases": ["steps", "step", "pas"],
+      "family": "steps",
+      "factor": 1,
+      "adds_up": true
+    },
+    {
+      "code": "{glass}",
+      "aliases": [],
+      "family": "glass",
+      "factor": 1,
+      "adds_up": true
+    },
+    {
+      "code": "{cigarette}",
+      "aliases": [],
+      "family": "cigarette",
+      "factor": 1,
+      "adds_up": true
+    },
+    {
+      "code": "{page}",
+      "aliases": ["pages"],
+      "family": "page",
+      "factor": 1,
+      "adds_up": true
+    },
+    {
+      "code": "{rep}",
+      "aliases": ["reps"],
+      "family": "rep",
+      "factor": 1,
+      "adds_up": true
+    },
+    {
+      "code": "{score}",
+      "aliases": [],
+      "family": "score",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "★",
+      "aliases": [],
+      "family": "rating",
+      "factor": 1,
+      "adds_up": false
+    },
+    {
+      "code": "{EUR}",
+      "aliases": ["€", "EUR"],
+      "family": "euro",
+      "factor": 1,
+      "adds_up": true
+    },
+    {
+      "code": "{USD}",
+      "aliases": ["$", "USD"],
+      "family": "dollar",
+      "factor": 1,
+      "adds_up": true
+    }
+  ]
+}

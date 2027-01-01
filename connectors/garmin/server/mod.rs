@@ -23,6 +23,7 @@ use crate::connector::{self, event_row, EventInput, Known, NewEvent};
 use crate::db::{ChangeSet, Db};
 use crate::error::{coded, Coded};
 use crate::traces::{self, Attached};
+use crate::units;
 use crate::AppState;
 use anyhow::Result;
 use chrono::{Days, NaiveDateTime, Utc};
@@ -158,37 +159,34 @@ fn round(v: f64, digits: i32) -> f64 {
 fn measures(a: &Activity, swim: bool, units: &[String]) -> Vec<Option<f64>> {
     let mut out = vec![None; units.len()];
     let mut used = vec![false; units.len()];
-    let mut put = |v: Option<f64>, scales: &[(&str, f64, i32)]| -> bool {
+    // `from`: the unit of the value; `taken`: the units of the fields it can go to, with the
+    // decimals kept.
+    let mut put = |v: Option<f64>, from: &str, taken: &[(&str, i32)]| -> bool {
         for (i, u) in units.iter().enumerate() {
-            let Some((_, k, digits)) = scales.iter().find(|(unit, ..)| unit == u) else {
+            let found = taken.iter().find(|(unit, _)| units::same(unit, u));
+            let Some((digits, k)) = found.and_then(|(_, d)| Some((*d, units::factor(from, u)?)))
+            else {
                 continue;
             };
             if !used[i] {
                 used[i] = true;
-                out[i] = v.map(|v| round(v * k, *digits));
+                out[i] = v.map(|v| round(v * k, digits));
                 return true;
             }
         }
         false
     };
-    let in_metres = units.iter().filter(|u| *u == "m").count();
-    let mut long = put(a.metres, &[("km", 0.001, 2), ("mi", 1.0 / 1609.344, 2)]);
+    let in_metres = units.iter().filter(|u| units::same(u, "m")).count();
+    let mut long = put(a.metres, "m", &[("km", 2), ("[mi_i]", 2)]);
     if !long && (swim || in_metres > 1) {
-        long = put(a.metres, &[("m", 1.0, 0)]);
+        long = put(a.metres, "m", &[("m", 0)]);
     }
     if long {
-        put(a.ascent, &[("m", 1.0, 0)]);
+        put(a.ascent, "m", &[("m", 0)]);
     }
-    put(
-        a.seconds,
-        &[
-            ("min", 1.0 / 60.0, 1),
-            ("h", 1.0 / 3600.0, 2),
-            ("s", 1.0, 0),
-        ],
-    );
-    put(a.calories, &[("kcal", 1.0, 0)]);
-    put(a.heart_rate, &[("bpm", 1.0, 0)]);
+    put(a.seconds, "s", &[("min", 1), ("h", 2), ("s", 0)]);
+    put(a.calories, "kcal", &[("kcal", 0), ("kJ", 0)]);
+    put(a.heart_rate, "/min", &[("/min", 0)]);
     out
 }
 
@@ -449,7 +447,7 @@ async fn write(
     let done = link.state["done"] == json!(true);
     let (fields, units): (Vec<String>, Vec<String>) = state
         .db
-        .garmin_fields(user, &link.tile_id)
+        .tile_field_units(user, &link.tile_id)
         .await?
         .into_iter()
         .unzip();
@@ -765,21 +763,6 @@ impl Reader for Garmin {
 }
 
 impl Db {
-    /// The fields of a tile, in their order, with their unit in lowercase.
-    async fn garmin_fields(&self, user_id: &str, tile_id: &str) -> Result<Vec<(String, String)>> {
-        Ok(sqlx::query("SELECT id, unit FROM tile_field WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL ORDER BY sort_order, id")
-            .bind(user_id)
-            .bind(tile_id)
-            .fetch_all(&self.pool)
-            .await?
-            .iter()
-            .map(|r| {
-                let unit: Option<String> = r.get("unit");
-                (r.get("id"), unit.unwrap_or_default().trim().to_lowercase())
-            })
-            .collect())
-    }
-
     /// Whether a tile keeps periods: its events have an end.
     async fn garmin_periods(&self, user_id: &str, tile_id: &str) -> Result<bool> {
         Ok(sqlx::query("SELECT id FROM tile WHERE user_id = $1 AND id = $2 AND span = 1")
@@ -848,6 +831,12 @@ mod tests {
             put(&a, false, &["bpm", "★", "h", "kcal", "mi"]),
             [Some(151.0), None, Some(0.83), Some(700.0), Some(6.29)]
         );
+        // The codes that the unit picker writes, and other ways to say them.
+        assert_eq!(
+            put(&a, false, &["[mi_i]", "/min", "kJ", "hr"]),
+            [Some(6.29), Some(151.0), Some(2929.0), Some(0.83)]
+        );
+        assert_eq!(put(&a, false, &["KM", " Min "]), [Some(10.12), Some(50.0)]);
         // Metres: the length of a swim, the two of them, or no telling which.
         assert_eq!(put(&a, false, &["m"]), [None]);
         assert_eq!(put(&a, true, &["m", "min"]), [Some(10_123.0), Some(50.0)]);

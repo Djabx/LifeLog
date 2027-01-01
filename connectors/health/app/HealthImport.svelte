@@ -15,7 +15,8 @@
     type TypeSummary,
   } from './server';
   import { KNOWN, humanize, iconOf, kindOfKey, slotsOf, type Aggregation } from './catalog';
-  import { META_KEY, defaultRule, matchFields, readRules, type Rule, type Rules } from './plan';
+  import { unitLabel } from '@app/lib/templates';
+  import { META_KEY, defaultRule, fits, keepFitting, matchFields, readRules, type Rule, type Rules } from './plan';
   import type { Key } from '@app/lib/i18n/fr';
 
   /**
@@ -52,22 +53,27 @@
   const kindText = (key: string) => t(`health.kind.${kindOfKey(key)}` as Key);
   const slotName = (sid: string, fallback: string) => tOr(`health.slot.${sid}`, fallback);
   const fieldsOf = (tid: string | null) => (tid ? app.fields.filter((f) => f.tile_id === tid) : []);
+  const rawUnit = (key: string) => scan?.types.find((x) => x.key === key)?.unit ?? '';
   const tileOf = (key: string) => app.tiles.find((x) => x.id === rules[key]?.tile);
 
   /** A first guess for each type: the remembered choice, else a tile of the same name, else a new one. */
   function suggest(key: string, remembered: Rules): Rule {
     const r = remembered[key];
     if (r && (r.tile === null || app.tiles.some((x) => x.id === r.tile))) {
-      return { ...defaultRule(key), ...r, fields: r.tile ? r.fields : {} };
+      return {
+        ...defaultRule(key),
+        ...r,
+        fields: r.tile ? keepFitting(key, rawUnit(key), r.fields, fieldsOf(r.tile)) : {},
+      };
     }
     const same = app.tiles.find((x) => x.name.trim().toLowerCase() === label(key).toLowerCase());
     const rule = defaultRule(key);
-    return same ? { ...rule, tile: same.id, fields: matchFields(key, fieldsOf(same.id)) } : rule;
+    return same ? { ...rule, tile: same.id, fields: matchFields(key, fieldsOf(same.id), rawUnit(key)) } : rule;
   }
 
   function setTile(key: string, tid: string) {
     const tile = tid || null;
-    rules[key] = { ...rules[key], tile, fields: tile ? matchFields(key, fieldsOf(tile)) : {} };
+    rules[key] = { ...rules[key], tile, fields: tile ? matchFields(key, fieldsOf(tile), rawUnit(key)) : {} };
   }
 
   /** The file comes from the import zone in Settings, which already told what it is. */
@@ -288,11 +294,11 @@
               {#if rules[ty.key].tile}
                 {#each slotsOf(ty.key) as slot (slot.id)}
                   <label class="field">
-                    <span>{slotName(slot.id, slot.name)}{slot.unit ? ` (${slot.unit})` : ''}</span>
+                    <span>{slotName(slot.id, slot.name)}{slot.unit ? ` (${unitLabel(slot.unit)})` : ''}</span>
                     <select bind:value={rules[ty.key].fields[slot.id]}>
                       <option value={null}>{t('health.field.none')}</option>
-                      {#each fieldsOf(rules[ty.key].tile) as f (f.id)}
-                        <option value={f.id}>{f.name}{f.unit ? ` (${f.unit})` : ''}</option>
+                      {#each fieldsOf(rules[ty.key].tile).filter( (f) => fits({ unit: slot.unit ?? ty.unit }, f) ) as f (f.id)}
+                        <option value={f.id}>{f.name}{f.unit ? ` (${unitLabel(f.unit)})` : ''}</option>
                       {/each}
                     </select>
                   </label>

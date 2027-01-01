@@ -28,7 +28,7 @@ describe('catalog', () => {
 
   it('gives each kind its values', () => {
     expect(slotsOf('workout:x').map((s) => s.id)).toEqual(['distance', 'duration', 'energy']);
-    expect(slotsOf('bp').map((s) => s.unit)).toEqual(['mmHg', 'mmHg']);
+    expect(slotsOf('bp').map((s) => s.unit)).toEqual(['mm[Hg]', 'mm[Hg]']);
     expect(slotsOf('sleep')).toEqual([]);
     expect(slotsOf('HKQuantityTypeIdentifierBodyMass')[0]).toMatchObject({ id: 'value', unit: 'kg' });
     expect(slotsOf('HKQuantityTypeIdentifierStepCount')[0].unit).toBeNull();

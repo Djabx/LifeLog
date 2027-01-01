@@ -7,7 +7,7 @@
 //! - `playtime`: Steam only says the total minutes played per game, so each reading adds an entry
 //!   per game played since the previous one, dated at the reading (readings are hourly, so the
 //!   minutes land on the right day; after a long pause, at the game's last launch), with the
-//!   difference in minutes as the first measure of the tile. The first reading only records the
+//!   difference in the first measure of the tile that can hold a duration. The first reading only records the
 //!   totals as a starting point: Steam has no per-day history, so nothing is invented.
 //!
 //! The profile's "game details" must be public, or Steam says nothing. A title filter keeps only
@@ -17,6 +17,7 @@
 use crate::accounts::{Account, Checked, Link, Reader};
 use crate::connector::{self, event_row, EventInput, NewEvent};
 use crate::error::{coded, Coded};
+use crate::units;
 use crate::AppState;
 use anyhow::Result;
 use serde_json::{json, Map, Value};
@@ -360,10 +361,14 @@ async fn read_playtime(
         })
         .unwrap_or_default();
     let read_before = link.state.get("read_at").and_then(Value::as_i64).unwrap_or(0);
-    let fields = state
+    let (fields, units): (Vec<String>, Vec<String>) = state
         .db
-        .tile_field_ids(&account.user_id, &link.tile_id)
-        .await?;
+        .tile_field_units(&account.user_id, &link.tile_id)
+        .await?
+        .into_iter()
+        .unzip();
+    // The tile may count in hours, or hold something else first.
+    let taker = units::place("min", &units);
     let now_ms = chrono::Utc::now().timestamp_millis();
     let mut entries = vec![];
     // After a long pause (server off), what was played is dated by its last launch when that falls
@@ -386,6 +391,10 @@ async fn read_playtime(
         let uid = format!("{}:{}:{}", g.appid, g.last_played, g.minutes);
         let id = event_id(&link.tile_id, "playtime", &uid);
         let source = json!({ "steam": "playtime", "uid": uid, "game": g.name });
+        let mut measures = vec![None; fields.len()];
+        if let Some((i, k)) = taker {
+            measures[i] = Some((delta as f64 * k * 100.0).round() / 100.0);
+        }
         entries.push(NewEvent {
             row: event_row(
                 state,
@@ -394,7 +403,7 @@ async fn read_playtime(
                     id: &id,
                     at_ms: at,
                     fields: &fields,
-                    measures: &[Some(delta as f64)],
+                    measures: &measures,
                     note: &g.name,
                     source: &source,
                 },

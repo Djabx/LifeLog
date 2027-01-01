@@ -131,8 +131,8 @@ export function slotsOf(key: string): Slot[] {
       ];
     case 'bp':
       return [
-        { id: 'systolic', name: 'Systolic', unit: 'mmHg' },
-        { id: 'diastolic', name: 'Diastolic', unit: 'mmHg' },
+        { id: 'systolic', name: 'Systolic', unit: 'mm[Hg]' },
+        { id: 'diastolic', name: 'Diastolic', unit: 'mm[Hg]' },
       ];
     case 'quantity':
       return [{ id: 'value', name: 'Value', unit: unitOfKey(key) }];
@@ -147,15 +147,15 @@ function unitOfKey(key: string): string | null {
   const U: Record<string, string | null> = {
     BodyMass: 'kg',
     Height: 'cm',
-    HeartRate: 'bpm',
-    RestingHeartRate: 'bpm',
+    HeartRate: '/min',
+    RestingHeartRate: '/min',
     ActiveEnergyBurned: 'kcal',
     BasalEnergyBurned: 'kcal',
     DistanceWalkingRunning: 'km',
     DistanceCycling: 'km',
     OxygenSaturation: '%',
     BodyFatPercentage: '%',
-    BodyTemperature: '°C',
+    BodyTemperature: 'Cel',
     AppleExerciseTime: 'min',
   };
   return U[short] ?? null;

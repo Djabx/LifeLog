@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { bareValue, fieldTitle, measureText, TIME, valueText } from '../../lib/reading';
+  import { bareValue, fieldTitle, measureText, msOf, valueText } from '../../lib/reading';
   import { CHART_WINDOW, rangeLabel } from '../../lib/chart-range';
   import { clock } from '../../lib/state.svelte';
   import {
@@ -102,12 +102,13 @@
   /** A total in words: « 43 », « 161 km », « 7 h ». */
   const barText = (f: TileField | null) => (n: number) =>
     f ? valueText(f, n) : view.span ? clockDuration(n * 3_600_000) : fmtNumber(n);
+  const HOUR = 3_600_000;
   /** What is written above the bars has little room: no unit, few digits. Durations are all in hours or all in minutes. */
   function above(f: TileField | null, max: number) {
-    const ms = f ? (TIME[f.unit ?? ''] ?? 0) : view.span ? TIME.h : 0;
-    const unit: 'h' | 'min' | null = !ms ? null : max * ms >= TIME.h ? 'h' : 'min';
+    const ms = f ? (msOf(f) ?? 0) : view.span ? HOUR : 0;
+    const unit: 'h' | 'min' | null = !ms ? null : max * ms >= HOUR ? 'h' : 'min';
     const short = (n: number) => {
-      const v = unit ? (n * ms) / TIME[unit] : n;
+      const v = unit ? (n * ms) / (unit === 'h' ? HOUR : 60_000) : n;
       return v >= 10_000 ? fmtCompact(v) : fmtNumber(v, v < 1 ? 2 : v < 10 ? 1 : 0);
     };
     return { unit, short };

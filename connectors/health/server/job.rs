@@ -350,6 +350,25 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
         });
         all.push((key, out.entries));
     }
+    // Where each value goes, and what to multiply it by for the unit of its field. A field in a
+    // unit the value cannot convert to is left alone: kilograms are not kilometres.
+    let mut places: HashMap<String, Places> = HashMap::new();
+    for (key, (tile, fields, _)) in &targets {
+        let units: HashMap<String, String> = state
+            .db
+            .tile_field_units(&uid, tile)
+            .await?
+            .into_iter()
+            .collect();
+        let of = |slot: &String, field: &Option<String>| {
+            let field = field.clone()?;
+            let to = units.get(&field).map_or("", String::as_str);
+            let k = crate::units::field_factor(collector.unit_of(key, slot), to)?;
+            Some((slot.clone(), (field, k)))
+        };
+        let found = fields.iter().filter_map(|(s, f)| of(s, f)).collect();
+        places.insert(key.clone(), found);
+    }
     drop(collector);
     if req.restore_erased && !purged.is_empty() {
         let tiles = targets
@@ -359,9 +378,17 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
         purged = lift_erased(state, &uid, &tiles, &all, purged).await?;
     }
     for (key, entries) in all {
-        let (tile, fields, span) = &targets[&key];
+        let (tile, _, span) = &targets[&key];
         write_type(
-            state, job, &uid, &purged, &key, tile, fields, *span, entries,
+            state,
+            job,
+            &uid,
+            &purged,
+            &key,
+            tile,
+            &places[&key],
+            *span,
+            entries,
         )
         .await?;
     }
@@ -416,6 +443,9 @@ async fn lift_erased(
     Ok(purged.into_iter().filter(|i| !lifted.contains(i)).collect())
 }
 
+/// Slot id → the field that takes its value, and the factor to the field's unit.
+type Places = HashMap<String, (String, f64)>;
+
 #[allow(clippy::too_many_arguments)]
 async fn write_type(
     state: &AppState,
@@ -424,7 +454,7 @@ async fn write_type(
     purged: &HashSet<String>,
     key: &str,
     tile: &str,
-    fields: &HashMap<String, Option<String>>,
+    places: &Places,
     span: bool,
     entries: Vec<super::collect::HealthEvent>,
 ) -> Result<()> {
@@ -445,7 +475,10 @@ async fn write_type(
                 let values: Vec<(String, f64)> = e
                     .values
                     .iter()
-                    .filter_map(|(slot, v)| fields.get(*slot).cloned().flatten().map(|f| (f, *v)))
+                    .filter_map(|(slot, v)| {
+                        let (field, k) = places.get(*slot)?;
+                        Some((field.clone(), super::collect::written(slot, *v, *k)))
+                    })
                     .collect();
                 let measures = measures_json(&values);
                 let end = if span { e.end.clone() } else { None };
@@ -538,6 +571,14 @@ async fn write_type(
                     } else {
                         updated += 1;
                         let mut r = row.clone();
+                        // What the import does not fill is the person's own: it stays.
+                        let object = |m: Option<&str>| {
+                            m.and_then(|m| serde_json::from_str::<Row>(m).ok())
+                                .unwrap_or_default()
+                        };
+                        let mut all = object(row["measures"].as_str());
+                        all.extend(object(measures.as_deref()));
+                        let measures = (!all.is_empty()).then(|| Value::Object(all).to_string());
                         for (k, v) in [
                             ("occurred_at", json!(e.start)),
                             ("tz_offset", json!(e.tz)),

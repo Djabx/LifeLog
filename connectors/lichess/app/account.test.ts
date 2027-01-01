@@ -108,6 +108,19 @@ describe('syncLichess', () => {
     expect(again.result.added).toBe(1);
   });
 
+  it('leaves out a value that the field at its place cannot hold', async () => {
+    const { store, db } = await setup();
+    const rows = [game('g1', D, 'white'), game('g2', D + 3_600_000, 'black')];
+    const first = await syncLichess('game', acct, db, { fetch: fetchOf(rows.slice(0, 1)) as never });
+    const own = store.listTiles().find((t) => t.id === first.account.games)!;
+    const fields = store.listFields(own.id).map((f) => ({ ...f, unit: f.name === 'Win' ? 'km' : f.unit }));
+    store.saveTile(own, fields);
+    await syncLichess('game', first.account, db, { fetch: fetchOf(rows) as never });
+    const [last] = store.listEvents(own.id);
+    expect(last.measures).not.toHaveProperty(fields[0].id);
+    expect(last.measures).toHaveProperty(fields[3].id);
+  });
+
   it('goes on in the tile its own was merged into, and comes back when the merge is undone', async () => {
     const { store, db } = await setup();
     const rows = [game('g1', D, 'white'), game('g2', D + 3_600_000, 'black')];

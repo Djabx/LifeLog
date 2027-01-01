@@ -900,3 +900,36 @@ impl Live for Contract {
 }
 
 contract!(Contract, live);
+
+#[tokio::test]
+async fn playtime_goes_to_the_field_that_counts_time_in_its_unit() {
+    let (steam, _state, c) = setup().await;
+    let with = |id: &str, tile: &str, unit: &str, order: i64| {
+        let mut f = field(id, tile, id, unit);
+        f["sort_order"] = json!(order);
+        f
+    };
+    let at = "1795600000000-0000-dev1";
+    let push = json!({ "changes": {
+        "tile": [tile("hours", "Hours", at), tile("km", "Distance", at)],
+        "tile_field": [with("fs", "hours", "{score}", 0), with("fh", "hours", "h", 1), with("fk", "km", "km", 0)],
+    } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    let a = account(&c).await;
+    let aid = a["id"].as_str().unwrap();
+    let mut last = settled(&c, None).await;
+    for tile in ["hours", "km"] {
+        link(&c, aid, tile, json!({ "what": "playtime" })).await;
+        last = settled(&c, last["last_sync_at"].as_str()).await;
+    }
+    steam.games.lock().unwrap()[0] = (620, "Portal 2", 645, 1_795_200_000);
+    let path = format!("/api/v1/connectors/steam/accounts/{aid}/sync");
+    c.req("POST", &path, None, None).await;
+    settled(&c, last["last_sync_at"].as_str()).await;
+    let hours = events(&c, "hours").await;
+    assert_eq!(hours.len(), 1, "{hours:?}");
+    assert_eq!(hours[0]["measures"], json!({ "fh": 0.75 }).to_string());
+    // No field for a duration: the event comes, without a wrong number.
+    let km = events(&c, "km").await;
+    assert_eq!((km.len(), &km[0]["measures"]), (1, &Value::Null));
+}

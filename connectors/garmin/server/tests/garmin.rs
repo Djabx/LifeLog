@@ -1104,3 +1104,34 @@ mod health_streams {
 
     contract!(Steps, live);
 }
+
+#[tokio::test]
+async fn values_reach_fields_in_the_units_of_the_picker() {
+    let (garmin, _state, c) = setup().await;
+    *garmin.days.lock().unwrap() = vec![summary(1, json!(9000), json!(52))];
+    *garmin.weighings.lock().unwrap() = vec![weighing(1, 7, 70.0)];
+    health_tile(&c, "steps", false, Some("{steps}")).await;
+    health_tile(&c, "weight", false, Some("[lb_av]")).await;
+    health_tile(&c, "heart_rate", false, Some("/min")).await;
+    health_tile(&c, "miles", false, Some("[mi_i]")).await;
+    let mut acc = account(&c).await;
+    for (tile, what) in [
+        ("steps", "steps"),
+        ("weight", "weight"),
+        ("heart_rate", "resting_heart_rate"),
+        ("miles", "running"),
+    ] {
+        link(&c, &acc, tile, json!({ "what": what })).await;
+        acc = settled(&c, &acc).await;
+    }
+    for (tile, expected) in [
+        ("steps", 9000.0),
+        ("weight", 154.3),
+        ("heart_rate", 52.0),
+        ("miles", 6.21),
+    ] {
+        let found = events(&c, tile).await;
+        assert!(!found.is_empty(), "{tile}");
+        assert_eq!(value(&found[0]), expected, "{tile}");
+    }
+}

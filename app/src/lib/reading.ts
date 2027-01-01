@@ -1,19 +1,26 @@
 import { fmtNumber, clockDuration } from './i18n/index.svelte';
 import { isRating, starsText } from './domain/rating';
+import { unitFactor, unitOf } from './domain/units';
 import { durationOf } from './domain/span';
 import { unitLabel } from './templates';
 import type { LifeEvent, TileField } from './types';
 
-/** Milliseconds in a unit of time a measure can be in. */
-export const TIME: Record<string, number> = { s: 1000, min: 60_000, h: 3_600_000 };
+/** Milliseconds in the unit of time a measure is in, or null when it is in no such unit. */
+export function msOf(f: Pick<TileField, 'unit'>): number | null {
+  const u = unitOf(f.unit);
+  return u?.family === 'time' ? u.factor * 1000 : null;
+}
+
+/** Counted in kilometres or miles: how far an outing went (metres could be its climb). */
+export const isDistance = (f: Pick<TileField, 'unit'>) => ['km', '[mi_i]'].includes(unitOf(f.unit)?.code ?? '');
 
 /** Measured in minutes or hours: its values read as durations, unit included. */
-export const isDuration = (f: Pick<TileField, 'unit'>) => f.unit === 'min' || f.unit === 'h';
+export const isDuration = (f: Pick<TileField, 'unit'>) => (msOf(f) ?? 0) >= 60_000;
 
 /** A measure as it reads: « 6,02 km », « 1 h 03 », « ★★★☆☆ ». */
 export function valueText(f: Pick<TileField, 'unit'>, v: number): string {
   if (isRating(f)) return starsText(v);
-  if (isDuration(f)) return clockDuration(v * TIME[f.unit!]);
+  if (isDuration(f)) return clockDuration(v * msOf(f)!);
   return `${fmtNumber(v)}${f.unit ? ' ' + unitLabel(f.unit) : ''}`;
 }
 
@@ -39,13 +46,14 @@ export function fieldTitle(f: Pick<TileField, 'name' | 'unit'>): string {
   return unit ? `${f.name} (${unit})` : f.name;
 }
 
-/** Average speed in km/h, when the entry has a distance in km and a duration. */
+/** Average speed in km/h, when the entry has a distance (in km or miles) and a duration. */
 export function speedOf(fields: TileField[], e: LifeEvent): number | null {
   const value = (f: TileField | undefined) => (f ? e.measures?.[f.id] : undefined);
-  const km = value(fields.find((f) => f.unit === 'km'));
-  const timed = fields.find((f) => f.unit && f.unit in TIME);
+  const far = fields.find(isDistance);
+  const km = value(far) === undefined ? null : value(far)! * unitFactor(far!.unit, 'km')!;
+  const timed = fields.find((f) => msOf(f));
   const v = value(timed);
-  const ms = v !== undefined ? v * TIME[timed!.unit!] : durationOf(e);
+  const ms = v !== undefined ? v * msOf(timed!)! : durationOf(e);
   return km && ms > 0 ? km / (ms / 3_600_000) : null;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultRule, healthEventId, matchFields, readHealthSource, readRules } from './plan';
+import { defaultRule, healthEventId, keepFitting, matchFields, readHealthSource, readRules } from './plan';
 import type { TileField } from '@app/lib/types';
 
 const field = (id: string, name: string, unit: string | null = null): TileField => ({
@@ -33,6 +33,21 @@ describe('matchFields', () => {
     expect(matchFields('HKQuantityTypeIdentifierBodyMass', [field('a', 'Poids', 'kg')])).toEqual({ value: 'a' });
     expect(matchFields('HKQuantityTypeIdentifierBodyMass', [])).toEqual({ value: null });
     expect(matchFields('sleep', [field('a', 'x')])).toEqual({});
+  });
+  it('passes over a field whose unit cannot hold the value', () => {
+    const mass = 'HKQuantityTypeIdentifierBodyMass';
+    const fields = [field('a', 'Tour', 'cm'), field('b', 'Poids', '[lb_av]')];
+    expect(matchFields(mass, fields)).toEqual({ value: 'b' });
+    expect(matchFields('bp', [field('a', 'Haut', 'km'), field('b', 'Bas', 'km')])).toEqual({
+      systolic: null,
+      diastolic: null,
+    });
+    // A type the catalog gives no unit: that of its samples counts.
+    const water = [field('a', 'Distance', 'km'), field('b', 'Eau', 'L')];
+    expect(matchFields('HKQuantityTypeIdentifierDietaryWater', water, 'mL')).toEqual({ value: 'b' });
+    // A choice remembered from before.
+    expect(keepFitting(mass, 'kg', { value: 'a' }, fields)).toEqual({ value: null });
+    expect(keepFitting(mass, 'kg', { value: 'b' }, fields)).toEqual({ value: 'b' });
   });
 });
 
