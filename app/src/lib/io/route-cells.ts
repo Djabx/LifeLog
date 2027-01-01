@@ -18,6 +18,12 @@ const REACH = 1;
 /** A route stays in its row or column until it is this far from the middle of it (in cells). */
 const HOLD = 0.8;
 
+/**
+ * How many cells a step can cross, each way. A position is less than 1 cell from the middle of the
+ * cell it is given (`HOLD`, `REACH`), and two positions walked in a row at most 0.5 apart.
+ */
+export const STEP_MAX = 2;
+
 /** One step between two neighbouring cells, the lower one first: `[ax, ay, bx, by]`. */
 export type Step = [number, number, number, number];
 /** A stretch travelled without a gap, in cells with decimals. */

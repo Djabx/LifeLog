@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/svelte';
 import { loadApp } from '../../test/app.svelte';
 import type { Api } from '../../lib/db/api';
+import { RouteMap } from '../../lib/db/route-map';
 import { forgetRoutesView } from '../screens/Routes.svelte';
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -69,6 +70,18 @@ describe('the map of every route', () => {
     await fireEvent.click(app.container.querySelector('.sheet li button')!);
     await waitFor(() => expect(app.router.route.name).toBe('tile'));
   });
+
+  it('looks at what it has read less and less often during a long reading', async () => {
+    const looks = vi.spyOn(RouteMap.prototype, 'summary');
+    await loadApp('#/map', async (api) => {
+      const run = await api.saveTile({ ...base, name: 'Run' }, []);
+      for (let i = 0; i < 80; i++) await outing(api, run.id, '2026-12-01', gpx(48) + ' '.repeat(i));
+    });
+    await screen.findByText(/^80 outings/, {}, { timeout: 10_000 });
+    // After 25 files, after 50, and at the end.
+    expect(looks).toHaveBeenCalledTimes(3);
+    looks.mockRestore();
+  }, 15_000);
 
   it('marks the places when far away, and goes to the one tapped', async () => {
     const app = await loadApp('#/map', arrange);

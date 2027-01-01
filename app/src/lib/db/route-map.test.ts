@@ -4,7 +4,10 @@ import { memorySql } from '../../test/sqlite';
 import { Attachments } from './attachments';
 import { MemoryBlobs } from './blobs';
 import { Store } from './store';
-import { CELLS, cellOf, routeLines, routeSteps, type Step } from '../io/route-cells';
+import { CELLS, cellOf, routeLines, routeSteps, STEP_MAX, type Step } from '../io/route-cells';
+import { parseTrack } from '../io/track';
+import { sha256Hex } from './ids';
+import { RouteMap, ROUTE_VERSION } from './route-map';
 import type { Api } from './api';
 
 const at = (lat: number, lon: number) => ({ lat, lon, ele: null, time: null });
@@ -60,6 +63,19 @@ describe('routeSteps', () => {
     expect(columns(routeSteps([other], (x, y) => cells.has(`${x},${y}`)))).toEqual(columns(one));
   });
 });
+
+/** A wandering outing of `n` positions, about 10 m apart, always the same for a seed. */
+function wander(seed: number, n: number) {
+  let s = seed * 7919 + 1;
+  const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  let [lat, lon, way] = [48 + random() / 10, 2 + random() / 10, random() * 6];
+  return Array.from({ length: n }, () => {
+    way += (random() - 0.5) * 0.6;
+    lat += Math.cos(way) * 0.0001 + (random() - 0.5) * 0.00005;
+    lon += Math.sin(way) * 0.00015 + (random() - 0.5) * 0.00005;
+    return at(lat, lon);
+  });
+}
 
 describe('route index', () => {
   let api: Api;
@@ -126,11 +142,75 @@ describe('route index', () => {
   it('drops at startup what was read from a file that is gone', async () => {
     const sql = await memorySql();
     new Store(sql);
-    sql.run("INSERT INTO route_file (sha256) VALUES ('gone')");
-    sql.run("INSERT INTO route_step VALUES ('gone', 1, 1, 2, 2)");
+    sql.run("INSERT INTO route_file (id, sha256, steps) VALUES (7, 'gone', 1)");
+    sql.run('INSERT INTO route_step VALUES (1, 1, 2, 2, 7)');
     await new Attachments(sql, new MemoryBlobs()).sweep(true);
     expect(sql.all('SELECT * FROM route_file')).toEqual([]);
     expect(sql.all('SELECT * FROM route_step')).toEqual([]);
+  });
+
+  it('reads the files again when other code made the index', async () => {
+    const sql = await memorySql();
+    new Store(sql);
+    // The index as the first version made it, without a version.
+    sql.exec(`DELETE FROM meta WHERE key = 'route.version'; DROP TABLE route_file; DROP TABLE route_step;
+      CREATE TABLE route_file (sha256 TEXT PRIMARY KEY, distance REAL, duration INTEGER);
+      CREATE TABLE route_step (sha256 TEXT NOT NULL, ax INTEGER, ay INTEGER, bx INTEGER, by INTEGER);
+      CREATE INDEX route_step_by_sha ON route_step(sha256);
+      INSERT INTO route_file VALUES ('old', 1, 1); INSERT INTO route_step VALUES ('old', 1, 1, 2, 2);`);
+    new Store(sql);
+    expect(sql.all('SELECT * FROM route_file')).toEqual([]);
+    // Made by this version: kept from one start to the next.
+    sql.run("INSERT INTO route_file (sha256, steps) VALUES ('new', 0)");
+    new Store(sql);
+    expect(sql.all('SELECT sha256 FROM route_file')).toEqual([{ sha256: 'new' }]);
+    sql.run("UPDATE meta SET value = '1' WHERE key = 'route.version'");
+    new Store(sql);
+    expect(sql.all('SELECT * FROM route_file')).toEqual([]);
+  });
+
+  it('has its version raised when a file gives other steps', async () => {
+    const points = wander(1, 400).map((p) => `<trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"/>`);
+    const gpx = `<gpx version="1.1"><trk><trkseg>${points.join('')}</trkseg></trk></gpx>`;
+    const steps = routeSteps(routeLines(parseTrack(enc(gpx)).points));
+    const print = (await sha256Hex(enc(JSON.stringify(steps)))).slice(0, 12);
+    // Another print: raise `ROUTE_VERSION`, so that the files already read are read again.
+    expect([ROUTE_VERSION, print]).toEqual([2, 'b5c989a3b748']);
+  });
+
+  it('follows the same line as an index of the ends would, in little room', async () => {
+    const sql = await memorySql();
+    new Store(sql);
+    sql.exec('PRAGMA foreign_keys = OFF');
+    const map = new RouteMap(sql);
+    const size = () =>
+      Number(sql.all<{ page_count: number }>('PRAGMA page_count')[0].page_count) *
+      Number(sql.all<{ page_size: number }>('PRAGMA page_size')[0].page_size);
+    const before = size();
+    const cells = new Set<string>();
+    const expected: string[] = [];
+    for (let i = 0; i < 24; i++) {
+      // Every outing twice, a few metres aside, so that it meets what is there.
+      const points = wander(Math.floor(i / 2), 1000).map((p) => ({ ...p, lat: p.lat + (i % 2) * 0.00008 }));
+      const sha = String(i).padStart(64, '0');
+      sql.run(
+        `INSERT INTO attachment (id, event_id, kind, name, mime, size, sha256, created_at, updated_at, device_id)
+         VALUES (?, 'e', 'trace', 'r', '', 1, ?, '', '', '')`,
+        [sha, sha],
+      );
+      const steps = routeSteps(routeLines(points), (x, y) => cells.has(`${x},${y}`));
+      for (const [ax, ay, bx, by] of steps) {
+        cells.add(`${ax},${ay}`).add(`${bx},${by}`);
+        expect(Math.max(bx - ax, Math.abs(by - ay))).toBeLessThanOrEqual(STEP_MAX);
+      }
+      expected.push(...steps.map((s) => s.join()));
+      map.add(sha, routeLines(points), 1, null);
+    }
+    const rows = sql.all<{ s: string }>("SELECT ax || ',' || ay || ',' || bx || ',' || by AS s FROM route_step");
+    expect(rows.map((r) => r.s).sort()).toEqual(expected.sort());
+    expect(rows.length).toBeGreaterThan(3000);
+    // It took 294 bytes a step when each one repeated the name of its file.
+    expect((size() - before) / rows.length).toBeLessThan(80);
   });
 
   it('forgets the places with the file', async () => {

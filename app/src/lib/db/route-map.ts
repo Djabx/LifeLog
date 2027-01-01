@@ -1,28 +1,55 @@
 import type { Attachment } from './attachments';
 import type { Sql } from './sql';
-import { routeSteps, type Line } from '../io/route-cells';
+import { routeSteps, STEP_MAX, type Line } from '../io/route-cells';
+
+/**
+ * What made the index: raise it with any change to these tables, or to what a file gives
+ * (`parseTrack`, `routeLines`, `routeSteps`). The files are then read again (ADR 0088).
+ */
+export const ROUTE_VERSION = 2;
+const VERSION_KEY = 'route.version';
 
 /**
  * The index behind the map of every route (ADR 0088): each trace file read once into grid steps.
- * Local and derived from the files: never synced nor exported, and erased with them.
+ * Local and derived from the files: never synced nor exported, and erased with them. A step names
+ * its file by a number and is its own key, with no other index: there are hundreds per outing.
  */
-export const ROUTE_SCHEMA = `
+const ROUTE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS route_file (
-  sha256   TEXT PRIMARY KEY,
+  id       INTEGER PRIMARY KEY,
+  sha256   TEXT NOT NULL UNIQUE,
   distance REAL,
-  duration INTEGER
+  duration INTEGER,
+  steps    INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS route_step (
-  sha256 TEXT NOT NULL,
-  ax     INTEGER NOT NULL,
-  ay     INTEGER NOT NULL,
-  bx     INTEGER NOT NULL,
-  by     INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS route_step_by_place ON route_step(ax, ay, bx, by, sha256);
-CREATE INDEX IF NOT EXISTS route_step_by_end ON route_step(bx, by);
-CREATE INDEX IF NOT EXISTS route_step_by_sha ON route_step(sha256);
+  ax   INTEGER NOT NULL,
+  ay   INTEGER NOT NULL,
+  bx   INTEGER NOT NULL,
+  by   INTEGER NOT NULL,
+  file INTEGER NOT NULL,
+  PRIMARY KEY (ax, ay, bx, by, file)
+) WITHOUT ROWID;
 `;
+
+/** Makes the tables of the index, empty when other code made what they hold. */
+export function ensureRouteIndex(sql: Sql): void {
+  const [made] = sql.all<{ value: string }>('SELECT value FROM meta WHERE key = ?', [VERSION_KEY]);
+  if (made?.value === String(ROUTE_VERSION)) {
+    sql.exec(ROUTE_SCHEMA);
+    return;
+  }
+  sql.exec('BEGIN');
+  try {
+    sql.exec('DROP TABLE IF EXISTS route_step; DROP TABLE IF EXISTS route_file;');
+    sql.exec(ROUTE_SCHEMA);
+    sql.run('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', [VERSION_KEY, String(ROUTE_VERSION)]);
+    sql.exec('COMMIT');
+  } catch (e) {
+    sql.exec('ROLLBACK');
+    throw e;
+  }
+}
 
 export interface RouteFilter {
   /** Only the outings of this tile (one sport). */
@@ -87,7 +114,10 @@ const ROUTES = `
   JOIN tile t ON t.id = COALESCE(s.tile_id, e.tile_id) AND t.deleted_at IS NULL
   WHERE a.kind = 'trace'`;
 /** A file read without any way travelled is not an outing on the map. */
-const DRAWN = `sha256 IN (SELECT sha256 FROM route_step)`;
+const DRAWN = `sha256 IN (SELECT sha256 FROM route_file WHERE steps > 0)`;
+
+/** How far before a cell, in columns, a step that ends in it can start. */
+const BACK = Array.from({ length: STEP_MAX + 1 }, (_, d) => d);
 
 /** The size of the area looked for: 2^9 cells, about 14 km at 45°. */
 const AREA = 9;
@@ -112,11 +142,13 @@ export class RouteMap {
     }
     // Picked once into a table with its key: far quicker to join with the steps than the query.
     this.sql.exec(
-      'CREATE TEMP TABLE IF NOT EXISTS route_pick (sha256 TEXT, outing TEXT, tile_id TEXT, icon TEXT, occurred_at TEXT, PRIMARY KEY (sha256, outing)) WITHOUT ROWID',
+      'CREATE TEMP TABLE IF NOT EXISTS route_pick (file INTEGER, outing TEXT, tile_id TEXT, icon TEXT, occurred_at TEXT, PRIMARY KEY (file, outing)) WITHOUT ROWID',
     );
     this.sql.run('DELETE FROM route_pick');
     this.sql.run(
-      `INSERT OR IGNORE INTO route_pick SELECT sha256, outing, tile_id, icon, occurred_at FROM (${ROUTES}) WHERE ${where.join(' AND ')}`,
+      `INSERT OR IGNORE INTO route_pick
+       SELECT f.id, r.outing, r.tile_id, r.icon, r.occurred_at FROM (SELECT * FROM (${ROUTES}) WHERE ${where.join(' AND ')}) r
+       JOIN route_file f ON f.sha256 = r.sha256`,
       bind,
     );
     return { from: 'route_pick', bind: [] };
@@ -143,12 +175,15 @@ export class RouteMap {
     try {
       this.forget(sha);
       const steps = routeSteps(lines, this.travelled());
-      this.sql.run('INSERT INTO route_file (sha256, distance, duration) VALUES (?, ?, ?)', [sha, distance, duration]);
+      this.sql.run('INSERT INTO route_file (sha256, distance, duration, steps) VALUES (?, ?, ?, ?)', [
+        ...[sha, distance, duration, steps.length],
+      ]);
+      const file = this.fileOf(sha)!;
       for (let i = 0; i < steps.length; i += 100) {
         const part = steps.slice(i, i + 100);
         this.sql.run(
-          `INSERT INTO route_step (sha256, ax, ay, bx, by) VALUES ${part.map(() => '(?, ?, ?, ?, ?)').join(', ')}`,
-          part.flatMap((s) => [sha, ...s]),
+          `INSERT INTO route_step (ax, ay, bx, by, file) VALUES ${part.map(() => '(?, ?, ?, ?, ?)').join(', ')}`,
+          part.flatMap((s) => [...s, file]),
         );
       }
       this.sql.exec('RELEASE route');
@@ -165,35 +200,51 @@ export class RouteMap {
       const key = `${x},${y}`;
       let found = asked.get(key);
       if (found === undefined) {
-        const sql = 'SELECT 1 FROM route_step WHERE (ax = ? AND ay = ?) OR (bx = ? AND by = ?) LIMIT 1';
-        found = this.sql.all(sql, [x, y, x, y]).length > 0;
+        found =
+          this.sql.all('SELECT 1 FROM route_step WHERE ax = ? AND ay = ? LIMIT 1', [x, y]).length > 0 ||
+          // A step that ends there starts close by: no need for an index of the ends.
+          this.sql.all(
+            `SELECT 1 FROM route_step WHERE ax IN (${BACK.map(() => '?').join()}) AND ay BETWEEN ? AND ?
+             AND bx = ? AND by = ? LIMIT 1`,
+            [...BACK.map((d) => x - d), y - STEP_MAX, y + STEP_MAX, x, y],
+          ).length > 0;
         asked.set(key, found);
       }
       return found;
     };
   }
 
-  forget(sha: string): void {
-    this.sql.run('DELETE FROM route_file WHERE sha256 = ?', [sha]);
-    this.sql.run('DELETE FROM route_step WHERE sha256 = ?', [sha]);
+  private fileOf(sha: string): number | null {
+    return this.sql.all<{ id: number }>('SELECT id FROM route_file WHERE sha256 = ?', [sha])[0]?.id ?? null;
+  }
+
+  /** Drops what was read from some files: one walk through the steps, however many files. */
+  forget(...shas: string[]): void {
+    const files = shas.map((sha) => this.fileOf(sha)).filter((id) => id !== null);
+    if (!files.length) return;
+    const list = JSON.stringify(files);
+    this.sql.run('DELETE FROM route_step WHERE file IN (SELECT value FROM json_each(?))', [list]);
+    this.sql.run('DELETE FROM route_file WHERE id IN (SELECT value FROM json_each(?))', [list]);
   }
 
   /** Drops what was read from files that are gone (the app closed in the middle of an erasure). */
   prune(): void {
-    for (const table of ['route_file', 'route_step'])
-      this.sql.run(`DELETE FROM ${table} WHERE sha256 NOT IN (SELECT sha256 FROM attachment)`);
+    const gone = this.sql.all<{ sha256: string }>(
+      'SELECT sha256 FROM route_file WHERE sha256 NOT IN (SELECT sha256 FROM attachment)',
+    );
+    this.forget(...gone.map((f) => f.sha256));
   }
 
   summary(filter: RouteFilter): RouteSummary {
     const { from, bind } = this.picked(filter);
     const [sum] = this.sql.all<{ outings: number; distance: number | null }>(
       `SELECT COUNT(*) AS outings, SUM(distance) AS distance FROM
-         (SELECT p.outing, MAX(f.distance) AS distance FROM ${from} p JOIN route_file f ON f.sha256 = p.sha256 GROUP BY p.outing)`,
+         (SELECT p.outing, MAX(f.distance) AS distance FROM ${from} p JOIN route_file f ON f.id = p.file GROUP BY p.outing)`,
       bind,
     );
     // Frame the area with the most outings (about 40 km around), not a trip made once far away.
     const [busy] = this.sql.all<{ x: number; y: number }>(
-      `SELECT s.ax >> ${AREA} AS x, s.ay >> ${AREA} AS y FROM route_step s JOIN ${from} p ON p.sha256 = s.sha256
+      `SELECT s.ax >> ${AREA} AS x, s.ay >> ${AREA} AS y FROM route_step s JOIN ${from} p ON p.file = s.file
        GROUP BY 1, 2 ORDER BY COUNT(DISTINCT p.outing) DESC, COUNT(*) DESC LIMIT 1`,
       bind,
     );
@@ -201,7 +252,7 @@ export class RouteMap {
       ? this.sql.all<CellBox>(
           `SELECT MIN(s.ax) AS x0, MIN(MIN(s.ay, s.by)) AS y0, MAX(s.bx) AS x1, MAX(MAX(s.ay, s.by)) AS y1
            FROM route_step s WHERE s.ax BETWEEN ? AND ? AND s.ay BETWEEN ? AND ?
-             AND s.sha256 IN (SELECT sha256 FROM ${from})`,
+             AND s.file IN (SELECT file FROM ${from})`,
           [
             ...[(busy.x - 1) << AREA, ((busy.x + 2) << AREA) - 1],
             ...[(busy.y - 1) << AREA, ((busy.y + 2) << AREA) - 1],
@@ -229,7 +280,7 @@ export class RouteMap {
     const rows = this.sql.all<{ x: number; y: number; outing: string } & CellBox>(
       `SELECT s.ax >> ${AREA} AS x, s.ay >> ${AREA} AS y, p.outing, MIN(s.ax) AS x0, MIN(MIN(s.ay, s.by)) AS y0,
               MAX(s.bx) AS x1, MAX(MAX(s.ay, s.by)) AS y1
-       FROM route_step s JOIN ${from} p ON p.sha256 = s.sha256 GROUP BY 1, 2, 3`,
+       FROM route_step s JOIN ${from} p ON p.file = s.file GROUP BY 1, 2, 3`,
       bind,
     );
     const areas = new Map<string, typeof rows>();
@@ -276,7 +327,7 @@ export class RouteMap {
     const b = `((s.bx >> ${k}) * 2097152 + (s.by >> ${k}))`;
     const rows = this.sql.all<{ a: number; b: number; n: number }>(
       `SELECT MIN(${a}, ${b}) AS a, MAX(${a}, ${b}) AS b, COUNT(DISTINCT p.outing) AS n
-       FROM route_step s JOIN ${from} p ON p.sha256 = s.sha256
+       FROM route_step s JOIN ${from} p ON p.file = s.file
        WHERE s.ax BETWEEN ? AND ? AND s.ay BETWEEN ? AND ? AND ${a} <> ${b}
        GROUP BY 1, 2`,
       [...bind, box.x0, box.x1, box.y0, box.y1],
@@ -291,8 +342,8 @@ export class RouteMap {
     const found = `
       SELECT p.outing AS event_id, p.tile_id, p.icon, p.occurred_at, MAX(f.distance) AS distance,
              MAX(f.duration) AS duration
-      FROM ${from} p JOIN route_file f ON f.sha256 = p.sha256
-      WHERE p.sha256 IN (SELECT sha256 FROM route_step WHERE ax BETWEEN ? AND ? AND ay BETWEEN ? AND ?)
+      FROM ${from} p JOIN route_file f ON f.id = p.file
+      WHERE p.file IN (SELECT file FROM route_step WHERE ax BETWEEN ? AND ? AND ay BETWEEN ? AND ?)
       GROUP BY p.outing`;
     const args = [...bind, box.x0, box.x1, box.y0, box.y1];
     const [head] = this.sql.all<{ total: number; first: string | null }>(

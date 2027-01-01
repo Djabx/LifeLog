@@ -260,7 +260,7 @@ export class Attachments {
       [id, 'attachment', stamp.updated_at, stamp.device_id],
     );
     this.sql.run('DELETE FROM attachment WHERE id = ?', [id]);
-    await this.dropIfUnused(a.sha256);
+    await this.dropUnused([a.sha256]);
   }
 
   /** Contents this device holds that the server has not received yet (one per distinct content). */
@@ -286,15 +286,12 @@ export class Attachments {
 
   /** Drops, among `shas`, the contents no row refers to any more. */
   async dropUnused(shas: Iterable<string>): Promise<void> {
-    for (const sha of shas) await this.dropIfUnused(sha);
-  }
-
-  private async dropIfUnused(sha: string): Promise<void> {
-    if (!this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? LIMIT 1', [sha]).length) {
-      // The places a route went are private: they go with the file (ADR 0088).
-      new RouteMap(this.sql).forget(sha);
-      await this.blobs.remove(sha);
-    }
+    const unused = [...new Set(shas)].filter(
+      (sha) => !this.sql.all('SELECT 1 FROM attachment WHERE sha256 = ? LIMIT 1', [sha]).length,
+    );
+    // The places a route went are private: they go with the file (ADR 0088).
+    new RouteMap(this.sql).forget(...unused);
+    for (const sha of unused) await this.blobs.remove(sha);
   }
 
   /**
@@ -309,7 +306,7 @@ export class Attachments {
       'SELECT sha256 FROM attachment WHERE event_id NOT IN (SELECT id FROM event)',
     );
     if (orphans.length) this.sql.run('DELETE FROM attachment WHERE event_id NOT IN (SELECT id FROM event)');
-    for (const sha of new Set(orphans.map((o) => o.sha256))) await this.dropIfUnused(sha);
+    await this.dropUnused(orphans.map((o) => o.sha256));
     if (full) {
       new RouteMap(this.sql).prune();
       const wanted = new Set(
