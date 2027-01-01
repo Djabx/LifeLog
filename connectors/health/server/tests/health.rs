@@ -389,3 +389,97 @@ impl Subject for Contract {
 }
 
 contract!(Contract);
+
+#[tokio::test]
+async fn values_are_converted_to_the_unit_of_the_field_chosen() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let at = "1795600000000-0000-dev1";
+        let push = json!({ "changes": {
+            "tile": [tile("w", "Weight", at), tile("r", "Run", at)],
+            "tile_field": [
+                field("lb", "w", "Weight", "[lb_av]"),
+                field("mi", "r", "Distance", "[mi_i]"),
+                field("h", "r", "Time", "h"),
+                field("kg", "r", "Load", "kg"),
+            ],
+        } });
+        c.req("POST", "/api/v1/changes", Some(push), None).await;
+        let (_, v) = send(&c, zip_of(XML)).await;
+        let id = v["id"].as_str().unwrap().to_string();
+        let mut mapping = json!({});
+        mapping[MASS] =
+            json!({ "tile_id": "w", "fields": { "value": "lb" }, "aggregation": "each" });
+        // Calories do not go in a field in kilograms, even when asked to.
+        mapping[RUN] = json!({ "tile_id": "r", "aggregation": "each",
+            "fields": { "distance": "mi", "duration": "h", "energy": "kg" } });
+        let run = format!("/api/v1/import/health/{id}/run");
+        c.req("POST", &run, Some(json!({ "mapping": mapping })), None)
+            .await;
+        let p = wait_done(&c, &id).await;
+        assert_eq!(p["state"], "done", "{url} {p}");
+        let ch = pull(&c).await;
+        let of = |tile: &str| -> Vec<Value> {
+            ch["event"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|e| e["tile_id"] == tile)
+                .map(|e| serde_json::from_str(e["measures"].as_str().unwrap()).unwrap())
+                .collect()
+        };
+        // 176 lb, read in kilograms, then back in pounds.
+        assert!(
+            of("w").iter().any(|m| m["lb"] == 176.0),
+            "{url} {:?}",
+            of("w")
+        );
+        let runs = of("r");
+        assert_eq!(runs.len(), 1, "{url}");
+        assert_eq!(runs[0]["h"], 0.5, "{url}");
+        assert!(
+            runs[0]["mi"].as_f64().is_some() && runs[0]["kg"].is_null(),
+            "{url} {runs:?}"
+        );
+
+        // The field is now in kilometres, and the person noted a load: importing again corrects
+        // the distance and leaves the load.
+        let now = format!(
+            "{:013}-0000-dev1",
+            chrono::Utc::now().timestamp_millis() + 1
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        let mut event = ch["event"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["tile_id"] == "r")
+            .unwrap()
+            .clone();
+        let mut m = runs[0].clone();
+        m["kg"] = json!(12.0);
+        event["measures"] = json!(m.to_string());
+        event["updated_at"] = json!(now);
+        let mut km = field("mi", "r", "Distance", "km");
+        km["updated_at"] = json!(now);
+        let push = json!({ "changes": { "event": [event], "tile_field": [km] } });
+        let (s, v, _) = c.req("POST", "/api/v1/changes", Some(push), None).await;
+        assert_eq!(s, StatusCode::OK, "{url} {v}");
+        let (_, v) = send(&c, zip_of(XML)).await;
+        let id = v["id"].as_str().unwrap().to_string();
+        let run = format!("/api/v1/import/health/{id}/run");
+        c.req("POST", &run, Some(json!({ "mapping": mapping })), None)
+            .await;
+        let p = wait_done(&c, &id).await;
+        assert_eq!(p["updated"], 1, "{url} {p}");
+        let ch = pull(&c).await;
+        let event = ch["event"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["tile_id"] == "r")
+            .unwrap();
+        let m: Value = serde_json::from_str(event["measures"].as_str().unwrap()).unwrap();
+        assert_eq!(m, json!({ "mi": 5, "h": 0.5, "kg": 12.0 }), "{url}");
+    }
+}

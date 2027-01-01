@@ -203,12 +203,15 @@ fn note_of(i: &Item, lang: &str) -> String {
     parts.join(" · ")
 }
 
+/// The units of an item's values, in their order (a puzzle has only the first two).
+const UNITS: [&str; 4] = ["%", "", "%", "min"];
+
 fn event_row(
     state: &AppState,
     lang: &str,
     username: &str,
     tile: &str,
-    fields: &[String],
+    fields: &[(String, String)],
     i: &Item,
     now_s: &str,
 ) -> Row {
@@ -226,9 +229,10 @@ fn event_row(
             / 60,
     );
     let mut measures = serde_json::Map::new();
-    for (f, v) in fields.iter().zip(&i.values) {
-        if let Some(v) = v {
-            measures.insert(f.clone(), json!(v));
+    for (((f, unit), v), from) in fields.iter().zip(&i.values).zip(UNITS) {
+        // The tile may count in another unit (hours for minutes), or hold something else there.
+        if let (Some(v), Some(k)) = (v, crate::units::field_factor(from, unit)) {
+            measures.insert(f.clone(), json!(if k == 1.0 { *v } else { round(v * k, 6) }));
         }
     }
     let mut row = Row::new();
@@ -440,7 +444,7 @@ async fn add(
     items: &[Item],
     notify: bool,
 ) -> Result<(u32, u32)> {
-    let fields = state.db.tile_field_ids(&account.user_id, tile).await?;
+    let fields = state.db.tile_field_units(&account.user_id, tile).await?;
     let now_s = iso(Utc::now());
     let events = items
         .iter()

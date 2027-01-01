@@ -55,25 +55,11 @@ pub fn parse_apple_date(s: &str) -> Option<(String, i32, String)> {
     ))
 }
 
-fn scaled(v: Option<&str>, unit: Option<&str>, table: &[(&str, f64)]) -> Option<f64> {
+fn scaled(v: Option<&str>, unit: Option<&str>, to: &str) -> Option<f64> {
     let n: f64 = v.filter(|v| !v.is_empty())?.parse().ok()?;
-    let f = table.iter().find(|(u, _)| Some(*u) == unit)?.1;
+    let f = crate::units::factor(unit?, to)?;
     n.is_finite().then_some(n * f)
 }
-
-const KM: [(&str, f64); 4] = [
-    ("km", 1.0),
-    ("m", 0.001),
-    ("mi", 1.609344),
-    ("ft", 0.0003048),
-];
-const MIN: [(&str, f64); 4] = [("min", 1.0), ("s", 1.0 / 60.0), ("h", 60.0), ("hr", 60.0)];
-const KCAL: [(&str, f64); 4] = [
-    ("kcal", 1.0),
-    ("Cal", 1.0),
-    ("kJ", 1.0 / 4.184),
-    ("cal", 0.001),
-];
 
 fn attrs(e: &BytesStart) -> std::collections::HashMap<String, String> {
     e.attributes()
@@ -113,10 +99,10 @@ fn start_workout(a: &std::collections::HashMap<String, String>) -> Option<Open> 
             duration_min: scaled(
                 g("duration"),
                 Some(g("durationUnit").unwrap_or("min")),
-                &MIN,
+                "min",
             ),
-            distance_km: scaled(g("totalDistance"), g("totalDistanceUnit"), &KM),
-            energy_kcal: scaled(g("totalEnergyBurned"), g("totalEnergyBurnedUnit"), &KCAL),
+            distance_km: scaled(g("totalDistance"), g("totalDistanceUnit"), "km"),
+            energy_kcal: scaled(g("totalEnergyBurned"), g("totalEnergyBurnedUnit"), "kcal"),
         },
         dist: None,
         energy: None,
@@ -198,9 +184,9 @@ fn element(
                 let t = a.get("type").map(String::as_str).unwrap_or("");
                 let g = |k: &str| a.get(k).map(String::as_str);
                 if t.starts_with("HKQuantityTypeIdentifierDistance") && o.dist.is_none() {
-                    o.dist = scaled(g("sum"), g("unit"), &KM);
+                    o.dist = scaled(g("sum"), g("unit"), "km");
                 } else if t == "HKQuantityTypeIdentifierActiveEnergyBurned" && o.energy.is_none() {
-                    o.energy = scaled(g("sum"), g("unit"), &KCAL);
+                    o.energy = scaled(g("sum"), g("unit"), "kcal");
                 }
             }
         }

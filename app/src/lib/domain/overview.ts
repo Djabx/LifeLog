@@ -9,6 +9,7 @@ import { isRating } from './rating';
 import { durationOf, isSpan } from './span';
 import { evDay } from './stats';
 import { dayKey, dayNumber, keyFromDayNumber, nextPeriod, previousPeriod } from './time';
+import { unitOf } from './units';
 
 export type OverviewPeriod = 'month' | 'year';
 
@@ -55,13 +56,6 @@ export function overviewRange(period: OverviewPeriod, key: string | null, today:
   };
 }
 
-/** Units whose values add up over a period. Weights, rates and scores do not. */
-const ADDITIVE = new Set(
-  ['km', 'm', 'cm', '[mi_i]', 'mi', 'h', 'min', 's', 'L', 'cL', 'mL', 'kcal', 'kJ', '{EUR}', '{USD}'].concat(
-    ['steps', 'glass', 'cigarette', 'page', 'rep'].map((u) => `{${u}}`),
-  ),
-);
-
 /**
  * Whether a measure is totalled over a period, in the overview as in the statistics tab (ADR 0093):
  * when the tile totals it or its unit adds up, and also without a unit (« glasses »), as what does
@@ -71,7 +65,7 @@ const ADDITIVE = new Set(
 export function totals(tile: Pick<Tile, 'display'>, field: Pick<TileField, 'id' | 'unit'>): boolean {
   const d = parseDisplay(tile.display);
   if (d?.field === field.id && d.agg === 'sum') return true;
-  return field.unit ? ADDITIVE.has(field.unit) : d?.agg !== 'avg';
+  return field.unit ? !!unitOf(field.unit)?.adds_up : d?.agg !== 'avg';
 }
 
 export interface OverviewMeasure {

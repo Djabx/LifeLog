@@ -4,6 +4,7 @@
  * importing the same file again changes nothing.
  */
 import type { TileField } from '../types';
+import { unitFactor } from '../domain/units';
 import { nameUuid, sha256Hex } from '../db/ids';
 import { gunzip, isGzip } from './fit';
 import { parseTrack, traceFormat, trackStats } from './track';
@@ -41,13 +42,6 @@ const HINTS: Record<TraceSlot, RegExp> = {
   ascent: /d[ée]niv|ascen|climb|gain|elev|\balt/i,
 };
 
-/** What each unit a field may use is worth in the unit the value is computed in (km, min, m). */
-const FACTORS: Record<TraceSlot, Record<string, number>> = {
-  distance: { km: 1, m: 1000, mi: 0.621371 },
-  duration: { min: 1, mn: 1, h: 1 / 60, s: 60 },
-  ascent: { m: 1, ft: 3.28084 },
-};
-
 /** A field that takes a value, and what to multiply the value by to match the field's unit. */
 export interface FieldTarget {
   id: string;
@@ -66,13 +60,11 @@ export function matchTraceFields(
   for (const s of TRACE_SLOTS) {
     const i = free.findIndex((f) => {
       if (!HINTS[s.id].test(f.name)) return false;
-      const unit = (f.unit ?? '').trim().toLowerCase();
-      return unit === '' || unit in FACTORS[s.id];
+      return unitFactor(s.unit, f.unit) !== null;
     });
     if (i < 0) continue;
     const f = free.splice(i, 1)[0];
-    const unit = (f.unit ?? '').trim().toLowerCase();
-    out[s.id] = { id: f.id, factor: unit ? FACTORS[s.id][unit] : 1 };
+    out[s.id] = { id: f.id, factor: unitFactor(s.unit, f.unit) ?? 1 };
   }
   return out;
 }

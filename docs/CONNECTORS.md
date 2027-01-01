@@ -70,7 +70,7 @@ became (or `null`).
    - `diagnostics` (optional): the lists the reader reports for the account's diagnostic panel (🩺 on the account row): each `{key, title, tone}` (`title` an i18n key, `tone` error, warn or info). The panel always shows the last readings of any account connector (when, how long, entries added, the error); the lists come from the reader calling `accounts::report("<key>", items)` with items `{label, sub?, status?}` (text only, never a secret; 50 kept, the real total shown). A key the manifest does not declare would never be shown: `every_reported_list_is_in_the_manifest` (`server/tests/connectors.rs`) fails on it, and on a declared key no reader reports.
    - `account_detail` (optional): the key of an account setting that tells accounts of the connector apart (a forge's `instance`). Its value goes, without the scheme and linked, under the account's name in Settings, and after the name of the tiles made from its streams (« Commits · framagit.org »), and next to each link in a tile's External data. The commit entry dialog also shows the host of the repository;
    - `types` (optional): the kinds of things an import brings (Strava: run, ride, swim...), each `{key, icon, match}` where `match` lists the labels the service uses for it in every language it exports. When an import makes a tile for a type, the tile gets that icon (`iconForType` in `lib/connectors/manifest.ts`: label compared ignoring case, accents and spacing); an unknown label gets the connector's `icon`. The connector's own `icon` is the source's badge, so keep it the service's brand, not an activity;
-   - `streams`: what the source reads, one stream per kind of events (`key`, `name`, `icon`, `group`, `fields`, `display`, `span` when its events are periods, and the link `settings` that feed it, which are keys of the `settings` form). The tile is made from it, both when a stream is ticked in the source's settings and when a source is linked from a tile (the stream is picked, the settings it fixes are not asked again). A connector with one stream needs no `settings`.
+   - `streams`: what the source reads, one stream per kind of events (`key`, `name`, `icon`, `group`, `fields`, `display`, `span` when its events are periods, and the link `settings` that feed it, which are keys of the `settings` form). The tile is made from it, both when a stream is ticked in the source's settings and when a source is linked from a tile (the stream is picked, the settings it fixes are not asked again). A connector with one stream needs no `settings`. The `unit` of a field is a code of `connectors/units.json` (a test checks it).
    - `dedupe: { group, rank }` to merge with other connectors that see the same thing (same `group`, the
      higher `rank` is the main event, the other is linked to it as the same fact
      (`event.same_as`) and its measures complete the main one). The server finds the candidates from the
@@ -143,6 +143,9 @@ became (or `null`).
 - Standalone mode (GitHub Pages, no server) keeps working: a server-only connector says so in its manifest and
   the app explains it, it does not break.
 - App memory does not grow with data: read in batches, write through the store.
+- A value goes to the unit of its field: a source can feed a tile made by hand, in miles or hours. Read the units with
+  `Db::tile_field_units` and convert with `units::factor`, `units::field_factor` or `units::place` (`unitFactor` and
+  `fieldFactor` in the app); never compare a unit with a name of your own ([ADR 0097](adr/0097-one-table-of-units.md)).
 - Privacy: "delete for good" really removes rows; a connector never keeps what the person erased.
 - Everything in the repository is English; only the UI strings are localized.
 

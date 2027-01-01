@@ -17,7 +17,7 @@ import {
   type Slot,
 } from './io';
 import { MANIFESTS } from '@app/lib/connectors/manifest';
-import { unitFactor } from '@app/lib/domain/units';
+import { fieldFactor } from '@app/lib/domain/units';
 import { MERGED_KEY, readMerged } from './merged';
 import { makeTile, streamByKey } from '@app/lib/connectors/streams';
 import type { FieldInput, Tile, TileField, TileInput } from '@app/lib/types';
@@ -165,8 +165,9 @@ export async function syncLichess(
       slots.forEach((s, i) => {
         const v = it.slots[s.id as Slot];
         const f = tile.fields[i];
-        // The tile it was merged into may count in another unit (hours for minutes).
-        if (v !== undefined && f) measures[f.id] = Math.round(v * (unitFactor(s.unit, f.unit) || 1) * 1e6) / 1e6;
+        // The tile it was merged into may count in another unit (hours for minutes), or hold something else there.
+        const k = f ? fieldFactor(s.unit, f.unit) : null;
+        if (v !== undefined && f && k !== null) measures[f.id] = Math.round(v * k * 1e6) / 1e6;
       });
       return {
         id: it.id,

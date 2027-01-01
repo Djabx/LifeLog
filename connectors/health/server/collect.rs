@@ -92,7 +92,8 @@ impl Scanner {
     }
 }
 
-/// One entry before it reaches a tile. `values` are keyed by slot id, in the order of the slots.
+/// One entry before it reaches a tile. `values` are keyed by slot id, in the order of the slots, with
+/// all their decimals: `written` rounds them, once in the unit of their field.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HealthEvent {
     /// Stable text identifying the sample (the id is derived from it).
@@ -128,8 +129,14 @@ fn num(s: Option<&str>) -> Option<f64> {
         .ok()
         .filter(|n| n.is_finite())
 }
-fn round(n: f64) -> f64 {
-    (n * 100.0).round() / 100.0
+/// A value as it is written in a field whose unit is worth `k`. In its own unit it stays as imports
+/// always wrote it: the print of an event must not change from one import to the next.
+pub fn written(slot: &str, value: f64, k: f64) -> f64 {
+    match slot {
+        "energy" if k == 1.0 => value.round(),
+        "systolic" | "diastolic" if k == 1.0 => value,
+        _ => (value * k * 100.0).round() / 100.0,
+    }
 }
 fn ms(t: &str) -> i64 {
     DateTime::parse_from_rfc3339(t).map_or(0, |d| d.timestamp_millis())
@@ -156,6 +163,8 @@ pub struct Collector {
     /// key → day → source → what was counted.
     days: HashMap<String, BTreeMap<String, BTreeMap<String, Day>>>,
     each: HashMap<String, Vec<HealthEvent>>,
+    /// key → the unit its samples are in, once normalized.
+    units: HashMap<String, String>,
 }
 
 impl Collector {
@@ -167,6 +176,7 @@ impl Collector {
             workouts: HashMap::new(),
             days: HashMap::new(),
             each: HashMap::new(),
+            units: HashMap::new(),
         }
     }
 
@@ -208,13 +218,17 @@ impl Collector {
                     return;
                 };
                 let n = normalize(v, &r.unit);
+                if !self.units.contains_key(&key) {
+                    let unit = normalized_unit(&r.unit).to_string();
+                    self.units.insert(key.clone(), unit);
+                }
                 if agg == Aggregation::Each {
                     self.each.entry(key).or_default().push(HealthEvent {
                         uid: format!("q|{}|{}|{}|{}", r.r#type, r.start, r.end, r.source),
                         start: r.start,
                         end: None,
                         tz: r.tz,
-                        values: vec![("value", round(n))],
+                        values: vec![("value", n)],
                         note: None,
                     });
                 } else {
@@ -247,6 +261,17 @@ impl Collector {
         }
     }
 
+    /// The unit of the values of a slot (empty: none).
+    pub fn unit_of(&self, key: &str, slot: &str) -> &str {
+        match slot {
+            "distance" => "km",
+            "duration" => "min",
+            "energy" => "kcal",
+            "systolic" | "diastolic" => "mm[Hg]",
+            _ => self.units.get(key).map_or("", String::as_str),
+        }
+    }
+
     pub fn entries(&mut self, key: &str) -> Collected {
         match kind_of_key(key) {
             Kind::Workout => self.workout_entries(key),
@@ -275,13 +300,13 @@ impl Collector {
             .map(|w| {
                 let mut values = Vec::new();
                 if let Some(d) = w.distance_km {
-                    values.push(("distance", round(d)));
+                    values.push(("distance", d));
                 }
                 if let Some(d) = w.duration_min {
-                    values.push(("duration", round(d)));
+                    values.push(("duration", d));
                 }
                 if let Some(e) = w.energy_kcal {
-                    values.push(("energy", e.round()));
+                    values.push(("energy", e));
                 }
                 HealthEvent {
                     uid: format!("workout|{}|{}|{}|{}", w.activity, w.start, w.end, w.source),
@@ -321,7 +346,7 @@ impl Collector {
                 start: noon(&day, tz),
                 end: None,
                 tz,
-                values: vec![("value", round(value))],
+                values: vec![("value", value)],
                 note: None,
             });
         }
@@ -480,6 +505,20 @@ pub fn sleep_nights(records: &[Record]) -> Collected {
 mod tests {
     use super::*;
 
+    /// The values as a field in their own unit gets them.
+    fn rounded(e: &HealthEvent) -> Vec<(&'static str, f64)> {
+        let value = |(slot, v): &(&'static str, f64)| (*slot, written(slot, *v, 1.0));
+        e.values.iter().map(value).collect()
+    }
+
+    #[test]
+    fn a_value_is_rounded_in_the_unit_it_is_written_in() {
+        assert_eq!(written("value", 0.0123, 1.0), 0.01);
+        assert_eq!(written("value", 0.0123, 1000.0), 12.3);
+        assert_eq!(written("energy", 300.4, 1.0), 300.0);
+        assert_eq!(written("systolic", 121.456, 1.0), 121.456);
+    }
+
     fn rec(
         t: &str,
         start: &str,
@@ -572,7 +611,7 @@ mod tests {
         }
         let out = c.entries(STEPS);
         assert_eq!(out.entries.len(), 1);
-        assert_eq!(out.entries[0].values, [("value", 150.0)]);
+        assert_eq!(rounded(&out.entries[0]), [("value", 150.0)]);
         assert_eq!(out.entries[0].start, "2026-12-03T11:00:00.000Z"); // noon at +01:00
         assert_eq!(out.ignored, 1);
     }
@@ -605,7 +644,7 @@ mod tests {
         }
         let out = c.entries(hr);
         assert_eq!(out.entries.len(), 1);
-        assert_eq!(out.entries[0].values, [("value", 70.0)]);
+        assert_eq!(rounded(&out.entries[0]), [("value", 70.0)]);
     }
 
     #[test]
@@ -632,7 +671,7 @@ mod tests {
         )));
         let out = c.entries(bm);
         assert_eq!(out.entries.len(), 1);
-        assert_eq!(out.entries[0].values, [("value", 68.04)]);
+        assert_eq!(rounded(&out.entries[0]), [("value", 68.04)]);
         assert_eq!(out.entries[0].uid, "q|HKQuantityTypeIdentifierBodyMass|2026-12-03T07:00:00.000Z|2026-12-03T07:00:00.000Z|Scale");
     }
 
@@ -648,8 +687,7 @@ mod tests {
         }
         let out = c.entries("bp");
         assert_eq!((out.entries.len(), out.ignored), (1, 1));
-        assert_eq!(
-            out.entries[0].values,
+        assert_eq!(rounded(&out.entries[0]),
             [("systolic", 120.0), ("diastolic", 80.0)]
         );
     }
@@ -722,8 +760,7 @@ mod tests {
             "d",
         )));
         let out = c.entries(&key);
-        assert_eq!(
-            out.entries[0].values,
+        assert_eq!(rounded(&out.entries[0]),
             [("distance", 5.0), ("duration", 30.0), ("energy", 300.0)]
         );
         assert_eq!(

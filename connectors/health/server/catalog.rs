@@ -92,6 +92,18 @@ pub fn normalize(value: f64, unit: &str) -> f64 {
     }
 }
 
+/// The unit `normalize` leaves a sample in.
+pub fn normalized_unit(unit: &str) -> &str {
+    match unit {
+        "lb" | "st" | "g" => "kg",
+        "m" | "in" | "ft" => "cm",
+        "mi" => "km",
+        "degF" => "degC",
+        "kJ" => "kcal",
+        _ => unit,
+    }
+}
+
 pub fn is_asleep(v: Option<&str>) -> bool {
     v.is_some_and(|v| v.contains("Asleep"))
 }
@@ -173,6 +185,12 @@ mod tests {
         assert_eq!(normalize(0.97, "%"), 97.0);
         assert_eq!(normalize(97.0, "%"), 97.0);
         assert_eq!(normalize(5.0, "bpm"), 5.0);
+        // What it says of the unit is what it did to the value.
+        for unit in ["lb", "st", "g", "m", "in", "ft", "mi", "kJ", "km", "count/min"] {
+            let k = crate::units::factor(unit, normalized_unit(unit)).unwrap();
+            assert!((normalize(7.0, unit) - 7.0 * k).abs() < 1e-6, "{unit}");
+        }
+        assert_eq!(normalized_unit("degF"), "degC");
     }
 
     #[test]

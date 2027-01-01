@@ -71,6 +71,10 @@ describe('trace import', () => {
     expect(m.distance).toEqual({ id: 'a', factor: 1000 });
     expect(m.duration?.factor).toBeCloseTo(1 / 60);
     expect(m.ascent).toBeNull();
+    // The code that the unit picker writes, and a unit that is no distance.
+    const miles = matchTraceFields([{ id: 'a', name: 'Distance', unit: '[mi_i]' }]);
+    expect(miles.distance?.factor).toBeCloseTo(0.621371);
+    expect(matchTraceFields([{ id: 'a', name: 'Distance', unit: '[lb_av]' }]).distance).toBeNull();
   });
 
   it('does not match a name that merely contains a hint', () => {

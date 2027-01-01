@@ -1,6 +1,6 @@
 <script lang="ts">
   import RouteThumb from './RouteThumb.svelte';
-  import { mainMeasure, valueText, measureText } from '../../lib/reading';
+  import { isDistance, mainMeasure, valueText, measureText } from '../../lib/reading';
   import type { Attachment } from '../../lib/db/attachments';
   import { connectorText, HAND, originsOf } from '../../lib/origin';
   import { lookOf } from '../../lib/sources.svelte';
@@ -66,7 +66,7 @@
     const inMonth = daysInRange(days, 'month', key, key);
     const n = inMonth.reduce((s, d) => s + d.count, 0);
     // Only a distance adds up without thinking; a sum of heart rates means nothing.
-    const km = view.fields.find((f) => f.unit === 'km');
+    const km = view.fields.find(isDistance);
     const total = km ? fieldSummariesOfDays([km], inMonth)[0].total : 0;
     return [
       t(n === 1 ? 'read.count.one' : 'read.count', { n }),

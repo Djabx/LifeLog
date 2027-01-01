@@ -334,6 +334,23 @@ impl Db {
             .collect())
     }
 
+    /// The fields of a tile, in their order, with their unit as it was written (empty: none). What
+    /// it means is for `crate::units` to say.
+    pub async fn tile_field_units(
+        &self,
+        user_id: &str,
+        tile_id: &str,
+    ) -> Result<Vec<(String, String)>> {
+        Ok(sqlx::query("SELECT id, unit FROM tile_field WHERE user_id = $1 AND tile_id = $2 AND deleted_at IS NULL ORDER BY sort_order, id")
+            .bind(user_id)
+            .bind(tile_id)
+            .fetch_all(&self.pool)
+            .await?
+            .iter()
+            .map(|r| (r.get("id"), r.get::<Option<String>, _>("unit").unwrap_or_default()))
+            .collect())
+    }
+
     /// These events of the user, by id.
     pub async fn events_by_ids(
         &self,

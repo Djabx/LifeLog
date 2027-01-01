@@ -53,6 +53,9 @@ describe('totals', () => {
     expect(totals(tile(), field('d', 'km'))).toBe(true);
     expect(totals(tile(), field('w', 'kg'))).toBe(false);
     expect(totals(tile({ display: 'measure:w:sum:week' }), field('w', 'kg'))).toBe(true);
+    // Whatever way the unit is written.
+    for (const u of ['[mi_i]', 'mi', '{steps}', 'pas', '€']) expect(totals(tile(), field('d', u)), u).toBe(true);
+    for (const u of ['[lb_av]', 'bpm', 'furlong']) expect(totals(tile(), field('w', u)), u).toBe(false);
   });
 
   it('also totals a measure without a unit, unless the tile shows an average', () => {

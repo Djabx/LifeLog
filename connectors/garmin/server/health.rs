@@ -11,6 +11,7 @@ use crate::accounts::{Account, Link};
 use crate::connector::{self, event_row, EventInput, Known, NewEvent};
 use crate::db::{ChangeSet, Row};
 use crate::error::coded;
+use crate::units;
 use crate::AppState;
 use anyhow::Result;
 use chrono::{DateTime, Days, Months, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc};
@@ -59,18 +60,13 @@ impl Kind {
         }
     }
 
-    /// The units that take the value, how much of it one is worth, and the decimals kept.
-    fn units(self) -> &'static [(&'static str, f64, i32)] {
+    /// The unit of the value, then the units of the fields that take it, with the decimals kept.
+    fn units(self) -> (&'static str, &'static [(&'static str, i32)]) {
         match self {
-            Kind::Sleep => &[
-                ("min", 1.0 / 60.0, 0),
-                ("h", 1.0 / 3600.0, 2),
-                ("s", 1.0, 0),
-            ],
-            // Steps have no unit of their own: a tile made by the app says none.
-            Kind::Steps => &[("", 1.0, 0), ("steps", 1.0, 0), ("pas", 1.0, 0)],
-            Kind::Weight => &[("kg", 1.0, 2), ("lb", 1.0 / 0.453_592_37, 1)],
-            Kind::HeartRate => &[("bpm", 1.0, 0)],
+            Kind::Sleep => ("s", &[("min", 0), ("h", 2), ("s", 0)]),
+            Kind::Steps => ("{steps}", &[("{steps}", 0)]),
+            Kind::Weight => ("kg", &[("kg", 2), ("[lb_av]", 1)]),
+            Kind::HeartRate => ("/min", &[("/min", 0)]),
         }
     }
 }
@@ -214,9 +210,14 @@ async fn fetch(
 /// The value for the fields of a tile: it goes to the first one in a unit of its own.
 fn measures(kind: Kind, value: Option<f64>, units: &[String]) -> Vec<Option<f64>> {
     let mut out = vec![None; units.len()];
+    let (from, taken) = kind.units();
     let taker = units.iter().enumerate().find_map(|(i, u)| {
-        let (_, k, digits) = kind.units().iter().find(|(unit, ..)| unit == u)?;
-        Some((i, *k, *digits))
+        // Steps are a bare count: a tile made by the app gives them no unit.
+        if kind == Kind::Steps && u.trim().is_empty() {
+            return Some((i, 1.0, 0));
+        }
+        let (_, digits) = taken.iter().find(|(unit, _)| units::same(unit, u))?;
+        Some((i, units::factor(from, u)?, *digits))
     });
     if let Some((i, k, digits)) = taker {
         out[i] = value.map(|v| round(v * k, digits));
@@ -335,7 +336,7 @@ pub async fn read(
     let state = api.state;
     let (fields, units) = state
         .db
-        .garmin_fields(&account.user_id, &link.tile_id)
+        .tile_field_units(&account.user_id, &link.tile_id)
         .await?
         .into_iter()
         .unzip();
@@ -456,6 +457,10 @@ mod tests {
         assert_eq!(put(Kind::Steps, 9000.0, &["km", ""]), [None, Some(9000.0)]);
         assert_eq!(put(Kind::Weight, 70.0, &["lb"]), [Some(154.3)]);
         assert_eq!(put(Kind::HeartRate, 52.0, &["kg"]), [None]);
+        // The codes that the unit picker writes.
+        assert_eq!(put(Kind::Steps, 9000.0, &["{steps}"]), [Some(9000.0)]);
+        assert_eq!(put(Kind::Weight, 70.0, &["[lb_av]"]), [Some(154.3)]);
+        assert_eq!(put(Kind::HeartRate, 52.0, &["/min"]), [Some(52.0)]);
     }
 
     #[test]

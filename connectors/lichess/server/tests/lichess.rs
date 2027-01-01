@@ -631,3 +631,30 @@ impl Live for Contract {
 }
 
 contract!(Contract, live);
+
+#[tokio::test]
+async fn values_follow_the_units_of_the_tile() {
+    let (server, _seen, _state, c) = setup().await;
+    let fields: Vec<Value> = ["km", "", "%", "h"]
+        .iter()
+        .enumerate()
+        .map(|(i, unit)| {
+            let mut f = field(&format!("f{i}"), "board", "x", unit);
+            f["sort_order"] = json!(i);
+            f
+        })
+        .collect();
+    let push = json!({ "changes": {
+        "tile": [tile("board", "Board games", "1795600000000-0000-dev1")], "tile_field": fields,
+    } });
+    c.req("POST", "/api/v1/changes", Some(push), None).await;
+    let (_, v) = add(&c, &server, json!({})).await;
+    let id = v["account"]["id"].as_str().unwrap().to_string();
+    settled(&c).await;
+    assert_eq!(link(&c, &id, "board", "games").await, StatusCode::CREATED);
+    settled(&c).await;
+    let games = events(&c, "board").await;
+    let m: Value = serde_json::from_str(games[0]["measures"].as_str().unwrap()).unwrap();
+    // A rate is no distance, and the five minutes of the game are counted in hours.
+    assert_eq!(m, json!({ "f1": 5.0, "f3": 0.083333 }));
+}

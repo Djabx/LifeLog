@@ -21,6 +21,7 @@ pub mod schedule;
 pub mod secret;
 pub mod sourced;
 pub mod traces;
+pub mod units;
 
 // The connectors that live in `../connectors/<id>/server` (see build.rs).
 include!(concat!(env!("OUT_DIR"), "/connector_modules.rs"));

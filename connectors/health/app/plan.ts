@@ -3,8 +3,9 @@
  * goes into. The server reads the file and writes the events (`../server`).
  */
 import { nameUuid } from '@app/lib/db/ids';
+import { fieldFactor } from '@app/lib/domain/units';
 import type { TileField } from '@app/lib/types';
-import { defaultAggregation, slotsOf, type Aggregation } from './catalog';
+import { defaultAggregation, slotsOf, type Aggregation, type Slot } from './catalog';
 
 /** What is remembered for a type between two imports (meta `health.rules`). */
 export interface Rule {
@@ -29,9 +30,31 @@ export function readRules(raw: string | null): Rules {
   }
 }
 
-/** Guesses which field takes a slot: by name first, then by position. */
-export function matchFields(key: string, fields: TileField[]): Record<string, string | null> {
-  const slots = slotsOf(key);
+/** Whether a field can hold the values of a slot: not kilograms in a field in kilometres. */
+export const fits = (slot: Pick<Slot, 'unit'>, field: Pick<TileField, 'unit'>) =>
+  fieldFactor(slot.unit, field.unit) !== null;
+
+/** The slots of a type, the unit of the samples (`raw`) standing in for one the catalog does not know. */
+export const slotsWith = (key: string, raw: string): Slot[] => slotsOf(key).map((s) => ({ ...s, unit: s.unit ?? raw }));
+
+/** What was remembered for a tile, without the fields whose unit does not fit any more. */
+export function keepFitting(
+  key: string,
+  raw: string,
+  chosen: Record<string, string | null>,
+  fields: TileField[],
+): Record<string, string | null> {
+  const out = { ...chosen };
+  for (const s of slotsWith(key, raw)) {
+    const f = fields.find((x) => x.id === out[s.id]);
+    if (f && !fits(s, f)) out[s.id] = null;
+  }
+  return out;
+}
+
+/** Guesses which field takes a slot: by name first, then by position, among those it fits. */
+export function matchFields(key: string, fields: TileField[], raw = ''): Record<string, string | null> {
+  const slots = slotsWith(key, raw);
   const hints: Record<string, RegExp> = {
     distance: /dist|km/i,
     duration: /dur|time|temps|min/i,
@@ -43,10 +66,11 @@ export function matchFields(key: string, fields: TileField[]): Record<string, st
   const out: Record<string, string | null> = {};
   const free = [...fields];
   for (const s of slots) {
-    const i = free.findIndex((f) => hints[s.id].test(`${f.name} ${f.unit ?? ''}`));
+    const i = free.findIndex((f) => fits(s, f) && hints[s.id].test(`${f.name} ${f.unit ?? ''}`));
     out[s.id] = i >= 0 ? free.splice(i, 1)[0].id : null;
   }
-  if (slots.length === fields.length && slots.length > 1 && Object.values(out).some((v) => v === null)) {
+  const inOrder = slots.length === fields.length && slots.length > 1 && slots.every((s, i) => fits(s, fields[i]));
+  if (inOrder && Object.values(out).some((v) => v === null)) {
     // Names did not help: take the fields in order.
     slots.forEach((s, i) => (out[s.id] = fields[i].id));
   }
