@@ -727,6 +727,136 @@ async fn activities_that_followed_a_merged_tile_are_not_imported_twice() {
     }
 }
 
+#[tokio::test]
+async fn importing_again_with_other_values_keeps_what_the_person_changed() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let h = "1795600000000-0000-dev1";
+        let data = json!({ "changes": {
+            "tile": [tile("runs", "Courses", h)],
+            "tile_field": [
+                field("d", "runs", "Distance", "km"),
+                field("t", "runs", "Durée", "min"),
+                field("mood", "runs", "Forme", "★"),
+            ],
+        }});
+        c.req("POST", "/api/v1/changes", Some(data), None).await;
+        // The field of the distance changes its unit between the imports: every value is another one.
+        let import = |factor: f64| {
+            let c = &c;
+            async move {
+                let run = json!({ "keep_files": true, "mapping": {
+                    "Course à pied": { "tile_id": "runs", "fields": {
+                        "distance": { "id": "d", "factor": factor },
+                        "duration": { "id": "t", "factor": 1.0 },
+                    } }
+                } });
+                contract::import(c, "strava", export(), run).await;
+                let mut events = pull(c).await["event"].as_array().unwrap().clone();
+                events.sort_by_key(|e| e["occurred_at"].to_string());
+                events
+            }
+        };
+        let measures =
+            |e: &Value| -> Value { serde_json::from_str(e["measures"].as_str().unwrap()).unwrap() };
+        let mut events = import(1.0).await;
+        assert_eq!(events.len(), 2, "{url}");
+        let first = measures(&events[0]);
+        // One has a note, a duration typed over, a value of its own and another date; the other
+        // lost its duration.
+        events[0]["note"] = json!("My own words");
+        events[0]["occurred_at"] = json!("2026-11-30T08:00:00.000Z");
+        events[0]["measures"] = json!(json!({ "d": first["d"], "t": 99, "mood": 4 }).to_string());
+        events[1]["measures"] = json!(json!({ "d": first["d"] }).to_string());
+        // A device writes after the server, with a clock a little ahead.
+        let now = chrono::Utc::now().timestamp_millis() + 20_000;
+        for e in &mut events {
+            e["updated_at"] = json!(format!("{now:013}-0000-dev1"));
+        }
+        let push = json!({ "changes": { "event": events } });
+        let (s, v, _) = c.req("POST", "/api/v1/changes", Some(push), None).await;
+        assert_eq!(s, StatusCode::OK, "{url} {v}");
+
+        // Twice: what was kept the first time is still the person's the second time.
+        for factor in [1000.0, 100.0] {
+            let after = import(factor).await;
+            let d = json!(first["d"].as_f64().unwrap() * factor);
+            let d =
+                |e: &Value| (measures(e)["d"].as_f64().unwrap() - d.as_f64().unwrap()).abs() < 1e-6;
+            assert!(d(&after[0]) && d(&after[1]), "{url} {after:?}");
+            assert_eq!(after[0]["note"], "My own words", "{url}");
+            assert_eq!(after[0]["occurred_at"], "2026-11-30T08:00:00.000Z", "{url}");
+            assert_eq!(measures(&after[0])["t"], 99, "{url}");
+            assert_eq!(measures(&after[0])["mood"], 4, "{url}");
+            assert_eq!(measures(&after[1]).get("t"), None, "{url}");
+            assert_eq!(after[1]["note"], "Footing", "{url}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn importing_again_follows_the_mapping_for_what_nobody_changed() {
+    for (url, state) in backends().await {
+        let c = login(&state).await;
+        let h = "1795600000000-0000-dev1";
+        let mut runs = tile("runs", "Courses", h);
+        runs["span"] = json!(1);
+        let data = json!({ "changes": {
+            "tile": [runs],
+            "tile_field": [field("d", "runs", "Distance", "km"), field("d2", "runs", "Longueur", "km")],
+        }});
+        c.req("POST", "/api/v1/changes", Some(data), None).await;
+        let import = |field: &'static str| {
+            let c = &c;
+            async move {
+                let run = json!({ "keep_files": true, "mapping": { "Course à pied": {
+                    "tile_id": "runs", "span": true, "fields": { "distance": { "id": field, "factor": 1.0 } }
+                } } });
+                contract::import(c, "strava", export(), run).await;
+                let all = pull(c).await;
+                let mut events = all["event"].as_array().unwrap().clone();
+                events.sort_by_key(|e| e["id"].to_string());
+                (events, all["attachment"].as_array().unwrap().clone())
+            }
+        };
+        let (mut events, mut files) = import("d").await;
+        let ends: Vec<Value> = events.iter().map(|e| e["ended_at"].clone()).collect();
+        assert!(ends.iter().all(Value::is_string), "{url} {events:?}");
+        // One was moved and has no end any more; it was also brought together with the other one,
+        // which took its file.
+        let stamp = format!(
+            "{:013}-0000-dev1",
+            chrono::Utc::now().timestamp_millis() + 20_000
+        );
+        let kept = events[1]["id"].clone();
+        events[0]["occurred_at"] = json!("2026-12-20T08:00:00.000Z");
+        events[0]["ended_at"] = Value::Null;
+        events[0]["same_as"] = kept.clone();
+        events[0]["updated_at"] = json!(stamp);
+        for f in &mut files {
+            f["event_id"] = kept.clone();
+            f["updated_at"] = json!(stamp);
+        }
+        let push = json!({ "changes": { "event": [events[0]], "attachment": files } });
+        let (s, v, _) = c.req("POST", "/api/v1/changes", Some(push), None).await;
+        assert_eq!(s, StatusCode::OK, "{url} {v}");
+
+        let (after, files) = import("d2").await;
+        assert_eq!(after[0]["ended_at"], Value::Null, "{url}");
+        assert_eq!(after[0]["same_as"], kept, "{url}");
+        assert_eq!(after[1]["ended_at"], ends[1], "{url}");
+        for e in &after {
+            let m: Value = serde_json::from_str(e["measures"].as_str().unwrap()).unwrap();
+            assert_eq!(m, json!({ "d2": 0.33 }), "{url}");
+        }
+        assert_eq!(files.len(), 2, "{url}");
+        assert!(
+            files.iter().all(|f| f["event_id"] == kept),
+            "{url} {files:?}"
+        );
+    }
+}
+
 /// The export for the rules every connector follows (`common/contract.rs`).
 struct Contract(More);
 
