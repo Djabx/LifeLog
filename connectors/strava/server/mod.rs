@@ -5,8 +5,9 @@
 //! then the server walks the activities one by one: each becomes an entry (distance, duration and
 //! elevation gain read from its trace, the Strava name as note) with the trace attached. An
 //! entry's id comes from the tile and the Strava activity id, with the recipe the app uses for
-//! its own trace imports, so importing again (or an updated export) adds only what is new, and
-//! an entry in the trash or erased for good is not brought back.
+//! its own trace imports, so importing again (or an updated export) adds only what is new,
+//! an entry in the trash or erased for good is not brought back, and what the person changed in an
+//! entry stays.
 //!
 //! Only the CSV's first columns are read, by position (the file is in the language of the Strava
 //! account): id, date, name, type, description, and the "file name" column (the 13th).
@@ -479,6 +480,60 @@ fn entry(
     })
 }
 
+/// The `h` that the last import left in the source of an event.
+fn written_hash(event: &Row) -> Option<String> {
+    let source: Value = serde_json::from_str(event["source"].as_str()?).ok()?;
+    source["h"].as_str().map(String::from)
+}
+
+/// The event of an activity that gives other values than at the last import. `h` holds what that
+/// import wrote, so a value or an end that differs from it is the person's own (one they cleared
+/// too) and stays, like the note and the date. Only what nobody changed follows the file.
+fn corrected(state: &AppState, old: &Row, new: &Row) -> Row {
+    let object = |v: Option<&str>| -> Row {
+        v.and_then(|s| serde_json::from_str(s).ok())
+            .unwrap_or_default()
+    };
+    let mut source = object(old["source"].as_str());
+    let hash = source.get("h").and_then(Value::as_str).unwrap_or("");
+    let (end, written) = match hash.split_once('|') {
+        Some((end, written)) => (Some(end), object(Some(written))),
+        None => (None, Row::new()),
+    };
+    let same = |a: Option<&Value>, b: Option<&Value>| {
+        let number = |v: Option<&Value>| v.and_then(Value::as_f64);
+        number(a) == number(b)
+    };
+    let mut measures = object(old["measures"].as_str());
+    let given = object(new["measures"].as_str());
+    let mine: HashSet<String> = measures
+        .keys()
+        .chain(written.keys())
+        .filter(|k| !same(measures.get(*k), written.get(*k)))
+        .cloned()
+        .collect();
+    measures.retain(|k, _| mine.contains(k) || given.contains_key(k) || !written.contains_key(k));
+    measures.extend(given.into_iter().filter(|(k, _)| !mine.contains(k)));
+    let mut row = old.clone();
+    // The end of an event that was moved would be that of another moment.
+    if end == Some(old["ended_at"].as_str().unwrap_or(""))
+        && old["occurred_at"] == new["occurred_at"]
+    {
+        row.insert("ended_at".into(), new["ended_at"].clone());
+    }
+    source.extend(object(new["source"].as_str()));
+    let measures = (!measures.is_empty()).then(|| Value::Object(measures).to_string());
+    row.insert("measures".into(), json!(measures));
+    row.insert("source".into(), json!(Value::Object(source).to_string()));
+    // A device's clock can be ahead of ours.
+    if let Some(at) = old["updated_at"].as_str() {
+        state.hlc.receive(at);
+    }
+    row.insert("updated_at".into(), json!(state.hlc.now()));
+    row.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
+    row
+}
+
 fn set(job: &Arc<Mutex<Job>>, f: impl FnOnce(&mut Progress)) {
     f(&mut lock(job).progress);
 }
@@ -638,7 +693,7 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
             .iter()
             .filter_map(|(_, m)| m.row["id"].as_str().map(String::from))
             .collect();
-        let there = state.db.event_states(&uid, &ids).await?;
+        let there = state.db.events_by_ids(&uid, &ids).await?;
         let (mut added, mut updated, mut unchanged, mut skipped) = (0, 0, 0, 0);
         let mut attach: Vec<usize> = Vec::new();
         for (i, (_, m)) in made.iter().enumerate() {
@@ -650,15 +705,18 @@ async fn run_inner(state: &AppState, job: &Arc<Mutex<Job>>, req: RunRequest) -> 
                     changes.event.push(m.row.clone());
                     attach.push(i);
                 }
-                Some((true, _)) => skipped += 1,
+                Some(old) if !old["deleted_at"].is_null() => skipped += 1,
                 // The merge gave its measures other fields, so its hash says nothing: it is left
                 // as it is rather than losing what the person changed.
-                Some((false, _)) if m.moved => unchanged += 1,
-                Some((false, h)) if h.as_deref() == Some(m.hash.as_str()) => unchanged += 1,
-                Some((false, _)) => {
+                Some(_) if m.moved => unchanged += 1,
+                Some(old) if written_hash(old).as_deref() == Some(m.hash.as_str()) => unchanged += 1,
+                Some(old) => {
                     updated += 1;
-                    changes.event.push(m.row.clone());
-                    attach.push(i);
+                    changes.event.push(corrected(state, old, &m.row));
+                    // Brought together with another source's event, which holds the file.
+                    if old["same_as"].is_null() {
+                        attach.push(i);
+                    }
                 }
             }
         }
@@ -717,42 +775,6 @@ impl crate::db::Db {
                 .await?
                 .get::<i64, _>("n"),
         )
-    }
-
-    /// For these entry ids: whether each is in the trash, and the hash its `source` keeps.
-    pub async fn event_states(
-        &self,
-        user_id: &str,
-        ids: &[String],
-    ) -> Result<HashMap<String, (bool, Option<String>)>> {
-        use sqlx::Row as _;
-        let mut out = HashMap::new();
-        if ids.is_empty() {
-            return Ok(out);
-        }
-        let marks: Vec<String> = (0..ids.len()).map(|i| format!("${}", i + 2)).collect();
-        let sql = format!(
-            "SELECT id, deleted_at, source FROM event WHERE user_id = $1 AND id IN ({})",
-            marks.join(",")
-        );
-        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user_id);
-        for id in ids {
-            q = q.bind(id);
-        }
-        for r in q.fetch_all(&self.pool).await? {
-            let source: Option<String> = r.try_get("source")?;
-            let hash = source
-                .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-                .and_then(|v| v["h"].as_str().map(String::from));
-            out.insert(
-                r.try_get::<String, _>("id")?,
-                (
-                    r.try_get::<Option<String>, _>("deleted_at")?.is_some(),
-                    hash,
-                ),
-            );
-        }
-        Ok(out)
     }
 }
 
