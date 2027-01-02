@@ -176,6 +176,8 @@ export interface Manifest {
   schedule?: { interval_min: number; overlap: string | null };
   /** The namespace (`lifelog-lichess`…) + the parts, joined with newlines, hashed: the id of an entry (see `nameUuid`). */
   ids: { namespace: string; parts: string[]; uid_prefix?: string; epoch: boolean };
+  /** The links offer to read the whole history again, which completes the events already there (ADR 0098). */
+  reread?: boolean;
   /** `per`: the fields of `event.source` that tell this connector's sources apart (an account, a calendar), the first present counts. */
   source: { key: string; match: Match; per?: string[] };
   /** i18n key of the line saying how the last reading went, filled with the figures the reader returned. */

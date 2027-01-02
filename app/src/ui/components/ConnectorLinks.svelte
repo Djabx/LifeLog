@@ -181,11 +181,14 @@
       await load();
     });
 
-  /** A connector whose ids carry an epoch can forget what was erased for good and read the whole history again. */
-  const reimportable = !!m.ids?.epoch;
+  /**
+   * A connector whose ids carry an epoch can forget what was erased for good and put back the whole history. One
+   * without may offer to read it again: what is there is completed, nothing is put back (ADR 0098).
+   */
+  const again = m.ids?.epoch ? 'reimport' : m.reread ? 'reread' : null;
   const reimport = (l: Link & { account: string }) =>
     run(async () => {
-      if (!(await confirmAction(t('reimport.confirm', { name: l.account }), t('common.confirm'), false))) return;
+      if (!(await confirmAction(t(`${again!}.confirm`, { name: l.account }), t('common.confirm'), false))) return;
       await api(`/api/v1/connectors/${connector}/links/${l.id}/reimport`, { method: 'POST' });
       toast(t('connector.reading'), { icon: m.icon });
       await load();
@@ -233,9 +236,9 @@
           <button type="button" class="btn small" aria-expanded={editing === l.id} onclick={() => edit(l)}>
             ⚙️ {t('connector.settings')}
           </button>
-          {#if reimportable}
+          {#if again}
             <button type="button" class="btn small" disabled={busy} onclick={() => reimport(l)}>
-              🔁 {t('reimport.button')}
+              🔁 {t(`${again}.button`)}
             </button>
           {/if}
           <button type="button" class="btn small danger" disabled={busy} onclick={() => unlink(l)}>

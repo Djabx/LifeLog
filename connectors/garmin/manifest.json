@@ -15,6 +15,7 @@
     "interval_min": 60,
     "overlap": "14d"
   },
+  "reread": true,
   "ids": {
     "namespace": "lifelog-garmin",
     "parts": ["tile", "uid"],

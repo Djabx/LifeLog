@@ -37,3 +37,4 @@ The unit of a measure is a free text. The picker writes UCUM codes (`[mi_i]`, `[
 ## Progress
 
 - [x] table, both readers, connectors, tests (https://github.com/Djabx/lifelog/pull/463)
+- [x] filling the events already read, in the same tile: [ADR 0098](0098-reading-a-history-again-completes-the-events.md)

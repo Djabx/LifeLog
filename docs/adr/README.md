@@ -126,3 +126,4 @@ When unsure, ask: "would someone need to know this before designing something el
 | [0095](0095-small-buttons-keep-a-44-px-target.md) | Small buttons keep a 44 px target | implemented |
 | [0096](0096-ux-and-security-audits-weekly.md) | The UX and security audits run weekly | implemented |
 | [0097](0097-one-table-of-units.md) | One table of units, read by the app and the server | implemented |
+| [0098](0098-reading-a-history-again-completes-the-events.md) | Reading a history again completes the events | implemented |
