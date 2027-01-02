@@ -11,7 +11,7 @@ use crate::db::{ChangeSet, Db, Row};
 use crate::AppState;
 use anyhow::Result;
 use futures_util::StreamExt;
-use serde_json::Value;
+use serde_json::{json, Value};
 use sqlx::Row as _;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -396,6 +396,79 @@ impl Db {
         }
         Ok(known)
     }
+}
+
+/// What an event lacks that its source gives: the measures it has no value for, and its end (unless
+/// the event was moved: the end would be that of another moment). What is there stays, whoever wrote
+/// it. None when nothing is missing, or when it is in the trash.
+fn completed(old: &Row, new: &Row) -> Option<Row> {
+    if !old["deleted_at"].is_null() {
+        return None;
+    }
+    let object = |r: &Row| -> Row {
+        r.get("measures")
+            .and_then(Value::as_str)
+            .and_then(|s| serde_json::from_str(s).ok())
+            .unwrap_or_default()
+    };
+    let mut row = old.clone();
+    let mut measures = object(old);
+    let missing: Vec<_> = object(new)
+        .into_iter()
+        .filter(|(field, _)| measures.get(field).is_none_or(Value::is_null))
+        .collect();
+    let end = old["ended_at"].is_null()
+        && old["occurred_at"] == new["occurred_at"]
+        && new.get("ended_at").is_some_and(|e| !e.is_null());
+    if missing.is_empty() && !end {
+        return None;
+    }
+    if !missing.is_empty() {
+        measures.extend(missing);
+        let text = Value::Object(measures).to_string();
+        row.insert("measures".into(), json!(text));
+    }
+    if end {
+        row.insert("ended_at".into(), new["ended_at"].clone());
+    }
+    Some(row)
+}
+
+/// Completes the events that are already there from what their source says (ADR 0098), for a person
+/// who asked to read the history of a link again: `read` holds them as they would be made today.
+/// Ids that are not there are left to [`append`]. Gives how many events changed.
+pub async fn complete<'a>(
+    state: &AppState,
+    user_id: &str,
+    read: impl IntoIterator<Item = (&'a str, &'a Row)>,
+) -> Result<u32> {
+    let read: Vec<(&str, &Row)> = read.into_iter().collect();
+    let mut n = 0;
+    for chunk in read.chunks(500) {
+        let ids: Vec<String> = chunk.iter().map(|(id, _)| id.to_string()).collect();
+        let there = state.db.events_by_ids(user_id, &ids).await?;
+        let mut event: Vec<Row> = chunk
+            .iter()
+            .filter_map(|(id, new)| completed(there.get(*id)?, new))
+            .collect();
+        for row in &mut event {
+            // A device's clock can be ahead of ours: its row must not win over what it lacks.
+            if let Some(at) = row["updated_at"].as_str() {
+                state.hlc.receive(at);
+            }
+            row.insert("updated_at".into(), json!(state.hlc.now()));
+            row.insert("device_id".into(), json!(crate::hlc::SERVER_DEVICE));
+        }
+        let changes = ChangeSet {
+            event,
+            ..Default::default()
+        };
+        n += changes.event.len() as u32;
+        if !changes.is_empty() {
+            state.db.apply_with(user_id, &changes, false).await?;
+        }
+    }
+    Ok(n)
 }
 
 /// What a source calls the thing an event was made from: the connector, and its `uid`.

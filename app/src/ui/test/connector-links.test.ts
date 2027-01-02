@@ -116,6 +116,38 @@ describe('ConnectorLinks', () => {
     ]);
   });
 
+  it('reads the history of a Garmin link again after asking, and offers it to no connector that cannot', async () => {
+    const user = userEvent.setup();
+    const garmin = {
+      ...accounts[0],
+      connector: 'garmin',
+      links: [link({ connector: 'garmin', settings: { what: 'running' } })],
+    };
+    server.handlers.unshift(({ url, method }) => {
+      if (!url.pathname.startsWith('/api/v1/connectors/garmin/')) return undefined;
+      if (method === 'GET') return json({ accounts: [garmin] });
+      sent.push({ method, path: url.pathname, body: null });
+      return json({ account: garmin }, 202);
+    });
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    const view = render(ConnectorLinks, { props: { connector: 'garmin', tile } });
+    const button = await screen.findByRole('button', { name: /Read the history again/ });
+    await user.click(button);
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringMatching(/get the values they lack/)));
+    expect(sent).toEqual([]);
+    ask.mockReturnValue(true);
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await waitFor(() => expect(sent.map((r) => r.path)).toEqual(['/api/v1/connectors/garmin/links/l1/reimport']));
+    view.unmount();
+
+    (accounts[0] as { links: object[] }).links = [link()];
+    render(ConnectorLinks, { props: { connector: 'steam', tile } });
+    await screen.findByRole('button', { name: 'Unlink' });
+    expect(screen.queryByRole('button', { name: /history again|reimport/i })).toBeNull();
+  });
+
   it('shows the links of the tile, changes their settings and unlinks them', async () => {
     (accounts[0] as { links: object[] }).links = [
       link({ settings: { what: 'playtime', title_filter: 'portal' } }),

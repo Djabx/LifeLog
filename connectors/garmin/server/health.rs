@@ -6,7 +6,7 @@
 //! cut short. A night or a day may still change when the watch syncs late: the last days are read
 //! again, and an event whose figures changed is updated (its note stays).
 
-use super::{moment, round, status_of, unchanged, Api, ID, OVERLAP_DAYS, PAUSE};
+use super::{moment, overlap_start, round, status_of, unchanged, wants_all, Api, ID, PAUSE};
 use crate::accounts::{Account, Link};
 use crate::connector::{self, event_row, EventInput, Known, NewEvent};
 use crate::db::{ChangeSet, Row};
@@ -262,6 +262,17 @@ struct Target {
     periods: bool,
 }
 
+/// What to do with readings.
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    /// The recent days: new events (they call the webhooks), and corrected ones.
+    Recent,
+    /// The past, read for the first time.
+    Past,
+    /// The history asked again (ADR 0098): only what the events already there lack.
+    Complete,
+}
+
 /// Writes readings to a link's tile: the new ones, and those that Garmin corrected.
 async fn write(
     state: &AppState,
@@ -269,7 +280,7 @@ async fn write(
     kind: Kind,
     to: &Target,
     readings: &[Reading],
-    notify: bool,
+    mode: Mode,
 ) -> Result<(u32, u32)> {
     let known: Known = state.db.known_events(&link.user_id, &link.tile_id).await?;
     let (mut new, mut there) = (vec![], vec![]);
@@ -302,6 +313,11 @@ async fn write(
             new.push(NewEvent { id, row });
         }
     }
+    if mode == Mode::Complete {
+        let rows = there.iter().map(|(id, row)| (id.as_str(), row));
+        connector::complete(state, &link.user_id, rows).await?;
+        return Ok((0, 0));
+    }
     let mut changes = ChangeSet::default();
     for chunk in there.chunks(500) {
         let ids: Vec<String> = chunk.iter().map(|(id, _)| id.clone()).collect();
@@ -314,6 +330,7 @@ async fn write(
     if !changes.is_empty() {
         state.db.apply_with(&link.user_id, &changes, false).await?;
     }
+    let notify = mode == Mode::Recent;
     connector::append(state, &link.user_id, &link.tile_id, new, notify).await
 }
 
@@ -378,40 +395,43 @@ async fn stretches(
     let mut back = if since.is_some() { day("back") } else { Some(today) };
     let mut empty = link.state["empty"].as_u64().unwrap_or(0);
     // Reads up to a day, and says whether the link is still the one being read.
-    let mut stretch = async |from: NaiveDate, until: NaiveDate, notify: bool| -> Result<Option<usize>> {
+    let mut stretch = async |from: NaiveDate, until: NaiveDate, mode: Mode| -> Result<Option<usize>> {
         let readings = fetch(api, kind, from, until, today).await?;
         if !state.db.link_unchanged(link).await? {
             return Ok(None);
         }
-        let (added, erased) = write(state, link, kind, to, &readings, notify).await?;
+        let (added, erased) = write(state, link, kind, to, &readings, mode).await?;
         counts.read += readings.len();
         counts.added += added;
         counts.erased += erased;
         Ok(Some(readings.len()))
     };
-    if let Some(since) = since {
-        let mut from = since - Days::new(OVERLAP_DAYS);
+    if let Some(mut from) = overlap_start(link) {
         while from <= today {
             let until = (from + Days::new(kind.stretch() - 1)).min(today);
-            if stretch(from, until, true).await?.is_none() {
+            if stretch(from, until, Mode::Recent).await?.is_none() {
                 return Ok(());
             }
             from = until + Days::new(1);
         }
     }
-    let save = async |back: Option<NaiveDate>, empty: u64| {
-        let now = json!({ "since": today.to_string(), "back": back.map(|d| d.to_string()), "empty": empty });
+    let save = async |back: Option<NaiveDate>, empty: u64, reset: &Value| {
+        let mut now = json!({ "since": today.to_string(), "back": back.map(|d| d.to_string()), "empty": empty });
+        if !reset.is_null() {
+            now["reset"] = reset.clone();
+        }
         state.db.save_connector_link_state(link, &now).await
     };
     if since.is_some() {
-        save(back, empty).await?;
+        save(back, empty, &link.state["reset"]).await?;
     }
     let first = NaiveDate::from_ymd_opt(FIRST_YEAR, 1, 1).unwrap_or(today - Months::new(240));
-    while let Some(until) = back {
+    // One stretch of the past, and what is left after it. `None`: the link changed.
+    let mut step = async |until: NaiveDate, empty: u64, mode: Mode| -> Result<Option<(Option<NaiveDate>, u64)>> {
         let from = until - Days::new(kind.stretch() - 1);
-        let found = match stretch(from, until, false).await {
+        let found = match stretch(from, until, mode).await {
             Ok(Some(n)) => n,
-            Ok(None) => return Ok(()),
+            Ok(None) => return Ok(None),
             // Days before the account was made, for all we know: the recent ones did answer.
             Err(e) if until < today && status_of(&e).is_some_and(|s| [400, 404].contains(&s)) => {
                 tracing::info!("garmin: no {} before {until}: {e:#}", kind.key());
@@ -419,10 +439,33 @@ async fn stretches(
             }
             Err(e) => return Err(e),
         };
-        empty = if found == 0 { empty + kind.stretch() } else { 0 };
-        back = Some(from - Days::new(1)).filter(|d| *d >= first && empty < EMPTY_DAYS);
+        let empty = if found == 0 { empty + kind.stretch() } else { 0 };
+        let back = Some(from - Days::new(1)).filter(|d| *d >= first && empty < EMPTY_DAYS);
+        Ok(Some((back, empty)))
+    };
+    while let Some(until) = back {
+        let Some(next) = step(until, empty, Mode::Past).await? else {
+            return Ok(());
+        };
+        (back, empty) = next;
         // Another stream was ticked meanwhile: it comes first, the past goes on after it.
-        if !save(back, empty).await? || !unchanged(state, account, links).await? {
+        if !save(back, empty, &link.state["reset"]).await? || !unchanged(state, account, links).await? {
+            return Ok(());
+        }
+    }
+    // The history asked again has a walk of its own, which goes on from where it was cut short.
+    let reset = &link.state["reset"];
+    let mut again = wants_all(link).then(|| {
+        let until = reset["until"].as_str().and_then(|d| d.parse().ok());
+        (until.unwrap_or(today), reset["empty"].as_u64().unwrap_or(0))
+    });
+    while let Some((until, none)) = again {
+        let Some((left, none)) = step(until, none, Mode::Complete).await? else {
+            return Ok(());
+        };
+        again = left.map(|d| (d, none));
+        let rest = left.map_or(Value::Null, |d| json!({ "until": d.to_string(), "empty": none }));
+        if !save(None, empty, &rest).await? || !unchanged(state, account, links).await? {
             return Ok(());
         }
     }

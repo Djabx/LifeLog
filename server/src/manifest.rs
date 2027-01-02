@@ -116,6 +116,9 @@ pub struct Manifest {
     /// `<id>.tile_follows`, made once.
     #[serde(skip)]
     pub tile_follows: &'static str,
+    /// Its links can read their history again to complete what is there (ADR 0098).
+    #[serde(default)]
+    pub reread: bool,
     source: Source,
     dedupe: Option<Dedupe>,
     /// The account form (what identifies the account, and its secrets).
@@ -278,6 +281,11 @@ pub fn scheduled() -> Vec<&'static str> {
         .filter(|m| m.schedule.is_some())
         .map(|m| m.id)
         .collect()
+}
+
+/// Whether the links of a connector can read their history again to complete what is there.
+pub fn rereads(connector: &str) -> bool {
+    all().iter().any(|m| m.id == connector && m.reread)
 }
 
 /// Whether the manifest knows this connector (and so its routes may serve it).

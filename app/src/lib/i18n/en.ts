@@ -1023,6 +1023,9 @@ export const en: Record<CoreKey, string> = {
     "Purge and reimport {name}? The whole history is read again: this account's events in this tile are put back as freshly imported (what you changed in them is lost, the ones in the trash come back) and the ones that no longer match are erased for good. The server also forgets the events you erased for good: they come back. What you typed by hand stays.",
   'connector.reading': 'Reading the account…',
   'reimport.button': 'Purge and reimport',
+  'reread.button': 'Read the history again',
+  'reread.confirm':
+    'Read the whole history of {name} again? The events already in this tile get the values they lack, including those you cleared by hand. What they hold does not change, neither do your notes. The events you deleted do not come back.',
   'reimport.confirmCal':
     'Purge and reimport {name}? The calendar is read again: its events are put back as freshly imported (what you changed in them is lost, the ones in the trash come back) and the ones it no longer has are erased for good. The server also forgets the events you erased for good: they come back. What you typed by hand stays.',
   'erased.forge':

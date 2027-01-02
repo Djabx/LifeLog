@@ -42,6 +42,10 @@ describe('connector manifests', () => {
     }
   });
 
+  it('offers one way to read a history again: put back what it brought, or complete it (ADR 0098)', () => {
+    for (const m of Object.values(MANIFESTS)) expect(!!m.reread && m.ids.epoch, m.id).toBe(false);
+  });
+
   it('follows its JSON Schema (and the schema rejects what it should)', () => {
     const ajv = new Ajv({
       allErrors: true,

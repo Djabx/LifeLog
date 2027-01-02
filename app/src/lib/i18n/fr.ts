@@ -1032,6 +1032,9 @@ export const fr = {
     'Purger et réimporter {name} ? Tout l’historique est relu : les événements de ce compte dans cette tuile sont remis tels qu’importés (ce que tu y as changé est perdu, ceux de la corbeille reviennent) et ceux qui ne correspondent plus sont effacés pour de bon. Le serveur oublie aussi les événements que tu as effacés pour de bon : ils reviennent. Ce que tu as saisi à la main reste.',
   'connector.reading': 'Lecture du compte en cours…',
   'reimport.button': 'Purger et réimporter',
+  'reread.button': 'Relire l’historique',
+  'reread.confirm':
+    'Relire tout l’historique de {name} ? Les événements déjà dans cette tuile reçoivent les valeurs qui leur manquent, y compris celles que tu as vidées à la main. Ce qu’ils contiennent ne change pas, tes notes non plus. Les événements que tu as supprimés ne reviennent pas.',
   'reimport.confirmCal':
     "Purger et réimporter {name} ? Le calendrier est relu : ses événements sont remis à neuf (ce que tu y as modifié est perdu, ceux de la corbeille reviennent) et ceux qu'il n'a plus sont effacés pour de bon. Le serveur oublie aussi les événements que tu avais effacés pour de bon : ils reviennent. Ce que tu as saisi à la main reste.",
   'erased.forge':

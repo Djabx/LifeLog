@@ -89,6 +89,10 @@
         "overlap": { "type": ["string", "null"], "pattern": "^[0-9]+[dhm]$" }
       }
     },
+    "reread": {
+      "type": "boolean",
+      "description": "The links offer to read the whole history again, to complete the events already there (ADR 0098). For a connector whose ids have no epoch."
+    },
     "ids": {
       "type": "object",
       "additionalProperties": false,

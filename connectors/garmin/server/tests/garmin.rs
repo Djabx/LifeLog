@@ -713,7 +713,7 @@ async fn a_refused_file_is_tried_five_times_even_behind_an_erased_event() {
 
 #[tokio::test]
 async fn a_trace_erased_for_good_is_not_kept_again() {
-    let (_garmin, state, c) = setup().await;
+    let (garmin, state, c) = setup().await;
     let acc = account(&c).await;
     let l = link(&c, &acc, "swim", json!({ "what": "swimming" })).await;
     let acc = settled(&c, &acc).await;
@@ -725,14 +725,23 @@ async fn a_trace_erased_for_good_is_not_kept_again() {
     let (_, me, _) = c.req("GET", "/api/v1/me", None, None).await;
     let uid = me["user"]["id"].as_str().unwrap();
     assert_eq!(state.db.blobs_used(uid).await.unwrap(), 0);
-    // Everything is read again: the file is fetched, but not kept.
+    // The history read again only completes the events: no file is fetched.
+    let fetched = downloads(&garmin);
+    let acc = read_history_again(&c, &acc, &l).await;
+    assert_eq!(downloads(&garmin), fetched);
+    // Other settings read everything as new: the file is fetched, but not kept.
     let path = format!(
-        "/api/v1/connectors/garmin/links/{}/reimport",
+        "/api/v1/connectors/garmin/links/{}/settings",
         l["id"].as_str().unwrap()
     );
-    let (s, _, _) = c.req("POST", &path, None, None).await;
-    assert_eq!(s, StatusCode::ACCEPTED);
+    for traces in [false, true] {
+        let body = json!({ "what": "swimming", "traces": traces });
+        let (s, v, _) = c.req("PATCH", &path, Some(body), None).await;
+        assert!(s.is_success(), "{v}");
+        settled(&c, &acc).await;
+    }
     let acc = settled(&c, &acc).await;
+    assert_ne!(downloads(&garmin), fetched);
     assert_eq!(
         (&acc["stats"]["traces"], &acc["stats"]["waiting"]),
         (&json!(0), &json!(0))
@@ -1134,4 +1143,190 @@ async fn values_reach_fields_in_the_units_of_the_picker() {
         assert!(!found.is_empty(), "{tile}");
         assert_eq!(value(&found[0]), expected, "{tile}");
     }
+}
+
+/// Asks to read the whole history of a link again, and waits for the reading.
+async fn read_history_again(c: &Client, acc: &Value, link: &Value) -> Value {
+    let path = format!(
+        "/api/v1/connectors/garmin/links/{}/reimport",
+        link["id"].as_str().unwrap()
+    );
+    let (s, v, _) = c.req("POST", &path, None, None).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{v}");
+    settled(c, acc).await
+}
+
+/// Changes events as a device does, over what the server wrote.
+async fn edit(c: &Client, events: Vec<Value>) {
+    let now = format!(
+        "{:013}-0000-dev1",
+        chrono::Utc::now().timestamp_millis() + 1
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let events: Vec<Value> = events
+        .into_iter()
+        .map(|mut e| {
+            e["updated_at"] = json!(now);
+            e
+        })
+        .collect();
+    let push = json!({ "changes": { "event": events } });
+    let (s, v, _) = c.req("POST", "/api/v1/changes", Some(push), None).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+}
+
+#[tokio::test]
+async fn reading_the_history_again_completes_the_events_of_the_tile() {
+    let (_garmin, _state, c) = setup().await;
+    let acc = account(&c).await;
+    let l = link(&c, &acc, "run", json!({})).await;
+    let acc = settled(&c, &acc).await;
+    let mut runs = events(&c, "run").await;
+    let ids: Vec<Value> = runs.iter().map(|e| e["id"].clone()).collect();
+    // One lost all its values, one has a distance typed over and a note, one is in the trash.
+    runs[0]["measures"] = Value::Null;
+    runs[1]["measures"] = json!(json!({ "km": 9.5 }).to_string());
+    runs[1]["note"] = json!("My own note");
+    runs[2]["deleted_at"] = json!("2026-12-31T10:00:00.000Z");
+    edit(&c, runs).await;
+
+    // An ordinary reading leaves them as they are.
+    let acc = sync(&c, &acc).await;
+    assert_eq!(events(&c, "run").await[0]["measures"], Value::Null);
+
+    let acc = read_history_again(&c, &acc, &l).await;
+    assert_eq!(acc["last_error"], Value::Null, "{acc}");
+    let after = events(&c, "run").await;
+    assert_eq!(
+        after.iter().map(|e| e["id"].clone()).collect::<Vec<_>>(),
+        ids[..2],
+        "the same events, and the trash stays the trash"
+    );
+    let measures =
+        |e: &Value| -> Value { serde_json::from_str(e["measures"].as_str().unwrap()).unwrap() };
+    assert_eq!(
+        measures(&after[0]),
+        json!({ "km": 10.0, "min": 50.0, "up": 120.0 })
+    );
+    assert_eq!(
+        measures(&after[1]),
+        json!({ "km": 9.5, "min": 50.0, "up": 120.0 })
+    );
+    assert_eq!(after[1]["note"], "My own note");
+
+    // Asked once, done once: what is cleared afterwards stays so.
+    let mut first = after[0].clone();
+    first["measures"] = Value::Null;
+    edit(&c, vec![first]).await;
+    sync(&c, &acc).await;
+    assert_eq!(events(&c, "run").await[0]["measures"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_health_history_asked_again_is_completed_even_when_it_is_cut_short() {
+    let (garmin, _state, c) = setup().await;
+    *garmin.weighings.lock().unwrap() = vec![weighing(1, 7, 71.0), weighing(40, 7, 72.0)];
+    health_tile(&c, "weight", false, Some("kg")).await;
+    let acc = account(&c).await;
+    let l = link(&c, &acc, "weight", json!({ "what": "weight" })).await;
+    let acc = settled(&c, &acc).await;
+    let mut all = events(&c, "weight").await;
+    assert_eq!(all.len(), 2);
+    for e in &mut all {
+        e["measures"] = Value::Null;
+    }
+    edit(&c, all).await;
+    // The second stretch of days fails: the older weighing waits for the next reading.
+    *garmin.broken.lock().unwrap() = Some((format!("/{}", day(31)), StatusCode::BAD_GATEWAY));
+    let acc = read_history_again(&c, &acc, &l).await;
+    let after = events(&c, "weight").await;
+    assert_eq!(
+        (&after[0]["measures"], value(&after[1])),
+        (&Value::Null, 71.0)
+    );
+    *garmin.broken.lock().unwrap() = None;
+    sync(&c, &acc).await;
+    let kilos: Vec<f64> = events(&c, "weight").await.iter().map(value).collect();
+    assert_eq!(kilos, [72.0, 71.0]);
+}
+
+#[tokio::test]
+async fn reading_the_history_again_brings_nothing_deleted_back() {
+    let (garmin, _state, c) = setup().await;
+    let acc = account(&c).await;
+    let l = link(&c, &acc, "run", json!({})).await;
+    let acc = settled(&c, &acc).await;
+    let gone = events(&c, "run").await.remove(0);
+    let erased = json!({ "id": gone["id"], "tbl": "event", "updated_at": "9999999999999-0000-dev1", "device_id": "dev1" });
+    let push = json!({ "changes": { "purge": [erased] } });
+    let (s, v, _) = c.req("POST", "/api/v1/changes", Some(push), None).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    // One that this tile holds no sign of, as after a merge that left it in the trash of the other
+    // tile; and one that an ordinary reading would bring.
+    garmin
+        .activities
+        .lock()
+        .unwrap()
+        .extend([activity(90, "running", 200), activity(91, "running", 0)]);
+    read_history_again(&c, &acc, &l).await;
+    let names: Vec<Value> = events(&c, "run")
+        .await
+        .iter()
+        .map(|e| e["note"].clone())
+        .collect();
+    assert!(names.contains(&json!("Outing 91")), "{names:?}");
+    assert!(!names.contains(&json!("Outing 90")), "{names:?}");
+    assert!(!names.contains(&gone["note"]), "{names:?}");
+}
+
+#[tokio::test]
+async fn reading_the_history_again_gives_an_end_only_to_events_that_did_not_move() {
+    let (_garmin, _state, c) = setup().await;
+    health_tile(&c, "outing", true, Some("km")).await;
+    let acc = account(&c).await;
+    let l = link(&c, &acc, "outing", json!({})).await;
+    let acc = settled(&c, &acc).await;
+    let mut all = events(&c, "outing").await;
+    let end = all[0]["ended_at"].clone();
+    assert!(end.is_string());
+    for e in &mut all {
+        e["ended_at"] = Value::Null;
+    }
+    let still = all[0]["id"].clone();
+    all[1]["occurred_at"] = json!("2026-12-31T10:00:00.000Z");
+    let moved = all[1]["id"].clone();
+    // The device that wrote them has a clock well ahead of the server's.
+    let ahead = format!(
+        "{:013}-0000-dev1",
+        chrono::Utc::now().timestamp_millis() + 50_000
+    );
+    for e in &mut all {
+        e["updated_at"] = json!(ahead);
+    }
+    let push = json!({ "changes": { "event": all } });
+    let (s, v, _) = c.req("POST", "/api/v1/changes", Some(push), None).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    read_history_again(&c, &acc, &l).await;
+    let after = events(&c, "outing").await;
+    let end_of = |id: &Value| after.iter().find(|e| e["id"] == *id).unwrap()["ended_at"].clone();
+    assert_eq!(end_of(&still), end);
+    assert_eq!(end_of(&moved), Value::Null);
+}
+
+#[tokio::test]
+async fn an_old_health_value_typed_over_stays_when_garmin_changed_its_own() {
+    let (garmin, _state, c) = setup().await;
+    *garmin.weighings.lock().unwrap() = vec![weighing(40, 7, 72.0)];
+    health_tile(&c, "weight", false, Some("kg")).await;
+    let acc = account(&c).await;
+    let l = link(&c, &acc, "weight", json!({ "what": "weight" })).await;
+    let acc = settled(&c, &acc).await;
+    let mut mine = events(&c, "weight").await;
+    let measures = mine[0]["measures"].as_str().unwrap().replace("72", "70");
+    mine[0]["measures"] = json!(measures);
+    edit(&c, mine).await;
+    *garmin.weighings.lock().unwrap() = vec![weighing(40, 7, 75.0), weighing(60, 7, 80.0)];
+    read_history_again(&c, &acc, &l).await;
+    let kilos: Vec<f64> = events(&c, "weight").await.iter().map(value).collect();
+    assert_eq!(kilos, [70.0], "nothing replaced, nothing added to the past");
 }

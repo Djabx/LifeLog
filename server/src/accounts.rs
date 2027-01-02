@@ -772,7 +772,9 @@ pub const EPOCH: &str = "epoch";
 /// POST /api/v1/connectors/{id}/links/{link}/reimport — asks the connector to read the whole
 /// history of this link again: its `state` gets the next `epoch` (what it brought and was erased
 /// for good can come back) and `reset: true` (the connector rebuilds what it brought, then
-/// clears the flag). A connector that does not know `reset` just reads again.
+/// clears the flag). A connector that does not know `reset` just reads again. One whose manifest
+/// says `reread` completes what is there instead: it keeps its cursor, so that it still knows what
+/// it had read (ADR 0098).
 pub async fn reimport_link(
     State(state): State<AppState>,
     jar: CookieJar,
@@ -791,7 +793,16 @@ pub async fn reimport_link(
         return Err(Coded::new("connector.busy", "a reading is already going on").into());
     }
     let epoch = link.state.get("epoch").and_then(Value::as_i64).unwrap_or(0) + 1;
-    state.db.reset_connector_link(&id, epoch).await?;
+    let mut next = match link.state {
+        Value::Object(state) if crate::manifest::rereads(&connector) => state,
+        _ => Map::new(),
+    };
+    next.insert(EPOCH.into(), json!(epoch));
+    next.insert("reset".into(), json!(true));
+    state
+        .db
+        .reset_connector_link(&id, &Value::Object(next))
+        .await?;
     state.engine.forget(&connector, &acc.id);
     spawn_read(&state, &acc);
     let links = state.db.connector_links_of(&acc.id).await?;
@@ -1169,9 +1180,9 @@ impl Db {
     }
 
     /// A reimport: the whole history again, under the next epoch.
-    async fn reset_connector_link(&self, id: &str, epoch: i64) -> Result<()> {
+    async fn reset_connector_link(&self, id: &str, next: &Value) -> Result<()> {
         sqlx::query("UPDATE connector_link SET state = $1 WHERE id = $2")
-            .bind(json!({ "epoch": epoch, "reset": true }).to_string())
+            .bind(next.to_string())
             .bind(id)
             .execute(&self.pool)
             .await?;

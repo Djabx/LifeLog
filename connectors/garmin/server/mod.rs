@@ -341,18 +341,15 @@ impl<'a> Api<'a> {
     async fn recent(
         &self,
         links: impl Iterator<Item = &Link>,
-        today: &str,
+        today: chrono::NaiveDate,
     ) -> Result<(Vec<Activity>, HashMap<String, String>)> {
         let parents = self.parents().await?;
-        let mut since: Option<String> = Some(today.to_string());
+        let mut since = Some(today);
         for link in links {
-            let day = link.state["since"].as_str().map(String::from);
+            let day = overlap_start(link).filter(|_| !wants_all(link));
             since = since.zip(day).map(|(a, b)| a.min(b));
         }
-        let since = since
-            .and_then(|d| d.parse::<chrono::NaiveDate>().ok())
-            .and_then(|d| d.checked_sub_days(Days::new(OVERLAP_DAYS)))
-            .map(|d| d.to_string());
+        let since = since.map(|d| d.to_string());
         Ok((self.activities(since.as_deref()).await?, parents))
     }
 
@@ -436,6 +433,18 @@ struct Written {
     waiting: Waiting,
 }
 
+/// Whether the person asked to read the whole history of a link again (`reimport_link`), and that
+/// is not over (a health stream then keeps in `reset` how far it went).
+fn wants_all(link: &Link) -> bool {
+    link.state["reset"] == json!(true) || link.state["reset"].is_object()
+}
+
+/// The first day that an ordinary reading of a link looks at again (`None`: it was never read).
+fn overlap_start(link: &Link) -> Option<chrono::NaiveDate> {
+    let since: chrono::NaiveDate = link.state["since"].as_str()?.parse().ok()?;
+    since.checked_sub_days(Days::new(OVERLAP_DAYS))
+}
+
 /// Writes the activities of a link's kind to its tile.
 async fn write(
     state: &AppState,
@@ -453,7 +462,22 @@ async fn write(
         .unzip();
     let periods = state.db.garmin_periods(user, &link.tile_id).await?;
     let before = state.db.known_events(user, &link.tile_id).await?;
-    let entries = mine
+    // An older activity that is not there any more was deleted, maybe before a merge, which leaves
+    // no sign in this tile. The list may hold it all the same, when a link wants the whole history.
+    // A day of margin: Garmin's days are those of the place.
+    let from = overlap_start(link)
+        .filter(|_| done)
+        .and_then(|d| (d - Days::new(1)).and_hms_opt(0, 0, 0))
+        .map(|d| d.and_utc().timestamp_millis());
+    let mine: Vec<&Activity> = mine
+        .iter()
+        .copied()
+        .filter(|a| {
+            from.is_none_or(|from| a.start_ms >= from)
+                || before.contains(&known_id(&before, &link.tile_id, a.id))
+        })
+        .collect();
+    let entries: Vec<NewEvent> = mine
         .iter()
         .map(|a| {
             let uid = a.id.to_string();
@@ -515,6 +539,11 @@ async fn write(
             erased: 0,
             waiting: vec![],
         });
+    }
+    // The person asked to read the history again: the events already there get what they lack.
+    if wants_all(link) {
+        let there = entries.iter().filter(|e| before.contains(&e.id));
+        connector::complete(state, user, there.map(|e| (e.id.as_str(), &e.row))).await?;
     }
     // The first reading brings the past: only what comes after it calls the tile's webhooks.
     let (added, erased) = connector::append(state, user, &link.tile_id, entries, done).await?;
@@ -708,7 +737,7 @@ impl Reader for Garmin {
             None
         } else {
             // The health streams are read even if the activities cannot be.
-            api.recent(live.iter().map(|i| &links[*i]), &today)
+            api.recent(live.iter().map(|i| &links[*i]), now)
                 .await
                 .map_err(|e| failure = Some(e))
                 .ok()
