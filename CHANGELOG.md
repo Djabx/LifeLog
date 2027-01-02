@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.57.0](https://github.com/Djabx/LifeLog/compare/v0.56.0...v0.57.0) (2027-01-02)
+
+
+### Features
+
+* **garmin:** read the history of a link again to complete its events ([e478394](https://github.com/Djabx/LifeLog/commit/e47839454c96313073ce3e01bd453483c4b1b2b7))
+
+
+### Bug Fixes
+
+* **app:** keep the files of an export out of memory ([5ce9b6b](https://github.com/Djabx/LifeLog/commit/5ce9b6ba0ff30cc5395bb47bcf950c1ccfeded24))
+* one table of units for the app, the server and the connectors ([7f4415b](https://github.com/Djabx/LifeLog/commit/7f4415b4f6e7e1c740842f1ecb8075ebc67b547b))
+* **strava:** keep what the person changed when an export is imported again ([b051f3b](https://github.com/Djabx/LifeLog/commit/b051f3b15f56d7ccd95a6569994e4ec3710aacc2))
+
+
+### Performance Improvements
+
+* **app:** a smaller route map index, read again when its code changes ([5a1443c](https://github.com/Djabx/LifeLog/commit/5a1443c56cd20ba6c131a5ca4e91a9717d3cfae0))
+
 ## [0.56.0](https://github.com/Djabx/LifeLog/compare/v0.55.0...v0.56.0) (2026-12-30)
 
 
